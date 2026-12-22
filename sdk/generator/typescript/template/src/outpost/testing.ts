@@ -1,6 +1,7 @@
+import { Redis } from "ioredis";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rename, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,6 +44,18 @@ export const startRedisServer = async (): Promise<RedisServer> => {
       await rm(directory, { recursive: true, force: true });
     },
   };
+};
+
+// The old primary turns into a replica and keeps its connections open. New ones reach the promoted
+// server.
+export const failOver = async (from: RedisServer, to: RedisServer): Promise<void> => {
+  const redis = new Redis(from.socket);
+  try {
+    await redis.replicaof("127.0.0.1", 1);
+  } finally {
+    redis.disconnect();
+  }
+  await rename(to.socket, from.socket);
 };
 
 export interface PolarServer {

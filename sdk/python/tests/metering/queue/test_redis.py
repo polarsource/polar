@@ -19,7 +19,7 @@ from polar.metering.errors import DropReason, MeteringTimeoutError
 from polar.metering.events import EventInput, ingest_events
 from polar.metering.queue import EventQueue
 from polar.metering.queue.redis import RedisEventQueue
-from tests.redis import _cost
+from tests.redis import READ_ONLY_ERRORS, _cost, fail_over
 
 
 @pytest.fixture
@@ -486,6 +486,17 @@ async def test_fails_an_enqueue_while_redis_is_down(
         with pytest.raises(RedisConnectionError):
             await queue.enqueue(_usage("event-0", 10))
         server.connected = True
+
+
+@pytest.mark.anyio
+async def test_queues_an_event_on_the_new_primary_after_a_failover(
+    redis_connection: tuple[str, Redis],
+) -> None:
+    url, redis = redis_connection
+    async with RedisEventQueue(url, stream=QUEUE).open(ingest=AsyncMock()) as queue:
+        fail_over(queue._require_redis(), READ_ONLY_ERRORS[0])
+        await queue.enqueue(_usage("event-0", 10))
+        assert await redis.xlen(QUEUE) == 1
 
 
 @pytest.mark.anyio

@@ -68,7 +68,7 @@ from polar.outpost.state import _number, consumed_units, decode_state
 from polar.outpost.telemetry import SAMPLE_RATE_ATTRIBUTE, TELEMETRY_ENV
 from polar.{{ ir.versions[0] | format_version }} import PolarAsync
 from polar.{{ ir.versions[-1] | format_version }}.webhooks import WebhookPayload
-from tests.redis import _cost, _fake_redis_pool
+from tests.redis import READ_ONLY_ERRORS, _cost, _fake_redis_pool, fail_over
 
 _ids = itertools.count(1)
 TIMESTAMP = "2026-10-12T12:00:00Z"
@@ -3441,6 +3441,7 @@ async def test_fails_to_start_when_polar_refuses_outpost(
         (AuthorizationError("Access denied"), False),
         (ValueError("Invalid snapshot"), False),
         (ResponseError("Invalid command"), False),
+        *((error, True) for error in READ_ONLY_ERRORS),
         (
             ExceptionGroup(
                 "mixed", [RedisTimeoutError("Timeout"), ValueError("Invalid snapshot")]
@@ -4167,6 +4168,35 @@ async def test_redis_errors_raise_outpost_errors(
                     await anyio.sleep(0.05)
     assert meter is not None
     assert meter.balance == 7
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", READ_ONLY_ERRORS)
+@pytest.mark.parametrize("runs_into", ["write", "pull"])
+async def test_follows_a_failover(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    error: ResponseError,
+    runs_into: str,
+) -> None:
+    url, _ = redis_connection
+    event: EventInput = {
+        "name": "call",
+        "external_customer_id": "alice",
+        "external_id": "event",
+        "metadata": {"tokens": 5},
+    }
+    async with Outpost(url, client=polar_client) as outpost:
+        fail_over(outpost._require_redis(), error)
+        if runs_into == "write":
+            with pytest.raises(UnavailableRedisError):
+                await outpost.track(event)
+        else:
+            await outpost._pull()
+        with anyio.fail_after(2):
+            while not outpost.connected:
+                await anyio.sleep(0.01)
+        await outpost.track(event)
 
 
 @pytest.mark.anyio

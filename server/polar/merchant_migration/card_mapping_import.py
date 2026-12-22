@@ -80,11 +80,17 @@ def _contents_key(import_id: UUID, index: int) -> str:
     return f"{_files_key(import_id)}:{index}:contents"
 
 
+def _migration_key(migration_id: UUID) -> str:
+    return f"merchant_migration:card_mapping_import:migration:{migration_id}"
+
+
 async def create(
     redis: Redis, files: Sequence[tuple[CardMappingImportFile, bytes]]
 ) -> UUID:
     import_id = uuid4()
     async with redis.pipeline(transaction=True) as pipeline:
+        for file, _ in files:
+            pipeline.set(_migration_key(file.migration_id), str(import_id), ex=KEY_TTL)
         pipeline.hset(
             _files_key(import_id),
             mapping={str(index): file.dump() for index, (file, _) in enumerate(files)},
@@ -132,3 +138,17 @@ async def get_contents(redis: Redis, import_id: UUID, index: int) -> bytes | Non
 
 async def delete_contents(redis: Redis, import_id: UUID, index: int) -> None:
     await redis.delete(_contents_key(import_id, index))
+
+
+async def get_running_import(redis: Redis, migration_id: UUID) -> UUID | None:
+    """The import still working on this migration's mapping, if any."""
+    value = await redis.get(_migration_key(migration_id))
+    if value is None:
+        return None
+    import_id = UUID(value.decode() if isinstance(value, bytes) else value)
+    files = await get_files(redis, import_id)
+    if files is None or all(
+        file.status.finished for file in files if file.migration_id == migration_id
+    ):
+        return None
+    return import_id

@@ -556,7 +556,15 @@ async def _start_payment_method_mapping_import(
     label: str,
 ) -> None:
     """Checking every card with Stripe can take longer than a request may run,
-    so the import runs as a job that also completes the step."""
+    so the import runs as a job that also completes the step. A second submit
+    shows the import already running rather than queuing another one."""
+    running = await card_mapping_import.get_running_import(redis, migration.id)
+    if running is not None:
+        files = await card_mapping_import.get_files(redis, running)
+        assert files is not None
+        with modal(f"Complete: {label}", open=True):
+            bulk_mappings.render_progress(request, running, files, attempts=0)
+        return
     mapping_file = form_data.get("payment_method_mapping")
     if not isinstance(mapping_file, UploadFile):
         raise PaymentMethodMappingCSVError(

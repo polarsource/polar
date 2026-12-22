@@ -892,6 +892,41 @@ class TestCompleteStep:
         )
         assert step.status == PanStepStatus.completed
 
+    async def test_stripe_copy_resubmit_shows_the_running_import(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+
+        for _ in range(2):
+            response = await backoffice_client.post(
+                f"/merchant-migrations/{migration.id}/steps/stripe_copy/complete",
+                files={
+                    "payment_method_mapping": (
+                        "mapping.csv",
+                        MAPPING_CSV_HEADER + b"cus_1,,cus_1,\n",
+                        "text/csv",
+                    )
+                },
+                headers={"HX-Request": "true"},
+            )
+            assert response.status_code == 200
+            assert "Importing in the background" in response.text
+
+        enqueue_job.assert_called_once()
+
     async def test_stripe_copy_refuses_another_merchants_mapping(
         self,
         session: AsyncSession,

@@ -1,9 +1,10 @@
 terraform {
-  cloud {
-    organization = "polar-sh"
-    workspaces {
-      name = "test"
-    }
+  backend "s3" {
+    bucket       = "polar-tfstate-test"
+    key          = "terraform.tfstate"
+    region       = "us-east-2"
+    encrypt      = true
+    use_lockfile = true
   }
 
   required_providers {
@@ -22,11 +23,6 @@ terraform {
       version = "~> 5.13"
     }
 
-    tfe = {
-      source  = "hashicorp/tfe"
-      version = "0.80.0"
-    }
-
     vercel = {
       source  = "vercel/vercel"
       version = "~> 5.3"
@@ -38,5 +34,5 @@ terraform {
     }
   }
 
-  required_version = ">= 1.7"
+  required_version = ">= 1.11"
 }

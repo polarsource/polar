@@ -112,7 +112,7 @@ CONFIGURATION: dict[str, typing.Any] = {
 def short_snapshot_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     defaults = Outpost.__init__.__kwdefaults__
     assert defaults is not None
-    monkeypatch.setitem(defaults, "snapshot_timeout", 0.1)
+    monkeypatch.setitem(defaults, "snapshot_timeout", 2)
 
 
 @pytest.fixture(autouse=True)
@@ -880,7 +880,7 @@ async def test_reports_a_missing_snapshot_and_an_unknown_meter(
     polar_client: httpx2.AsyncClient,
 ) -> None:
     url, _ = redis_connection
-    async with Outpost(url, client=polar_client) as outpost:
+    async with Outpost(url, client=polar_client, snapshot_timeout=0.05) as outpost:
         await outpost.actor(external_customer_id="alice")
         await outpost.actor(external_customer_id="alice")
         with pytest.raises(UnknownMeterError):
@@ -1826,18 +1826,20 @@ async def test_applies_a_pulled_pages_customers_side_by_side(
 async def test_waits_for_a_stale_pull_at_most_its_snapshot_timeout(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,
-    snapshots: dict[str, dict[str, typing.Any]],
     clock: types.SimpleNamespace,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    url, _ = redis_connection
-    snapshots["external:alice:tokens"] = ALICE_SNAPSHOT
-    snapshots["external:alice:credits"] = ALICE_CREDITS
+    url, redis = redis_connection
+    await redis.hset(
+        "outpost:v1:org-1:state:external:alice:tokens",
+        mapping={"cold_until": BUCKET, "cold:sum": 3},
+    )
+    await _credit(redis, 10)
 
     async def slow_pull(outpost: Outpost, *args: typing.Any) -> None:
         await anyio.sleep(2)
 
-    async with Outpost(url, client=polar_client) as outpost:
+    async with Outpost(url, client=polar_client, snapshot_timeout=0.1) as outpost:
         await _consumed(outpost)
         monkeypatch.setattr(Outpost, "_pull_changes", slow_pull)
         clock.elapsed += 60
@@ -3854,7 +3856,7 @@ async def test_missing_snapshot_times_out(
     exported_metrics: list[MetricsData],
 ) -> None:
     url, _ = redis_connection
-    async with Outpost(url, client=polar_client) as outpost:
+    async with Outpost(url, client=polar_client, snapshot_timeout=0.05) as outpost:
         await outpost.actor(external_customer_id="alice")
         with pytest.raises(PolarOutpostError, match="not ready"):
             await outpost.meter(meter_id="meter", external_customer_id="alice")
@@ -3866,9 +3868,9 @@ async def test_missing_snapshot_times_out(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("delay", "credited", "outcome"),
+    ("delay", "snapshot_timeout", "credited", "outcome"),
     # A balance without its credits would read as overdrawn: the read fails instead.
-    [(0.05, 200, "ready"), (0.5, None, "not_ready")],
+    [(0.05, 2, 200, "ready"), (0.5, 0.1, None, "not_ready")],
 )
 async def test_cold_read_waits_for_its_own_meter(
     redis_connection: tuple[str, Redis],
@@ -3877,6 +3879,7 @@ async def test_cold_read_waits_for_its_own_meter(
     snapshots: dict[str, dict[str, typing.Any]],
     exported_metrics: list[MetricsData],
     delay: float,
+    snapshot_timeout: float,
     credited: int | None,
     outcome: str,
 ) -> None:
@@ -3900,7 +3903,9 @@ async def test_cold_read_waits_for_its_own_meter(
         "sum": 200,
         "delay": delay,
     }
-    async with Outpost(url, client=polar_client) as outpost:
+    async with Outpost(
+        url, client=polar_client, snapshot_timeout=snapshot_timeout
+    ) as outpost:
         read = outpost.meter(meter_id="shared", external_customer_id="alice")
         if credited is None:
             with pytest.raises(PolarOutpostError, match="snapshot is not ready"):

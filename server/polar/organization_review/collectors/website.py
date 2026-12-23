@@ -382,7 +382,9 @@ async def collect_website_data(
         )
     except Exception as e:
         log.warning("website_collector.failed", url=base_url, error=str(e))
-        return WebsiteData(base_url=base_url, scrape_error=str(e)[:200])
+        return WebsiteData(
+            base_url=base_url, scrape_error=str(e)[:200] or type(e).__name__
+        )
 
 
 # ---------------------------------------------------------------------------

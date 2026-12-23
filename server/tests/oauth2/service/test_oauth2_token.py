@@ -3,10 +3,13 @@ from unittest.mock import MagicMock
 
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.enums import TokenType
 from polar.models import (
     Agent,
+    Notification,
+    NotificationEvent,
     OAuth2Client,
     OAuth2Token,
     Organization,
@@ -100,6 +103,7 @@ class TestRevokeLeaked:
                 "url": "https://github.com",
             },
         )
+        assert (await session.scalars(select(NotificationEvent))).all() == []
 
     @pytest.mark.parametrize(
         ("token", "token_type"),
@@ -191,6 +195,14 @@ class TestRevokeLeaked:
             sent.append(len(await deliver_emails()))
 
         assert sent == [1, 0, 1, 0]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("oauth2_leaked_token", f"{successor.id}:polar_access_token"),
+            ("oauth2_leaked_token", f"{successor.id}:polar_refresh_token"),
+        }
+        assert {event.organization_id for event in events} == {organization.id}
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert inbox == [user_organization.user_id] * 2
         revoked = await session.get(OAuth2Token, parent.id, populate_existing=True)
         assert revoked is not None
         assert revoked.access_token_revoked_at

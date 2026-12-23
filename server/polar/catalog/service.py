@@ -1389,13 +1389,13 @@ class CatalogService:
                     product_benefit.benefit = benefit
                     granted[benefit] = product_benefit
             product.product_benefits = list(granted.values())
-            asked: dict[CustomField, ProductCustomField] = {}
-            for attached in product.attached_custom_fields:
-                custom_field = resolve_custom_field(attached.custom_field)
-                if custom_field is not None and custom_field not in asked:
-                    attached.custom_field = custom_field
-                    asked[custom_field] = attached
-            product.attached_custom_fields = list(asked.values())
+            attached: dict[CustomField, ProductCustomField] = {}
+            for product_custom_field in product.attached_custom_fields:
+                custom_field = resolve_custom_field(product_custom_field.custom_field)
+                if custom_field is not None and custom_field not in attached:
+                    product_custom_field.custom_field = custom_field
+                    attached[custom_field] = product_custom_field
+            product.attached_custom_fields = list(attached.values())
         await session.flush()
         return copies
 

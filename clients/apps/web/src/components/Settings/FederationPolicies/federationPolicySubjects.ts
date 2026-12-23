@@ -77,7 +77,9 @@ export const describePolicy = (
         title: path.replace(/@\d+/g, ''),
         details: [
           label,
-          parts ? `${parts.name} ${parts.kind}` : 'pull requests',
+          parts
+            ? `${parts.kind === 'environment' ? 'Environment' : 'Branch'} ${parts.name}`
+            : 'Pull requests',
         ],
       }
     }
@@ -86,7 +88,7 @@ export const describePolicy = (
       if (!parts) break
       return {
         title: `${parts.team}/${parts.project}`,
-        details: [label, `${parts.environment} environment`],
+        details: [label, `Environment ${parts.environment}`],
       }
     }
     case 'aws': {
@@ -94,7 +96,7 @@ export const describePolicy = (
         subject,
       )
       if (!match) break
-      return { title: match[2], details: [label, `account ${match[1]}`] }
+      return { title: match[2], details: [label, `Account ${match[1]}`] }
     }
     case 'google':
       return { title: `Service account ${subject}`, details: [label] }
@@ -103,7 +105,7 @@ export const describePolicy = (
       if (member) return { title: member.email, details: [label] }
       return {
         title: `User ${subject}`,
-        details: members ? [label, 'not in this organization'] : [label],
+        details: members ? [label, 'Not in this organization'] : [label],
       }
     }
     case 'custom': {

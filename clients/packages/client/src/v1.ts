@@ -2140,6 +2140,34 @@ export interface paths {
     patch: operations['users:update_authenticated_notification_settings']
     trace?: never
   }
+  '/v1/users/me/organizations/{organization_id}/notification-preferences': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Authenticated Notification Preferences
+     * @description Get the notifications the authenticated user can receive for an organization.
+     *
+     *     **Scopes**: `user:read` `user:write`
+     */
+    get: operations['users:get_authenticated_notification_preferences']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Update Authenticated Notification Preferences
+     * @description Update the authenticated user's notification preferences for an organization.
+     *
+     *     **Scopes**: `user:write`
+     */
+    patch: operations['users:update_authenticated_notification_preferences']
+    trace?: never
+  }
   '/v1/users/me/scopes': {
     parameters: {
       query?: never
@@ -32187,6 +32215,11 @@ export interface components {
       | 'account'
       | 'security'
       | 'developers'
+    /**
+     * NotificationChannel
+     * @enum {string}
+     */
+    NotificationChannel: 'inbox' | 'email' | 'push'
     /** NotificationRecipientCreate */
     NotificationRecipientCreate: {
       /** @description Platform of the notification recipient. */
@@ -32281,6 +32314,36 @@ export interface components {
       | 'organization_offboarded'
       | 'domain_verification_lost'
       | 'merchant_migration_switch_ready'
+    /** NotificationTypePreferences */
+    NotificationTypePreferences: {
+      type: components['schemas']['NotificationType']
+      category: components['schemas']['NotificationCategory']
+      /**
+       * Label
+       * @description Name of the notification.
+       */
+      label: string
+      /**
+       * Description
+       * @description What triggers the notification.
+       */
+      description: string
+      /**
+       * Default Channels
+       * @description Channels the notification uses until the member chooses.
+       */
+      default_channels: components['schemas']['NotificationChannel'][]
+      /**
+       * Required Channels
+       * @description Channels the member cannot turn off.
+       */
+      required_channels: components['schemas']['NotificationChannel'][]
+      /**
+       * Channels
+       * @description Channels the member gets the notification on. Empty if the notification is off.
+       */
+      channels: components['schemas']['NotificationChannel'][]
+    }
     /** NotificationsList */
     NotificationsList: {
       /** Notifications */
@@ -45916,6 +45979,34 @@ export interface components {
       /** Email Verified */
       email_verified?: boolean | null
     }
+    /** UserOrganizationNotificationPreferences */
+    UserOrganizationNotificationPreferences: {
+      /**
+       * Types
+       * @description The notifications the member's role can receive.
+       */
+      types: components['schemas']['NotificationTypePreferences'][]
+      /**
+       * Exclude Free Products
+       * @description Whether sales of free products are left out.
+       */
+      exclude_free_products: boolean
+    }
+    /** UserOrganizationNotificationPreferencesUpdate */
+    UserOrganizationNotificationPreferencesUpdate: {
+      /**
+       * Types
+       * @description Channels to set, by notification type. Types left out keep their channels. An empty list turns the notification off. `email` and `push` require `inbox`.
+       */
+      types?: {
+        [key: string]: components['schemas']['NotificationChannel'][]
+      }
+      /**
+       * Exclude Free Products
+       * @description Whether sales of free products are left out.
+       */
+      exclude_free_products?: boolean
+    }
     /** UserOrganizationNotificationSettings */
     UserOrganizationNotificationSettings: {
       /** @description The authenticated user's notification preferences for this organization. */
@@ -56611,6 +56702,90 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['UserOrganizationNotificationSettings']
+        }
+      }
+      /** @description User is not a member of this organization. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'users:get_authenticated_notification_preferences': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        organization_id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserOrganizationNotificationPreferences']
+        }
+      }
+      /** @description User is not a member of this organization. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'users:update_authenticated_notification_preferences': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        organization_id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserOrganizationNotificationPreferencesUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserOrganizationNotificationPreferences']
         }
       }
       /** @description User is not a member of this organization. */
@@ -81873,6 +82048,9 @@ export const metricTypeValues: ReadonlyArray<
 export const notificationCategoryValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationCategory']
 > = ['sales', 'disputes', 'account', 'security', 'developers']
+export const notificationChannelValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['NotificationChannel']
+> = ['inbox', 'email', 'push']
 export const notificationRecipientPlatformValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationRecipientPlatform']
 > = ['ios', 'android']

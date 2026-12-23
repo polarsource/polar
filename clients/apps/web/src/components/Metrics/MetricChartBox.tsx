@@ -2,7 +2,7 @@
 
 import { Spinner } from '@polar-sh/orbit'
 import { ParsedMetricsResponse } from '@/hooks/queries'
-import { getFormattedMetricValue } from '@/utils/metrics'
+import { exportMetric, getFormattedMetricValue } from '@/utils/metrics'
 import {
   ArrowDownRight,
   ArrowOutwardOutlined,
@@ -26,7 +26,6 @@ import React, { useCallback, useMemo } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { Modal } from '@polar-sh/orbit'
 import { useModal } from '../Modal/useModal'
-import { exportMetric } from './exportMetric'
 import MetricChart from './MetricChart'
 import { ShareChartModal } from './ShareChartModal'
 

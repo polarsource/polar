@@ -3029,7 +3029,11 @@ class OrderService:
             == OrderBillingReasonInternal.subscription_cycle_after_trial
         ):
             await subscription_service.send_new_subscription_notification(
-                session, subscription, product=product, organization=organization
+                session,
+                subscription,
+                product=product,
+                organization=organization,
+                dedup_key=str(order.id),
             )
             return
 

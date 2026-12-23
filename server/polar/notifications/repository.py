@@ -57,11 +57,19 @@ class NotificationRepository(RepositoryBase[Notification]):
     async def insert_for_event(
         self, event: NotificationEvent, user_ids: Collection[UUID]
     ) -> dict[UUID, UUID]:
-        """Insert one row per user and return the inserted ids by user id."""
+        """
+        Returns the inserted ids by user id. A user who already has a row for the
+        event is left out.
+        """
         if not user_ids:
             return {}
-        statement = insert(Notification).returning(
-            Notification.user_id, Notification.id
+        statement = (
+            insert(Notification)
+            .on_conflict_do_nothing(
+                index_elements=["event_id", "user_id"],
+                index_where=Notification.event_id.is_not(None),
+            )
+            .returning(Notification.user_id, Notification.id)
         )
         result = await self.session.execute(
             statement,

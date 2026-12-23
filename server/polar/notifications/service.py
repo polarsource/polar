@@ -156,7 +156,7 @@ class NotificationsService:
     async def dispatch(self, session: AsyncSession, event_id: UUID) -> None:
         event_repository = NotificationEventRepository.from_session(session)
         event = await event_repository.get_by_id(event_id)
-        if event is None:
+        if event is None or event.dispatched_at is not None:
             return
 
         definition = NOTIFICATIONS[NotificationType(event.type)]

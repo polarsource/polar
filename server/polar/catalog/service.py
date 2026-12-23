@@ -1307,7 +1307,7 @@ class CatalogService:
             live.benefits.keys() | before.benefits.keys()
         ) - after.benefits.keys()
 
-        def in_draft(benefit: Benefit) -> Benefit | None:
+        def resolve_benefit(benefit: Benefit) -> Benefit | None:
             key = benefit.external_id
             if key is None:
                 return benefit
@@ -1316,7 +1316,7 @@ class CatalogService:
         outdated = {
             product.id: key
             for key, product in after.products.items()
-            if any(in_draft(benefit) != benefit for benefit in product.benefits)
+            if any(resolve_benefit(benefit) != benefit for benefit in product.benefits)
         }
         if not outdated:
             return []
@@ -1337,7 +1337,7 @@ class CatalogService:
                 copies.append(product)
             granted: dict[Benefit, ProductBenefit] = {}
             for product_benefit in product.product_benefits:
-                benefit = in_draft(product_benefit.benefit)
+                benefit = resolve_benefit(product_benefit.benefit)
                 # The product may already grant the draft's version too.
                 if benefit is not None and benefit not in granted:
                     product_benefit.benefit = benefit

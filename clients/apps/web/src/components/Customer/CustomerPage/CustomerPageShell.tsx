@@ -4,18 +4,20 @@ import { MasterDetailLayoutContent } from '@/components/Layout/MasterDetailLayou
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { PropsWithChildren } from 'react'
+import { type PropsWithChildren, type ReactNode } from 'react'
 import { CustomerHeader } from './CustomerHeader'
 import { CustomerSubnav } from './CustomerSubnav'
 
 interface CustomerPageShellProps extends PropsWithChildren {
   organization: schemas['Organization']
   customer: schemas['Customer']
+  aside?: ReactNode
 }
 
 export const CustomerPageShell = ({
   organization,
   customer,
+  aside,
   children,
 }: CustomerPageShellProps) => {
   const name = customer.name || customer.billing_name
@@ -51,8 +53,18 @@ export const CustomerPageShell = ({
         </Box>
       }
     >
-      <Box flexDirection="column" rowGap="3xl">
-        <CustomerSubnav organization={organization} customer={customer} />
+      <Box flexDirection="column" rowGap={aside ? 'xl' : '3xl'}>
+        <Box
+          alignItems="center"
+          justifyContent="between"
+          flexWrap="wrap"
+          columnGap="l"
+          rowGap="m"
+          minHeight={36}
+        >
+          <CustomerSubnav organization={organization} customer={customer} />
+          {aside}
+        </Box>
         {children}
       </Box>
     </MasterDetailLayoutContent>

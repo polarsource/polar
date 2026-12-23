@@ -4602,6 +4602,46 @@ class TestHandlePayment:
         assert result.status == OrderStatus.paid
         assert subscription.status == SubscriptionStatus.past_due
 
+    async def test_past_due_subscription_ignores_dunning_meter_cycle_order(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.past_due,
+        )
+        meter_cycle_order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
+            next_payment_attempt_at=utc_now() + timedelta(days=1),
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle,
+            next_payment_attempt_at=utc_now() + timedelta(days=2),
+        )
+
+        result = await order_service.handle_payment(session, order, None)
+
+        assert result is order
+        assert result.status == OrderStatus.paid
+        assert subscription.status == SubscriptionStatus.active
+        assert meter_cycle_order.status == OrderStatus.pending
+        assert meter_cycle_order.next_payment_attempt_at is not None
+
 
 @pytest.mark.anyio
 class TestHandlePaymentFailure:

@@ -387,8 +387,7 @@ class PolarAsync(PolarAsyncBase):
     ) -> WebhookPayload:
         """Verify a raw Polar webhook request and load its typed payload.
         With Outpost, a `customer.state_changed` also updates the customer's benefits
-        before the next pull; while Redis is out of reach, the pull catches up. Raises
-        ValueError for a `customer.state_changed` from an API version before 2027-01."""
+        before the next pull; while Redis is out of reach, the pull catches up."""
         event = validate_event(body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload)
         await self._apply(event)
         return event

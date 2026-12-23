@@ -918,10 +918,6 @@ class GrantsSnapshot(typing.TypedDict):
 def grants_snapshots(event: typing.Any) -> list[GrantsSnapshot]:
     """The grants snapshots of a customer's state webhook: one for each of its IDs."""
     customer = event.data
-    if not all(hasattr(grant, "member_id") for grant in customer.granted_benefits):
-        raise ValueError(
-            "customer.state_changed lists each grant's member from API version 2027-01"
-        )
     benefits: list[SnapshotBenefit] = [
         {
             "id": grant.benefit_id,

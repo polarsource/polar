@@ -42,6 +42,7 @@ from polar.metering.queue.memory import MemoryEventQueue
 from polar.outpost import Outpost
 from polar.outpost.errors import NotReadyError, UnavailableRedisError
 from polar.v2026_04 import Polar, PolarAsync
+from polar.webhooks import PolarWebhookError
 
 SERVERS = {
     "production": "https://api.polar.sh",
@@ -803,10 +804,13 @@ async def test_check_from_outpost_and_polar_while_not_ready(
         send.assert_awaited_once()
 
 
-@pytest.fixture
-def signed_state_webhook() -> tuple[str, dict[str, str]]:
+def _state_webhooks() -> dict[str, typing.Any]:
     path = pathlib.Path(__file__).parent / "outpost" / "state_webhooks.json"
-    body = json.dumps(json.loads(path.read_text())["event"])
+    return json.loads(path.read_text())
+
+
+def _sign(event: dict[str, typing.Any]) -> tuple[str, dict[str, str]]:
+    body = json.dumps(event)
     timestamp = datetime.datetime.now(tz=datetime.UTC)
     signature = Webhook(base64.b64encode(b"secret").decode()).sign(
         "webhook-1", timestamp, body
@@ -816,6 +820,11 @@ def signed_state_webhook() -> tuple[str, dict[str, str]]:
         "Webhook-Timestamp": str(int(timestamp.timestamp())),
         "Webhook-Signature": signature,
     }
+
+
+@pytest.fixture
+def signed_state_webhook() -> tuple[str, dict[str, str]]:
+    return _sign(_state_webhooks()["event"])
 
 
 @pytest.mark.anyio
@@ -864,6 +873,24 @@ def test_validate_webhook_on_the_synchronous_client(
         warnings.simplefilter("error")
         event = polar.validate_webhook(body, headers, "secret")
     assert event.type == "customer.state_changed"
+
+
+def test_validate_webhook_names_the_api_version_it_cannot_parse() -> None:
+    from polar.v2027_01 import Polar as JanuaryClient
+
+    webhooks = _state_webhooks()
+    event, grant = webhooks["event"], webhooks["grant"]
+    for field in ("external_benefit_id", "member_id", "external_member_id"):
+        del grant[field]
+    event["api_version"] = "2026-10"
+    event["data"]["granted_benefits"] = [grant]
+    body, headers = _sign(event)
+
+    with (
+        JanuaryClient("token") as polar,
+        pytest.raises(PolarWebhookError, match="API version 2026-10"),
+    ):
+        polar.validate_webhook(body, headers, "secret")
 
 
 def test_the_imported_validate_event_is_deprecated(

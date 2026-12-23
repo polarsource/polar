@@ -105,6 +105,21 @@ def effective_channels(
     return channels | {NotificationChannel.inbox} if channels else channels
 
 
+def preferences_from_legacy(
+    settings: OrganizationNotificationSettings,
+) -> NotificationPreferences:
+    """Preferences that deliver exactly what the legacy `settings` deliver."""
+    types = {}
+    for definition in NOTIFICATIONS.values():
+        chosen = _legacy_channels(settings, definition.type)
+        if chosen is not None and chosen != definition.default_channels:
+            types[definition.type.value] = sorted(channel.value for channel in chosen)
+    return {
+        "types": types,
+        "exclude_free_products": settings.get("exclude_free_products", False),
+    }
+
+
 def _legacy_types() -> list[NotificationType]:
     return [type for type, definition in NOTIFICATIONS.items() if definition.legacy]
 

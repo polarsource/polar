@@ -34,6 +34,7 @@ from polar.order.tasks import (
     create_meter_cycle_order,
     create_subscription_order,
     enqueue_stale_payment_locks,
+    order_admin_notification,
     order_subscription_renewal_notification,
     process_dunning,
     process_dunning_order,
@@ -1106,6 +1107,61 @@ async def _add_member(
     if notification_settings is not None:
         user_organization.notification_settings = notification_settings
     await save_fixture(user_organization)
+
+
+@pytest.mark.anyio
+class TestOrderAdminNotification:
+    @pytest.mark.parametrize(
+        ("subtotal_amount", "discount_amount", "exclude_free_products", "expected"),
+        [
+            pytest.param(0, 0, True, 0, id="free, excluded"),
+            pytest.param(1000, 1000, True, 0, id="fully discounted, excluded"),
+            pytest.param(0, 0, False, 1, id="free, not excluded"),
+            pytest.param(1000, 0, True, 1, id="paid, excluded"),
+        ],
+    )
+    async def test_exclude_free_products(
+        self,
+        subtotal_amount: int,
+        discount_amount: int,
+        exclude_free_products: bool,
+        expected: int,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_one_time: Product,
+        organization: Organization,
+    ) -> None:
+        member = await create_user(save_fixture)
+        await _add_member(
+            save_fixture,
+            organization,
+            member,
+            notification_settings=OrganizationNotificationSettings(
+                new_order=True,
+                new_subscription=True,
+                chargeback_prevention=True,
+                subscription_renewal=True,
+                exclude_free_products=exclude_free_products,
+            ),
+        )
+        customer = await create_customer(save_fixture, organization=organization)
+        order = await create_order(
+            save_fixture,
+            product=product_one_time,
+            customer=customer,
+            subtotal_amount=subtotal_amount,
+            discount_amount=discount_amount,
+        )
+
+        await order_admin_notification(order.id)
+
+        result = await session.execute(
+            select(Notification).where(Notification.user_id == member.id)
+        )
+        notifications = result.scalars().all()
+        assert [n.type for n in notifications] == [
+            NotificationType.maintainer_new_product_sale.value
+        ] * expected
 
 
 @pytest.mark.anyio

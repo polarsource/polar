@@ -112,8 +112,8 @@ Add query parameters to the link URL to change one visit without changing the li
 | `customer_name` | Prefill the name. |
 | `discount_code` | Prefill the discount code field. Only works with discounts that have a code. Unlike a preset discount, the customer sees the code. |
 | `amount` | Prefill the amount of a pay-what-you-want price. |
-| `seats`, `min_seats`, `max_seats` | Set the seat count of a [seat-based](/features/seat-based-pricing) price, and the range the customer can pick from. See [Set the quantity](#set-the-quantity). |
-| `units`, `min_units`, `max_units` | The same for a [unit-based](/features/unit-based-pricing) price. |
+| `seats` | Prefill the number of seats of a [seat-based](/features/seat-based-pricing) price. The customer can change it. |
+| `units` | Prefill the number of units of a [unit-based](/features/unit-based-pricing) price. The customer can change it. |
 | `custom_field_data.{slug}` | Prefill a [custom field](/features/custom-fields) by its slug. |
 | `locale` | Set the checkout language, as a BCP 47 tag like `fr` or `pt-PT`. Only applies when [localization](/features/checkout/localization) is enabled. |
 | `theme` | Force `light` or `dark`. By default, the theme follows the customer's system. |
@@ -122,23 +122,7 @@ Add query parameters to the link URL to change one visit without changing the li
 <checkout_link_url>?customer_email=jane@example.com&locale=fr&theme=dark
 ```
 
-### Set the quantity
-
-The quantity parameters work like the [Checkout Session](/features/checkout/session) fields of the same name:
-
-| Goal | Parameters |
-| --- | --- |
-| Start at 5, the customer can change it | `?seats=5` |
-| Lock to 5 | `?min_seats=5&max_seats=5` |
-| Let the customer pick between 5 and 20 | `?min_seats=5&max_seats=20` |
-
-For unit-based prices, use `units`, `min_units` and `max_units`. Values the price doesn't allow are ignored, and a quantity locked in the link settings always wins.
-
-If the link has several products, the range also applies when the customer switches product.
-
-<Note>
-  Customers can still edit the URL before opening it, and the price follows the quantity. Fulfill from the quantity on the order or subscription.
-</Note>
+Quantities the price doesn't allow are ignored. A quantity locked in the link settings always wins.
 
 ### Store attribution and reference metadata
 

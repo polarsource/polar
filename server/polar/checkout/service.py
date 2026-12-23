@@ -298,60 +298,18 @@ class EmbedHostNotAllowed(CheckoutError):
 
 CHECKOUT_CLIENT_SECRET_PREFIX = "polar_c_"
 
-
 MAXIMUM_LINK_SEATS = 10000
 
 
-class LinkQuantity(typing.NamedTuple):
-    quantity: int
-    minimum: int | None = None
-    maximum: int | None = None
-
-
-def _get_link_quantity(
-    key: typing.Literal["seats", "units"],
-    *,
-    link_quantity: int | None,
-    query_prefill: dict[str, str | UUID4 | dict[str, str] | None] | None,
-    price_minimum: int,
-    price_maximum: int | None,
-    cap: int,
-) -> LinkQuantity:
-    """
-    Resolve the quantity and its bounds for a checkout created from a link.
-
-    A quantity saved on the link locks the checkout and takes precedence over the
-    query parameters. Values that don't fit the price are ignored, so the link always
-    opens a checkout.
-    """
-    upper = cap if price_maximum is None else min(price_maximum, cap)
-
-    if link_quantity is not None:
-        if price_minimum <= link_quantity <= upper:
-            return LinkQuantity(link_quantity, link_quantity, link_quantity)
-        return LinkQuantity(price_minimum)
-
-    def parse(parameter: str) -> int | None:
-        value = query_prefill.get(parameter) if query_prefill else None
-        if not isinstance(value, str):
-            return None
-        try:
-            parsed = int(value)
-        except ValueError:
-            return None
-        return parsed if price_minimum <= parsed <= upper else None
-
-    minimum = parse(f"min_{key}")
-    maximum = parse(f"max_{key}")
-    if minimum is not None and maximum is not None and minimum > maximum:
-        minimum = maximum = None
-
-    lowest = price_minimum if minimum is None else minimum
-    highest = upper if maximum is None else maximum
-    quantity = parse(key)
-    if quantity is None or not lowest <= quantity <= highest:
-        quantity = lowest
-    return LinkQuantity(quantity, minimum, maximum)
+def _parse_query_quantity(value: object, *, minimum: int, maximum: int) -> int:
+    """Fall back to the minimum when the value is missing, invalid or out of bounds."""
+    if not isinstance(value, str):
+        return minimum
+    try:
+        quantity = int(value)
+    except ValueError:
+        return minimum
+    return quantity if minimum <= quantity <= maximum else minimum
 
 
 class CheckoutService:
@@ -916,28 +874,54 @@ class CheckoutService:
         min_seats: int | None = None
         max_seats: int | None = None
         if seat_price is not None:
-            seats, min_seats, max_seats = _get_link_quantity(
-                "seats",
-                link_quantity=checkout_link.seats,
-                query_prefill=query_prefill,
-                price_minimum=seat_price.get_minimum_seats(),
-                price_maximum=seat_price.get_maximum_seats(),
-                cap=MAXIMUM_LINK_SEATS,
-            )
+            seats = seat_price.get_minimum_seats()
+            # Honor a seat lock preconfigured on the checkout link, but only if it
+            # still fits the product's current seat tiers. On drift (tiers changed
+            # since the link was created, or a different product was selected), fall
+            # back to the tier minimum so the customer is never blocked.
+            if checkout_link.seats is not None:
+                tier_minimum = seat_price.get_minimum_seats()
+                tier_maximum = seat_price.get_maximum_seats()
+                if checkout_link.seats >= tier_minimum and (
+                    tier_maximum is None or checkout_link.seats <= tier_maximum
+                ):
+                    seats = checkout_link.seats
+                    min_seats = checkout_link.seats
+                    max_seats = checkout_link.seats
+            elif query_prefill is not None:
+                seats = _parse_query_quantity(
+                    query_prefill.get("seats"),
+                    minimum=seats,
+                    maximum=min(
+                        seat_price.get_maximum_seats() or MAXIMUM_LINK_SEATS,
+                        MAXIMUM_LINK_SEATS,
+                    ),
+                )
 
         unit_price = currency_prices.get_unit_price()
         units = None
         min_units: int | None = None
         max_units: int | None = None
         if unit_price is not None:
-            units, min_units, max_units = _get_link_quantity(
-                "units",
-                link_quantity=checkout_link.units,
-                query_prefill=query_prefill,
-                price_minimum=unit_price.get_minimum_purchasable_units(),
-                price_maximum=unit_price.get_maximum_units(),
-                cap=INT32_MAX,
-            )
+            units = unit_price.get_minimum_purchasable_units()
+            # Honor a unit lock preconfigured on the checkout link, but only if it
+            # still fits the product's current bounds. On drift, fall back to the
+            # minimum so the customer is never blocked.
+            if checkout_link.units is not None:
+                price_minimum = unit_price.get_minimum_purchasable_units()
+                price_maximum = unit_price.get_maximum_units()
+                if checkout_link.units >= price_minimum and (
+                    price_maximum is None or checkout_link.units <= price_maximum
+                ):
+                    units = checkout_link.units
+                    min_units = checkout_link.units
+                    max_units = checkout_link.units
+            elif query_prefill is not None:
+                units = _parse_query_quantity(
+                    query_prefill.get("units"),
+                    minimum=units,
+                    maximum=min(unit_price.get_maximum_units() or INT32_MAX, INT32_MAX),
+                )
 
         custom_price = currency_prices.get_custom_price()
         custom_amount: int | None = None
@@ -2990,21 +2974,20 @@ class CheckoutService:
         seat_price = price_set.get_seat_price()
         seats: int | None = None
         if seat_price is not None:
+            is_seat_count_locked = (
+                checkout.min_seats is not None or checkout.max_seats is not None
+            )
             if checkout_update.seats is not MISSING:
                 seats = checkout_update.seats
-            else:
+            elif previous_seats is not None and not is_seat_count_locked:
                 # Preserve the existing seat count across a product switch,
-                # clamped to both the new product's and the checkout's bounds.
-                minimum_seats = max(
-                    seat_price.get_minimum_seats(), checkout.min_seats or 0
-                )
-                seats = max(previous_seats or minimum_seats, minimum_seats)
-                for maximum_seats in (
-                    seat_price.get_maximum_seats(),
-                    checkout.max_seats,
-                ):
-                    if maximum_seats is not None:
-                        seats = min(seats, maximum_seats)
+                # clamped to the new product's own bounds.
+                seats = max(previous_seats, seat_price.get_minimum_seats())
+                maximum_seats = seat_price.get_maximum_seats()
+                if maximum_seats is not None:
+                    seats = min(seats, maximum_seats)
+            else:
+                seats = previous_seats or seat_price.get_minimum_seats()
             self._validate_seat_limits(
                 seat_price,
                 seats,
@@ -3017,21 +3000,20 @@ class CheckoutService:
         unit_price = price_set.get_unit_price()
         units: int | None = None
         if unit_price is not None:
+            is_unit_count_locked = (
+                checkout.min_units is not None or checkout.max_units is not None
+            )
             if checkout_update.units is not MISSING:
                 units = checkout_update.units
-            else:
+            elif previous_units is not None and not is_unit_count_locked:
                 # Preserve the existing unit count across a product switch,
-                # clamped to both the new product's and the checkout's bounds.
-                minimum_units = max(
-                    unit_price.get_minimum_purchasable_units(), checkout.min_units or 0
-                )
-                units = max(previous_units or minimum_units, minimum_units)
-                for maximum_units in (
-                    unit_price.get_maximum_units(),
-                    checkout.max_units,
-                ):
-                    if maximum_units is not None:
-                        units = min(units, maximum_units)
+                # clamped to the new product's own bounds.
+                units = max(previous_units, unit_price.get_minimum_purchasable_units())
+                maximum_units = unit_price.get_maximum_units()
+                if maximum_units is not None:
+                    units = min(units, maximum_units)
+            else:
+                units = previous_units or unit_price.get_minimum_purchasable_units()
             validate_unit_limits(
                 unit_price,
                 units,

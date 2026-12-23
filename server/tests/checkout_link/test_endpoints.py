@@ -467,7 +467,7 @@ class TestRedirect:
 
         response = await client.get(
             f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
-            params={"seats": "7", "min_seats": "5", "max_seats": "10"},
+            params={"seats": "7"},
         )
 
         assert response.status_code == 307
@@ -478,7 +478,7 @@ class TestRedirect:
             location.path.rsplit("/", 1)[-1]
         )
         assert checkout is not None
-        assert (checkout.seats, checkout.min_seats, checkout.max_seats) == (7, 5, 10)
+        assert checkout.seats == 7
 
     async def test_units(
         self,
@@ -494,7 +494,7 @@ class TestRedirect:
 
         response = await client.get(
             f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
-            params={"units": "7", "min_units": "5", "max_units": "10"},
+            params={"units": "7"},
         )
 
         assert response.status_code == 307
@@ -505,7 +505,7 @@ class TestRedirect:
             location.path.rsplit("/", 1)[-1]
         )
         assert checkout is not None
-        assert (checkout.units, checkout.min_units, checkout.max_units) == (7, 5, 10)
+        assert checkout.units == 7
 
     @pytest.mark.parametrize("product_id", ["", "   "])
     async def test_empty_product_id(

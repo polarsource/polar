@@ -26,12 +26,15 @@ from polar.models import (
     Event,
     Meter,
     Organization,
+    PaymentMethod,
     Product,
     Subscription,
 )
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.subscription import SubscriptionStatus
+from polar.order.repository import OrderRepository
+from polar.order.service import order as order_service
 from polar.postgres import AsyncSession
 from polar.product.guard import (
     is_fixed_price,
@@ -41,6 +44,7 @@ from polar.product.tiers import SeatTierType
 from polar.subscription.repository import SubscriptionUpdateRepository
 from polar.subscription.service import SubscriptionUpdateContext
 from polar.subscription.service import subscription as subscription_service
+from polar.subscription.update import generate_subscription_update
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.events import get_all_by_name
 from tests.fixtures.random_objects import (
@@ -49,6 +53,7 @@ from tests.fixtures.random_objects import (
     create_product,
     create_product_fixed_and_seat,
     create_product_price_fixed,
+    create_product_unit_based,
     create_subscription,
     create_subscription_with_seats,
     create_trialing_subscription,
@@ -75,7 +80,7 @@ GRADUATED_SEAT_TIERS: list[dict[str, object]] = [
 # - ✅ Tests a customer with multiple subscriptions
 # - ✅ Tests multiple switches within a cycle
 # - ✅ Tests switch from yearly to monthly
-# - Tests switch from a subscription where a discount is applied
+# - ✅ Tests switch from a subscription where a discount is applied
 #    - Once
 #    - For 3 months
 #    - In perpetuity
@@ -1374,6 +1379,335 @@ class TestUpdateProductProrations:
             assert billing_entries[1].amount == expected_debit
             assert billing_entries[1].currency == new_price.price_currency
             # fmt: on
+
+
+@pytest.mark.anyio
+class TestDiscountExpiryOnUpdate:
+    # July 2 is exactly halfway through the 2024 calendar year.
+    period_start = datetime(2024, 1, 1, tzinfo=UTC)
+    change_time = datetime(2024, 7, 2, tzinfo=UTC)
+
+    @pytest.fixture(autouse=True)
+    def mock_payment(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(order_service, "trigger_payment")
+
+    @pytest.mark.parametrize(
+        (
+            "behavior",
+            "interval",
+            "duration",
+            "months",
+            "expected_lines",
+            "keeps_discount",
+        ),
+        [
+            pytest.param(
+                SubscriptionProrationBehavior.reset,
+                YEAR,
+                DiscountDuration.repeating,
+                3,
+                [400_00],
+                False,
+                id="expired-reset",
+            ),
+            pytest.param(
+                SubscriptionProrationBehavior.prorate,
+                MONTH,
+                DiscountDuration.repeating,
+                3,
+                [-50_00, 400_00],
+                False,
+                id="expired-interval-change",
+            ),
+            pytest.param(
+                SubscriptionProrationBehavior.invoice,
+                YEAR,
+                DiscountDuration.repeating,
+                3,
+                [-50_00, 100_00],
+                True,
+                id="same-cycle",
+            ),
+            pytest.param(
+                SubscriptionProrationBehavior.reset,
+                YEAR,
+                DiscountDuration.repeating,
+                9,
+                [200_00],
+                True,
+                id="active-reset",
+            ),
+            pytest.param(
+                SubscriptionProrationBehavior.reset,
+                YEAR,
+                DiscountDuration.forever,
+                None,
+                [200_00],
+                True,
+                id="forever",
+            ),
+            pytest.param(
+                SubscriptionProrationBehavior.reset,
+                YEAR,
+                DiscountDuration.once,
+                None,
+                [400_00],
+                False,
+                id="once-used",
+            ),
+        ],
+    )
+    @time_machine.travel(change_time, tick=False)
+    async def test_product_change(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        payment_method: PaymentMethod,
+        behavior: SubscriptionProrationBehavior,
+        interval: SubscriptionRecurringInterval,
+        duration: DiscountDuration,
+        months: int | None,
+        expected_lines: list[int],
+        keeps_discount: bool,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=YEAR,
+            prices=[(200_00, "usd")],
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=interval,
+            prices=[(400_00, "usd")],
+        )
+        discount = await create_discount(
+            save_fixture,
+            organization=organization,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=duration,
+            duration_in_months=months,
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            current_period_start=self.period_start,
+            discount=discount,
+        )
+
+        preview = await subscription_service.calculate_change_preview(
+            session,
+            subscription,
+            product_id=new_product.id,
+            proration_behavior=behavior,
+        )
+        assert subscription.discount_id == discount.id
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update_product(
+                session,
+                ctx,
+                subscription,
+                product_id=new_product.id,
+                proration_behavior=behavior,
+            )
+
+        entries = await BillingEntryRepository.from_session(
+            session
+        ).get_all_by_subscription(subscription.id)
+        amounts = []
+        for entry in entries:
+            assert entry.amount is not None
+            amounts.append(
+                -entry.amount
+                if entry.direction == BillingEntryDirection.credit
+                else entry.amount
+            )
+        assert sorted(amounts) == expected_lines
+        assert sorted(line.amount for line in preview.prorations) == expected_lines
+        (order,) = await OrderRepository.from_session(session).get_all_by_subscription(
+            subscription.id
+        )
+        assert order.total_amount == preview.total_amount == sum(expected_lines)
+        expected_discount_id = discount.id if keeps_discount else None
+        assert order.discount_id == subscription.discount_id == expected_discount_id
+        assert subscription.amount == (200_00 if keeps_discount else 400_00)
+        assert subscription.discount_applied_at == (
+            self.period_start if keeps_discount else None
+        )
+
+    @time_machine.travel(change_time, tick=False)
+    async def test_reset_with_replacement_discount(
+        self,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        original = await create_discount(
+            save_fixture,
+            organization=organization,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.once,
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            discount=original,
+            current_period_start=datetime(2024, 7, 1, tzinfo=UTC),
+        )
+        replacement = await create_discount(
+            save_fixture,
+            organization=organization,
+            type=DiscountType.percentage,
+            basis_points=2500,
+            duration=DiscountDuration.once,
+        )
+        new_product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=YEAR,
+            prices=[(400_00, "usd")],
+        )
+
+        update, entries = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.reset,
+            product=new_product,
+            discount=replacement,
+        )
+
+        assert update.after_update_discount == replacement
+        assert [entry.amount for entry in entries] == [300_00]
+
+    @time_machine.travel(change_time, tick=False)
+    async def test_scheduled_change_leaves_expiry_to_renewal(
+        self,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            organization=organization,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.repeating,
+            duration_in_months=3,
+        )
+        annual = await create_product(
+            save_fixture, organization=organization, recurring_interval=YEAR
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=annual,
+            customer=customer,
+            discount=discount,
+            current_period_start=self.period_start,
+        )
+
+        update, _ = generate_subscription_update(
+            subscription,
+            SubscriptionProrationBehavior.next_period,
+            product=product,
+        )
+
+        assert not update.discount_unset
+        assert subscription.discount == discount
+
+    @pytest.mark.parametrize("quantity", ["seats", "units"])
+    @pytest.mark.parametrize(
+        ("behavior", "months", "expected_amount", "keeps_discount"),
+        [
+            (SubscriptionProrationBehavior.reset, 3, 40_00, False),
+            (SubscriptionProrationBehavior.reset, 9, 20_00, True),
+            (SubscriptionProrationBehavior.invoice, 3, 5_00, True),
+        ],
+    )
+    @time_machine.travel(change_time, tick=False)
+    async def test_quantity_change(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        payment_method: PaymentMethod,
+        quantity: str,
+        behavior: SubscriptionProrationBehavior,
+        months: int,
+        expected_amount: int,
+        keeps_discount: bool,
+    ) -> None:
+        if quantity == "seats":
+            product = await create_product_fixed_and_seat(
+                save_fixture,
+                organization=organization,
+                recurring_interval=YEAR,
+                fixed_amount=10_00,
+                price_per_seat=10_00,
+            )
+        else:
+            product = await create_product_unit_based(
+                save_fixture,
+                organization=organization,
+                recurring_interval=YEAR,
+                price_per_unit=10_00,
+            )
+        discount = await create_discount(
+            save_fixture,
+            organization=organization,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.repeating,
+            duration_in_months=months,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            status=SubscriptionStatus.active,
+            current_period_start=self.period_start,
+            discount=discount,
+            seats=2 if quantity == "seats" else None,
+            units=2 if quantity == "units" else None,
+        )
+
+        preview = await subscription_service.calculate_change_preview(
+            session,
+            subscription,
+            seats=4 if quantity == "seats" else None,
+            units=4 if quantity == "units" else None,
+            proration_behavior=behavior,
+        )
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            if quantity == "seats":
+                await subscription_service.update_seats(
+                    session, ctx, subscription, seats=4, proration_behavior=behavior
+                )
+            else:
+                await subscription_service.update_units(
+                    session, ctx, subscription, units=4, proration_behavior=behavior
+                )
+
+        (order,) = await OrderRepository.from_session(session).get_all_by_subscription(
+            subscription.id
+        )
+        assert order.total_amount == preview.total_amount == expected_amount
+        expected_discount_id = discount.id if keeps_discount else None
+        assert order.discount_id == subscription.discount_id == expected_discount_id
 
 
 @pytest.mark.anyio

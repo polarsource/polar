@@ -166,7 +166,7 @@ export const CustomerMetricsOverview = ({
                 {isLoading ? (
                   <Spinner />
                 ) : (
-                  <Text color="muted">No data available</Text>
+                  <Text color="muted">Could not load metrics</Text>
                 )}
               </Box>
             )}

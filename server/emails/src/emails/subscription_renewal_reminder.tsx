@@ -68,9 +68,9 @@ SubscriptionRenewalReminder.PreviewProps = {
   subscription: {
     id: '12345',
     status: 'active',
-    amount: 2000,
+    amount: 20000,
     currency: 'usd',
-    recurring_interval: 'month',
+    recurring_interval: 'year',
     recurring_interval_count: 1,
     current_period_end: '2026-04-15T10:30:00Z',
     trial_end: null,

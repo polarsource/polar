@@ -1,20 +1,61 @@
 'use client'
 
-import { BenefitGrantAction } from '@/components/Benefit/BenefitGrantAction'
+import { BenefitGrantActionMenu } from '@/components/Benefit/BenefitGrantAction'
 import { BenefitGrantStatus } from '@/components/Benefit/BenefitGrantStatus'
 import { benefitsDisplayNames } from '@/components/Benefit/utils'
+import { EventTimestamp } from '@/components/Events/EventTimestamp'
+import {
+  type CondensedTableColumn,
+  CondensedTableEmpty,
+} from '@/components/Shared/CondensedTable'
+import { EntityLink } from '@/components/Shared/EntityLink'
+import {
+  AMOUNT,
+  DATE,
+  LIMIT,
+  SectionTable,
+  STATUS,
+} from '@/components/Shared/SectionTable'
 import { useHasPermission } from '@/hooks/permissions'
 import { useBenefitGrants } from '@/hooks/queries'
 import { schemas } from '@polar-sh/client'
-import { Button, DataTable, Text, Truncated } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
-import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
-import Link from 'next/link'
+import { Text } from '@polar-sh/orbit'
+import { Gift } from '@polar-sh/orbit/icons'
+import { useState } from 'react'
 import { GrantBenefitModal } from './GrantBenefitModal'
+
+type Grant = schemas['BenefitGrant']
 
 interface CustomerBenefitGrantsTableProps {
   organization: schemas['Organization']
   customer: schemas['Customer']
+}
+
+const BenefitCell = ({
+  organization,
+  grant,
+}: {
+  organization: schemas['Organization']
+  grant: Grant
+}) => {
+  if (grant.benefit.is_deleted) {
+    return <Text truncate>{grant.benefit.description}</Text>
+  }
+  const licenseKeyId =
+    grant.benefit.type === 'license_keys' &&
+    'license_key_id' in grant.properties
+      ? grant.properties.license_key_id
+      : undefined
+  const href = `/dashboard/${organization.slug}/products/benefits/${grant.benefit.id}`
+  return (
+    <EntityLink
+      kind="benefit"
+      secondary={benefitsDisplayNames[grant.benefit.type]}
+      href={licenseKeyId ? `${href}?license_key_id=${licenseKeyId}` : href}
+    >
+      {grant.benefit.description}
+    </EntityLink>
+  )
 }
 
 export const CustomerBenefitGrantsTable = ({
@@ -25,120 +66,97 @@ export const CustomerBenefitGrantsTable = ({
     organization.id,
     'customers:manage',
   )
-  const { data: benefitGrants, isLoading } = useBenefitGrants(
+  const [page, setPage] = useState(1)
+  const { data, isLoading, isError } = useBenefitGrants(
     customer.organization_id,
     {
       customer_id: [customer.id],
-      limit: 999,
+      page,
+      limit: LIMIT,
       sorting: ['-granted_at'],
     },
   )
 
-  return (
-    <Box flexDirection="column" rowGap="l">
-      <Box alignItems="center" justifyContent="between" columnGap="m">
-        <Text variant="heading-xxs" as="h3">
-          Benefit Grants
-        </Text>
-        {canManageCustomers && <GrantBenefitModal customer={customer} />}
-      </Box>
-      <DataTable
-        data={benefitGrants?.items ?? []}
-        columns={[
+  const columns: CondensedTableColumn<Grant>[] = [
+    {
+      id: 'benefit',
+      header: 'Benefit',
+      meta: { grow: 2, minWidth: 150, skeleton: [180, 140] },
+      cell: ({ row }) => (
+        <BenefitCell organization={organization} grant={row.original} />
+      ),
+    },
+    ...(customer.type === 'team'
+      ? [
           {
-            header: 'Benefit Name',
-            accessorKey: 'benefit.description',
-            cell: ({ row: { original } }) => (
-              <Box flexDirection="column" rowGap="xs" minWidth={0}>
-                <Truncated>
-                  <Text as="span">{original.benefit.description}</Text>
-                </Truncated>
-                <Text as="span" variant="caption" color="muted">
-                  {benefitsDisplayNames[original.benefit.type]}
-                </Text>
-              </Box>
-            ),
-          },
-          ...(customer.type === 'team'
-            ? [
-                {
-                  header: 'Member',
-                  accessorKey: 'member.email',
-                  cell: ({
-                    row,
-                  }: {
-                    row: { original: schemas['BenefitGrant'] }
-                  }) => (
-                    <Truncated>{row.original.member?.email ?? '—'}</Truncated>
-                  ),
-                },
-              ]
-            : []),
-          {
-            header: 'Status',
-            accessorKey: 'status',
+            id: 'member',
+            header: 'Member',
+            meta: { grow: 1, minWidth: 80, skeleton: [96] },
             cell: ({ row: { original: grant } }) => (
-              <BenefitGrantStatus grant={grant} />
+              <Text
+                truncate
+                color={grant.member ? undefined : 'muted'}
+                title={grant.member?.email}
+              >
+                {grant.member ? grant.member.name || grant.member.email : '—'}
+              </Text>
             ),
-          },
-          {
-            header: 'Granted At',
-            accessorKey: 'granted_at',
-            cell: ({ row: { original } }) =>
-              original.granted_at ? (
-                <FormattedDateTime datetime={original.granted_at} />
-              ) : (
-                <span>—</span>
-              ),
-          },
-          {
-            header: 'Revoked At',
-            accessorKey: 'revoked_at',
-            cell: ({ row: { original } }) => {
-              const revokedAt =
-                original.manually_revoked_at ?? original.revoked_at
-              return revokedAt ? (
-                <FormattedDateTime datetime={revokedAt} />
-              ) : (
-                <Text as="span" color="disabled">
-                  —
-                </Text>
-              )
-            },
-          },
-          {
-            header: '',
-            accessorKey: 'benefit_action',
-            size: 240,
-            cell: ({ row: { original } }) => {
-              const licenseKeyId =
-                original.benefit.type === 'license_keys' &&
-                'license_key_id' in original.properties
-                  ? original.properties.license_key_id
-                  : undefined
-              const href = licenseKeyId
-                ? `/dashboard/${organization.slug}/products/benefits/${original.benefit.id}?license_key_id=${licenseKeyId}`
-                : `/dashboard/${organization.slug}/products/benefits/${original.benefit.id}`
-              return (
-                <Box justifyContent="end" columnGap="s">
-                  {!original.benefit.is_deleted && (
-                    <Link href={href}>
-                      <Button variant="secondary" size="sm">
-                        View Benefit
-                      </Button>
-                    </Link>
-                  )}
-                  {canManageCustomers && (
-                    <BenefitGrantAction grant={original} />
-                  )}
-                </Box>
-              )
-            },
-          },
-        ]}
-        isLoading={isLoading}
-        className="text-sm"
-      />
-    </Box>
+          } satisfies CondensedTableColumn<Grant>,
+        ]
+      : []),
+    {
+      id: 'status',
+      header: 'Status',
+      meta: { ...STATUS, width: 156, skeleton: [64] },
+      cell: ({ row }) => <BenefitGrantStatus grant={row.original} />,
+    },
+    {
+      id: 'date',
+      header: 'Date',
+      meta: { ...DATE, skeleton: [88] },
+      cell: ({ row: { original: grant } }) => {
+        const date =
+          grant.manually_revoked_at ?? grant.revoked_at ?? grant.granted_at
+        return date ? (
+          <EventTimestamp timestamp={date} focusable={false} />
+        ) : (
+          <Text color="muted">—</Text>
+        )
+      },
+    },
+    {
+      id: 'actions',
+      header: '',
+      meta: AMOUNT,
+      cell: ({ row }) =>
+        canManageCustomers && <BenefitGrantActionMenu grant={row.original} />,
+    },
+  ]
+
+  return (
+    <SectionTable
+      title="Benefits"
+      aside={canManageCustomers && <GrantBenefitModal customer={customer} />}
+      columns={columns}
+      rows={data?.items ?? []}
+      getRowId={(grant) => grant.id}
+      isLoading={isLoading}
+      pagination={{
+        page,
+        totalPages: data?.pagination.max_page ?? page,
+        onPageChange: setPage,
+      }}
+      empty={
+        isError ? (
+          <CondensedTableEmpty icon={Gift} title="Benefits failed to load" />
+        ) : (
+          <CondensedTableEmpty
+            icon={Gift}
+            title="No benefits yet"
+            description="They come with products, or you can grant one yourself."
+          />
+        )
+      }
+    />
   )
 }

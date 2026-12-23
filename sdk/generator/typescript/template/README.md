@@ -320,6 +320,11 @@ Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redi
 supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
 or a full Redis does not drop events Polar hasn't received.
 
+After a failover, the SDK reconnects at the same address. Redis replicates asynchronously: an event
+tracked just before the primary fails can be lost if the replica had not copied it and Polar had not
+received it. On an `ioredis` client you pass yourself, set `reconnectOnError` to reconnect on
+`READONLY`.
+
 ```typescript
 import { outpost } from "@polar-sh/sdk/outpost";
 
@@ -340,13 +345,13 @@ retry on a new connection. Redis may still hold the event: track it again with t
 Call `await actor.warmup()` to warm the customer's state across all configured Outpost
 reducers before reading a meter.
 
-Check webhook requests with `polar.validateEvent()`. A `customer.state_changed` then
+Check webhook requests with `polar.validateWebhook()`. A `customer.state_changed` then
 updates the customer's benefits and meter credits in Outpost at once, rather than at the
 next pull, up to 30 seconds later. The webhook endpoint and the `polar` client must use API
 version 2027-01 or later. While Redis is out of reach, the pull catches up.
 
 ```typescript
-const event = await polar.validateEvent(body, headers, webhookSecret);
+const event = await polar.validateWebhook(body, headers, webhookSecret);
 ```
 
 ### Choose a queue

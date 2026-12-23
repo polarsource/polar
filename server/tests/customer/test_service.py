@@ -2055,7 +2055,18 @@ class TestGetEmailRecipients:
         )
         assert recipients == [user.email]
 
-    async def test_sandbox_allows_aliased_recipient(
+    @pytest.mark.parametrize(
+        ("member_email", "recipient", "allowed"),
+        [
+            ("member@example.com", "member+sandbox@example.com", True),
+            ("first.last@googlemail.com", "firstlast+sandbox@gmail.com", True),
+            ("firstlast@gmail.com", "first.last+sandbox@googlemail.com", True),
+            ("first-last@proton.me", "first_last+sandbox@proton.me", True),
+            ("first.last@example.com", "firstlast@example.com", False),
+            ("firstlast@proton.me", "firstlast@pm.me", False),
+        ],
+    )
+    async def test_sandbox_matches_recipient_mailbox(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -2063,20 +2074,21 @@ class TestGetEmailRecipients:
         organization: Organization,
         user: User,
         user_organization: UserOrganization,
+        member_email: str,
+        recipient: str,
+        allowed: bool,
     ) -> None:
         mocker.patch("polar.customer.service.settings.is_sandbox", return_value=True)
 
-        # The customer email uses a `+alias` suffix that should be unaliased
-        # before comparing against organization members.
-        local, _, domain = user.email.partition("@")
-        aliased_email = f"{local}+sandbox@{domain}"
+        user.email = member_email
+        await save_fixture(user)
         member_customer = await create_customer(
             save_fixture,
             organization=organization,
-            email=aliased_email,
+            email=recipient,
         )
 
         recipients = await customer_service.get_email_recipients(
             session, member_customer
         )
-        assert recipients == [aliased_email]
+        assert recipients == ([recipient] if allowed else [])

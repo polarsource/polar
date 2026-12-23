@@ -96,6 +96,7 @@ from polar.models import (
     Checkout,
     Customer,
     Discount,
+    Event,
     Meter,
     Order,
     OrderItem,
@@ -1463,11 +1464,7 @@ class SubscriptionService:
                     SubscriptionUpdateRepository.from_session(session)
                 )
                 # Check before apply_update() changes subscription.product
-                pending_update_resets_cycle = (
-                    pending_update.is_interval_changed()
-                    or pending_update.proration_behavior
-                    == SubscriptionProrationBehavior.reset
-                )
+                pending_update_resets_cycle = pending_update.resets_cycle()
                 try:
                     pending_update.apply_update()
                 except NoPricesForCurrencies:
@@ -2633,6 +2630,35 @@ class SubscriptionService:
         if seats < assigned_count:
             raise SeatsAlreadyAssigned(subscription, assigned_count, seats)
 
+    def _apply_immediate_update(
+        self,
+        session: AsyncSession,
+        update: SubscriptionUpdateModel,
+        billing_entries: Sequence[BillingEntry],
+        event: Event,
+    ) -> Subscription:
+        resets_cycle = update.resets_cycle()
+        subscription = update.apply_update()
+        if subscription.trialing:
+            return subscription
+
+        for entry in billing_entries:
+            entry.event = event
+            session.add(entry)
+
+        if (
+            resets_cycle
+            and subscription.discount is not None
+            and subscription.discount_applied_at is None
+            and any(
+                entry.direction == BillingEntryDirection.debit and entry.discount_amount
+                for entry in billing_entries
+            )
+        ):
+            subscription.discount_applied_at = subscription.current_period_start
+
+        return subscription
+
     async def update_product(
         self,
         session: AsyncSession,
@@ -2734,18 +2760,14 @@ class SubscriptionService:
                 )
                 subscription.pending_update = None
 
-                # Skip proration for trialing subscriptions - no billing during trial
-                if not was_trialing:
-                    for entry in billing_entries:
-                        entry.event = event
-                        session.add(entry)
-
                 effective_proration_behavior = (
                     subscription_update.get_effective_proration_behavior()
                 )
                 ctx.set_previous_product(previous_product)
                 await subscription_update_repository.create(subscription_update)
-                subscription = subscription_update.apply_update()
+                subscription = self._apply_immediate_update(
+                    session, subscription_update, billing_entries, event
+                )
                 if was_trialing:
                     if ends_trial:
                         # End the trial immediately - cycle() below will transition
@@ -3235,13 +3257,9 @@ class SubscriptionService:
                 )
                 subscription.pending_update = None
 
-            # Skip proration for trialing subscriptions - no billing during trial
-            if not subscription.trialing:
-                for entry in billing_entries:
-                    entry.event = event
-                    session.add(entry)
-
-            subscription = subscription_update.apply_update()
+            subscription = self._apply_immediate_update(
+                session, subscription_update, billing_entries, event
+            )
             session.add(subscription)
             await session.flush()
 
@@ -3357,13 +3375,9 @@ class SubscriptionService:
                 )
                 subscription.pending_update = None
 
-            # Skip proration for trialing subscriptions - no billing during trial
-            if not subscription.trialing:
-                for entry in billing_entries:
-                    entry.event = event
-                    session.add(entry)
-
-            subscription = subscription_update.apply_update()
+            subscription = self._apply_immediate_update(
+                session, subscription_update, billing_entries, event
+            )
             session.add(subscription)
             await session.flush()
 

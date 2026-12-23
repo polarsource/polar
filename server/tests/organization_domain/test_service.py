@@ -1,10 +1,18 @@
 import dns.exception
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.config import settings
 from polar.kit.utils import utc_now
-from polar.models import Organization, OrganizationDomain, User
+from polar.models import (
+    Notification,
+    NotificationEvent,
+    Organization,
+    OrganizationDomain,
+    User,
+    UserOrganization,
+)
 from polar.models.organization import OrganizationStatus
 from polar.models.user_organization import OrganizationRole
 from polar.organization_domain.service import (
@@ -103,6 +111,45 @@ class TestReverify:
                 "record_value": "TOKEN",
             },
         )
+
+    async def test_verification_lost_again_notifies_again(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        mocker.patch("polar.organization_domain.service.enqueue_job")
+        lookup_txt_mock = mocker.patch(
+            "polar.organization_domain.service._lookup_txt", return_value=set()
+        )
+        domain = OrganizationDomain(
+            organization=organization,
+            domain="acme.com",
+            verification_record_value="TOKEN",
+            verified_at=utc_now(),
+        )
+        await save_fixture(domain)
+
+        sent = []
+        keys = set()
+        for records in (set(), set(), {"TOKEN"}, set()):
+            lookup_txt_mock.return_value = records
+            await save_fixture(organization)
+            [domain] = await organization_domain_service.reverify(session, organization)
+            sent.append(len(await deliver_emails()))
+            if domain.verification_lost_at is not None:
+                keys.add(f"{domain.id}:{domain.verification_lost_at.isoformat()}")
+
+        assert sent == [1, 0, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {event.type for event in events} == {"domain_verification_lost"}
+        assert {event.dedup_key for event in events} == keys
+        assert {event.organization_id for event in events} == {organization.id}
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert inbox == [user_organization.user_id] * 2
 
     async def test_lookup_failure_keeps_verification(
         self,

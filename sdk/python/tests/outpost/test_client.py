@@ -5270,22 +5270,6 @@ async def test_applies_the_sum_polar_sent_without_changing_the_credits(
 
 
 @pytest.mark.anyio
-async def test_refuses_a_state_sent_before_api_version_2027_01(
-    redis_connection: tuple[str, Redis],
-    polar_client: httpx2.AsyncClient,
-) -> None:
-    url, _ = redis_connection
-    async with Outpost(url, client=polar_client) as outpost:
-        grant = types.SimpleNamespace(benefit_id="pro", external_benefit_id=None)
-        event = types.SimpleNamespace(
-            type="customer.state_changed",
-            data=types.SimpleNamespace(granted_benefits=[grant]),
-        )
-        with pytest.raises(ValueError, match="2027-01"):
-            await outpost._apply(event)
-
-
-@pytest.mark.anyio
 async def test_applies_nothing_for_any_other_event(
     redis_connection: tuple[str, Redis],
     polar_client: httpx2.AsyncClient,

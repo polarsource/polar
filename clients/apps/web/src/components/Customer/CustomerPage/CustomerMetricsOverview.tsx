@@ -12,7 +12,7 @@ import {
   getTimestampFormatter,
 } from '@/utils/metrics'
 import { schemas } from '@polar-sh/client'
-import { Modal, Text } from '@polar-sh/orbit'
+import { Modal, Spinner, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight, Download } from '@polar-sh/orbit/icons'
 import { useState } from 'react'
@@ -67,7 +67,7 @@ export const CustomerMetricsOverview = ({
   dateRange,
   interval,
 }: CustomerMetricsOverviewProps) => {
-  const { data: metricsData } = useMetrics({
+  const { data: metricsData, isLoading } = useMetrics({
     ...dateRange,
     interval,
     organization_id: organization.id,
@@ -153,7 +153,7 @@ export const CustomerMetricsOverview = ({
             )}
           </Box>
           <Box display="block" height={CHART_HEIGHT} minWidth={0}>
-            {data && selectedMetric && (
+            {data && selectedMetric ? (
               <MetricChart
                 data={data.periods}
                 interval={interval}
@@ -161,6 +161,14 @@ export const CustomerMetricsOverview = ({
                 height={CHART_HEIGHT}
                 onDataIndexHover={setHoveredIndex}
               />
+            ) : (
+              <Box height="100%" alignItems="center" justifyContent="center">
+                {isLoading ? (
+                  <Spinner />
+                ) : (
+                  <Text color="muted">No data available</Text>
+                )}
+              </Box>
             )}
           </Box>
         </Box>

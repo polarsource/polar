@@ -94,16 +94,10 @@ class TestList:
         customer_meter_match = CustomerMeter(
             customer=customer,
             meter=meter_match,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         customer_meter_no_match = CustomerMeter(
             customer=customer,
             meter=meter_no_match,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         await save_fixture(customer_meter_match)
         await save_fixture(customer_meter_no_match)
@@ -171,16 +165,10 @@ class TestList:
         customer_meter_with = CustomerMeter(
             customer=customer,
             meter=meter_with_percent,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         customer_meter_without = CustomerMeter(
             customer=customer,
             meter=meter_without_percent,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         await save_fixture(customer_meter_with)
         await save_fixture(customer_meter_without)
@@ -248,16 +236,10 @@ class TestList:
         customer_meter_with = CustomerMeter(
             customer=customer,
             meter=meter_with_underscore,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         customer_meter_without = CustomerMeter(
             customer=customer,
             meter=meter_without_underscore,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         await save_fixture(customer_meter_with)
         await save_fixture(customer_meter_without)
@@ -314,9 +296,9 @@ class TestList:
         )
         bucket_start = get_reducer_bucket_start(utc_now() - timedelta(hours=2))
         bucket_end = bucket_start + REDUCER_BUCKET_SIZE
-        for meter, stored_consumed, bucket_consumed in [
-            (meter_low, Decimal(999), Decimal(10)),
-            (meter_high, Decimal(1), Decimal(50)),
+        for meter, bucket_consumed in [
+            (meter_low, Decimal(10)),
+            (meter_high, Decimal(50)),
         ]:
             await save_fixture(
                 SubscriptionMeter(subscription=subscription, meter=meter)
@@ -325,9 +307,6 @@ class TestList:
                 CustomerMeter(
                     customer=customer,
                     meter=meter,
-                    consumed_units=stored_consumed,
-                    credited_units=Decimal(0),
-                    balance=-stored_consumed,
                 )
             )
             usage_reducer = await ReducerRepository.from_session(

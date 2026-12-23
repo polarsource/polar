@@ -1098,10 +1098,6 @@ class CustomerService:
         )
 
         state = _CustomerStateAdapter.validate_python(customer, from_attributes=True)
-        for meter in state.active_meters:
-            meter.consumed_units = 0.0
-            meter.credited_units = 0.0
-            meter.balance = 0.0
 
         # Cached with zeroed units: live reducer units are applied on every read.
         # Every API version reads this cache, so it keeps the fields of all of them.

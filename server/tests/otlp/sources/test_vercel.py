@@ -5,7 +5,9 @@ from typing import Any
 
 import pytest
 
+from polar.otlp.decoder import OTLPEncoding, decode_spans
 from polar.otlp.mapper import MappedSpans, SkipReason
+from polar.otlp.sources.vercel import map_span
 from tests.otlp.helpers import (
     load,
     map_event,
@@ -113,12 +115,10 @@ class TestMapSpan:
         ],
     )
     def test_tags(self, tags: str, expected: dict[str, Any]) -> None:
-        event = map_event(
-            request_with({"vercel.ai_gateway.tags": {"stringValue": tags}})
-        )
+        payload = request_with({"vercel.ai_gateway.tags": {"stringValue": tags}})
+        [span] = decode_spans(json.dumps(payload).encode(), OTLPEncoding.json)
 
-        assert {
-            key: value
-            for key, value in metadata(event).items()
-            if key not in ("gateway", "_cost", "_llm")
-        } == expected
+        request = map_span(span)
+
+        assert request is not None
+        assert request.metadata == expected

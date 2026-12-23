@@ -18,8 +18,8 @@
               "endTimeUnixNano": "1796163904689000000",
               "attributes": [
                 {"key": "vercel.ai_gateway.generation.id", "value": {"stringValue": "gen_example_1"}},
-                {"key": "vercel.ai_gateway.user.id", "value": {"stringValue": "customer_123"}},
-                {"key": "vercel.ai_gateway.tags", "value": {"stringValue": "[\"feature:chat\", \"env:development\"]"}},
+                {"key": "vercel.ai_gateway.user.id", "value": {"stringValue": "user_456"}},
+                {"key": "vercel.ai_gateway.tags", "value": {"stringValue": "[\"polar_external_customer_id:customer_123\", \"feature:chat\", \"env:development\"]"}},
                 {"key": "gen_ai.operation.name", "value": {"stringValue": "chat"}},
                 {"key": "gen_ai.provider.name", "value": {"stringValue": "openai"}},
                 {"key": "gen_ai.request.model", "value": {"stringValue": "openai/gpt-5.4-nano"}},

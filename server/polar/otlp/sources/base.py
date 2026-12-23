@@ -19,7 +19,6 @@ class GatewayRequest(Schema):
     gateway: Gateway
     id: str | None
     timestamp: datetime
-    external_customer_id: AttributeValue | None
     cost: Annotated[Decimal, Field(ge=0)] | None
     cost_currency: str = "usd"
     vendor: str | None

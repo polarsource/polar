@@ -30,7 +30,6 @@ def map_span(span: Span) -> GatewayRequest | None:
             "gateway": Gateway.vercel,
             "id": generation_id,
             "timestamp": span.ended_at,
-            "external_customer_id": attributes.get("vercel.ai_gateway.user.id"),
             "cost": attributes.get(f"vercel.ai_gateway.cost.{cost}"),
             "cost_currency": attributes.get(
                 f"vercel.ai_gateway.cost.{currency}", "usd"

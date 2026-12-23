@@ -20,6 +20,7 @@ log: Logger = structlog.get_logger()
 DEFAULT_EVENT_NAME = "ai_gateway_usage"
 NAME_KEY = "polar_event_name"
 EXTERNAL_CUSTOMER_ID_KEY = "polar_external_customer_id"
+EXTERNAL_MEMBER_ID_KEY = "polar_external_member_id"
 
 _MAXIMUM_EVENT_NAME_LENGTH = 128
 _COST_PRECISION = Decimal("1e-12")
@@ -77,9 +78,7 @@ def _event(request: GatewayRequest) -> EventCreateExternalCustomer | SkipReason:
         return SkipReason.no_usage
     if request.cost is not None and request.cost_currency.lower() != "usd":
         return SkipReason.unsupported_currency
-    external_customer_id = _text(
-        request.metadata.get(EXTERNAL_CUSTOMER_ID_KEY)
-    ) or _text(request.external_customer_id)
+    external_customer_id = _text(request.metadata.get(EXTERNAL_CUSTOMER_ID_KEY))
     if not external_customer_id:
         return SkipReason.no_customer
     return EventCreateExternalCustomer.model_validate(
@@ -88,6 +87,7 @@ def _event(request: GatewayRequest) -> EventCreateExternalCustomer | SkipReason:
             "timestamp": request.timestamp,
             "external_id": f"{request.gateway}:{request.id}",
             "external_customer_id": external_customer_id,
+            "external_member_id": _text(request.metadata.get(EXTERNAL_MEMBER_ID_KEY)),
             "metadata": _metadata(request),
         }
     )
@@ -150,7 +150,7 @@ def _metadata(request: GatewayRequest) -> dict[str, Any]:
             not key
             or key.startswith("_")
             or key in metadata
-            or key in (NAME_KEY, EXTERNAL_CUSTOMER_ID_KEY)
+            or key in (NAME_KEY, EXTERNAL_CUSTOMER_ID_KEY, EXTERNAL_MEMBER_ID_KEY)
         ):
             continue
         try:

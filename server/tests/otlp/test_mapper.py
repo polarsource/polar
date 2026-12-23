@@ -35,13 +35,16 @@ def map_request(mocker: MockerFixture) -> Any:
             "gateway": Gateway.vercel,
             "id": "request_id",
             "timestamp": SPAN.ended_at,
-            "external_customer_id": "customer_123",
             "cost": "0.01",
             "vendor": "openai",
             "model": "gpt",
             "input_tokens": 100,
             "output_tokens": 20,
             **kwargs,
+            "metadata": {
+                "polar_external_customer_id": "customer_123",
+                **kwargs.get("metadata", {}),
+            },
         }
         mocker.patch(
             "polar.otlp.mapper._SOURCES",
@@ -65,7 +68,7 @@ def skipped(reason: SkipReason) -> MappedSpans:
 class TestMapSpans:
     def test_maps_the_other_requests_next_to_a_skipped_one(self) -> None:
         payload = with_attributes(
-            load("vercel/user_and_tags.request"), {"vercel.ai_gateway.user.id": None}
+            load("vercel/user_and_tags.request"), {"vercel.ai_gateway.tags": None}
         )
         payload["resourceSpans"] += with_attributes(
             load("vercel/user_and_tags.request"),
@@ -148,12 +151,17 @@ class TestMapSpans:
     def test_polar_keys(self, map_request: Any) -> None:
         event = one(
             map_request(
-                metadata={"polar_event_name": "chat", "polar_external_customer_id": 42}
+                metadata={
+                    "polar_event_name": "chat",
+                    "polar_external_customer_id": 42,
+                    "polar_external_member_id": " member_7 ",
+                }
             )
         )
 
         assert event.name == "chat"
         assert event.external_customer_id == "42"
+        assert event.external_member_id == "member_7"
         assert event.external_id == "vercel:request_id"
         assert not [key for key in metadata(event) if key.startswith("polar_")]
 
@@ -164,23 +172,18 @@ class TestMapSpans:
         assert event.name == DEFAULT_EVENT_NAME
         assert "polar_event_name" not in metadata(event)
 
-    @pytest.mark.parametrize("customer", [42, " 42 "])
-    def test_reads_the_gateway_customer_as_text(
+    @pytest.mark.parametrize("customer", ["", "  ", True])
+    def test_skips_a_request_without_a_customer(
         self, customer: Any, map_request: Any
     ) -> None:
-        event = one(map_request(external_customer_id=customer))
+        result = map_request(metadata={"polar_external_customer_id": customer})
 
-        assert event.external_customer_id == "42"
+        assert result == skipped(SkipReason.no_customer)
 
-    @pytest.mark.parametrize("customer", ["", "  ", True])
-    def test_invalid_customer(self, customer: Any, map_request: Any) -> None:
-        metadata = {"polar_external_customer_id": customer}
+    @pytest.mark.parametrize("member", ["  ", True])
+    def test_invalid_member(self, member: Any, map_request: Any) -> None:
+        event = one(map_request(metadata={"polar_external_member_id": member}))
 
-        event = one(map_request(metadata=metadata))
         assert event.external_customer_id == "customer_123"
-
-        for gateway_customer in (None, customer):
-            result = map_request(
-                metadata=metadata, external_customer_id=gateway_customer
-            )
-            assert result == skipped(SkipReason.no_customer)
+        assert event.external_member_id is None
+        assert "polar_external_member_id" not in metadata(event)

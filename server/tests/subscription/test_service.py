@@ -140,6 +140,7 @@ from tests.fixtures.random_objects import (
     create_active_subscription,
     create_benefit,
     create_benefit_grant,
+    create_billing_entry,
     create_canceled_subscription,
     create_checkout,
     create_customer,
@@ -9701,6 +9702,46 @@ async def test_send_renewal_reminder_email_upcoming_charge_organization_tax_beha
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("charge_before_tax", "sent"),
+    [
+        pytest.param(-500, False, id="net credit"),
+        pytest.param(0, False, id="zero"),
+        pytest.param(1, True, id="positive"),
+    ],
+)
+async def test_send_renewal_reminder_email_with_proration_credit(
+    charge_before_tax: int,
+    sent: bool,
+    enqueue_email_mock: MagicMock,
+    tax_mock: MagicMock,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    product: Product,
+    customer: Customer,
+) -> None:
+    customer.billing_address = Address(country=CountryAlpha2("FR"))
+    await save_fixture(customer)
+    subscription = await create_active_subscription(
+        save_fixture, product=product, customer=customer
+    )
+    await create_billing_entry(
+        save_fixture,
+        type=BillingEntryType.proration,
+        direction=BillingEntryDirection.credit,
+        customer=customer,
+        product_price=product.prices[0],
+        amount=subscription.amount - charge_before_tax,
+        currency=subscription.currency,
+        subscription=subscription,
+    )
+
+    await subscription_service.send_renewal_reminder_email(session, subscription)
+
+    assert enqueue_email_mock.called is sent
+
+
+@pytest.mark.anyio
 @pytest.mark.usefixtures("tax_mock")
 async def test_send_trial_conversion_reminder_email_formats_long_date(
     mocker: MockerFixture,
@@ -10134,6 +10175,73 @@ class TestSendTrialConversionReminderEmail:
         enqueue_email_mock.assert_called_once()
         email = enqueue_email_mock.call_args[0][0]
         assert isinstance(email, SubscriptionTrialPaymentMethodRequiredEmail)
+
+    async def test_net_credit_with_payment_method(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("FR"))
+        await save_fixture(customer)
+        payment_method = await create_payment_method(save_fixture, customer)
+        subscription = await create_trialing_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        await create_billing_entry(
+            save_fixture,
+            type=BillingEntryType.proration,
+            direction=BillingEntryDirection.credit,
+            customer=customer,
+            product_price=product.prices[0],
+            amount=subscription.amount + 500,
+            currency=subscription.currency,
+            subscription=subscription,
+        )
+
+        await subscription_service.send_trial_conversion_reminder_email(
+            session, subscription
+        )
+
+        enqueue_email_mock.assert_not_called()
+
+    async def test_net_credit_without_payment_method(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("FR"))
+        await save_fixture(customer)
+        subscription = await create_trialing_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        await create_billing_entry(
+            save_fixture,
+            type=BillingEntryType.proration,
+            direction=BillingEntryDirection.credit,
+            customer=customer,
+            product_price=product.prices[0],
+            amount=subscription.amount + 500,
+            currency=subscription.currency,
+            subscription=subscription,
+        )
+
+        await subscription_service.send_trial_conversion_reminder_email(
+            session, subscription
+        )
+
+        enqueue_email_mock.assert_called_once()
+        email = enqueue_email_mock.call_args[0][0]
+        assert isinstance(email, SubscriptionTrialPaymentMethodRequiredEmail)
+        assert email.props.upcoming_charge is None
 
     async def test_disabled_by_conversion_reminder_setting(
         self,

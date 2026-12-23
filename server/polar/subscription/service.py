@@ -5465,9 +5465,11 @@ class SubscriptionService:
 
         extra_context = dict(extra_context or {})
         if include_upcoming_charge:
-            extra_context["upcoming_charge"] = await self._get_upcoming_charge(
-                session, subscription
-            )
+            upcoming_charge = await self._get_upcoming_charge(session, subscription)
+            if upcoming_charge["amount"] > 0:
+                extra_context["upcoming_charge"] = upcoming_charge
+            elif template_name != "subscription_trial_payment_method_required":
+                return
         extra_context[
             "previous_billing_provider"
         ] = await previous_billing_provider_for_notice(

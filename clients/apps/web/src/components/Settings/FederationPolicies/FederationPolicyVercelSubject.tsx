@@ -1,13 +1,6 @@
 'use client'
 
-import {
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  Text,
-} from '@polar-sh/orbit'
+import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
 import {
@@ -20,15 +13,6 @@ import {
   parseVercelSubject,
 } from './federationPolicySubjects'
 
-const CUSTOM = 'custom'
-
-const ENVIRONMENTS: Record<string, string> = {
-  production: 'Production',
-  preview: 'Preview',
-  development: 'Development',
-  [CUSTOM]: 'Custom environment',
-}
-
 export const FederationPolicyVercelSubject = ({
   team,
   value,
@@ -38,18 +22,10 @@ export const FederationPolicyVercelSubject = ({
   value: string
   onChange: (subject: string) => void
 }) => {
-  const [fields, setFields] = useState(() => {
-    const saved = parseVercelSubject(value)
-    const environment = saved?.environment ?? 'production'
-    const isPreset = environment !== CUSTOM && environment in ENVIRONMENTS
-    return {
-      project: saved?.project ?? '',
-      choice: isPreset ? environment : CUSTOM,
-      slug: isPreset ? '' : environment,
-    }
-  })
-  const isCustom = fields.choice === CUSTOM
-  const environment = isCustom ? fields.slug : fields.choice
+  const [fields, setFields] = useState(
+    () =>
+      parseVercelSubject(value) ?? { project: '', environment: 'production' },
+  )
 
   const update = (next: Partial<typeof fields>) => {
     const merged = { ...fields, ...next }
@@ -58,8 +34,7 @@ export const FederationPolicyVercelSubject = ({
       buildVercelSubject({
         team,
         project: merged.project.trim(),
-        environment:
-          merged.choice === CUSTOM ? merged.slug.trim() : merged.choice,
+        environment: merged.environment.trim(),
       }),
     )
   }
@@ -78,41 +53,24 @@ export const FederationPolicyVercelSubject = ({
         }
         onChange={(project) => update({ project })}
       />
-      <Box flexDirection="column" gap="xs">
-        <Text variant="title">Environment</Text>
-        <Box gap="s" flexDirection={{ base: 'column', sm: 'row' }}>
-          <Select
-            value={fields.choice}
-            onValueChange={(choice) => update({ choice })}
-          >
-            <SelectTrigger aria-label="Environment">
-              {ENVIRONMENTS[fields.choice]}
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(ENVIRONMENTS).map(([choice, label]) => (
-                <SelectItem key={choice} value={choice}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {isCustom && (
-            <Input
-              aria-label="Environment slug"
-              value={fields.slug}
-              placeholder="staging"
-              onChange={(event) => update({ slug: event.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          )}
-        </Box>
-      </Box>
+      <LabeledInput
+        id="federation-policy-environment"
+        label="Environment"
+        value={fields.environment}
+        placeholder="production"
+        description={
+          <Text variant="caption" color="muted">
+            production, preview, development or the slug of a custom
+            environment.
+          </Text>
+        }
+        onChange={(environment) => update({ environment })}
+      />
       <SubjectPreview subject={value}>
         owner:{team}:project:
         <Placeholder value={fields.project} placeholder="project" />
         :environment:
-        <Placeholder value={environment} placeholder="slug" />
+        <Placeholder value={fields.environment} placeholder="environment" />
       </SubjectPreview>
     </Box>
   )

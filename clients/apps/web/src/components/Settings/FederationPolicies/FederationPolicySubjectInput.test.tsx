@@ -75,5 +75,5 @@ it('reads a saved Vercel subject with a custom environment', () => {
     />,
   )
   expect(screen.getByLabelText('Project')).toHaveValue('storefront')
-  expect(screen.getByLabelText('Environment slug')).toHaveValue('staging')
+  expect(screen.getByLabelText('Environment')).toHaveValue('staging')
 })

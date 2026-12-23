@@ -1300,54 +1300,47 @@ class CatalogService:
         current: CatalogMembers,
         members: CatalogMembers,
     ) -> builtins.list[Product]:
-        """Make the draft's products grant the draft's benefits, like config
-        does: a live product granting a benefit the draft changes or removes
-        gets a draft version, added to `members`. A removed key drops its live
-        version and the draft's own one. Returns those versions."""
-        replaced = {
-            live.benefits[key].id: benefit
-            for key, benefit in members.benefits.items()
-            if key in live.benefits and live.benefits[key].id != benefit.id
-        }
-        removed = {
-            benefit.id
-            for before in (live, current)
-            for key, benefit in before.benefits.items()
-            if key not in members.benefits
-        }
-        if not replaced and not removed:
-            return []
+        """Make the products in `members` grant its benefits. Live products that
+        have to change are replaced by a draft version. Returns those versions."""
+        removed = (
+            live.benefits.keys() | current.benefits.keys()
+        ) - members.benefits.keys()
 
-        repository = ProductRepository.from_session(session)
-        live_ids = {product.id for product in live.products.values()}
-        granting = {
+        def in_draft(benefit: Benefit) -> Benefit | None:
+            key = benefit.external_id
+            if key is None:
+                return benefit
+            return None if key in removed else members.benefits.get(key, benefit)
+
+        outdated = {
             product.id: key
             for key, product in members.products.items()
-            if any(
-                benefit.id in replaced or benefit.id in removed
-                for benefit in product.benefits
-            )
+            if any(in_draft(benefit) != benefit for benefit in product.benefits)
         }
+        if not outdated:
+            return []
+
+        live_ids = {product.id for product in live.products.values()}
+        repository = ProductRepository.from_session(session)
         copies: builtins.list[Product] = []
         for product in await repository.get_all(
             repository.get_base_statement()
-            .where(Product.id.in_(granting))
+            .where(Product.id.in_(outdated))
             .options(undefer(Product.is_deletable), *repository.get_eager_options())
         ):
             if product.id in live_ids:
-                key = granting[product.id]
+                key = outdated[product.id]
                 product = copy_product(product)
                 session.add(product)
                 members.products[key] = product
                 copies.append(product)
-            granted: dict[uuid.UUID, ProductBenefit] = {}
+            granted: dict[Benefit, ProductBenefit] = {}
             for product_benefit in product.product_benefits:
-                benefit = product_benefit.benefit
-                benefit = replaced.get(benefit.id, benefit)
+                benefit = in_draft(product_benefit.benefit)
                 # The product may already grant the draft's version too.
-                if benefit.id not in removed and benefit.id not in granted:
+                if benefit is not None and benefit not in granted:
                     product_benefit.benefit = benefit
-                    granted[benefit.id] = product_benefit
+                    granted[benefit] = product_benefit
             product.product_benefits = list(granted.values())
         await session.flush()
         return copies

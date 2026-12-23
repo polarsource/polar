@@ -1493,3 +1493,31 @@ class TestCatalogVersioning:
         [current] = [item for item in response.json()["items"] if item["is_current"]]
         assert current["id"] != str(product.id)
         assert current["benefits"] == []
+
+    async def test_delete_draft_version_removes_it_from_draft_products(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        product: Product,
+        benefit_organization: Benefit,
+        user_organization: UserOrganization,
+    ) -> None:
+        benefit_organization.external_id = "support"
+        await save_fixture(benefit_organization)
+        product.external_id = "pro"
+        await set_product_benefits(
+            save_fixture, product=product, benefits=[benefit_organization]
+        )
+        response = await client.post(
+            "/v1/benefits/", json=next_version_payload(benefit_organization)
+        )
+
+        response = await client.delete(f"/v1/benefits/{response.json()['id']}")
+
+        assert response.status_code == 204
+        response = await client.get(
+            "/v1/products/", params={"organization_id": str(organization.id)}
+        )
+        [draft] = [item for item in response.json()["items"] if not item["is_current"]]
+        assert draft["benefits"] == []

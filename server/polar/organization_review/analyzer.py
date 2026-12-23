@@ -475,7 +475,9 @@ Examples for APPROVE:
 WEBSITE_DENIAL_RULE = """\
 **Website required**: DENY if the declared website is marked WEBSITE UNAVAILABLE, or is only a \
 placeholder ("coming soon", under construction, parked domain), unless a human reviewer \
-already approved the organization with this concern in view. Both are HIGH risk.
+already approved the organization with this concern in view. Both are HIGH risk. This is an \
+exception to the Grounding Rule: the state of the website is the evidence, and no policy \
+section needs to be quoted.
 """
 
 THRESHOLD_PREAMBLE = f"""\

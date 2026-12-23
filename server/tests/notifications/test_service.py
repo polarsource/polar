@@ -537,6 +537,79 @@ class TestEffectiveChannels:
         assert channels == expected
 
 
+class TestEffectiveChannelsWithPreferences:
+    @pytest.mark.parametrize(
+        ("types", "expected"),
+        [
+            ({}, ALL_CHANNELS),
+            (
+                {NotificationType.maintainer_new_product_sale: ["inbox"]},
+                {NotificationChannel.inbox},
+            ),
+            (
+                {NotificationType.maintainer_new_product_sale: ["push"]},
+                {NotificationChannel.inbox, NotificationChannel.push},
+            ),
+            ({NotificationType.maintainer_new_product_sale: []}, frozenset()),
+        ],
+        ids=["absent: defaults", "chosen", "any channel implies inbox", "off"],
+    )
+    def test_preferences_win_over_legacy_settings(
+        self,
+        types: dict[str, list[str]],
+        expected: frozenset[NotificationChannel],
+    ) -> None:
+        member = _member(new_order=False)
+        member.notification_preferences = {
+            "types": types,
+            "exclude_free_products": False,
+        }
+
+        channels = effective_channels(
+            member,
+            NOTIFICATIONS[NotificationType.maintainer_new_product_sale],
+            is_free_product=False,
+        )
+
+        assert channels == expected
+
+    def test_required_channel_is_added_to_a_type_turned_off(self) -> None:
+        member = _member()
+        member.notification_preferences = {
+            "types": {NotificationType.dispute_opened: []},
+            "exclude_free_products": False,
+        }
+
+        channels = effective_channels(
+            member,
+            NOTIFICATIONS[NotificationType.dispute_opened],
+            is_free_product=False,
+        )
+
+        assert channels == {NotificationChannel.inbox, NotificationChannel.email}
+
+    @pytest.mark.parametrize(
+        ("exclude_free_products", "expected"),
+        [(True, frozenset()), (False, ALL_CHANNELS)],
+    )
+    def test_free_product_follows_the_preferences(
+        self, exclude_free_products: bool, expected: frozenset[NotificationChannel]
+    ) -> None:
+        member = _member(exclude_free_products=not exclude_free_products)
+        member.notification_preferences = {
+            "types": {},
+            "exclude_free_products": exclude_free_products,
+        }
+
+        channels = effective_channels(
+            member,
+            NOTIFICATIONS[NotificationType.maintainer_new_product_sale],
+            is_free_product=True,
+        )
+
+        assert channels == expected
+
+
 @pytest.mark.parametrize("type", NotificationType)
 def test_parse_payload_reads_every_type(type: NotificationType) -> None:
     payload = ALL_PAYLOADS[type]

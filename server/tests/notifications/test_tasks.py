@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, call
 from uuid import UUID
 
 import pytest
+from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
@@ -17,6 +18,7 @@ from polar.models import (
     EmailLog,
     Notification,
     NotificationEvent,
+    NotificationRecipient,
     Organization,
     User,
     UserOrganization,
@@ -34,10 +36,11 @@ from polar.notifications.tasks.dispatch import (
 )
 from polar.notifications.tasks.email import notifications_send
 from polar.notifications.tasks.prune import notifications_prune
+from polar.notifications.tasks.push import notifications_push
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
-from tests.notifications.payloads import PAYLOADS
+from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
 
 
 @pytest.fixture
@@ -114,7 +117,7 @@ async def notify(
     await notifications_service.notify(
         session,
         organization,
-        PAYLOADS[type],
+        ALL_PAYLOADS[type],
         dedup_key="key-1",
         is_free_product=is_free_product,
     )
@@ -234,6 +237,49 @@ class TestNotificationsDispatch:
         assert email_log.email_template == PAYLOADS[type].template_name()
         assert email_log.subject == PAYLOADS[type].subject()
         assert email_log.deduplication_key == event.dedup_key
+
+    @pytest.mark.auth
+    async def test_push_chosen_on_a_type_the_app_cannot_list_reaches_the_device(
+        self,
+        mocker: MockerFixture,
+        enqueue_job_mock: MagicMock,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        type = NotificationType.dispute_opened
+        await save_fixture(
+            UserOrganization(
+                user=user,
+                organization=organization,
+                role=OrganizationRole.owner,
+                notification_preferences={
+                    "types": {type: ["email", "inbox", "push"]},
+                    "exclude_free_products": False,
+                },
+            )
+        )
+        await save_fixture(
+            NotificationRecipient(
+                user=user, platform="ios", expo_push_token="ExponentPushToken[1]"
+            )
+        )
+        publish_mock = mocker.patch(
+            "polar.notifications.tasks.push._push_client.publish"
+        )
+        event = await notify(session, organization, type)
+
+        await notifications_dispatch(event_id=event.id)
+        [push] = enqueued_jobs(enqueue_job_mock, "notifications.push")
+        await notifications_push(**push)
+
+        [message] = publish_mock.call_args.args
+        assert message.to == "ExponentPushToken[1]"
+        assert message.body == ALL_PAYLOADS[type].subject()
+        response = await client.get("/v1/notifications")
+        assert response.json()["notifications"] == []
 
     async def test_replay_delivers_again_until_dispatched(
         self,

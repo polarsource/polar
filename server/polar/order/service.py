@@ -2437,6 +2437,18 @@ class OrderService:
                 payment_intent.id, metadata={"polar_failed_sync_payment": "true"}
             )
 
+    async def get_on_session_payment_method(
+        self,
+        session: AsyncSession,
+        customer_id: uuid.UUID,
+        payment_method_id: uuid.UUID,
+    ) -> PaymentMethod:
+        repository = PaymentMethodRepository.from_session(session)
+        method = await repository.get_by_id_and_customer(payment_method_id, customer_id)
+        if method is None or method.is_shared_payment_token:
+            raise NotExistingPaymentMethod(payment_method_id)
+        return method
+
     @overload
     async def handle_on_session_payment(
         self,
@@ -2513,17 +2525,9 @@ class OrderService:
 
         saved_payment_method: PaymentMethod | None = None
         if payment_method_id is not None:
-            payment_method_repository = PaymentMethodRepository.from_session(session)
-            saved_payment_method = (
-                await payment_method_repository.get_by_id_and_customer(
-                    payment_method_id, customer.id
-                )
+            saved_payment_method = await self.get_on_session_payment_method(
+                session, customer.id, payment_method_id
             )
-            if (
-                saved_payment_method is None
-                or saved_payment_method.is_shared_payment_token
-            ):
-                raise NotExistingPaymentMethod(payment_method_id)
 
         if shared_payment_token_id is not None:
             await self._validate_shared_payment_token(

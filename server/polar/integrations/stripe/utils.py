@@ -14,8 +14,12 @@ def get_expandable_id(expandable: ExpandableField[StripeObject]) -> str:
     return expandable["id"]
 
 
-def get_fingerprint(payment_method: stripe_lib.PaymentMethod) -> str | None:
-    card: stripe_lib.PaymentMethod.Card | None = getattr(payment_method, "card", None)
+def get_fingerprint(
+    payment_method: stripe_lib.PaymentMethod
+    | stripe_lib.ConfirmationToken.PaymentMethodPreview
+    | None,
+) -> str | None:
+    card = getattr(payment_method, "card", None)
     if card is not None:
         return getattr(card, "fingerprint", None)
     return None

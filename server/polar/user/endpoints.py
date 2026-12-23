@@ -215,10 +215,8 @@ async def delete_authenticated_user(
     """
     Delete the authenticated user account.
 
-    A user can only be deleted if all organizations they are members of have been
-    deleted first. If the user has active organizations, the response will include
-    the list of organizations that must be deleted before the user account can be
-    removed.
+    Any active organization membership blocks deletion. The response only lists
+    blocking organizations the caller can access.
 
     When deleted:
     - User's email is anonymized
@@ -226,7 +224,15 @@ async def delete_authenticated_user(
     - User's OAuth accounts are deleted (cascade)
     - User's Account (payout account) is deleted if present
     """
-    return await user_service.request_deletion(session, auth_subject.subject)
+    result = await user_service.request_deletion(session, auth_subject.subject)
+    if result.blocking_organizations:
+        accessible_ids = await AuthzRepository.from_session(
+            session
+        ).get_accessible_org_ids(auth_subject)
+        result.blocking_organizations = [
+            org for org in result.blocking_organizations if org.id in accessible_ids
+        ]
+    return result
 
 
 @router.delete(

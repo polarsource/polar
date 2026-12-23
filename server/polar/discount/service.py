@@ -1,6 +1,6 @@
 import contextlib
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from typing import Any, Literal
 
 import structlog
@@ -533,7 +533,11 @@ class DiscountService(ResourceServiceReader[Discount]):
 
     @contextlib.asynccontextmanager
     async def redeem_order_discount(
-        self, session: AsyncSession, order: Order
+        self,
+        session: AsyncSession,
+        order: Order,
+        *,
+        get_payment_method_fingerprint: Callable[[], Awaitable[str | None]],
     ) -> AsyncIterator[None]:
         if order.status != OrderStatus.draft or (discount := order.discount) is None:
             yield
@@ -551,11 +555,15 @@ class DiscountService(ResourceServiceReader[Discount]):
             raise DiscountNotRedeemableError(discount)
 
         if discount.max_redemptions_per_customer is not None:
+            fingerprint = await get_payment_method_fingerprint()
             await CustomerRepository.from_session(session).get_by_id(
                 order.customer_id, for_update=True
             )
             if await self.check_per_customer_limit_reached(
-                session, discount, customer=order.customer
+                session,
+                discount,
+                customer=order.customer,
+                payment_method_fingerprint=fingerprint,
             ):
                 raise DiscountNotRedeemableError(discount)
 

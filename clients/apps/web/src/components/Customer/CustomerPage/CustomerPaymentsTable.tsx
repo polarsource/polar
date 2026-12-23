@@ -62,6 +62,7 @@ export const CustomerPaymentsTable = ({
       rows={rows}
       getRowId={(payment) => payment.id}
       isLoading={isLoading}
+      canSelect={(payment) => payment.order_id !== null}
       onSelect={(id) => {
         const orderId = rows.find((payment) => payment.id === id)?.order_id
         if (orderId) {

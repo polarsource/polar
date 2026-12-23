@@ -60,6 +60,7 @@ export const SectionTable = <T extends RowData>({
   isLoading = false,
   empty,
   onSelect,
+  canSelect,
   selectedId,
   expansion,
   pagination,
@@ -74,6 +75,7 @@ export const SectionTable = <T extends RowData>({
   isLoading?: boolean
   empty: ReactNode
   onSelect?: (id: string) => void
+  canSelect?: (row: T) => boolean
   selectedId?: string | null
   expansion?: CondensedTableExpansion<T>
   pagination?: {
@@ -118,6 +120,7 @@ export const SectionTable = <T extends RowData>({
               inset="m"
               navigable={false}
               onSelect={onSelect}
+              canSelect={canSelect}
               selectedId={selectedId}
               expansion={expansion}
             />

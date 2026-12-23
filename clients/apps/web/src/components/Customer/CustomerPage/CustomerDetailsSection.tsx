@@ -41,7 +41,15 @@ const Row = ({ label, value }: { label: string; value: ReactNode }) => (
         <Text color="muted">{label}</Text>
       </Box>
       <Box display="block" minWidth={0} textAlign="right">
-        {value ? <Text as="div">{value}</Text> : <Text color="muted">—</Text>}
+        {typeof value === 'string' ? (
+          <Text as="div" truncate title={value}>
+            {value}
+          </Text>
+        ) : value ? (
+          <Text as="div">{value}</Text>
+        ) : (
+          <Text color="muted">—</Text>
+        )}
       </Box>
     </Box>
   </div>

@@ -319,6 +319,55 @@ class TestNotificationsDispatch:
         assert len(enqueued_jobs(enqueue_job_mock, "email.send")) == 3
         assert len(enqueued_jobs(enqueue_job_mock, "notifications.push")) == 3
 
+    async def test_sends_only_on_the_channels_a_member_chose(
+        self,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        type = NotificationType.maintainer_new_product_sale
+
+        async def create_member(channels: list[str]) -> User:
+            user = await create_user(save_fixture)
+            await save_fixture(
+                UserOrganization(
+                    user=user,
+                    organization=organization,
+                    notification_preferences={
+                        "types": {type: channels},
+                        "exclude_free_products": False,
+                    },
+                )
+            )
+            return user
+
+        every_channel = await create_member(["email", "inbox", "push"])
+        inbox_and_email = await create_member(["email", "inbox"])
+        inbox_and_push = await create_member(["inbox", "push"])
+        inbox_only = await create_member(["inbox"])
+        await create_member([])
+        event = await notify(session, organization, type)
+
+        await notifications_dispatch(event_id=event.id)
+
+        rows = (await session.scalars(select(Notification))).all()
+        user_ids = {row.id: row.user_id for row in rows}
+        assert set(user_ids.values()) == {
+            every_channel.id,
+            inbox_and_email.id,
+            inbox_and_push.id,
+            inbox_only.id,
+        }
+        assert {
+            email["to_email_addr"]
+            for email in enqueued_jobs(enqueue_job_mock, "email.send")
+        } == {every_channel.email, inbox_and_email.email}
+        assert {
+            user_ids[push["notification_id"]]
+            for push in enqueued_jobs(enqueue_job_mock, "notifications.push")
+        } == {every_channel.id, inbox_and_push.id}
+
     @pytest.mark.parametrize("is_free_product", [False, True])
     @pytest.mark.parametrize("type", PAYLOADS)
     async def test_delivers_what_send_to_org_members_delivers(

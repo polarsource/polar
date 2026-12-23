@@ -11,9 +11,10 @@ from polar.email.sender import enqueue_email_template
 from polar.kit.extensions.sqlalchemy import sql
 from polar.kit.utils import utc_now
 from polar.logging import Logger
-from polar.models import Organization
+from polar.models import Organization, UserOrganization
 from polar.models.notification import Notification
 from polar.models.user_notification import UserNotification
+from polar.models.user_organization import OrganizationNotificationSettings
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.user_organization.service import (
     user_organization as user_organization_service,
@@ -25,6 +26,7 @@ from .notification import (
     NOTIFICATIONS,
     NOTIFICATIONS_BY_PAYLOAD,
     NotificationChannel,
+    NotificationDefinition,
     NotificationPayload,
     NotificationPayloadBase,
     NotificationType,
@@ -42,6 +44,43 @@ _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
 class PartialNotification(BaseModel):
     type: NotificationType
     payload: NotificationPayload
+
+
+def _legacy_channels(
+    settings: OrganizationNotificationSettings, type: NotificationType
+) -> frozenset[NotificationChannel] | None:
+    """Channels chosen through the legacy settings, `None` if they don't cover `type`."""
+    match type:
+        case NotificationType.maintainer_new_product_sale:
+            enabled = settings.get("new_order", False)
+        case NotificationType.maintainer_new_paid_subscription:
+            enabled = settings.get("new_subscription", False)
+        case NotificationType.maintainer_subscription_renewal:
+            enabled = settings.get("subscription_renewal", False)
+        case NotificationType.maintainer_new_trial:
+            enabled = settings.get("new_trial", settings.get("new_subscription", False))
+        case NotificationType.maintainer_subscription_cancellation:
+            enabled = settings.get("subscription_cancellation", False)
+        case _:
+            return None
+    return ALL_CHANNELS if enabled else frozenset()
+
+
+def effective_channels(
+    member: UserOrganization,
+    definition: NotificationDefinition,
+    *,
+    is_free_product: bool,
+) -> frozenset[NotificationChannel]:
+    """Channels `member` gets `definition` on. Empty: the member gets nothing."""
+    settings = member.notification_settings
+    if is_free_product and settings.get("exclude_free_products", False):
+        return frozenset()
+
+    chosen = _legacy_channels(settings, definition.type)
+    channels = definition.default_channels if chosen is None else chosen
+    channels |= definition.required_channels
+    return channels | {NotificationChannel.inbox} if channels else channels
 
 
 class NotificationsService:

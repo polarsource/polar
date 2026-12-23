@@ -1,13 +1,17 @@
+from dataclasses import replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
 import pytest
 from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
 from sqlalchemy import select
 
+from polar.auth.permission import OrganizationPermission
 from polar.kit.utils import utc_now
 from polar.models import Notification, Organization, User, UserOrganization
-from polar.notifications.notification import NotificationType
+from polar.models.user_organization import OrganizationRole
+from polar.notifications.notification import NOTIFICATIONS, NotificationType
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.notifications.payloads import PAYLOADS
@@ -556,3 +560,54 @@ class TestMarkInboxRead:
 
         assert response.status_code == 204
         assert await get_read_at_by_id(session) == {notification.id: None}
+
+
+@pytest.mark.anyio
+@pytest.mark.auth
+async def test_inbox_follows_the_role_the_member_has_now(
+    mocker: MockerFixture,
+    client: AsyncClient,
+    session: AsyncSession,
+    save_fixture: SaveFixture,
+    user: User,
+    organization: Organization,
+    user_organization: UserOrganization,
+) -> None:
+    type = NotificationType.maintainer_file_flagged_malicious
+    mocker.patch.dict(
+        NOTIFICATIONS,
+        {
+            type: replace(
+                NOTIFICATIONS[type], audience=OrganizationPermission.organization_manage
+            )
+        },
+    )
+    for_managers = await create_notification(
+        save_fixture, user, organization_id=organization.id, type=type
+    )
+    for_everyone = await create_notification(
+        save_fixture, user, organization_id=organization.id, age=timedelta(hours=1)
+    )
+
+    async def inbox() -> tuple[list[str], int]:
+        rows = await client.get("/v1/notifications/inbox")
+        count = await client.get("/v1/notifications/inbox/unread-count")
+        return [row["id"] for row in rows.json()["items"]], count.json()["count"]
+
+    assert await inbox() == ([str(for_managers.id), str(for_everyone.id)], 2)
+
+    user_organization.role = OrganizationRole.member
+    await save_fixture(user_organization)
+
+    assert await inbox() == ([str(for_everyone.id)], 1)
+    response = await client.patch(
+        f"/v1/notifications/inbox/{for_managers.id}", json={"read": True}
+    )
+    assert response.status_code == 404
+    await client.post("/v1/notifications/inbox/read-all")
+    assert (await get_read_at_by_id(session))[for_managers.id] is None
+
+    user_organization.role = OrganizationRole.admin
+    await save_fixture(user_organization)
+
+    assert await inbox() == ([str(for_managers.id), str(for_everyone.id)], 1)

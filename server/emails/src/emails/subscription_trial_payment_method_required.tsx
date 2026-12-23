@@ -48,7 +48,12 @@ export function SubscriptionTrialPaymentMethodRequired({
   billing_address_required,
 }: schemas['SubscriptionTrialPaymentMethodRequiredProps']) {
   const charge =
-    upcoming_charge && formatUpcomingCharge(upcoming_charge, subscription)
+    upcoming_charge &&
+    formatUpcomingCharge(
+      upcoming_charge,
+      subscription,
+      billing_address_required,
+    )
   const copy = getCopy(payment_method_required, billing_address_required)
   return (
     <WrapperOrganization
@@ -103,7 +108,6 @@ SubscriptionTrialPaymentMethodRequired.PreviewProps = {
   upcoming_charge: {
     amount: 2400,
     tax_amount: 400,
-    tax_behavior: 'exclusive',
     includes_usage: false,
     recurring_interval: 'month',
     recurring_interval_count: 1,

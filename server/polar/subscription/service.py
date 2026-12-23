@@ -2,6 +2,7 @@ import contextlib
 import json
 import uuid
 from collections.abc import AsyncGenerator, Collection, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import TracebackType
@@ -51,8 +52,8 @@ from polar.enums import (
     ProrationBehaviorSetting,
     SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
+    SubscriptionRecurringInterval,
     TaxBehavior,
-    TaxBehaviorOption,
 )
 from polar.event.service import event as event_service
 from polar.event.system import (
@@ -150,7 +151,6 @@ from polar.product.price_set import NoPricesForCurrencies, PriceSet
 from polar.product.repository import ProductRepository
 from polar.product.service import product as product_service
 from polar.redis import Redis
-from polar.tax.calculation import get_tax_behavior_from_option
 from polar.trial_redemption.service import trial_redemption as trial_redemption_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
@@ -194,6 +194,13 @@ SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS = 120_000
 """Delay before the next ``cancel_for_organization`` batch, so a large merchant's
 cancellation webhooks are spread out instead of flooding the shared webhooks
 queue."""
+
+
+@dataclass(frozen=True)
+class NextCharge:
+    preview: SubscriptionChargePreview
+    recurring_interval: SubscriptionRecurringInterval
+    recurring_interval_count: int
 
 
 class SubscriptionError(PolarError): ...
@@ -3916,9 +3923,28 @@ class SubscriptionService:
         Returns:
             SubscriptionChargePreview with breakdown of charges
         """
+        next_charge = await self.calculate_next_charge(session, subscription)
+        return next_charge.preview
+
+    async def calculate_next_charge(
+        self, session: AsyncSession, subscription: Subscription
+    ) -> NextCharge:
+        """
+        Calculate the next charge, with the billing interval it applies to: the
+        pending update's, if the preview applied it.
+
+        The preview runs in a savepoint that's rolled back. If it applied a
+        pending update, the subscription is expired afterwards: reload it before
+        reading it again.
+        """
         nested = await session.begin_nested()
         try:
-            return await self._compute_charge_preview(session, subscription)
+            preview = await self._compute_charge_preview(session, subscription)
+            return NextCharge(
+                preview=preview,
+                recurring_interval=subscription.recurring_interval,
+                recurring_interval_count=subscription.recurring_interval_count,
+            )
         finally:
             await nested.rollback()
 
@@ -5362,48 +5388,23 @@ class SubscriptionService:
         self, session: AsyncSession, subscription: Subscription
     ) -> dict[str, Any]:
         subscription_id = subscription.id
-        tax_behavior = self._get_effective_tax_behavior(subscription)
         # The renewal bills the current product's usage, unless it's settled
         # on its own meter cycle before the renewal.
         includes_usage = len(
             subscription.meters
         ) > 0 and not self.bills_usage_on_meter_cycle(subscription)
-        nested = await session.begin_nested()
-        try:
-            preview = await self._compute_charge_preview(session, subscription)
-            # Read inside the savepoint: the interval of the pending update,
-            # if the preview applied it.
-            recurring_interval = subscription.recurring_interval
-            recurring_interval_count = subscription.recurring_interval_count
-        finally:
-            await nested.rollback()
-        # The rollback expires the subscription when the preview applied a
-        # pending update: reload it for the email.
+        next_charge = await self.calculate_next_charge(session, subscription)
         repository = SubscriptionRepository.from_session(session)
         await repository.get_by_id(
             subscription_id, options=repository.get_eager_options()
         )
         return {
-            "amount": preview.total_amount,
-            "tax_amount": preview.tax_amount,
-            "tax_behavior": tax_behavior,
+            "amount": next_charge.preview.total_amount,
+            "tax_amount": next_charge.preview.tax_amount,
             "includes_usage": includes_usage,
-            "recurring_interval": recurring_interval,
-            "recurring_interval_count": recurring_interval_count,
+            "recurring_interval": next_charge.recurring_interval,
+            "recurring_interval_count": next_charge.recurring_interval_count,
         }
-
-    def _get_effective_tax_behavior(
-        self, subscription: Subscription
-    ) -> TaxBehavior | None:
-        if subscription.tax_behavior is not None:
-            return subscription.tax_behavior
-        option = subscription.organization.default_tax_behavior
-        if option != TaxBehaviorOption.location:
-            return TaxBehavior(option.value)
-        billing_address = subscription.customer.billing_address
-        if billing_address is None:
-            return None
-        return get_tax_behavior_from_option(option, billing_address)
 
     async def _send_customer_email(
         self,

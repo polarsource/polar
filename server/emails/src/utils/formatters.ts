@@ -57,6 +57,7 @@ export const formatInterval = (
 export const formatUpcomingCharge = (
   upcomingCharge: schemas['UpcomingChargeEmail'],
   subscription: schemas['SubscriptionEmail'],
+  billingAddressRequired: boolean = false,
 ): string => {
   const amount = formatCurrency(upcomingCharge.amount, subscription.currency)
   const interval = formatInterval(
@@ -66,7 +67,7 @@ export const formatUpcomingCharge = (
   const tax =
     upcomingCharge.tax_amount > 0
       ? ' including tax'
-      : upcomingCharge.tax_behavior === 'exclusive'
+      : billingAddressRequired && subscription.tax_behavior === 'exclusive'
         ? ' plus applicable taxes'
         : ''
   const usage = upcomingCharge.includes_usage

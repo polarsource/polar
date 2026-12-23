@@ -15,6 +15,7 @@ from polar.notifications.notification import (
     DisputeOpenedNotificationPayload,
     DisputeResponseReminderNotificationPayload,
     DisputeStatusChangedNotificationPayload,
+    DomainVerificationLostNotificationPayload,
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerFileFlaggedMaliciousNotificationPayload,
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -242,9 +243,23 @@ MEMBER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
     ),
 }
 
+MANAGER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
+    NotificationType.domain_verification_lost: (
+        DomainVerificationLostNotificationPayload(
+            organization_domain_id="2c4e6a80-1b3d-4f5a-8c7e-9d0b1a2c3e4f",
+            domain="example.com",
+            organization_name="Acme",
+            settings_url="https://polar.sh/dashboard/acme/settings#domains",
+            record_name="_polar-challenge.example.com",
+            record_value="TOKEN",
+        )
+    ),
+}
+
 ALL_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
     **PAYLOADS,
     **DISPUTE_PAYLOADS,
     **LEAKED_TOKEN_PAYLOADS,
     **MEMBER_PAYLOADS,
+    **MANAGER_PAYLOADS,
 }

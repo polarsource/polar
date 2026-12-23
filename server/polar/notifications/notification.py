@@ -45,6 +45,7 @@ class NotificationType(StrEnum):
     webhook_endpoint_disabled = "webhook_endpoint_disabled"
     support_case_organization_new_message = "support_case_organization_new_message"
     organization_offboarded = "organization_offboarded"
+    domain_verification_lost = "domain_verification_lost"
 
 
 class NotificationChannel(StrEnum):
@@ -67,6 +68,7 @@ class NotificationTargetKind(StrEnum):
     dispute = "dispute"
     webhook_endpoint = "webhook_endpoint"
     support_case = "support_case"
+    organization_domain = "organization_domain"
 
 
 class NotificationTarget(Schema):
@@ -698,6 +700,33 @@ class OrganizationOffboardedNotificationPayload(NotificationPayloadBase):
         return "organization_offboarded"
 
 
+class DomainVerificationLostNotificationPayload(NotificationPayloadBase):
+    organization_domain_id: str
+    domain: str
+    organization_name: str
+    settings_url: str
+    record_name: str
+    record_value: str
+
+    def title(self) -> str:
+        return "Domain no longer verified"
+
+    def subtitle(self) -> str | None:
+        return self.domain
+
+    def subject(self) -> str:
+        return f"{self.domain} is no longer verified"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.organization_domain, self.organization_domain_id
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "domain_verification_lost"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -865,6 +894,13 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             audience=None,
             default_channels=INBOX_AND_EMAIL,
             required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.domain_verification_lost,
+            payload=DomainVerificationLostNotificationPayload,
+            category=NotificationCategory.developers,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
         ),
     )
 }

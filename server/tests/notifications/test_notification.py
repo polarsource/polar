@@ -12,6 +12,7 @@ from tests.notifications.payloads import (
     ALL_PAYLOADS,
     DISPUTE_PAYLOADS,
     LEAKED_TOKEN_PAYLOADS,
+    MANAGER_PAYLOADS,
     MEMBER_PAYLOADS,
     PAYLOADS,
 )
@@ -43,8 +44,8 @@ def test_audience_keeps_every_role_notified_today(
 
 
 @pytest.mark.parametrize("role", OrganizationRole)
-@pytest.mark.parametrize("type", DISPUTE_PAYLOADS)
-def test_dispute_audience_is_owner_and_admin(
+@pytest.mark.parametrize("type", [*DISPUTE_PAYLOADS, *MANAGER_PAYLOADS])
+def test_manager_audience_is_owner_and_admin(
     type: NotificationType, role: OrganizationRole
 ) -> None:
     audience = NOTIFICATIONS[type].audience
@@ -78,6 +79,7 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.webhook_endpoint_disabled: "webhook_endpoint",
         NotificationType.support_case_organization_new_message: "support_case",
         NotificationType.organization_offboarded: None,
+        NotificationType.domain_verification_lost: "organization_domain",
     }
 
 
@@ -131,7 +133,7 @@ def test_leaked_token_inbox_title_and_subtitle() -> None:
 def test_account_and_developers_inbox_title_and_subtitle() -> None:
     texts = {
         type: (payload.title(), payload.subtitle())
-        for type, payload in MEMBER_PAYLOADS.items()
+        for type, payload in (MEMBER_PAYLOADS | MANAGER_PAYLOADS).items()
     }
 
     assert texts == {
@@ -144,6 +146,10 @@ def test_account_and_developers_inbox_title_and_subtitle() -> None:
             "Appeal",
         ),
         NotificationType.organization_offboarded: ("Organization offboarded", None),
+        NotificationType.domain_verification_lost: (
+            "Domain no longer verified",
+            "example.com",
+        ),
     }
 
 

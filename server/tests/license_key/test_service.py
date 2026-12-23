@@ -150,11 +150,14 @@ async def _attempt_validation(
     sessionmaker: AsyncSessionMaker,
     license_key_id: UUID,
     increment_usage: int | MISSING = 1,
+    barrier: asyncio.Barrier | None = None,
 ) -> bool:
     async with sessionmaker() as session:
         repository = LicenseKeyRepository.from_session(session)
         license_key = await repository.get_by_id(license_key_id)
         assert license_key is not None
+        if barrier is not None:
+            await barrier.wait()
         try:
             await license_key_service.validate(
                 session,
@@ -238,10 +241,13 @@ class TestConcurrentValidation:
         expected_value: int,
     ) -> None:
         sessionmaker, license_key_id = committed_license_key
+        barrier = asyncio.Barrier(5)
 
         results = await asyncio.gather(
             *(
-                _attempt_validation(sessionmaker, license_key_id, increment_usage)
+                _attempt_validation(
+                    sessionmaker, license_key_id, increment_usage, barrier
+                )
                 for _ in range(5)
             )
         )

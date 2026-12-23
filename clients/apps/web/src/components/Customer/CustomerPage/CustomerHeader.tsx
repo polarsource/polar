@@ -4,25 +4,25 @@ import { AddCreditsModal } from '@/components/Customer/AddCredits/AddCreditsModa
 import { EditCustomerModal } from '@/components/Customer/EditCustomerModal'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { useModal } from '@/components/Modal/useModal'
+import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
 import { toast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import { useHasPermission } from '@/hooks/permissions'
 import { useDeleteCustomer } from '@/hooks/queries'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { api } from '@/utils/client'
-import { permissionDeniedMessage } from '@/utils/permissions'
 import { usePushRouteWithoutCache } from '@/utils/router'
-import { MoreVert } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { Button, InlineModal } from '@polar-sh/orbit'
+import { InlineModal } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@polar-sh/ui/components/ui/dropdown-menu'
+  ArrowUpRight,
+  Copy,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Trash2,
+} from '@polar-sh/orbit/icons'
 import { useCallback } from 'react'
 
 interface CustomerHeaderProps {
@@ -57,14 +57,6 @@ export const CustomerHeader = ({
     'customers:manage',
   )
   const createCustomerSession = useCallback(async () => {
-    if (!canManageCustomers) {
-      toast({
-        title: 'Restricted access',
-        description: permissionDeniedMessage('customers:manage'),
-      })
-      return
-    }
-
     let memberId: string | undefined
     if (customer.type === 'team') {
       const { data: membersData } = await api.GET(
@@ -108,7 +100,7 @@ export const CustomerHeader = ({
       title: 'Copied To Clipboard',
       description: `Customer Portal Link was copied to clipboard`,
     })
-  }, [canManageCustomers, safeCopy, customer])
+  }, [safeCopy, customer])
 
   const deleteCustomer = useDeleteCustomer(
     customer.id,
@@ -141,33 +133,69 @@ export const CustomerHeader = ({
 
   return (
     <Box columnGap="s">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="default" className="size-10" variant="secondary">
-            <MoreVert fontSize="small" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={createCustomerSession}>
-            Copy Customer Portal
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <a href={`mailto:${customer.email ?? ''}`}>Contact Customer</a>
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={showEditCustomerModal}>
-            Edit Customer
-          </DropdownMenuItem>
-          {canManageCustomers && (
-            <DropdownMenuItem onClick={showAddCreditsModal}>
-              Add Credits
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem destructive onClick={showDeleteCustomerModal}>
-            Delete Customer
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <ToolbarActionsMenu
+        groups={[
+          canManageCustomers
+            ? [
+                {
+                  key: 'edit',
+                  label: 'Edit customer',
+                  icon: <Pencil />,
+                  onSelect: showEditCustomerModal,
+                },
+                {
+                  key: 'credits',
+                  label: 'Add credits',
+                  icon: <Plus />,
+                  onSelect: showAddCreditsModal,
+                },
+              ]
+            : [],
+          [
+            ...(canManageCustomers
+              ? [
+                  {
+                    key: 'portal',
+                    label: 'Copy portal link',
+                    icon: <ArrowUpRight />,
+                    onSelect: () => void createCustomerSession(),
+                  },
+                ]
+              : []),
+            {
+              key: 'copy-id',
+              label: 'Copy customer ID',
+              icon: <Copy />,
+              onSelect: () =>
+                void safeCopy(customer.id).then(() =>
+                  toast({ title: 'Customer ID copied' }),
+                ),
+            },
+            ...(customer.email
+              ? [
+                  {
+                    key: 'contact',
+                    label: 'Send email',
+                    icon: <MessageCircle />,
+                    onSelect: () => {
+                      window.location.href = `mailto:${customer.email}`
+                    },
+                  },
+                ]
+              : []),
+          ],
+          canManageCustomers
+            ? [
+                {
+                  key: 'delete',
+                  label: 'Delete customer',
+                  icon: <Trash2 />,
+                  onSelect: showDeleteCustomerModal,
+                },
+              ]
+            : [],
+        ]}
+      />
       <InlineModal
         isShown={isEditCustomerModalOpen}
         hide={hideEditCustomerModal}

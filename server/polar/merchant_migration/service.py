@@ -397,6 +397,13 @@ class MerchantMigrationRecordNotFound(MerchantMigrationError):
         super().__init__("Merchant migration record not found.", 404)
 
 
+class BenefitsCatalogVersioned(MerchantMigrationError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Benefits can't be set up once catalog versioning is enabled.", 409
+        )
+
+
 class RecordNotSubscription(MerchantMigrationError):
     def __init__(self) -> None:
         super().__init__("Tax can only be set on a subscription.", 400)
@@ -1249,6 +1256,9 @@ class MerchantMigrationService:
             MerchantMigrationStep.set_up_benefits,
         ):
             raise BenefitsNotReady()
+        organization = await self._get_organization(session, migration)
+        if benefits_create.ids and organization.is_catalog_versioning_enabled:
+            raise BenefitsCatalogVersioned()
 
         # Skipping clears a failed run, so the step reads as done.
         new_operation = (

@@ -3,17 +3,17 @@ from typing import Any
 
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.config import settings
 from polar.file.tasks import guardduty_scan_result
 from polar.kit.utils import utc_now
-from polar.models import File, Organization
+from polar.models import File, NotificationEvent, Organization
 from polar.models.file import FileServiceTypes
 from polar.notifications.notification import (
     MaintainerFileFlaggedMaliciousNotificationPayload,
     NotificationType,
 )
-from polar.notifications.service import PartialNotification
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 
@@ -76,9 +76,6 @@ class TestGuardDutyScanResult:
             "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
             return_value=session,
         )
-        send_to_org_members_mock = mocker.patch(
-            "polar.file.service.notifications_service.send_to_org_members"
-        )
 
         await _guardduty_scan_result(
             build_scan_result(settings.S3_FILES_BUCKET_NAME, file.path)
@@ -90,19 +87,37 @@ class TestGuardDutyScanResult:
             "threats": THREATS,
         }
 
-        send_to_org_members_mock.assert_called_once()
-        notification: PartialNotification = send_to_org_members_mock.call_args.kwargs[
-            "notif"
-        ]
-        assert send_to_org_members_mock.call_args.kwargs["org_id"] == organization.id
-        assert notification.type == NotificationType.maintainer_file_flagged_malicious
-        assert isinstance(
-            notification.payload, MaintainerFileFlaggedMaliciousNotificationPayload
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.organization_id == organization.id
+        assert event.type == NotificationType.maintainer_file_flagged_malicious
+        assert event.dedup_key == str(file.id)
+        assert event.payload == MaintainerFileFlaggedMaliciousNotificationPayload(
+            file_name=file.name,
+            organization_name=organization.name,
+            organization_slug=organization.slug,
+            threat_names=["EICAR-Test-File (not a virus)"],
+        ).model_dump(mode="json")
+
+    async def test_replayed_scan_sends_one_notification(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        file = await create_file(save_fixture, organization)
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
-        assert notification.payload.file_name == file.name
-        assert notification.payload.organization_name == organization.name
-        assert notification.payload.organization_slug == organization.slug
-        assert notification.payload.threat_names == ["EICAR-Test-File (not a virus)"]
+
+        for _ in range(2):
+            await _guardduty_scan_result(
+                build_scan_result(settings.S3_FILES_BUCKET_NAME, file.path)
+            )
+
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.dedup_key == str(file.id)
 
     async def test_idempotent(
         self,
@@ -120,9 +135,6 @@ class TestGuardDutyScanResult:
             "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
             return_value=session,
         )
-        send_to_org_members_mock = mocker.patch(
-            "polar.file.service.notifications_service.send_to_org_members"
-        )
 
         await _guardduty_scan_result(
             build_scan_result(settings.S3_FILES_BUCKET_NAME, file.path)
@@ -130,7 +142,7 @@ class TestGuardDutyScanResult:
 
         assert file.flagged_malicious_at == flagged_at
         assert file.flagged_malicious_details == {"scanResultStatus": "THREATS_FOUND"}
-        send_to_org_members_mock.assert_not_called()
+        assert (await session.scalars(select(NotificationEvent))).all() == []
 
     async def test_unknown_object_key(
         self,

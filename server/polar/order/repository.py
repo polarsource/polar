@@ -307,6 +307,7 @@ class OrderRepository(
             Order.subscription_id == subscription_id,
             Order.status == OrderStatus.pending,
             Order.next_payment_attempt_at.is_not(None),
+            Order.billing_reason != OrderBillingReasonInternal.subscription_meter_cycle,
         )
         return await self.count(statement)
 

@@ -33,3 +33,20 @@ def test_audience_keeps_every_role_notified_today(
     audience = NOTIFICATIONS[type].audience
 
     assert audience is None or role in roles_with_permission(audience)
+
+
+def test_target_is_the_resource_the_dashboard_opens() -> None:
+    kinds = {
+        type: target.kind if (target := payload.target()) else None
+        for type, payload in PAYLOADS.items()
+    }
+
+    assert kinds == {
+        NotificationType.maintainer_new_product_sale: "order",
+        NotificationType.maintainer_new_paid_subscription: "subscription",
+        NotificationType.maintainer_new_trial: "subscription",
+        NotificationType.maintainer_subscription_cancellation: "subscription",
+        NotificationType.maintainer_subscription_renewal: "subscription",
+        NotificationType.maintainer_account_credits_granted: None,
+        NotificationType.maintainer_file_flagged_malicious: None,
+    }

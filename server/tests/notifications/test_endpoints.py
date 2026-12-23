@@ -7,12 +7,10 @@ from sqlalchemy import select
 
 from polar.kit.utils import utc_now
 from polar.models import Notification, Organization, User, UserOrganization
-from polar.notifications.notification import (
-    MaintainerAccountCreditsGrantedNotificationPayload,
-    NotificationType,
-)
+from polar.notifications.notification import NotificationType
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.notifications.payloads import PAYLOADS
 
 
 async def create_notification(
@@ -20,16 +18,17 @@ async def create_notification(
     user: User,
     *,
     organization_id: UUID | None = None,
+    type: NotificationType = NotificationType.maintainer_account_credits_granted,
     age: timedelta = timedelta(),
+    read_at: datetime | None = None,
 ) -> Notification:
     notification = Notification(
         user_id=user.id,
         organization_id=organization_id,
-        type=NotificationType.maintainer_account_credits_granted,
-        payload=MaintainerAccountCreditsGrantedNotificationPayload(
-            organization_name="Acme", amount=5000
-        ).model_dump(mode="json"),
+        type=type,
+        payload=PAYLOADS[type].model_dump(mode="json"),
         created_at=utc_now() - age,
+        read_at=read_at,
     )
     await save_fixture(notification)
     return notification
@@ -127,3 +126,287 @@ async def test_mark_read_ignores_notification_of_another_user(
 
     assert response.status_code == 200
     assert await get_read_at_by_id(session) == {own.id: None, other.id: None}
+
+
+@pytest.fixture
+async def membership_second(
+    save_fixture: SaveFixture, user: User, organization_second: Organization
+) -> UserOrganization:
+    membership = UserOrganization(user=user, organization=organization_second)
+    await save_fixture(membership)
+    return membership
+
+
+@pytest.mark.anyio
+class TestListInbox:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/notifications/inbox")
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_row(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        notification = await create_notification(
+            save_fixture,
+            user,
+            organization_id=organization.id,
+            type=NotificationType.maintainer_new_product_sale,
+        )
+
+        response = await client.get("/v1/notifications/inbox")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "items": [
+                {
+                    "id": str(notification.id),
+                    "created_at": notification.created_at.isoformat().replace(
+                        "+00:00", "Z"
+                    ),
+                    "read_at": None,
+                    "type": "MaintainerNewProductSaleNotification",
+                    "category": "sales",
+                    "title": "You've made a new sale ($5.00)!",
+                    "organization": {
+                        "id": str(organization.id),
+                        "name": organization.name,
+                        "slug": organization.slug,
+                        "avatar_url": organization.avatar_url,
+                    },
+                    "target": {
+                        "kind": "order",
+                        "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+                    },
+                }
+            ],
+            "pagination": {"has_next_page": False},
+        }
+
+    @pytest.mark.auth
+    async def test_cursor_walks_rows_created_at_the_same_time(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        rows = [
+            await create_notification(
+                save_fixture, user, organization_id=organization.id
+            )
+            for _ in range(5)
+        ]
+        for row in rows[1:4]:
+            row.created_at = rows[0].created_at
+            await save_fixture(row)
+        newest_first = sorted(
+            rows, key=lambda row: (row.created_at, row.id), reverse=True
+        )
+
+        pages = []
+        params: dict[str, str | int] = {"limit": 2}
+        for _ in range(3):
+            response = await client.get("/v1/notifications/inbox", params=params)
+            json = response.json()
+            pages.append(
+                (
+                    [item["id"] for item in json["items"]],
+                    json["pagination"]["has_next_page"],
+                )
+            )
+            params["cursor"] = json["items"][-1]["id"]
+
+        ids = [str(row.id) for row in newest_first]
+        assert pages == [(ids[:2], True), (ids[2:4], True), (ids[4:], False)]
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("filter", "expected"),
+        [
+            ({"organization_id": "second"}, ["second_sale"]),
+            ({"category": "account"}, ["read_credits"]),
+            ({"unread": True}, ["second_sale", "sale"]),
+            ({"unread": False}, ["read_credits"]),
+        ],
+    )
+    async def test_filters(
+        self,
+        filter: dict[str, str | bool],
+        expected: list[str],
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+        membership_second: UserOrganization,
+    ) -> None:
+        sale = NotificationType.maintainer_new_product_sale
+        rows = {
+            "second_sale": await create_notification(
+                save_fixture, user, organization_id=organization_second.id, type=sale
+            ),
+            "read_credits": await create_notification(
+                save_fixture,
+                user,
+                organization_id=organization.id,
+                age=timedelta(hours=1),
+                read_at=utc_now(),
+            ),
+            "sale": await create_notification(
+                save_fixture,
+                user,
+                organization_id=organization.id,
+                type=sale,
+                age=timedelta(hours=2),
+            ),
+        }
+        if "organization_id" in filter:
+            filter = {"organization_id": str(organization_second.id)}
+
+        response = await client.get("/v1/notifications/inbox", params=filter)
+
+        assert [item["id"] for item in response.json()["items"]] == [
+            str(rows[name].id) for name in expected
+        ]
+
+    @pytest.mark.auth
+    async def test_hides_rows_the_user_cannot_access(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        user_second: User,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_notification(
+            save_fixture, user, organization_id=organization_second.id
+        )
+        await create_notification(
+            save_fixture, user_second, organization_id=organization.id
+        )
+
+        response = await client.get("/v1/notifications/inbox")
+
+        assert response.json()["items"] == []
+
+    @pytest.mark.auth
+    async def test_removed_member(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        await create_notification(save_fixture, user, organization_id=organization.id)
+        user_organization.set_deleted_at()
+        await save_fixture(user_organization)
+
+        response = await client.get("/v1/notifications/inbox")
+
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+    @pytest.mark.auth
+    async def test_row_without_organization_stays_on_the_legacy_route(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+    ) -> None:
+        notification = await create_notification(save_fixture, user)
+
+        inbox = await client.get("/v1/notifications/inbox")
+        legacy = await client.get("/v1/notifications")
+
+        assert inbox.json()["items"] == []
+        assert [n["id"] for n in legacy.json()["notifications"]] == [
+            str(notification.id)
+        ]
+
+    @pytest.mark.auth
+    async def test_hides_types_outside_the_catalog(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        notification = await create_notification(
+            save_fixture, user, organization_id=organization.id
+        )
+        notification.type = "RetiredNotification"
+        await save_fixture(notification)
+
+        response = await client.get("/v1/notifications/inbox")
+
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+
+@pytest.mark.anyio
+@pytest.mark.auth
+class TestGetInboxUnreadCount:
+    async def test_counts_unread_rows_the_user_can_see(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+        membership_second: UserOrganization,
+    ) -> None:
+        await create_notification(save_fixture, user)
+        await create_notification(save_fixture, user, organization_id=organization.id)
+        await create_notification(
+            save_fixture, user, organization_id=organization.id, read_at=utc_now()
+        )
+        await create_notification(
+            save_fixture, user, organization_id=organization_second.id
+        )
+
+        everywhere = await client.get("/v1/notifications/inbox/unread-count")
+        scoped = await client.get(
+            "/v1/notifications/inbox/unread-count",
+            params={"organization_id": str(organization.id)},
+        )
+
+        assert everywhere.json() == {"count": 2}
+        assert scoped.json() == {"count": 1}
+
+    async def test_stops_at_100(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        type = NotificationType.maintainer_account_credits_granted
+        session.add_all(
+            Notification(
+                user=user,
+                organization=organization,
+                type=type,
+                payload=PAYLOADS[type].model_dump(mode="json"),
+            )
+            for _ in range(101)
+        )
+        await session.flush()
+
+        response = await client.get("/v1/notifications/inbox/unread-count")
+
+        assert response.json() == {"count": 100}

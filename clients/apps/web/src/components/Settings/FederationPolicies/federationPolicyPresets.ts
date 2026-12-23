@@ -68,8 +68,6 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     issuerDescription: 'Add your Vercel team slug at the end.',
     subjectLabel: 'Subject',
     subjectPlaceholder: 'owner:acme:project:storefront:environment:production',
-    subjectDescription:
-      'owner:TEAM:project:PROJECT:environment:ENVIRONMENT, where ENVIRONMENT is production, preview or development.',
   },
   {
     value: 'aws',

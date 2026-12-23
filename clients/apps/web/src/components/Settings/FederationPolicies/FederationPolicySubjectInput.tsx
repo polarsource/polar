@@ -19,7 +19,6 @@ import {
   buildSubject,
   getVercelTeam,
   parseSubject,
-  parseVercelSubject,
   RefKind,
   SubjectParts,
 } from './federationPolicySubjects'
@@ -72,18 +71,10 @@ export const FederationPolicySubjectInput = ({
     preset.value === 'github' ? parseSubject(value) : null,
   )
 
-  const vercelTeam = getVercelTeam(issuer)
-  // Decided once, so the inputs don't switch while someone types.
-  const [showVercelFields] = useState(
-    () =>
-      preset.value === 'vercel' &&
-      (!value || parseVercelSubject(value)?.team === vercelTeam),
-  )
-
-  if (showVercelFields) {
+  if (preset.value === 'vercel') {
     return (
       <FederationPolicyVercelSubject
-        team={vercelTeam}
+        team={getVercelTeam(issuer)}
         value={value}
         error={error}
         onChange={onChange}

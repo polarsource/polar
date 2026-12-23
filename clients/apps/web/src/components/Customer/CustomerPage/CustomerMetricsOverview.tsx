@@ -20,7 +20,7 @@ import { useState } from 'react'
 const METRICS = [
   { key: 'revenue', label: 'Revenue' },
   { key: 'costs', label: 'Costs' },
-  { key: 'cashflow', label: 'Profit' },
+  { key: 'gross_margin', label: 'Profit' },
   { key: 'gross_margin_percentage', label: 'Profit margin' },
   { key: 'orders', label: 'Orders' },
 ] as const
@@ -29,20 +29,8 @@ type MetricKey = (typeof METRICS)[number]['key']
 
 const CHART_HEIGHT = 200
 
-const withRangeMargin = <T extends Partial<Record<MetricKey, number | null>>>(
-  values: T,
-) => ({
-  ...values,
-  gross_margin_percentage: values.revenue
-    ? (values.cashflow ?? 0) / values.revenue
-    : 0,
-})
-
-const withRangeProfit = (
-  data: ParsedMetricsResponse,
-): ParsedMetricsResponse => ({
-  periods: data.periods.map(withRangeMargin),
-  totals: withRangeMargin(data.totals),
+const withLabels = (data: ParsedMetricsResponse): ParsedMetricsResponse => ({
+  ...data,
   metrics: {
     ...data.metrics,
     ...Object.fromEntries(
@@ -79,7 +67,7 @@ export const CustomerMetricsOverview = ({
 
   const { isShown: isShareShown, show: showShare, hide: hideShare } = useModal()
 
-  const data = metricsData && withRangeProfit(metricsData)
+  const data = metricsData && withLabels(metricsData)
   const hovered =
     hoveredIndex === null ? undefined : data?.periods[hoveredIndex]
   const values = hovered ?? data?.totals
@@ -89,7 +77,6 @@ export const CustomerMetricsOverview = ({
   const format = (key: MetricKey) => {
     const metric = data?.metrics[key]
     if (!metric || !values) return '—'
-    if (key === 'gross_margin_percentage' && !values.revenue) return '—'
     return getFormattedMetricValue(metric, values[key] ?? 0)
   }
 

@@ -27,6 +27,7 @@ from polar.notifications.notification import (
     NotificationType,
     OAuth2LeakedTokenNotificationPayload,
     OrganizationAccessTokenLeakedNotificationPayload,
+    OrganizationOffboardedNotificationPayload,
     SupportCaseOrganizationNewMessageNotificationPayload,
     WebhookEndpointDisabledNotificationPayload,
 )
@@ -234,6 +235,10 @@ MEMBER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
             case_label="appeal",
             url="https://polar.sh/dashboard/acme/finance/account",
         )
+    ),
+    NotificationType.organization_offboarded: OrganizationOffboardedNotificationPayload(
+        organization_name="Acme",
+        account_url="https://polar.sh/dashboard/acme/finance/account",
     ),
 }
 

@@ -495,6 +495,7 @@ class TestEffectiveChannels:
             NotificationType.organization_access_token_leaked,
             NotificationType.oauth2_leaked_token,
             NotificationType.support_case_organization_new_message,
+            NotificationType.organization_offboarded,
         ],
     )
     def test_required_email_is_sent_with_every_setting_off(

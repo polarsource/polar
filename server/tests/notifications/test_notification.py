@@ -77,6 +77,7 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.oauth2_leaked_token: None,
         NotificationType.webhook_endpoint_disabled: "webhook_endpoint",
         NotificationType.support_case_organization_new_message: "support_case",
+        NotificationType.organization_offboarded: None,
     }
 
 
@@ -142,6 +143,7 @@ def test_account_and_developers_inbox_title_and_subtitle() -> None:
             "New support message",
             "Appeal",
         ),
+        NotificationType.organization_offboarded: ("Organization offboarded", None),
     }
 
 

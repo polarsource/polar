@@ -44,6 +44,7 @@ class NotificationType(StrEnum):
     oauth2_leaked_token = "oauth2_leaked_token"
     webhook_endpoint_disabled = "webhook_endpoint_disabled"
     support_case_organization_new_message = "support_case_organization_new_message"
+    organization_offboarded = "organization_offboarded"
 
 
 class NotificationChannel(StrEnum):
@@ -682,6 +683,21 @@ class SupportCaseOrganizationNewMessageNotificationPayload(NotificationPayloadBa
         return "support_case_organization_new_message"
 
 
+class OrganizationOffboardedNotificationPayload(NotificationPayloadBase):
+    organization_name: str
+    account_url: str
+
+    def title(self) -> str:
+        return "Organization offboarded"
+
+    def subject(self) -> str:
+        return f"{self.organization_name} has been offboarded from Polar"
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "organization_offboarded"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -837,6 +853,14 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
         NotificationDefinition(
             type=NotificationType.support_case_organization_new_message,
             payload=SupportCaseOrganizationNewMessageNotificationPayload,
+            category=NotificationCategory.account,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.organization_offboarded,
+            payload=OrganizationOffboardedNotificationPayload,
             category=NotificationCategory.account,
             audience=None,
             default_channels=INBOX_AND_EMAIL,

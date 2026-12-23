@@ -43,7 +43,9 @@ class NotificationRepository(RepositoryBase[Notification]):
         )
         return await self.get_all(statement)
 
-    async def mark_read_until(self, user_id: UUID, notification_id: UUID) -> None:
+    async def mark_read_until(
+        self, user_id: UUID, notification_id: UUID, *, types: Collection[str]
+    ) -> None:
         target_created_at = (
             select(Notification.created_at)
             .where(Notification.id == notification_id, Notification.user_id == user_id)
@@ -53,6 +55,7 @@ class NotificationRepository(RepositoryBase[Notification]):
             update(Notification)
             .where(
                 Notification.user_id == user_id,
+                Notification.type.in_(types),
                 Notification.read_at.is_(None),
                 Notification.created_at <= target_created_at,
             )

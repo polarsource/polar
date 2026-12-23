@@ -84,6 +84,10 @@ def effective_channels(
     return channels | {NotificationChannel.inbox} if channels else channels
 
 
+def _legacy_types() -> list[NotificationType]:
+    return [type for type, definition in NOTIFICATIONS.items() if definition.legacy]
+
+
 class NotificationsService:
     async def get(self, session: AsyncSession, id: UUID) -> Notification | None:
         stmt = (
@@ -99,11 +103,8 @@ class NotificationsService:
         self, session: AsyncReadSession, auth_subject: AuthSubject[User]
     ) -> Sequence[Notification]:
         repository = NotificationRepository.from_session(session)
-        legacy_types = [
-            type for type, definition in NOTIFICATIONS.items() if definition.legacy
-        ]
         return await repository.list_readable(
-            auth_subject, types=legacy_types, limit=100
+            auth_subject, types=_legacy_types(), limit=100
         )
 
     async def send_to_user(
@@ -277,7 +278,9 @@ class NotificationsService:
         await session.execute(stmt)
 
         repository = NotificationRepository.from_session(session)
-        await repository.mark_read_until(user_id, notification_id)
+        await repository.mark_read_until(
+            user_id, notification_id, types=_legacy_types()
+        )
 
 
 notifications = NotificationsService()

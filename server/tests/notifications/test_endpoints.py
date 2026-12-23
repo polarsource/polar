@@ -410,3 +410,148 @@ class TestGetInboxUnreadCount:
         response = await client.get("/v1/notifications/inbox/unread-count")
 
         assert response.json() == {"count": 100}
+
+
+@pytest.mark.anyio
+@pytest.mark.auth
+class TestUpdateInboxNotification:
+    async def test_read_then_unread(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        notification = await create_notification(
+            save_fixture, user, organization_id=organization.id
+        )
+        older = await create_notification(
+            save_fixture, user, organization_id=organization.id, age=timedelta(hours=1)
+        )
+        url = f"/v1/notifications/inbox/{notification.id}"
+
+        response = await client.patch(url, json={"read": True})
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["id"] == str(notification.id)
+        assert json["organization"]["id"] == str(organization.id)
+        read_at = await get_read_at_by_id(session)
+        assert read_at[older.id] is None
+        assert read_at[notification.id] is not None
+        assert datetime.fromisoformat(json["read_at"]) == read_at[notification.id]
+
+        response = await client.patch(url, json={"read": False})
+
+        assert response.status_code == 200
+        assert response.json()["read_at"] is None
+        assert (await get_read_at_by_id(session))[notification.id] is None
+
+    async def test_reading_twice_keeps_the_first_read_at(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        read_at = utc_now() - timedelta(days=1)
+        notification = await create_notification(
+            save_fixture, user, organization_id=organization.id, read_at=read_at
+        )
+
+        response = await client.patch(
+            f"/v1/notifications/inbox/{notification.id}", json={"read": True}
+        )
+
+        assert datetime.fromisoformat(response.json()["read_at"]) == read_at
+
+    async def test_organization_the_user_is_not_a_member_of(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+        organization_second: Organization,
+    ) -> None:
+        notification = await create_notification(
+            save_fixture, user, organization_id=organization_second.id
+        )
+
+        response = await client.patch(
+            f"/v1/notifications/inbox/{notification.id}", json={"read": True}
+        )
+
+        assert response.status_code == 404
+        assert await get_read_at_by_id(session) == {notification.id: None}
+
+
+@pytest.mark.anyio
+@pytest.mark.auth
+class TestMarkInboxRead:
+    async def test_scoped_to_an_organization_then_everywhere(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+        user_second: User,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+        membership_second: UserOrganization,
+    ) -> None:
+        already_read_at = utc_now() - timedelta(days=1)
+        already_read = await create_notification(
+            save_fixture, user, organization_id=organization.id, read_at=already_read_at
+        )
+        first = await create_notification(
+            save_fixture, user, organization_id=organization.id
+        )
+        second = await create_notification(
+            save_fixture, user, organization_id=organization_second.id
+        )
+        other_user = await create_notification(
+            save_fixture, user_second, organization_id=organization.id
+        )
+
+        response = await client.post(
+            "/v1/notifications/inbox/read-all",
+            json={"organization_id": str(organization.id)},
+        )
+
+        assert response.status_code == 204
+        read_at = await get_read_at_by_id(session)
+        assert read_at[already_read.id] == already_read_at
+        assert read_at[first.id] is not None
+        assert read_at[second.id] is None
+
+        response = await client.post("/v1/notifications/inbox/read-all")
+
+        assert response.status_code == 204
+        read_at_after = await get_read_at_by_id(session)
+        assert read_at_after[first.id] == read_at[first.id]
+        assert read_at_after[second.id] is not None
+        assert read_at_after[other_user.id] is None
+
+    async def test_skips_organization_the_user_is_not_a_member_of(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+        organization_second: Organization,
+    ) -> None:
+        notification = await create_notification(
+            save_fixture, user, organization_id=organization_second.id
+        )
+
+        response = await client.post(
+            "/v1/notifications/inbox/read-all",
+            json={"organization_id": str(organization_second.id)},
+        )
+
+        assert response.status_code == 204
+        assert await get_read_at_by_id(session) == {notification.id: None}

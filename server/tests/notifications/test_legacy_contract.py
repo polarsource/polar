@@ -27,7 +27,7 @@ from polar.models import (
     UserOrganization,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
-from polar.notifications.service import PartialNotification
+from polar.notifications.service import PartialNotification, preferences_from_legacy
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -50,6 +50,9 @@ async def member(
         "subscription_renewal": True,
         "subscription_cancellation": True,
     }
+    user_organization.notification_preferences = preferences_from_legacy(
+        user_organization.notification_settings
+    )
     await save_fixture(user_organization)
     return user_organization
 

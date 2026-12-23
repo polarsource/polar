@@ -13,6 +13,7 @@ from polar.models.user_organization import (
     OrganizationNotificationSettings,
     OrganizationRole,
 )
+from polar.notifications.service import preferences_from_legacy
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
     notifications_dispatched,
@@ -123,21 +124,23 @@ async def member_by_role_settings_off(
 ) -> dict[OrganizationRole, User]:
     """One member per role, with every notification setting turned off."""
     members = {role: await create_user(save_fixture) for role in OrganizationRole}
+    settings: OrganizationNotificationSettings = {
+        "new_order": False,
+        "new_subscription": False,
+        "new_trial": False,
+        "subscription_renewal": False,
+        "subscription_cancellation": False,
+        "chargeback_prevention": False,
+        "exclude_free_products": True,
+    }
     for role, user in members.items():
         await save_fixture(
             UserOrganization(
                 user=user,
                 organization=organization,
                 role=role,
-                notification_settings={
-                    "new_order": False,
-                    "new_subscription": False,
-                    "new_trial": False,
-                    "subscription_renewal": False,
-                    "subscription_cancellation": False,
-                    "chargeback_prevention": False,
-                    "exclude_free_products": True,
-                },
+                notification_settings=settings,
+                notification_preferences=preferences_from_legacy(settings),
             )
         )
     return members

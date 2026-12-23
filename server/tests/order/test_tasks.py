@@ -34,6 +34,7 @@ from polar.notifications.notification import (
     MaintainerSubscriptionRenewalNotificationPayload,
     NotificationType,
 )
+from polar.notifications.service import preferences_from_legacy
 from polar.notifications.tasks.dispatch import notifications_dispatch
 from polar.order.repository import OrderRepository
 from polar.order.service import order as order_service
@@ -1116,6 +1117,9 @@ async def _add_member(
     )
     if notification_settings is not None:
         user_organization.notification_settings = notification_settings
+        user_organization.notification_preferences = preferences_from_legacy(
+            notification_settings
+        )
     await save_fixture(user_organization)
 
 

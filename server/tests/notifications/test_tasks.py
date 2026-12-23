@@ -26,7 +26,7 @@ from polar.models.user_organization import (
     OrganizationRole,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
-from polar.notifications.service import PartialNotification
+from polar.notifications.service import PartialNotification, preferences_from_legacy
 from polar.notifications.service import notifications as notifications_service
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
@@ -336,14 +336,16 @@ class TestNotificationsDispatch:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        for settings in LEGACY_SETTINGS:
-            session.add(
-                UserOrganization(
-                    user=await create_user(save_fixture),
-                    organization=organization,
-                    notification_settings=settings,
-                )
+        members = [
+            UserOrganization(
+                user=await create_user(save_fixture),
+                organization=organization,
+                notification_settings=settings,
+                notification_preferences=preferences_from_legacy(settings),
             )
+            for settings in LEGACY_SETTINGS
+        ]
+        session.add_all(members)
         await session.flush()
 
         await notifications_service.send_to_org_members(
@@ -383,6 +385,7 @@ class TestNotificationsDispatch:
                     "subscription_renewal": True,
                     "exclude_free_products": True,
                 },
+                notification_preferences={"types": {}, "exclude_free_products": True},
             )
         )
         type = NotificationType.maintainer_new_product_sale

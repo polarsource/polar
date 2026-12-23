@@ -3,7 +3,7 @@ import hashlib
 import json
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -1325,30 +1325,22 @@ class CatalogService:
         have to change are replaced in `after` by a draft version. Returns those
         versions."""
 
-        def resolver[M: Benefit | CustomField](
-            live: Mapping[str, M], before: Mapping[str, M], after: Mapping[str, M]
-        ) -> Callable[[M], M | None]:
-            removed = (live.keys() | before.keys()) - after.keys()
-
-            def resolve(member: M) -> M | None:
-                key = _key(member)
-                if key is None:
-                    return member
-                return None if key in removed else after.get(key, member)
-
-            return resolve
-
-        resolve_benefit = resolver(live.benefits, before.benefits, after.benefits)
-        resolve_custom_field = resolver(
-            live.custom_fields, before.custom_fields, after.custom_fields
-        )
+        def resolve[M: (Benefit, CustomField)](member: M) -> M | None:
+            """The version of `member` the draft uses, or None if it was removed."""
+            name, key = _field(type(member)), _key(member)
+            if key is None:
+                return member
+            if key in getattr(after, name):
+                return getattr(after, name)[key]
+            removed = key in getattr(live, name) or key in getattr(before, name)
+            return None if removed else member
 
         outdated = {
             product.id: key
             for key, product in after.products.items()
-            if any(resolve_benefit(benefit) != benefit for benefit in product.benefits)
+            if any(resolve(benefit) != benefit for benefit in product.benefits)
             or any(
-                resolve_custom_field(attached.custom_field) != attached.custom_field
+                resolve(attached.custom_field) != attached.custom_field
                 for attached in product.attached_custom_fields
             )
         }
@@ -1371,7 +1363,7 @@ class CatalogService:
                 copies.append(product)
             granted: dict[Benefit, ProductBenefit] = {}
             for product_benefit in product.product_benefits:
-                benefit = resolve_benefit(product_benefit.benefit)
+                benefit = resolve(product_benefit.benefit)
                 # The product may already grant the draft's version too.
                 if benefit is not None and benefit not in granted:
                     product_benefit.benefit = benefit
@@ -1379,7 +1371,7 @@ class CatalogService:
             product.product_benefits = list(granted.values())
             attached: dict[CustomField, ProductCustomField] = {}
             for product_custom_field in product.attached_custom_fields:
-                custom_field = resolve_custom_field(product_custom_field.custom_field)
+                custom_field = resolve(product_custom_field.custom_field)
                 if custom_field is not None and custom_field not in attached:
                     product_custom_field.custom_field = custom_field
                     attached[custom_field] = product_custom_field

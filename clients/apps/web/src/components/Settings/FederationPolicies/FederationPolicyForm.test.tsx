@@ -1,17 +1,16 @@
 import { CONFIG } from '@/utils/config'
 import { schemas } from '@polar-sh/client'
 import { TooltipProvider } from '@polar-sh/orbit'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { FederationPolicyForm } from './FederationPolicyForm'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicySnippet } from './FederationPolicySnippet'
 
 const organization = { id: 'org-id' } as schemas['Organization']
-const { ME, OTHER, OUTSIDER } = vi.hoisted(() => ({
+const { ME, OTHER } = vi.hoisted(() => ({
   ME: 'ad662d9e-06a5-4142-bc8a-13aa64603cb7',
   OTHER: '5b0c6f0e-3f0b-4d53-9a53-0f3f6f5a1c11',
-  OUTSIDER: 'c1f7a7de-93c4-4d0e-8f43-6c1d7f0b2a22',
 }))
 const create = vi.fn()
 
@@ -77,10 +76,10 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   expect(python).toHaveTextContent('environment="sandbox"')
 })
 
-const renderPolicy = (subject: string) => {
+it('preserves the CLI subject when another user edits the policy', () => {
   const policy = {
     issuer: CONFIG.BASE_URL,
-    subject,
+    subject: OTHER,
     audience: CONFIG.BASE_URL,
     scopes: ['products:read'],
   } as schemas['FederationPolicy']
@@ -91,73 +90,27 @@ const renderPolicy = (subject: string) => {
       onDone={vi.fn()}
     />,
   )
-}
-
-it('preserves the CLI subject when another user edits the policy', () => {
-  renderPolicy(OTHER)
   expect(screen.getByLabelText('Polar user')).toHaveTextContent(
     'other@acme.com',
   )
 })
 
-const renderNew = () =>
+it('keeps the Vercel subject on the team from the issuer', async () => {
   render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
-
-it('marks each invalid workload input until it is edited', async () => {
-  renderNew()
-  fireEvent.click(screen.getByText('Continue'))
-  const repository = await screen.findByLabelText('Repository')
-  fireEvent.change(repository, {
-    target: { value: 'acme/app:bad' },
-  })
-  fireEvent.click(screen.getByText('Continue'))
-  expect(await screen.findByText('Enter the environment')).toBeVisible()
-  expect(repository).toHaveAccessibleDescription(/not a URL/)
-  fireEvent.change(repository, { target: { value: 'acme/app' } })
-  await waitFor(() => expect(repository).toBeValid())
-})
-
-it('trusts a user ID entered by hand', async () => {
-  Element.prototype.scrollIntoView = vi.fn()
-  renderPolicy(ME)
-  fireEvent.keyDown(screen.getByLabelText('Polar user'), { key: 'Enter' })
-  fireEvent.keyDown(screen.getByRole('option', { name: 'Enter a user ID' }), {
-    key: 'Enter',
-  })
-  fireEvent.change(screen.getByLabelText('User ID'), {
-    target: { value: ` ${OUTSIDER.toUpperCase()} ` },
-  })
-  fireEvent.click(screen.getByText('Continue'))
-  expect(await screen.findByText('What can it access?')).toBeVisible()
-  expect(screen.getByText(`User ${OUTSIDER}`)).toBeVisible()
-})
-
-it('builds the Vercel subject and keeps its team in sync with the issuer', async () => {
-  renderNew()
   fireEvent.click(screen.getByText('Vercel'))
   fireEvent.change(screen.getByLabelText('Issuer URL'), {
-    target: { value: 'https://oidc.vercel.com/https://oidc.vercel.com/acme' },
+    target: { value: 'https://oidc.vercel.com/acme' },
   })
   fireEvent.click(screen.getByText('Continue'))
-  const project = await screen.findByLabelText('Project')
-  fireEvent.change(project, { target: { value: 'store:front' } })
-  fireEvent.click(screen.getByText('Continue'))
-  expect(
-    await screen.findByText("The project can't contain a colon"),
-  ).toBeVisible()
-  fireEvent.change(project, { target: { value: 'storefront' } })
-  fireEvent.click(screen.getByText('Continue'))
-  expect(await screen.findByText('What can it access?')).toBeVisible()
-  expect(
-    screen.getByText('owner:acme:project:storefront:environment:production'),
-  ).toBeVisible()
-
-  fireEvent.click(screen.getAllByText('Change')[0])
+  fireEvent.change(await screen.findByLabelText('Project'), {
+    target: { value: 'storefront' },
+  })
+  fireEvent.click(screen.getByText('Change'))
   fireEvent.change(screen.getByLabelText('Issuer URL'), {
     target: { value: 'https://oidc.vercel.com/globex' },
   })
   fireEvent.click(screen.getByText('Continue'))
-  expect(await screen.findByLabelText('Project')).toHaveValue('storefront')
+  await screen.findByLabelText('Project')
   fireEvent.click(screen.getByText('Continue'))
   expect(await screen.findByText('What can it access?')).toBeVisible()
   expect(

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from polar.auth.models import AuthSubject, User
 from polar.authz.repository import select_accessible_org_ids
-from polar.kit.repository import RepositoryBase
+from polar.kit.repository import RepositoryBase, RepositoryIDMixin
 from polar.kit.utils import utc_now
 from polar.models.notification import Notification
 from polar.models.notification_event import NotificationEvent
@@ -54,8 +54,34 @@ class NotificationRepository(RepositoryBase[Notification]):
         )
         await self.session.execute(statement)
 
+    async def insert_for_event(
+        self, event: NotificationEvent, user_ids: Collection[UUID]
+    ) -> dict[UUID, UUID]:
+        """Insert one row per user and return the inserted ids by user id."""
+        if not user_ids:
+            return {}
+        statement = insert(Notification).returning(
+            Notification.user_id, Notification.id
+        )
+        result = await self.session.execute(
+            statement,
+            [
+                {
+                    "user_id": user_id,
+                    "event_id": event.id,
+                    "organization_id": event.organization_id,
+                    "type": event.type,
+                    "payload": event.payload,
+                }
+                for user_id in user_ids
+            ],
+        )
+        return {user_id: id for user_id, id in result}
 
-class NotificationEventRepository(RepositoryBase[NotificationEvent]):
+
+class NotificationEventRepository(
+    RepositoryIDMixin[NotificationEvent, UUID], RepositoryBase[NotificationEvent]
+):
     model = NotificationEvent
 
     async def insert_on_conflict_do_nothing(

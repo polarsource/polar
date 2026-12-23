@@ -2,11 +2,15 @@ from collections.abc import Sequence
 from typing import Literal
 from uuid import UUID
 
+import structlog
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
+from polar.email.sender import enqueue_email_template
 from polar.kit.extensions.sqlalchemy import sql
+from polar.kit.utils import utc_now
+from polar.logging import Logger
 from polar.models import Organization
 from polar.models.notification import Notification
 from polar.models.user_notification import UserNotification
@@ -17,13 +21,18 @@ from polar.user_organization.service import (
 from polar.worker import enqueue_job
 
 from .notification import (
+    ALL_CHANNELS,
+    NOTIFICATIONS,
     NOTIFICATIONS_BY_PAYLOAD,
+    NotificationChannel,
     NotificationPayload,
     NotificationPayloadBase,
     NotificationType,
 )
 from .notification import Notification as NotificationSchema
 from .repository import NotificationEventRepository, NotificationRepository
+
+log: Logger = structlog.get_logger()
 
 _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
     NotificationSchema
@@ -143,6 +152,47 @@ class NotificationsService:
         )
         if event_id is not None:
             enqueue_job("notifications.dispatch", event_id=event_id)
+
+    async def dispatch(self, session: AsyncSession, event_id: UUID) -> None:
+        event_repository = NotificationEventRepository.from_session(session)
+        event = await event_repository.get_by_id(event_id)
+        if event is None:
+            return
+
+        definition = NOTIFICATIONS[NotificationType(event.type)]
+        members = await user_organization_service.list_by_org(
+            session, event.organization_id
+        )
+        recipients = {member.user_id: (member, ALL_CHANNELS) for member in members}
+
+        repository = NotificationRepository.from_session(session)
+        inserted = await repository.insert_for_event(event, recipients.keys())
+
+        payload = definition.payload.model_validate(event.payload)
+        emails = pushes = 0
+        for user_id, notification_id in inserted.items():
+            member, channels = recipients[user_id]
+            if NotificationChannel.email in channels:
+                enqueue_email_template(
+                    payload.to_email(),
+                    to_email_addr=member.user.email,
+                    subject=payload.subject(),
+                    deduplication_key=event.dedup_key,
+                )
+                emails += 1
+            if NotificationChannel.push in channels:
+                enqueue_job("notifications.push", notification_id=notification_id)
+                pushes += 1
+
+        await event_repository.update(event, update_dict={"dispatched_at": utc_now()})
+        log.info(
+            "notifications.dispatched",
+            event_id=event.id,
+            type=event.type,
+            recipients=len(inserted),
+            emails=emails,
+            pushes=pushes,
+        )
 
     def parse_payload(self, n: Notification) -> NotificationPayload:
         notification = _notification_type_adapter.validate_python(n)

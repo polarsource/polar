@@ -1,3 +1,3 @@
-from . import email, prune, push
+from . import dispatch, email, prune, push
 
-__all__ = ["email", "prune", "push"]
+__all__ = ["dispatch", "email", "prune", "push"]

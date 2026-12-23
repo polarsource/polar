@@ -1940,7 +1940,7 @@ class Outpost:
                     pipeline.hgetall(key)
                     keys, args = _confirm_arguments(
                         self._prefix,
-                        "",
+                        "confirm",
                         {
                             (identity, bucket_start): ids
                             for bucket_start, ids in confirmed.items()

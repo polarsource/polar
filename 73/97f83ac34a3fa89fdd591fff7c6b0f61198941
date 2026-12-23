@@ -1,0 +1,28 @@
+sdk/generator/python/template/tests/outpost/test_client.py
+  h_6aa6f5c50f181e 2152-2159,2276-2277,2382,2384-2386,2487-2506,2629-2632,2678-2681
+sdk/generator/redis/outpost/confirm.lua
+  h_6aa6f5c50f181e 46,56,58-63,138
+sdk/generator/typescript/template/src/outpost/client.test.ts
+  h_6aa6f5c50f181e 1250-1260,1339-1348,1438,1440-1442,1464-1465,1551-1560,1602-1605,1722-1725,3142
+sdk/python/src/polar/outpost/client.py
+  h_6aa6f5c50f181e 470,480,482-487,562
+sdk/python/tests/outpost/test_client.py
+  h_6aa6f5c50f181e 2182-2189,2306-2307,2423,2425-2427,2528-2547,2682-2685,2736-2739
+sdk/typescript/src/outpost/client.test.ts
+  h_6aa6f5c50f181e 1293-1303,1394-1403,1497,1499-1501,1523-1524,1632-1641,1686-1689,1809-1812,3281
+sdk/typescript/src/outpost/scripts.ts
+  h_6aa6f5c50f181e 405,415,417-422,497
+server/packages/sdk/src/polar_sdk/outpost/client.py
+  h_6aa6f5c50f181e 470,480,482-487,562
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7397f83ac34a3fa89fdd591fff7c6b0f61198941",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

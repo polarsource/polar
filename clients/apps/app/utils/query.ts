@@ -5,9 +5,9 @@ import { focusManager, QueryClient } from '@tanstack/react-query'
 import { AppState } from 'react-native'
 
 focusManager.setEventListener((setFocused) => {
-  setFocused(AppState.currentState !== 'background')
+  setFocused(AppState.currentState === 'active')
   const subscription = AppState.addEventListener('change', (state) => {
-    setFocused(state !== 'background')
+    setFocused(state === 'active')
   })
   return () => subscription.remove()
 })

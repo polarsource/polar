@@ -43,6 +43,7 @@ describe('dropDeviceConnectivityErrors', () => {
 
   it.each([
     'fetch failed: javax.net.ssl.SSLHandshakeException: connection closed',
+    'fetch failed: javax.net.ssl.SSLHandshakeException: java.net.SocketException: Connection reset',
     "Call to function 'ExpoWebBrowser.openBrowserAsync' has been rejected.\n→ Caused by: No matching browser activity found",
   ])('keeps other errors while offline in the background: %s', (value) => {
     const event = buildEvent(value, { online: false, inForeground: false })

@@ -3,7 +3,7 @@ from typing import LiteralString
 from uuid import UUID
 
 import structlog
-from pydantic import MISSING, BaseModel
+from pydantic import MISSING
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
@@ -43,7 +43,6 @@ from .notification import (
     NotificationCategory,
     NotificationChannel,
     NotificationDefinition,
-    NotificationPayload,
     NotificationPayloadBase,
     NotificationType,
 )
@@ -52,11 +51,6 @@ from .repository import NotificationEventRepository, NotificationRepository
 log: Logger = structlog.get_logger()
 
 INBOX_UNREAD_COUNT_MAX = 100
-
-
-class PartialNotification(BaseModel):
-    type: NotificationType
-    payload: NotificationPayload
 
 
 def _legacy_channels(
@@ -237,50 +231,6 @@ class NotificationsService:
             auth_subject,
             organization_id=None if organization_id is None else [organization_id],
         )
-
-    async def send_to_user(
-        self,
-        session: AsyncSession,
-        user_id: UUID,
-        organization_id: UUID,
-        notif: PartialNotification,
-    ) -> bool:
-        notification = Notification(
-            user_id=user_id,
-            organization_id=organization_id,
-            type=notif.type,
-            payload=notif.payload.model_dump(mode="json"),
-        )
-
-        session.add(notification)
-        await session.flush()
-        enqueue_job("notifications.send", notification_id=notification.id)
-        enqueue_job("notifications.push", notification_id=notification.id)
-        return True
-
-    async def send_to_org_members(
-        self,
-        session: AsyncSession,
-        org_id: UUID,
-        notif: PartialNotification,
-        *,
-        is_free_product: bool = False,
-    ) -> None:
-        definition = NOTIFICATIONS[notif.type]
-        members = await user_organization_service.list_by_org(session, org_id)
-
-        for member in members:
-            if not effective_channels(
-                member, definition, is_free_product=is_free_product
-            ):
-                continue
-
-            await self.send_to_user(
-                session=session,
-                user_id=member.user_id,
-                organization_id=org_id,
-                notif=notif,
-            )
 
     async def notify(
         self,

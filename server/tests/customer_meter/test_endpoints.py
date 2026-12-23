@@ -7,6 +7,7 @@ from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 
 from polar.customer_meter.repository import CustomerMeterRepository
+from polar.enums import SubscriptionRecurringInterval
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
 from polar.meter.aggregation import (
@@ -37,9 +38,11 @@ from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
+    create_active_subscription,
     create_customer,
     create_event,
     create_meter,
+    create_product,
 )
 
 
@@ -87,6 +90,37 @@ async def customer_meters_with_external_ids(
         await save_fixture(customer_meter)
         customer_meters.append(customer_meter)
     return customer_meters[0], customer_meters[1]
+
+
+@pytest.fixture
+async def credited_previous_meter_version(
+    save_fixture: SaveFixture, organization: Organization, customer: Customer
+) -> tuple[Meter, Meter]:
+    """A meter's previous version, which credited the customer, and its live
+    version."""
+    customer.external_id = "usr_1337"
+    await save_fixture(customer)
+    previous = await create_meter(
+        save_fixture,
+        id=uuid.uuid4(),
+        organization=organization,
+        external_id="tokens",
+        is_current=False,
+    )
+    live = await create_meter(
+        save_fixture, id=uuid.uuid4(), organization=organization, external_id="tokens"
+    )
+    for meter in (previous, live):
+        await save_fixture(CustomerMeter(customer=customer, meter=meter))
+    await create_event(
+        save_fixture,
+        organization=organization,
+        customer=customer,
+        source=EventSource.system,
+        name=SystemEvent.meter_credited,
+        metadata={"meter_id": str(previous.id), "units": 500, "rollover": True},
+    )
+    return previous, live
 
 
 @pytest.mark.anyio
@@ -677,6 +711,120 @@ class TestCreditCustomerMeter:
         json = response.json()
         assert json["customer_id"] == str(customer.id)
         assert json["metadata"]["meter_id"] == str(tool_call_customer_meter.meter_id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_credits_the_previous_meter_version_until_moved(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        credited_previous_meter_version: tuple[Meter, Meter],
+    ) -> None:
+        previous, _ = credited_previous_meter_version
+
+        response = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "external_customer_id": "usr_1337",
+                "external_meter_id": "tokens",
+                "units": 100,
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["metadata"]["meter_id"] == str(previous.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_credits_the_live_meter_version_once_moved(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+        customer: Customer,
+        credited_previous_meter_version: tuple[Meter, Meter],
+    ) -> None:
+        previous, live = credited_previous_meter_version
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=customer,
+            source=EventSource.system,
+            name=SystemEvent.meter_reset,
+            metadata={"meter_id": str(previous.id), "to_meter_id": str(live.id)},
+        )
+
+        response = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "external_customer_id": "usr_1337",
+                "external_meter_id": "tokens",
+                "units": 100,
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["metadata"]["meter_id"] == str(live.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_credits_the_meter_version_a_subscription_bills(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+        customer: Customer,
+        credited_previous_meter_version: tuple[Meter, Meter],
+    ) -> None:
+        _, live = credited_previous_meter_version
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(live, Decimal(100), None, "usd")],
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        response = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "external_customer_id": "usr_1337",
+                "external_meter_id": "tokens",
+                "units": 100,
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["metadata"]["meter_id"] == str(live.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_meter_id_of_another_version(
+        self,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+        credited_previous_meter_version: tuple[Meter, Meter],
+    ) -> None:
+        previous, live = credited_previous_meter_version
+
+        response = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "customer_id": str(customer.id),
+                "meter_id": str(live.id),
+                "units": 100,
+            },
+        )
+
+        assert response.status_code == 422
+        [error] = response.json()["detail"]
+        assert error["loc"] == ["body", "meter_id"]
+        assert str(previous.id) in error["msg"]
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth

@@ -292,6 +292,25 @@ class CustomerMeterRepository(
             versions.setdefault(cast(str, external_id), set()).add(meter_id)
         return versions
 
+    async def get_previous_meter_versions(
+        self, customer_id: UUID, external_id: str
+    ) -> Sequence[Meter]:
+        """The older versions of the meter the customer has a customer meter
+        on, newest first."""
+        statement = (
+            select(Meter)
+            .join(CustomerMeter, CustomerMeter.meter_id == Meter.id)
+            .where(
+                CustomerMeter.customer_id == customer_id,
+                ~CustomerMeter.is_deleted,
+                Meter.external_id == external_id,
+                ~Meter.is_current,
+                Meter.deleted_at.is_(None),
+            )
+            .order_by(Meter.created_at.desc())
+        )
+        return (await self.session.scalars(statement)).all()
+
     async def get_by_customer_and_meter(
         self,
         customer_id: UUID,

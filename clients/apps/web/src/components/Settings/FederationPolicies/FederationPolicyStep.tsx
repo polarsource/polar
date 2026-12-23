@@ -105,7 +105,12 @@ export const FederationPolicyStep = ({
       minWidth={0}
       paddingBottom={last ? 'none' : 'xl'}
     >
-      <Box alignItems="start" justifyContent="between" gap="m" minHeight={24}>
+      <Box
+        alignItems="baseline"
+        justifyContent="between"
+        gap="m"
+        minHeight={24}
+      >
         <Box flexDirection="column" gap="xs" minWidth={0}>
           {/* Fixed to the number's height so the title centres on it at any text size. */}
           <Box height={24} alignItems="center">
@@ -123,17 +128,15 @@ export const FederationPolicyStep = ({
           )}
         </Box>
         {state === 'done' && onChange && (
-          <Box height={24} alignItems="center">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="-mr-3"
-              onClick={onChange}
-            >
-              Change
-            </Button>
-          </Box>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="-my-2 -mr-3 text-sm font-medium"
+            onClick={onChange}
+          >
+            Change
+          </Button>
         )}
       </Box>
       {state === 'current' && (

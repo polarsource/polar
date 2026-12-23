@@ -47,7 +47,10 @@ class InboxNotification(IDSchema):
     )
     type: NotificationType
     category: NotificationCategory
-    title: str = Field(description="One-line summary of the notification.")
+    title: str = Field(description="One short line: who did what.")
+    subtitle: str | None = Field(
+        description="The detail under the title, such as the product and the amount."
+    )
     organization: InboxNotificationOrganization
     target: NotificationTarget | None = Field(
         description="The resource the notification is about, if it can be opened."
@@ -60,7 +63,8 @@ class InboxNotification(IDSchema):
         return cls.model_validate_overlay(
             notification,
             category=definition.category,
-            title=payload.subject(),
+            title=payload.title(),
+            subtitle=payload.subtitle(),
             target=payload.target(),
         )
 

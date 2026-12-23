@@ -68,6 +68,13 @@ class NotificationPayloadBase(BaseModel):
     def subject(self) -> str:
         pass
 
+    def title(self) -> str:
+        """One short line for the inbox: who did what."""
+        return self.subject()
+
+    def subtitle(self) -> str | None:
+        return None
+
     def target(self) -> NotificationTarget | None:
         """The resource the dashboard opens from this notification."""
         return None
@@ -129,6 +136,12 @@ class MaintainerNewPaidSubscriptionNotificationPayload(NotificationPayloadBase):
     def subject(self) -> str:
         return f"You have a new subscriber on {self.tier_name} ({self.formatted_price_with_interval})!"
 
+    def title(self) -> str:
+        return f"{self.subscriber_name} subscribed"
+
+    def subtitle(self) -> str | None:
+        return f"{self.tier_name} · {self.formatted_price_with_interval}"
+
     def target(self) -> NotificationTarget | None:
         return NotificationTarget.from_id(
             NotificationTargetKind.subscription, self.subscription_id
@@ -144,6 +157,12 @@ class MaintainerNewPaidSubscriptionNotification(NotificationBase):
     payload: MaintainerNewPaidSubscriptionNotificationPayload
 
 
+def _with_end_date(product_name: str, end: datetime | None) -> str:
+    if end is None:
+        return product_name
+    return f"{product_name} · ends {end:%b} {end.day}"
+
+
 class MaintainerNewTrialNotificationPayload(NotificationPayloadBase):
     subscriber_name: str
     subscriber_email: str | None
@@ -155,6 +174,12 @@ class MaintainerNewTrialNotificationPayload(NotificationPayloadBase):
 
     def subject(self) -> str:
         return f"{self.subscriber_name} started a {self.product_name} trial"
+
+    def title(self) -> str:
+        return f"{self.subscriber_name} started a trial"
+
+    def subtitle(self) -> str | None:
+        return _with_end_date(self.product_name, self.trial_end)
 
     def target(self) -> NotificationTarget | None:
         return NotificationTarget.from_id(
@@ -197,6 +222,12 @@ class MaintainerSubscriptionCancellationNotificationPayload(NotificationPayloadB
 
     def subject(self) -> str:
         return f"{self.subscriber_name} canceled their {self.product_name} subscription"
+
+    def title(self) -> str:
+        return f"{self.subscriber_name} canceled"
+
+    def subtitle(self) -> str | None:
+        return _with_end_date(self.product_name, self.ends_at)
 
     def target(self) -> NotificationTarget | None:
         return NotificationTarget.from_id(
@@ -277,6 +308,12 @@ class MaintainerNewProductSaleNotificationPayload(NotificationPayloadBase):
     def subject(self) -> str:
         return f"You've made a new sale ({self.formatted_price_amount})!"
 
+    def title(self) -> str:
+        return f"{self.customer_name or self.customer_email or 'A customer'} purchased"
+
+    def subtitle(self) -> str | None:
+        return f"{self.product_name} · {self.formatted_price_amount}"
+
     def target(self) -> NotificationTarget | None:
         return NotificationTarget.from_id(NotificationTargetKind.order, self.order_id)
 
@@ -315,6 +352,12 @@ class MaintainerSubscriptionRenewalNotificationPayload(NotificationPayloadBase):
     def subject(self) -> str:
         return f"You've been paid {self.formatted_price_amount} for a renewal!"
 
+    def title(self) -> str:
+        return f"{self.customer_name or self.customer_email or 'A customer'} renewed"
+
+    def subtitle(self) -> str | None:
+        return f"{self.product_name} · {self.formatted_price_amount} {self.formatted_recurring_interval}"
+
     def target(self) -> NotificationTarget | None:
         return NotificationTarget.from_id(
             NotificationTargetKind.subscription, self.subscription_id
@@ -342,6 +385,12 @@ class MaintainerAccountCreditsGrantedNotificationPayload(NotificationPayloadBase
     def subject(self) -> str:
         return f"{self.organization_name or 'Your organization'} has received {self.formatted_amount} in fee credits!"
 
+    def title(self) -> str:
+        return "Fee credits granted"
+
+    def subtitle(self) -> str | None:
+        return f"{self.formatted_amount}"
+
     @classmethod
     def template_name(cls) -> str:
         return "notification_credits_granted"
@@ -366,6 +415,12 @@ class MaintainerFileFlaggedMaliciousNotificationPayload(NotificationPayloadBase)
 
     def subject(self) -> str:
         return f"Security alert: {self.file_name} was flagged as malicious"
+
+    def title(self) -> str:
+        return "File flagged as malicious"
+
+    def subtitle(self) -> str | None:
+        return self.file_name
 
     @classmethod
     def template_name(cls) -> str:

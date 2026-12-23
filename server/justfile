@@ -22,3 +22,9 @@ test *args:
 
 test-coverage *args:
     POLAR_ENV=testing uv run --locked python -m pytest --cov polar/ --cov packages/ --cov services/ --cov-report=term-missing "$@"
+
+specs *args:
+    ./specs/run.sh "$@"
+
+specs-trace:
+    ./specs/run.sh --trace

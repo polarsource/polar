@@ -100,6 +100,7 @@ from polar.merchant_migration.schemas import (
     PrecheckRecordStatus,
 )
 from polar.merchant_migration.service import (
+    BenefitsCatalogVersioned,
     BenefitsNotReady,
     BenefitsUnavailable,
     CatalogImportBlocked,
@@ -7743,6 +7744,36 @@ class TestSetUpBenefits:
             merchant_migration_id=migration.id,
             run=_run(migration),
         )
+
+    @pytest.mark.auth
+    async def test_rejected_when_the_catalog_is_versioned(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "catalog_versioning_enabled": True,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(BenefitsCatalogVersioned):
+            await service.set_up_benefits(
+                session,
+                auth_subject,
+                migration.id,
+                MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
+            )
+
+        assert migration.step == MerchantMigrationStep.create_catalog
 
 
 @pytest.mark.anyio

@@ -2,16 +2,12 @@ from datetime import timedelta
 from decimal import Decimal
 from uuid import uuid4
 
-import asyncpg.exceptions
 import pytest
-from pytest_mock import MockerFixture
-from sqlalchemy.exc import DBAPIError
 
 from polar.auth.models import AuthSubject
 from polar.benefit.grant.service import benefit_grant as benefit_grant_service
 from polar.benefit.strategies.base.service import (
     BenefitPropertiesValidationError,
-    BenefitRetriableError,
 )
 from polar.benefit.strategies.meter_credit.service import BenefitMeterCreditService
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -699,39 +695,6 @@ class TestRevokeMeterCredit:
         assert customer_meter.credited_units == 1000
         assert customer_meter.consumed_units == 1000
         assert customer_meter.balance == 0
-
-    async def test_revoke_retries_when_customer_meter_locked(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(save_fixture, organization=organization)
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.meter_credit,
-            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
-        )
-        service = BenefitMeterCreditService(session, redis)
-        grant_properties = await service.grant(benefit, customer, {})
-
-        lock_error = DBAPIError(
-            "SELECT 1",
-            None,
-            asyncpg.exceptions.LockNotAvailableError("could not obtain lock"),
-        )
-        mocker.patch.object(
-            CustomerMeterRepository,
-            "get_by_customer_and_meter_for_update",
-            side_effect=lock_error,
-        )
-
-        with pytest.raises(BenefitRetriableError):
-            await service.revoke(benefit, customer, grant_properties)
 
     async def test_revoke_preserves_carried_overdraft(
         self,

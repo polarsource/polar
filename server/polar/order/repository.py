@@ -61,7 +61,11 @@ from polar.models import (
     Transaction,
 )
 from polar.models.dispute import DisputeStatus
-from polar.models.order import OrderBillingReasonInternal, OrderStatus
+from polar.models.order import (
+    OrderBillingReason,
+    OrderBillingReasonInternal,
+    OrderStatus,
+)
 from polar.models.payment import PaymentStatus
 from polar.models.refund import RefundStatus
 from polar.models.subscription import SubscriptionStatus
@@ -303,6 +307,7 @@ class OrderRepository(
             Order.subscription_id == subscription_id,
             Order.status == OrderStatus.pending,
             Order.next_payment_attempt_at.is_not(None),
+            Order.billing_reason != OrderBillingReasonInternal.subscription_meter_cycle,
         )
         return await self.count(statement)
 
@@ -602,6 +607,24 @@ class OrderRepository(
             selectinload(Order.items)
             .joinedload(OrderItem.product_price)
             .joinedload(ProductPrice.product),
+        )
+
+    @staticmethod
+    def get_billing_reason_clause(
+        billing_reasons: Sequence[OrderBillingReason],
+    ) -> ColumnElement[bool]:
+        return Order.billing_reason.in_(
+            [
+                reason
+                for reason in OrderBillingReasonInternal
+                if OrderBillingReasonInternal.to_public(reason) in billing_reasons
+            ]
+        )
+
+    @staticmethod
+    def get_custom_field_answered_clause(slugs: Sequence[str]) -> ColumnElement[bool]:
+        return or_(
+            *(Order.custom_field_data[slug].astext.is_not(None) for slug in slugs)
         )
 
     def get_list_eager_options(self) -> Options:

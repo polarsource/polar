@@ -145,10 +145,24 @@ async def create_subscription_order(
     session = SQLAlchemyMiddleware.get()
     repository = SubscriptionRepository.from_session(session)
     subscription = await repository.get_by_id(
-        subscription_id, options=repository.get_eager_options()
+        subscription_id,
+        options=repository.get_eager_options(),
+        for_update=True,
     )
     if subscription is None:
         raise SubscriptionDoesNotExist(subscription_id)
+
+    if (
+        order_reason != OrderBillingReasonInternal.subscription_cancel
+        and subscription.ended_at is not None
+    ):
+        log.info(
+            "Subscription has ended, skipping subscription order creation",
+            subscription_id=subscription_id,
+            order_reason=order_reason,
+            ended_at=subscription.ended_at,
+        )
+        return
 
     billing_cutoff = None
     if order_reason in {

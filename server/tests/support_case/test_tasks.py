@@ -30,6 +30,7 @@ from polar.models.support_case import (
     SupportCaseMessage,
     SupportCaseMessageAuthorKind,
     SupportCaseMessageType,
+    SupportCaseType,
 )
 from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
@@ -125,7 +126,7 @@ class TestNotifyOrganization:
             path="/finance/account",
         )
 
-    async def test_emails_every_member_about_a_dispute(
+    async def test_emails_owners_and_admins_about_a_dispute(
         self,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -146,10 +147,58 @@ class TestNotifyOrganization:
 
         _assert_emails(
             await deliver_emails(),
-            member_by_role_settings_off.values(),
+            [
+                member_by_role_settings_off[role]
+                for role in (OrganizationRole.owner, OrganizationRole.admin)
+            ],
             organization,
             case_label="dispute",
             path=f"/sales/disputes/{case.dispute_id}",
+        )
+
+    @pytest.mark.parametrize("role", OrganizationRole)
+    @pytest.mark.parametrize(
+        ("case_type", "notified"),
+        [
+            (SupportCaseType.dispute, {OrganizationRole.owner, OrganizationRole.admin}),
+            (SupportCaseType.review_appeal, set(OrganizationRole)),
+        ],
+    )
+    async def test_case_type_decides_which_roles_are_notified(
+        self,
+        case_type: SupportCaseType,
+        notified: set[OrganizationRole],
+        role: OrganizationRole,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        member_by_role_settings_off: dict[OrganizationRole, User],
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        case: SupportCase
+        if case_type == SupportCaseType.dispute:
+            case = await create_dispute_case(
+                save_fixture, organization, customer, product
+            )
+        else:
+            case = await create_appeal_case(save_fixture, organization)
+        message = await _message(
+            save_fixture,
+            case,
+            author_kind=SupportCaseMessageAuthorKind.platform,
+            audience=[SupportCaseAudience.merchant],
+        )
+
+        await notify_organization_of_new_message(message.id)
+
+        user = member_by_role_settings_off[role]
+        emailed = {email["to_email_addr"] for email in await deliver_emails()}
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert (user.email in emailed, user.id in inbox) == (
+            role in notified,
+            role in notified,
         )
 
     async def test_redelivered_job_notifies_once(

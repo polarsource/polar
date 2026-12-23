@@ -340,12 +340,27 @@ class NotificationsService:
         return notification.payload
 
     async def get_user_last_read(
-        self, session: AsyncSession, user_id: UUID
+        self,
+        session: AsyncReadSession,
+        user_id: UUID,
+        newest_first: Sequence[Notification],
     ) -> UUID | None:
         stmt = sql.select(UserNotification).where(UserNotification.user_id == user_id)
         res = await session.execute(stmt)
         user_notif = res.scalar_one_or_none()
-        return user_notif.last_read_notification_id if user_notif else None
+        stored = user_notif.last_read_notification_id if user_notif else None
+
+        # The installed app shows its badge unless this is the newest row, so it
+        # stops before the oldest unread one. Rows up to the stored cursor are read.
+        last_read = None
+        for notification in newest_first:
+            if notification.id == stored:
+                break
+            if notification.read_at is None:
+                last_read = None
+            elif last_read is None:
+                last_read = notification.id
+        return last_read or stored
 
     async def set_user_last_read(
         self, session: AsyncSession, user_id: UUID, notification_id: UUID

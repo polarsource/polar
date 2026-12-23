@@ -40,7 +40,7 @@ class NotificationRepository(RepositoryBase[Notification]):
                     ),
                 ),
             )
-            .order_by(Notification.created_at.desc())
+            .order_by(Notification.created_at.desc(), Notification.id.desc())
             .limit(limit)
         )
         return await self.get_all(statement)

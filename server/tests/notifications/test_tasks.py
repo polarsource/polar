@@ -345,3 +345,35 @@ class TestNotificationsDispatch:
 
         assert await deliveries(session, enqueue_job_mock, from_event=True) == expected
         assert event.dispatched_at is not None
+
+    async def test_repeated_notify_keeps_the_first_free_product_flag(
+        self,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        await save_fixture(
+            UserOrganization(
+                user=user,
+                organization=organization,
+                notification_settings={
+                    "new_order": True,
+                    "new_subscription": True,
+                    "chargeback_prevention": True,
+                    "subscription_renewal": True,
+                    "exclude_free_products": True,
+                },
+            )
+        )
+        type = NotificationType.maintainer_new_product_sale
+        await notify(session, organization, type, is_free_product=True)
+        await notify(session, organization, type, is_free_product=False)
+
+        await notifications_dispatch(
+            **enqueued_jobs(enqueue_job_mock, "notifications.dispatch")[-1]
+        )
+
+        assert (await session.scalars(select(Notification))).all() == []
+        assert enqueued_jobs(enqueue_job_mock, "email.send") == []

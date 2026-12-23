@@ -1,10 +1,12 @@
 from dataclasses import replace
 from typing import cast
+from unittest.mock import call
 
 import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
+from polar.kit.utils import utc_now
 from polar.models import (
     Notification,
     NotificationEvent,
@@ -361,7 +363,7 @@ class TestSendToOrgMembers:
 
 @pytest.mark.anyio
 class TestNotify:
-    async def test_same_key_records_one_event_and_one_job(
+    async def test_same_key_records_one_event(
         self, mocker: MockerFixture, session: AsyncSession, organization: Organization
     ) -> None:
         enqueue_job_mock = mocker.patch("polar.notifications.service.enqueue_job")
@@ -383,9 +385,29 @@ class TestNotify:
         assert event.dedup_key == "order-1"
         assert event.is_free_product is True
         assert event.dispatched_at is None
-        enqueue_job_mock.assert_called_once_with(
-            "notifications.dispatch", event_id=event.id
+        # The caller's retry enqueues again: its first job may never have reached Redis.
+        assert (
+            enqueue_job_mock.call_args_list
+            == [call("notifications.dispatch", event_id=event.id)] * 2
         )
+
+    async def test_dispatched_event_is_not_enqueued_again(
+        self, mocker: MockerFixture, session: AsyncSession, organization: Organization
+    ) -> None:
+        enqueue_job_mock = mocker.patch("polar.notifications.service.enqueue_job")
+        payload = PAYLOADS[NotificationType.maintainer_new_product_sale]
+
+        await notifications_service.notify(
+            session, organization, payload, dedup_key="order-1"
+        )
+        event = (await session.scalars(select(NotificationEvent))).one()
+        event.dispatched_at = utc_now()
+        await session.flush()
+        await notifications_service.notify(
+            session, organization, payload, dedup_key="order-1"
+        )
+
+        enqueue_job_mock.assert_called_once()
 
 
 def _member(**settings: bool) -> UserOrganization:

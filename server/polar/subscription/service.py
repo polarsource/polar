@@ -3871,6 +3871,11 @@ class SubscriptionService:
                 await BillingEntryRepository.from_session(session).void_pending_renewal(
                     subscription.id
                 )
+                # The renewal would also have dropped a discount already used up.
+                if subscription.discount_applied_at is not None:
+                    self._clear_expired_discount(
+                        subscription, period_start=subscription.current_period_end
+                    )
                 self._enqueue_subscription_order(
                     subscription,
                     OrderBillingReasonInternal.subscription_cancel,

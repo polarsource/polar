@@ -29,19 +29,18 @@ from tests.fixtures.random_objects import (
     create_product_price_metered_tiers,
 )
 
-from .world import Json, World, at
+from .world import BASE_AMOUNT, Json, World, at
 
 ROUNDING_TOLERANCE = 2
 
 
 async def unit_plan(world: World, name: str, *, cap: int | None = None) -> Product:
-    assert world.meter is not None
     return await create_product(
         world.save_fixture,
         organization=world.organization,
         name=name,
         recurring_interval=SubscriptionRecurringInterval.month,
-        prices=[(1_000, "usd"), (world.meter, Decimal(100), cap, "usd")],
+        prices=[(BASE_AMOUNT, "usd"), (world.meter, Decimal(100), cap, "usd")],
         is_tax_applicable=False,
     )
 
@@ -51,13 +50,12 @@ async def cap_plan(world: World, name: str) -> Product:
 
 
 async def free_tier_plan(world: World, name: str) -> Product:
-    assert world.meter is not None
     product = await create_product(
         world.save_fixture,
         organization=world.organization,
         name=name,
         recurring_interval=SubscriptionRecurringInterval.month,
-        prices=[(1_000, "usd")],
+        prices=[(BASE_AMOUNT, "usd")],
         is_tax_applicable=False,
     )
     await create_product_price_metered_tiers(

@@ -88,10 +88,24 @@ class Tiers(BaseModel):
             case TierType.graduated:
                 return self._calculate_graduated(quantity)
 
+    def calculate_part(
+        self, quantity: Decimal, *, before: Decimal, total: Decimal
+    ) -> Decimal:
+        """The amount for `quantity` units coming after `before` others, out of
+        `total`. Never negative: volume tiers rate them by the total."""
+        match self.type:
+            case TierType.volume:
+                return self._get_volume_rate(total) * quantity
+            case TierType.graduated:
+                return self.calculate(before + quantity) - self.calculate(before)
+
     def _calculate_volume(self, quantity: Decimal | int) -> Decimal:
+        return self._get_volume_rate(quantity) * quantity
+
+    def _get_volume_rate(self, quantity: Decimal | int) -> Decimal:
         for tier in self.tiers:
             if tier.bound is None or quantity <= tier.bound:
-                return tier.unit_amount * quantity
+                return tier.unit_amount
         raise InvalidQuantityError(f"No tier covers quantity {quantity}")
 
     def _calculate_graduated(self, quantity: Decimal | int) -> Decimal:

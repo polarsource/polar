@@ -4010,6 +4010,53 @@ class TestRevoke:
         ).get_pending_by_subscription(subscription.id)
         assert [entry.id for entry in pending] == [earlier_change.id]
 
+    @pytest.mark.parametrize(
+        ("duration", "applied", "is_kept"),
+        [
+            (DiscountDuration.once, True, False),
+            (DiscountDuration.once, False, True),
+            (DiscountDuration.forever, True, True),
+        ],
+    )
+    async def test_merchant_revoke_drops_used_up_discount(
+        self,
+        duration: DiscountDuration,
+        applied: bool,
+        is_kept: bool,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        organization: Organization,
+        product_recurring_metered: Product,
+        customer: Customer,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.fixed,
+            amounts={"usd": 2000},
+            duration=duration,
+            organization=organization,
+        )
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product_recurring_metered,
+            customer=customer,
+            discount=discount,
+        )
+        subscription.discount_applied_at = (
+            subscription.current_period_start if applied else None
+        )
+        await save_fixture(subscription)
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update(
+                session, ctx, subscription, update=SubscriptionRevoke(revoke=True)
+            )
+
+        assert (subscription.discount is not None) == is_kept
+
     async def test_past_due_does_not_settle_usage(
         self,
         session: AsyncSession,

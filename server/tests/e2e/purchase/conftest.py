@@ -41,6 +41,7 @@ async def complete_purchase(
     amount: int,
     discount_id: str | None = None,
     seats: int | None = None,
+    customer_email: str = BUYER_EMAIL,
 ) -> CompletedPurchase:
     """
     Run the full purchase flow: checkout → confirm → webhook → drain.
@@ -64,14 +65,14 @@ async def complete_purchase(
     stripe_sim.expect_payment(
         amount=amount,
         customer_name=BUYER_NAME,
-        customer_email=BUYER_EMAIL,
+        customer_email=customer_email,
         billing_address=BILLING_ADDRESS,
     )
     response = await client.post(
         f"/v1/checkouts/client/{client_secret}/confirm",
         json={
             "confirmation_token_id": "tok_test_confirm",
-            "customer_email": BUYER_EMAIL,
+            "customer_email": customer_email,
             "customer_billing_address": BILLING_ADDRESS,
         },
     )

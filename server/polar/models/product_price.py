@@ -286,35 +286,46 @@ class MeteredPrice:
         return label
 
     def get_amount_and_label(
-        self, units: float, credited_units: int | Decimal = 0
-    ) -> tuple[int, str]:
-        raise NotImplementedError()
-
-    def get_marginal_amount(
         self,
-        units: Decimal,
+        units: float,
+        credited_units: int | Decimal = 0,
         *,
-        units_before: Decimal,
-        credited_units: int | Decimal,
-    ) -> int:
-        """What ``units`` add to the ``units_before`` already consumed in the
-        period, so credits, tiers and the cap apply once over the period."""
-        amount_through, _ = self.get_amount_and_label(
-            float(units_before + units), credited_units
+        units_before: Decimal = Decimal(0),
+        total_units: Decimal | None = None,
+        charged_before: int = 0,
+    ) -> tuple[int, str]:
+        """The amount and label for ``units``. When a plan change splits the
+        period, they come after ``units_before`` others charged
+        ``charged_before``, out of ``total_units``: credits, tiers and the cap
+        apply once over the period."""
+        quantity = Decimal(str(units))
+        if total_units is None:
+            total_units = units_before + quantity
+        billable_before = max(Decimal(0), units_before - credited_units)
+        raw_amount, pricing_label = self._get_raw_amount_and_label(
+            max(Decimal(0), units_before + quantity - credited_units) - billable_before,
+            before=billable_before,
+            total=max(Decimal(0), total_units - credited_units),
         )
-        amount_before, _ = self.get_amount_and_label(
-            float(units_before), credited_units
+        units_label = self._format_units(
+            units, max(Decimal(0), credited_units - units_before)
         )
-        return amount_through - amount_before
-
-    def _apply_cap(self, raw_amount: Decimal, label: str) -> tuple[int, str]:
+        label = f"({units_label}{pricing_label}"
         amount = polar_round(raw_amount)
-        if self.cap_amount is not None and amount > self.cap_amount:
-            amount = self.cap_amount
-            label += (
-                f" — Capped at {format_currency(self.cap_amount, self.price_currency)}"
-            )
+        if self.cap_amount is not None:
+            cap_left = max(0, self.cap_amount - charged_before)
+            if amount > cap_left:
+                amount = cap_left
+                label += (
+                    " — Capped at "
+                    f"{format_currency(self.cap_amount, self.price_currency)}"
+                )
         return amount, label
+
+    def _get_raw_amount_and_label(
+        self, billable_units: Decimal, *, before: Decimal, total: Decimal
+    ) -> tuple[Decimal, str]:
+        raise NotImplementedError()
 
 
 class ProductPriceMeteredUnit(MeteredPrice, ProductPrice):
@@ -330,15 +341,13 @@ class ProductPriceMeteredUnit(MeteredPrice, ProductPrice):
         nullable=True,
     )
 
-    def get_amount_and_label(
-        self, units: float, credited_units: int | Decimal = 0
-    ) -> tuple[int, str]:
-        billable_units = max(Decimal(0), Decimal(str(units)) - credited_units)
-        label = (
-            f"({self._format_units(units, credited_units)}) × "
-            f"{format_currency(self.unit_amount, self.price_currency, decimal_quantization=False)}"
+    def _get_raw_amount_and_label(
+        self, billable_units: Decimal, *, before: Decimal, total: Decimal
+    ) -> tuple[Decimal, str]:
+        rate = format_currency(
+            self.unit_amount, self.price_currency, decimal_quantization=False
         )
-        return self._apply_cap(self.unit_amount * billable_units, label)
+        return self.unit_amount * billable_units, f") × {rate}"
 
     __mapper_args__ = {
         "polymorphic_identity": ProductPriceAmountType.metered_unit,
@@ -404,14 +413,11 @@ class ProductPriceMeteredTiers(TieredPrice, MeteredPrice, ProductPrice):
         use_existing_column=True, default=ProductPriceAmountType.metered_tiers
     )
 
-    def get_amount_and_label(
-        self, units: float, credited_units: int | Decimal = 0
-    ) -> tuple[int, str]:
-        billable_units = max(Decimal(0), Decimal(str(units)) - credited_units)
-        label = (
-            f"({self._format_units(units, credited_units)}, {self.tiers.type} pricing)"
-        )
-        return self._apply_cap(self.get_tiered_amount(billable_units), label)
+    def _get_raw_amount_and_label(
+        self, billable_units: Decimal, *, before: Decimal, total: Decimal
+    ) -> tuple[Decimal, str]:
+        amount = self.tiers.calculate_part(billable_units, before=before, total=total)
+        return amount, f", {self.tiers.type} pricing)"
 
     @property
     def is_free(self) -> bool:

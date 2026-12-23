@@ -17,11 +17,13 @@ from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionRepository
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
 from tests.e2e.infra.task_drain import QUEUE_NAMES, DrainResult
-from tests.e2e.purchase.conftest import BILLING_ADDRESS
+from tests.e2e.purchase.conftest import complete_purchase
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import METER_TEST_EVENT, create_meter
 
 Json = dict[str, Any]
+
+BASE_AMOUNT = 1_000
 
 # Debounced actors run seconds after they're enqueued in production. The task
 # drain skips delayed messages, so the world releases these ones explicitly.
@@ -44,8 +46,7 @@ class World:
     organization: Organization
     save_fixture: SaveFixture
     redis: Redis
-    meter: Meter | None = None
-    paid_order_ids: set[str] = field(default_factory=set)
+    meter: Meter = field(init=False)
 
     async def settle(self, **_: object) -> DrainResult:
         result = await self.drain(ignored_actors={"email.send"})
@@ -76,60 +77,35 @@ class World:
                 released += 1
         return released
 
-    async def with_sum_meter(self) -> Meter:
-        self.organization.feature_settings = {
-            **self.organization.feature_settings,
-            "reducer_billing_enabled": True,
-        }
-        await self.save_fixture(self.organization)
+    async def with_sum_meter(self) -> None:
         self.meter = await create_meter(
             self.save_fixture,
             organization=self.organization,
-            name=f"Meter {METER_TEST_EVENT}",
             aggregation=PropertyAggregation(
                 func=AggregationFunction.sum, property="tokens"
             ),
         )
         await reducer_service.sync_meter(self.session, self.meter)
-        return self.meter
 
     async def subscribe(self, plan: Product, *, at: datetime) -> Json:
-        email = f"buyer-{uuid.uuid4().hex[:8]}@example.com"
         self.stripe_sim.customer_id = f"cus_e2e_{uuid.uuid4().hex[:8]}"
         self.stripe_sim.payment_intent_id = f"pi_e2e_{uuid.uuid4().hex[:8]}"
         with time_machine.travel(at, tick=False):
-            response = await self.client.post(
-                "/v1/checkouts/", json={"products": [str(plan.id)]}
-            )
-            assert response.status_code == 201, response.text
-            checkout = response.json()
-            self.stripe_sim.expect_payment(
-                amount=checkout["total_amount"],
-                customer_email=email,
-                billing_address=BILLING_ADDRESS,
-            )
-            response = await self.client.post(
-                f"/v1/checkouts/client/{checkout['client_secret']}/confirm",
-                json={
-                    "confirmation_token_id": "tok_test_confirm",
-                    "customer_email": email,
-                    "customer_billing_address": BILLING_ADDRESS,
-                },
-            )
-            assert response.status_code == 200, response.text
-            await self.settle()
-            await self.stripe_sim.send_charge_webhook(
+            purchase = await complete_purchase(
+                self.client,
                 self.session,
-                organization_id=self.organization.id,
-                checkout_id=checkout["id"],
+                self.stripe_sim,
+                self.settle,
+                self.organization,
+                plan,
+                amount=BASE_AMOUNT,
+                customer_email=f"buyer-{uuid.uuid4().hex[:8]}@example.com",
             )
-            await self.settle()
 
         subscription = await SubscriptionRepository.from_session(
             self.session
-        ).get_by_checkout_id(uuid.UUID(checkout["id"]))
+        ).get_by_checkout_id(uuid.UUID(purchase.checkout_id))
         assert subscription is not None
-        self.paid_order_ids.update(order["id"] for order in await self.orders())
         return {
             "subscription_id": str(subscription.id),
             "customer_id": str(subscription.customer_id),
@@ -181,8 +157,6 @@ class World:
 
     async def pay_pending_orders(self) -> None:
         for order in await self.orders():
-            if order["id"] in self.paid_order_ids:
-                continue
             if order["status"] == "pending" and order["total_amount"] > 0:
                 await self.stripe_sim.send_order_charge_webhook(
                     self.session,
@@ -191,7 +165,6 @@ class World:
                     amount=order["total_amount"],
                 )
                 await self.settle()
-            self.paid_order_ids.add(order["id"])
 
     async def orders(self) -> list[Json]:
         response = await self.client.get(
@@ -206,7 +179,6 @@ class World:
         return response.json()
 
     async def balance(self, customer_id: str, *, at: datetime) -> int | None:
-        assert self.meter is not None
         with time_machine.travel(at, tick=False):
             response = await self.client.get(
                 "/v1/customer-meters/",

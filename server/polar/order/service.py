@@ -2125,11 +2125,7 @@ class OrderService:
             return None
 
         if (
-            order.billing_reason
-            in {
-                OrderBillingReasonInternal.subscription_cycle,
-                OrderBillingReasonInternal.subscription_cycle_after_trial,
-            }
+            order.billing_reason in RENEWAL_BILLING_REASONS
             and order.subscription is not None
         ):
             await session.refresh(

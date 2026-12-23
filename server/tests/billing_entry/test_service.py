@@ -35,6 +35,10 @@ from polar.models import (
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.billing_interval import UsagePolicy
 from polar.models.event import EventSource
+from polar.models.product_price import (
+    ProductPriceMeteredTiers,
+    ProductPriceMeteredUnit,
+)
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
 from polar.product.guard import (
@@ -1712,73 +1716,94 @@ class TestCreateOrderItemsFromReducers:
                 await create()
 
 
+VOLUME_TIERS = Tiers(
+    type=TierType.volume,
+    tiers=[
+        Tier(bound=100, unit_amount=Decimal(10)),
+        Tier(unit_amount=Decimal(5)),
+    ],
+)
+FREE_100_TIERS = Tiers(
+    type=TierType.graduated,
+    tiers=[
+        Tier(bound=100, unit_amount=Decimal(0)),
+        Tier(unit_amount=Decimal(10)),
+    ],
+)
+
+
 @pytest.mark.anyio
-class TestGetReducerChargeAmount:
-    async def test_cap_applies_once_across_a_plan_change(
-        self, save_fixture: SaveFixture, session: AsyncSession, meter: Meter
-    ) -> None:
-        old_price, new_price = [
-            await create_product_price_metered_unit(
-                save_fixture,
-                product=await create_product(
-                    save_fixture,
-                    organization=meter.organization,
-                    recurring_interval=SubscriptionRecurringInterval.month,
-                    prices=[],
-                ),
-                meter=meter,
-                unit_amount=Decimal(100),
-                cap_amount=20_00,
-            )
-            for _ in range(2)
-        ]
-        charge = MeterCharge(
-            Decimal(60),
-            (
-                MeterChargeLine(old_price.id, Decimal(30), Decimal(1)),
-                MeterChargeLine(new_price.id, Decimal(30), Decimal(1)),
+class TestPriceReducerCharge:
+    @pytest.mark.parametrize(
+        ("old", "new", "units", "credited_units", "expected"),
+        [
+            pytest.param((100, 20_00), (100, 20_00), (30, 30), 0, (20_00, 0), id="cap"),
+            pytest.param(
+                (100, 20_00), (100, 20_00), (15, 15), 0, (15_00, 5_00), id="cap-partly"
             ),
-            Decimal(0),
-        )
-
-        assert (
-            await billing_entry_service.get_reducer_charge_amount(session, charge)
-            == 20_00
-        )
-
-    async def test_tiers_continue_across_a_plan_change(
-        self, save_fixture: SaveFixture, session: AsyncSession, meter: Meter
-    ) -> None:
-        old_price, new_price = [
-            await create_product_price_metered_tiers(
-                save_fixture,
-                product=await create_product(
-                    save_fixture,
-                    organization=meter.organization,
-                    recurring_interval=SubscriptionRecurringInterval.month,
-                    prices=[],
-                ),
-                meter=meter,
-                tiers=Tiers(
-                    type=TierType.graduated,
-                    tiers=[
-                        Tier(bound=100, unit_amount=Decimal(0)),
-                        Tier(unit_amount=Decimal(10)),
-                    ],
-                ),
-            )
-            for _ in range(2)
-        ]
-        charge = MeterCharge(
-            Decimal(160),
-            (
-                MeterChargeLine(old_price.id, Decimal(80), Decimal(1)),
-                MeterChargeLine(new_price.id, Decimal(80), Decimal(1)),
+            pytest.param(
+                (1, None), (10, 20_00), (1000, 200), 0, (10_00, 10_00), id="to-capped"
             ),
-            Decimal(0),
+            pytest.param(
+                (100, 20_00), (100, None), (30, 5), 0, (20_00, 5_00), id="to-uncapped"
+            ),
+            pytest.param(
+                FREE_100_TIERS, FREE_100_TIERS, (80, 80), 0, (0, 6_00), id="free-tier"
+            ),
+            pytest.param(
+                VOLUME_TIERS, VOLUME_TIERS, (100, 10), 0, (5_00, 50), id="volume"
+            ),
+            pytest.param(
+                (1, None), VOLUME_TIERS, (100, 10), 0, (1_00, 50), id="to-volume"
+            ),
+            pytest.param((10, None), (20, None), (50, 50), 70, (0, 6_00), id="credits"),
+        ],
+    )
+    async def test_plan_change(
+        self,
+        old: tuple[int, int | None] | Tiers,
+        new: tuple[int, int | None] | Tiers,
+        units: tuple[int, int],
+        credited_units: int,
+        expected: tuple[int, int],
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        meter: Meter,
+    ) -> None:
+        lines = []
+        for pricing, line_units in zip((old, new), units, strict=True):
+            product = await create_product(
+                save_fixture,
+                organization=meter.organization,
+                recurring_interval=SubscriptionRecurringInterval.month,
+                prices=[],
+            )
+            price: ProductPriceMeteredTiers | ProductPriceMeteredUnit
+            if isinstance(pricing, Tiers):
+                price = await create_product_price_metered_tiers(
+                    save_fixture, product=product, meter=meter, tiers=pricing
+                )
+            else:
+                unit_amount, cap_amount = pricing
+                price = await create_product_price_metered_unit(
+                    save_fixture,
+                    product=product,
+                    meter=meter,
+                    unit_amount=Decimal(unit_amount),
+                    cap_amount=cap_amount,
+                )
+            lines.append(MeterChargeLine(price.id, Decimal(line_units), Decimal(1)))
+
+        priced = await billing_entry_service._price_reducer_charge(
+            session,
+            MeterCharge(Decimal(sum(units)), tuple(lines), Decimal(credited_units)),
         )
 
-        assert (
-            await billing_entry_service.get_reducer_charge_amount(session, charge)
-            == 6_00
-        )
+        assert tuple(amount for _, amount, _ in priced) == expected
+        for (price, amount, label), line in zip(priced, lines, strict=True):
+            is_cap_reached = (
+                price.cap_amount is not None
+                and isinstance(price, ProductPriceMeteredUnit)
+                and amount < price.unit_amount * line.units
+            )
+            assert ("Capped at" in label) == is_cap_reached

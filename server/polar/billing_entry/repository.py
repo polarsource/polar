@@ -215,8 +215,11 @@ class BillingEntryRepository(
         """
         Soft-delete the recurring charge of a renewal not billed yet, and the
         changes made since: they adjust a period that was never charged.
+
+        The caller must hold the subscription's row lock, which every order
+        billing these entries also takes. Taking the pending entries' lock on top
+        of it could deadlock with a meter cycle order.
         """
-        await self.lock_pending_by_subscription(subscription_id)
         pending = (
             BillingEntry.subscription_id == subscription_id,
             BillingEntry.order_item_id.is_(None),

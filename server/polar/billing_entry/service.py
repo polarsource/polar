@@ -369,32 +369,35 @@ class BillingEntryService:
         self, session: AsyncReadSession, charge: MeterCharge
     ) -> list[tuple[MeteredPrice, int, str]]:
         """The amount and label of each line the meter's usage is charged on.
-        A sum or count is one usage for the whole period: each line charges what
-        its units add to the units before it, at its price, so credits, tiers
-        and caps apply once. A max, min or average is charged above the credits
-        at every price, for its share of the period."""
+        A sum or count is one usage for the whole period: each line charges its
+        units at its price, after the lines before it, so credits, tiers and caps
+        apply once. A max, min or average is charged above the credits at every
+        price, for its share of the period."""
         repository = ProductPriceRepository.from_session(session)
         priced: list[tuple[MeteredPrice, int, str]] = []
-        credited_units = charge.credited_units
+        lines = [line for line in charge.lines if line.units > 0]
+        total_units = sum((line.units for line in lines), Decimal(0))
         units_before = Decimal(0)
-        for line in charge.lines:
-            if line.units <= 0:
-                continue
+        charged_before = 0
+        for line in lines:
             price = cast(
                 MeteredPrice,
                 await repository.get_by_id(line.product_price_id, include_deleted=True),
             )
-            amount, amount_label = price.get_amount_and_label(
-                float(line.units), credited_units
-            )
             if price.meter.aggregation.is_summable():
-                amount = price.get_marginal_amount(
-                    line.units,
+                amount, amount_label = price.get_amount_and_label(
+                    float(line.units),
+                    charge.credited_units,
                     units_before=units_before,
-                    credited_units=charge.credited_units,
+                    total_units=total_units,
+                    charged_before=charged_before,
                 )
                 units_before += line.units
-                credited_units = max(Decimal(0), credited_units - line.units)
+                charged_before += amount
+            else:
+                amount, amount_label = price.get_amount_and_label(
+                    float(line.units), charge.credited_units
+                )
             if line.period_share < 1:
                 amount = polar_round(amount * line.period_share)
                 amount_label += f" — {line.period_share:.0%} of the period"

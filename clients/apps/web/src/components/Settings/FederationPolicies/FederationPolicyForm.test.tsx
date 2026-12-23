@@ -135,6 +135,35 @@ it('prefills the Vercel issuer and accepts a full URL pasted after it', () => {
   expect(issuer).toHaveValue('https://oidc.vercel.com/acme')
 })
 
+it('builds the Vercel subject and keeps its team in sync with the issuer', async () => {
+  render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
+  fireEvent.click(screen.getByText('Vercel'))
+  fireEvent.change(screen.getByLabelText('Issuer URL'), {
+    target: { value: 'https://oidc.vercel.com/acme' },
+  })
+  fireEvent.click(screen.getByText('Continue'))
+  fireEvent.change(await screen.findByLabelText('Project'), {
+    target: { value: 'storefront' },
+  })
+  fireEvent.click(screen.getByText('Continue'))
+  expect(await screen.findByText('What can it access?')).toBeVisible()
+  expect(
+    screen.getByText('owner:acme:project:storefront:environment:production'),
+  ).toBeVisible()
+
+  fireEvent.click(screen.getAllByText('Change')[0])
+  fireEvent.change(screen.getByLabelText('Issuer URL'), {
+    target: { value: 'https://oidc.vercel.com/globex' },
+  })
+  fireEvent.click(screen.getByText('Continue'))
+  expect(await screen.findByLabelText('Project')).toHaveValue('storefront')
+  fireEvent.click(screen.getByText('Continue'))
+  expect(await screen.findByText('What can it access?')).toBeVisible()
+  expect(
+    screen.getByText('owner:globex:project:storefront:environment:production'),
+  ).toBeVisible()
+})
+
 it('quotes a custom audience in both SDKs', () => {
   const policy = { organization_id: organization.id, audience: 'my"app' }
   render(

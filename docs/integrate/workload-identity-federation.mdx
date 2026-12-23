@@ -42,8 +42,11 @@ Use the Polar API URL for your environment as the **audience** (`aud`). The SDKs
 
 In your project's **Settings → Security**, set [OIDC federation](https://vercel.com/docs/oidc/access-other-services#issuer-mode) to **Team** and save.
 
-- **Issuer URL** is `https://oidc.vercel.com/TEAM_SLUG`.
-- **Subject** follows [Vercel's format](https://vercel.com/docs/oidc/reference) of `owner:TEAM_SLUG:project:PROJECT_NAME:environment:ENVIRONMENT`. For example, `owner:acme:project:storefront:environment:production` trusts production deployments of `storefront`.
+- **Issuer URL** is `https://oidc.vercel.com/TEAM_SLUG`. Polar fills in everything except your team slug.
+- **Project** is the project's name in Vercel, for example `storefront`.
+- **Environment** is **Production**, **Preview** or **Development**. For a custom environment, select **Custom environment** and enter its slug.
+
+Polar builds the subject in [Vercel's format](https://vercel.com/docs/oidc/reference). For example, `owner:acme:project:storefront:environment:production` trusts production deployments of `storefront`.
 
 ### AWS
 

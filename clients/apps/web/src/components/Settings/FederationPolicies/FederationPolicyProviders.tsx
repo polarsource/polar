@@ -24,6 +24,11 @@ import {
   FEDERATION_POLICY_PRESETS,
   FederationPolicyPreset,
 } from './federationPolicyPresets'
+import {
+  buildVercelSubject,
+  getVercelTeam,
+  parseVercelSubject,
+} from './federationPolicySubjects'
 
 const BRAND_ICONS = {
   github: GitHubIcon,
@@ -135,7 +140,7 @@ export const FederationPolicyProviderFields = ({
   onChange: (preset: FederationPolicyPreset) => void
 }) => {
   const { currentUser } = useAuth()
-  const { control, setValue } =
+  const { control, setValue, getValues } =
     useFormContext<schemas['FederationPolicyCreate']>()
 
   const onPickProvider = (next: FederationPolicyPreset) => {
@@ -190,14 +195,23 @@ export const FederationPolicyProviderFields = ({
               <FormControl>
                 <Input
                   {...field}
-                  onChange={(event) =>
-                    field.onChange(
-                      dropRepeatedPrefix(
-                        event.target.value,
-                        preset.issuerPrefix,
-                      ),
+                  onChange={(event) => {
+                    const issuer = dropRepeatedPrefix(
+                      event.target.value,
+                      preset.issuerPrefix,
                     )
-                  }
+                    field.onChange(issuer)
+                    const subject = parseVercelSubject(getValues('subject'))
+                    if (preset.value === 'vercel' && subject) {
+                      setValue(
+                        'subject',
+                        buildVercelSubject({
+                          ...subject,
+                          team: getVercelTeam(issuer),
+                        }),
+                      )
+                    }
+                  }}
                   placeholder={preset.issuerPlaceholder}
                   autoComplete="off"
                   spellCheck={false}

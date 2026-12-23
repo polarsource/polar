@@ -17,6 +17,8 @@ export const IS_HOSTED_API = CONFIG.BASE_URL in HOSTED_CLI_ENVIRONMENTS
 
 export const POLAR_CLI_FLAG = `--${HOSTED_CLI_ENVIRONMENTS[CONFIG.BASE_URL] ?? 'local'}`
 
+export const VERCEL_ISSUER_PREFIX = 'https://oidc.vercel.com/'
+
 export interface FederationPolicyPreset {
   value: FederationPolicyPresetValue
   label: string
@@ -52,7 +54,7 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     runs: 'Functions and builds',
     explainer:
       'Each Vercel team has its own issuer. Set OIDC federation to Team in your project’s security settings.',
-    issuerPrefix: 'https://oidc.vercel.com/',
+    issuerPrefix: VERCEL_ISSUER_PREFIX,
     issuerPattern: /^https:\/\/oidc\.vercel\.com\/[a-z0-9-]+$/,
     issuerPatternMessage: 'The team slug is missing or invalid',
     issuerPlaceholder: 'https://oidc.vercel.com/acme',

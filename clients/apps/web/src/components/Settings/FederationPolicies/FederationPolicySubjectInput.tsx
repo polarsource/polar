@@ -12,46 +12,22 @@ import { Box } from '@polar-sh/orbit/Box'
 import { toast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import { Copy } from '@polar-sh/orbit/icons'
-import { ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { FederationPolicyPreset } from './federationPolicyPresets'
-
-type RefKind = 'environment' | 'branch'
-
-interface SubjectParts {
-  path: string
-  kind: RefKind
-  name: string
-}
-
-const buildSubject = ({ path, kind, name }: SubjectParts) => {
-  if (!path.trim() || !name.trim()) return ''
-  return kind === 'environment'
-    ? `repo:${path}:environment:${name}`
-    : `repo:${path}:ref:refs/heads/${name}`
-}
-
-export const parseSubject = (subject: string): SubjectParts | null => {
-  if (!subject) return { path: '', kind: 'environment', name: '' }
-  const environment = /^repo:([^:]+):environment:(.+)$/.exec(subject)
-  if (environment) {
-    return { path: environment[1], kind: 'environment', name: environment[2] }
-  }
-  const branch = /^repo:([^:]+):ref:refs\/heads\/(.+)$/.exec(subject)
-  return branch ? { path: branch[1], kind: 'branch', name: branch[2] } : null
-}
-
-const Placeholder = ({
-  value,
-  placeholder,
-}: {
-  value: string
-  placeholder: string
-}) =>
-  value || (
-    <Text as="span" variant="caption" monospace color="muted">
-      {placeholder}
-    </Text>
-  )
+import {
+  LabeledInput,
+  Placeholder,
+  SubjectPreview,
+} from './FederationPolicySubjectFields'
+import {
+  buildSubject,
+  getVercelTeam,
+  parseSubject,
+  parseVercelSubject,
+  RefKind,
+  SubjectParts,
+} from './federationPolicySubjects'
+import { FederationPolicyVercelSubject } from './FederationPolicyVercelSubject'
 
 const REPOSITORY_ID_COMMAND = `gh api repos/OWNER/REPO --jq '"\\(.owner.login)@\\(.owner.id)/\\(.name)@\\(.id)"'`
 
@@ -83,49 +59,37 @@ const CopyRepositoryIdCommand = () => {
   )
 }
 
-export const LabeledInput = ({
-  id,
-  label,
-  value,
-  placeholder,
-  description,
-  onChange,
-}: {
-  id: string
-  label: string
-  value: string
-  placeholder: string
-  description?: ReactNode
-  onChange: (value: string) => void
-}) => (
-  <Box flexDirection="column" gap="xs">
-    <Text as="label" variant="title" htmlFor={id}>
-      {label}
-    </Text>
-    <Input
-      id={id}
-      value={value}
-      placeholder={placeholder}
-      onChange={(event) => onChange(event.target.value)}
-      autoComplete="off"
-      spellCheck={false}
-    />
-    {description}
-  </Box>
-)
-
 export const FederationPolicySubjectInput = ({
   preset,
+  issuer,
   value,
   onChange,
 }: {
   preset: FederationPolicyPreset
+  issuer: string
   value: string
   onChange: (subject: string) => void
 }) => {
   const [parts, setParts] = useState(() =>
     preset.value === 'github' ? parseSubject(value) : null,
   )
+
+  const vercelTeam = getVercelTeam(issuer)
+  const [showVercelFields] = useState(
+    () =>
+      preset.value === 'vercel' &&
+      (!value || parseVercelSubject(value)?.team === vercelTeam),
+  )
+
+  if (showVercelFields) {
+    return (
+      <FederationPolicyVercelSubject
+        team={vercelTeam}
+        value={value}
+        onChange={onChange}
+      />
+    )
+  }
 
   if (!parts) {
     return (
@@ -195,23 +159,15 @@ export const FederationPolicySubjectInput = ({
           </Box>
         </Box>
       </Box>
-      <Box
-        paddingHorizontal="m"
-        paddingVertical="s"
-        borderRadius="m"
-        backgroundColor="background-secondary"
-        overflow="hidden"
-      >
-        <Text variant="caption" monospace truncate title={value || undefined}>
-          repo:
-          <Placeholder value={parts.path} placeholder="owner/repo" />
-          {byEnvironment ? ':environment:' : ':ref:refs/heads/'}
-          <Placeholder
-            value={parts.name}
-            placeholder={byEnvironment ? 'name' : 'branch'}
-          />
-        </Text>
-      </Box>
+      <SubjectPreview subject={value}>
+        repo:
+        <Placeholder value={parts.path} placeholder="owner/repo" />
+        {byEnvironment ? ':environment:' : ':ref:refs/heads/'}
+        <Placeholder
+          value={parts.name}
+          placeholder={byEnvironment ? 'name' : 'branch'}
+        />
+      </SubjectPreview>
     </Box>
   )
 }

@@ -18,7 +18,7 @@ import {
   FederationPolicyPreset,
   POLAR_CLI_FLAG,
 } from './federationPolicyPresets'
-import { LabeledInput } from './FederationPolicySubjectInput'
+import { LabeledInput } from './FederationPolicySubjectFields'
 
 export const useFederationPolicySubjectLabel = (
   organizationId: string,

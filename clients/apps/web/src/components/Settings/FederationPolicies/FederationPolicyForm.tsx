@@ -208,6 +208,7 @@ export const FederationPolicyForm = ({
                       <FederationPolicySubjectInput
                         key={preset.value}
                         preset={preset}
+                        issuer={issuer}
                         value={field.value}
                         onChange={field.onChange}
                       />

@@ -115,8 +115,9 @@ export const FederationPolicyForm = ({
         return
       }
       if (Array.isArray(error.detail)) {
-        // Only an error on a single scope is located deeper than its field.
-        if (error.detail.some(({ loc }) => loc.length > 2)) {
+        if (
+          error.detail.some(({ loc }) => loc[1] === 'scopes' && loc.length > 2)
+        ) {
           setError('scopes', {
             message:
               "Some of these scopes aren't available. Reload the page and try again.",

@@ -128,7 +128,6 @@ const FederationPolicyProviderCards = ({
   </Box>
 )
 
-// Pasting a full issuer URL after the prefilled prefix would repeat it
 const dropRepeatedPrefix = (value: string, prefix?: string) =>
   prefix ? value.slice(Math.max(value.lastIndexOf(prefix), 0)) : value
 

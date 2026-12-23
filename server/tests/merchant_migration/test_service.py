@@ -32,7 +32,7 @@ from polar.kit import encryption
 from polar.kit.encryption import LocalKeyProvider
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
-from polar.merchant_migration import card_mapping_import
+from polar.merchant_migration import card_mapping_import, pan_transfer
 from polar.merchant_migration.adapters.base import ExtractionPage
 from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
@@ -128,6 +128,8 @@ from polar.models import (
     DiscountProduct,
     MerchantMigration,
     MerchantMigrationRecord,
+    Notification,
+    NotificationEvent,
     Organization,
     PaymentMethod,
     Product,
@@ -5408,6 +5410,41 @@ class TestRunCardVerification:
                 ),
             },
         )
+
+    async def test_notifies_each_time_the_switch_becomes_the_current_step(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        mocker.patch("polar.merchant_migration.service.enqueue_job")
+        migration = await build_connected_migration(save_fixture, organization)
+
+        sent = []
+        keys = set()
+        for restarted in (True, False, True):
+            if restarted:
+                migration.pan_transfer_steps = pan_steps_until(
+                    migration.pan_transfer_method, STEP_VERIFY_CARDS
+                )
+            await save_fixture(migration)
+            await service.run_card_verification(session, migration.id)
+            switch = pan_transfer.current(migration.pan_transfer_steps)
+            assert switch is not None
+            assert switch.started_at is not None
+            keys.add(f"{migration.id}:{switch.started_at.isoformat()}")
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {event.type for event in events} == {"merchant_migration_switch_ready"}
+        assert {event.dedup_key for event in events} == keys
+        assert {event.organization_id for event in events} == {organization.id}
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert inbox == [user_organization.user_id] * 2
 
     @pytest.mark.auth
     async def test_links_card_to_pending_subscription_customer(

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import UUID4, AfterValidator, AliasChoices, AliasPath, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
@@ -7,7 +7,7 @@ from polar.enums import PaymentProcessor
 from polar.kit.http import get_safe_return_url
 from polar.kit.schemas import MultipleQueryFilter, Schema, SetSchemaReference
 from polar.kit.versioning import QuerySchema, Version
-from polar.models.order import OrderStatus
+from polar.models.order import Order, OrderStatus
 from polar.models.product import ProductBillingType
 from polar.order.schemas import OrderBase, OrderItemSchema, OrderUpdateBase
 from polar.product.schemas import (
@@ -78,6 +78,30 @@ class CustomerOrder(OrderBase):
         Version(starting_from=V2027_01),
         Field(description="Payment method types to offer in the payment form."),
     ]
+
+
+class PaymentRecoveryOrder(Schema):
+    """Unpaid order details available with a payment recovery token."""
+
+    type: Literal["payment_recovery_order"]
+    due_amount: int
+    currency: str
+    status: OrderStatus
+    payment_processor_metadata: dict[str, str]
+
+    @classmethod
+    def from_order(cls, order: Order) -> "PaymentRecoveryOrder":
+        return cls(
+            type="payment_recovery_order",
+            due_amount=order.due_amount,
+            currency=order.currency,
+            status=order.status,
+            payment_processor_metadata={
+                key: value
+                for key, value in order.payment_processor_metadata.items()
+                if key in {"intent_status", "intent_next_action_type"}
+            },
+        )
 
 
 class CustomerOrderInvoice(Schema):

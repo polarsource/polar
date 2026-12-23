@@ -24,7 +24,7 @@ from polar.customer.repository import CustomerRepository
 from polar.exceptions import BadRequest, ResourceNotFound
 from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
-from polar.meter.aggregation import LastAggregation, UniqueAggregation
+from polar.meter.aggregation import UniqueAggregation
 from polar.meter.repository import MeterRepository
 from polar.models import BenefitGrant, Customer, MeterReducer, Organization, Reducer
 from polar.models.reducer import ReducerKind
@@ -270,11 +270,8 @@ class OutpostService:
                 "reducers": [
                     reducer
                     for reducer in reducers
-                    if not isinstance(reducer.aggregation, LastAggregation)
-                    and (
-                        not isinstance(reducer.aggregation, UniqueAggregation)
-                        or organization.is_reducer_unique_meters_enabled
-                    )
+                    if not isinstance(reducer.aggregation, UniqueAggregation)
+                    or organization.is_reducer_unique_meters_enabled
                 ],
                 "benefits": await BenefitRepository.from_session(
                     session
@@ -558,11 +555,8 @@ class OutpostService:
         requested = {
             reducer: customers
             for reducer, customers in requested.items()
-            if not isinstance(reducer.aggregation, LastAggregation)
-            and (
-                not isinstance(reducer.aggregation, UniqueAggregation)
-                or organization.is_reducer_unique_meters_enabled
-            )
+            if not isinstance(reducer.aggregation, UniqueAggregation)
+            or organization.is_reducer_unique_meters_enabled
         }
         if not requested:
             return []
@@ -668,6 +662,8 @@ class OutpostService:
                         min=None if summary.minimum is None else float(summary.minimum),
                         max=None if summary.maximum is None else float(summary.maximum),
                         unique_hashes=unique_hashes,
+                        last=None if summary.last is None else float(summary.last),
+                        last_at=summary.last_at,
                     )
                 )
         return payloads

@@ -44,7 +44,10 @@ from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.notifications.notification import NotificationType
 from polar.postgres import AsyncSession
-from polar.subscription.service import AlreadyCanceledSubscription
+from polar.subscription.service import (
+    AlreadyCanceledSubscription,
+    NotASeatBasedSubscription,
+)
 from polar.subscription.update import generate_subscription_update
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -54,6 +57,7 @@ from tests.fixtures.random_objects import (
     create_product,
     create_product_unit_based,
     create_subscription,
+    create_subscription_with_seats,
     create_subscription_with_units,
     create_trialing_subscription,
 )
@@ -513,6 +517,7 @@ class TestUpdateUnits:
         subscription = await create_subscription_with_units(
             save_fixture, product=product, customer=customer, units=3
         )
+        await create_payment_method(save_fixture, customer)
 
         updated = await customer_subscription_service.update(
             session,
@@ -522,6 +527,124 @@ class TestUpdateUnits:
 
         assert updated.units == 5
         assert updated.amount == 5 * 2900
+
+    async def test_increase_without_payment_method(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.customer_portal_settings = {
+            **organization.customer_portal_settings,
+            "subscription": {
+                **organization.customer_portal_settings["subscription"],
+                "update_units": True,
+            },
+        }
+        await save_fixture(organization)
+        product = await create_product_unit_based(
+            save_fixture, organization=organization, price_per_unit=2900
+        )
+        subscription = await create_subscription_with_units(
+            save_fixture, product=product, customer=customer, units=3
+        )
+
+        with pytest.raises(PaymentMethodRequired):
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateUnits(units=5),
+            )
+
+        assert subscription.units == 3
+
+    @pytest.mark.keep_session_state
+    async def test_decrease_without_payment_method(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        organization.customer_portal_settings = {
+            **organization.customer_portal_settings,
+            "subscription": {
+                **organization.customer_portal_settings["subscription"],
+                "update_units": True,
+            },
+        }
+        await save_fixture(organization)
+        product = await create_product_unit_based(
+            save_fixture, organization=organization, price_per_unit=2900
+        )
+        subscription = await create_subscription_with_units(
+            save_fixture, product=product, customer=customer, units=3
+        )
+
+        updated = await customer_subscription_service.update(
+            session,
+            subscription,
+            updates=CustomerSubscriptionUpdateUnits(units=2),
+        )
+
+        assert updated.units == 2
+
+
+@pytest.mark.anyio
+class TestUpdateSeats:
+    async def test_validates_before_payment_method(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+    ) -> None:
+        with pytest.raises(NotASeatBasedSubscription):
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateSeats(seats=10),
+            )
+
+    async def test_increase_without_payment_method(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_recurring_seat_based: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription_with_seats(
+            save_fixture, product=product_recurring_seat_based, customer=customer
+        )
+
+        with pytest.raises(PaymentMethodRequired):
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateSeats(seats=10),
+            )
+
+        assert subscription.seats == 5
+
+    @pytest.mark.keep_session_state
+    async def test_increase_with_payment_method(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_recurring_seat_based: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription_with_seats(
+            save_fixture, product=product_recurring_seat_based, customer=customer
+        )
+        await create_payment_method(save_fixture, customer)
+
+        updated = await customer_subscription_service.update(
+            session,
+            subscription,
+            updates=CustomerSubscriptionUpdateSeats(seats=10),
+        )
+
+        assert updated.seats == 10
 
 
 @pytest.mark.anyio

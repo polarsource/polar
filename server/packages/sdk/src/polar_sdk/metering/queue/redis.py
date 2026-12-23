@@ -13,7 +13,7 @@ import anyio
 from redis.asyncio import Redis
 from redis.commands.core import AsyncScript
 from redis.exceptions import ConnectionError as RedisConnectionError
-from redis.exceptions import RedisError
+from redis.exceptions import ReadOnlyError, RedisError
 from redis.exceptions import ResponseError as RedisResponseError
 from redis.typing import StreamIdT
 
@@ -21,6 +21,7 @@ from polar_sdk._redis import (
     RedisReconnectBackoff,
     back_off,
     connect_redis,
+    is_read_only,
     release_lock,
     take_lock,
 )
@@ -244,9 +245,10 @@ class RedisEventQueue:
         redis = self._require_redis()
         try:
             return await self._append(redis, event)
-        except RedisConnectionError:
-            # A process that slept may wake on connections Redis closed meanwhile: the
-            # pool opens new ones. While Redis is down, the second attempt fails as well.
+        except (RedisConnectionError, ReadOnlyError):
+            # A process that slept may wake on connections Redis closed meanwhile, and a
+            # failover leaves them on the old primary: the pool opens new ones. While Redis
+            # is down, the second attempt fails as well.
             await redis.connection_pool.disconnect(inuse_connections=False)
             return await self._append(redis, event)
 
@@ -301,9 +303,11 @@ class RedisEventQueue:
                 await self._drain_queue()
         # Whatever a drain raises, it must not end the task group, and with it the
         # task that started the queue.
-        except* Exception:
+        except* Exception as error:
             self._undrained = True
             log.exception("Redis queue drain failed")
+            if self._redis is not None and is_read_only(error):
+                await self._redis.connection_pool.disconnect(inuse_connections=False)
         finally:
             self._draining = None
             self._drain_until = math.inf

@@ -69,6 +69,8 @@ const outdated: MigrationPreview = {
   scheduled_subscriptions_count: 80,
   canceling_subscriptions_count: 1,
   changing_subscriptions_count: 0,
+  past_due_subscriptions_count: 0,
+  paused_subscriptions_count: 0,
   customers_count: 2,
 }
 

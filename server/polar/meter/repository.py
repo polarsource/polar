@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Collection, Sequence
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from polar.kit.repository import (
     RepositoryExternalIDMixin,
     RepositoryIDMixin,
 )
+from polar.meter.filter import Filter
 from polar.models import (
     Catalog,
     CatalogMeter,
@@ -58,6 +60,20 @@ class MeterRepository(
 
     def get_active_statement(self) -> Select[Meter]:
         return self.get_base_statement().where(self.get_active_clause())
+
+    async def get_active_filters_by_organizations(
+        self, organization_ids: Collection[UUID]
+    ) -> dict[UUID, list[Filter]]:
+        if not organization_ids:
+            return {}
+        statement = select(Meter.organization_id, Meter.filter).where(
+            Meter.organization_id.in_(organization_ids),
+            self.get_active_clause(),
+        )
+        filters: dict[UUID, list[Filter]] = defaultdict(list)
+        for organization_id, meter_filter in await self.session.execute(statement):
+            filters[organization_id].append(meter_filter)
+        return filters
 
     async def get_by_external_id_and_organization(
         self, external_id: str, organization_id: UUID

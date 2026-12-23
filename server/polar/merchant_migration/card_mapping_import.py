@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 from polar.redis import Redis
 
 KEY_TTL = timedelta(days=1)
+# Outlives the import job's time limit, so a killed job can't hold it forever.
+CLAIM_TTL = timedelta(minutes=15)
 
 
 class CardMappingImportStatus(StrEnum):
@@ -80,6 +82,10 @@ def _contents_key(import_id: UUID, index: int) -> str:
     return f"{_files_key(import_id)}:{index}:contents"
 
 
+def _migration_key(migration_id: UUID) -> str:
+    return f"merchant_migration:card_mapping_import:migration:{migration_id}"
+
+
 async def create(
     redis: Redis, files: Sequence[tuple[CardMappingImportFile, bytes]]
 ) -> UUID:
@@ -132,3 +138,17 @@ async def get_contents(redis: Redis, import_id: UUID, index: int) -> bytes | Non
 
 async def delete_contents(redis: Redis, import_id: UUID, index: int) -> None:
     await redis.delete(_contents_key(import_id, index))
+
+
+async def claim_migration(redis: Redis, migration_id: UUID, import_id: UUID) -> bool:
+    """Only one import works on a migration at a time: two would check the same
+    cards with Stripe and move the same customers."""
+    return bool(
+        await redis.set(
+            _migration_key(migration_id), str(import_id), nx=True, ex=CLAIM_TTL
+        )
+    )
+
+
+async def release_migration(redis: Redis, migration_id: UUID) -> None:
+    await redis.delete(_migration_key(migration_id))

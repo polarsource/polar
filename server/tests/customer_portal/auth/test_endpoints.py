@@ -134,6 +134,23 @@ class TestEmailOTPRequest:
         assert response.status_code == 202
         send_code.assert_not_called()
 
+    async def test_slugless_organization(
+        self,
+        portal_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        member_owner: Member,
+        send_code: MagicMock,
+    ) -> None:
+        organization.slug = None
+        await save_fixture(organization)
+        await start(portal_client, organization)
+
+        response = await request_code(portal_client, member_owner.email)
+
+        assert response.status_code == 202
+        send_code.assert_not_called()
+
     async def test_customer_selection(
         self,
         portal_client: httpx2.AsyncClient,

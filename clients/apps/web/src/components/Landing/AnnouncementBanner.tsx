@@ -6,7 +6,7 @@ import { ArrowRight } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-const HREF = '/blog/pricing-as-code'
+const HREF = '/blog/zero-latency-metering'
 
 /** A one-line announcement above the navigation, on desktop. Hidden on the post it links to. */
 export const AnnouncementBanner = () => {
@@ -27,7 +27,7 @@ export const AnnouncementBanner = () => {
         transitionDuration="fast"
       >
         <Text variant="default" color="inherit">
-          Introducing Pricing as Code
+          Introducing zero-latency metering
         </Text>
         <ArrowRight size={14} />
       </Box>

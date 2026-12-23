@@ -10,7 +10,6 @@ import pytest
 from pydantic import ValidationError
 from pytest_mock import MockerFixture
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy import func, select
 
 from polar.auth.models import AuthSubject, is_user
@@ -43,7 +42,6 @@ from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOp
 from polar.models import (
     Agent,
     Customer,
-    CustomerMeter,
     EventType,
     Meter,
     Organization,
@@ -1769,6 +1767,39 @@ class TestIngest:
             await event_service.ingest(session, auth_subject, ingest)
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_ingest_with_other_customer_member_id(
+        self,
+        save_fixture: SaveFixture,
+        enqueue_events_mock: AsyncMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        customer: Customer,
+        customer_second: Customer,
+    ) -> None:
+        other_member = await create_member(
+            save_fixture,
+            customer=customer_second,
+            organization=organization,
+        )
+        ingest = EventsIngest(
+            events=[
+                EventCreateCustomer(
+                    name="api.request",
+                    customer_id=customer.id,
+                    member_id=other_member.id,
+                ),
+            ]
+        )
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await event_service.ingest(session, auth_subject, ingest)
+
+        errors = e.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "events", 0, "member_id")
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_ingest_with_external_member_id(
         self,
         enqueue_events_mock: AsyncMock,
@@ -2647,6 +2678,13 @@ class TestIngested:
         customer: Customer,
         customer_second: Customer,
     ) -> None:
+        for org in {customer.organization, customer_second.organization}:
+            await create_meter(
+                save_fixture,
+                organization=org,
+                filter=Filter(conjunction=FilterConjunction.and_, clauses=[]),
+            )
+
         deleted_customer = await create_customer(
             save_fixture, organization=organization
         )
@@ -2704,246 +2742,42 @@ class TestIngested:
         assert len(tinybird_payload) == len(events)
         assert {tb["id"] for tb in tinybird_payload} == {str(e.id) for e in events}
 
-    async def test_activates_matching_customer_meter(
+    async def test_skips_update_customer_for_unmatched_user_event(
         self,
+        enqueue_job_mock: MagicMock,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
         customer: Customer,
     ) -> None:
-        meter = Meter(
-            name="Test Meter",
+        await create_meter(
+            save_fixture,
             organization=organization,
             filter=Filter(
                 conjunction=FilterConjunction.and_,
                 clauses=[
                     FilterClause(
-                        property="model", operator=FilterOperator.eq, value="lite"
+                        property="name", operator=FilterOperator.eq, value="api_call"
                     )
                 ],
             ),
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="tokens"
-            ),
         )
-        await save_fixture(meter)
-
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            activated_at=None,
-        )
-        await save_fixture(customer_meter)
-
-        assert customer_meter.activated_at is None
-
         event = await create_event(
             save_fixture,
             customer=customer,
             organization=organization,
             source=EventSource.user,
-            metadata={"model": "lite", "tokens": 10},
+            name="page_view",
         )
 
         await event_service.ingested(session, [event.id])
 
-        await session.refresh(customer_meter)
-        assert customer_meter.activated_at is not None
-
-    async def test_does_not_activate_non_matching_customer_meter(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        meter = Meter(
-            name="Test Meter",
-            organization=organization,
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="model", operator=FilterOperator.eq, value="lite"
-                    )
-                ],
-            ),
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="tokens"
-            ),
-        )
-        await save_fixture(meter)
-
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            activated_at=None,
-        )
-        await save_fixture(customer_meter)
-
-        assert customer_meter.activated_at is None
-
-        event = await create_event(
-            save_fixture,
-            customer=customer,
-            organization=organization,
-            source=EventSource.user,
-            metadata={"model": "pro", "tokens": 10},
-        )
-
-        await event_service.ingested(session, [event.id])
-
-        await session.refresh(customer_meter)
-        assert customer_meter.activated_at is None
-
-    async def test_activates_matching_customer_meter_with_external_customer_id(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        customer = await create_customer(
-            save_fixture,
-            organization=organization,
-            external_id="ext-customer-123",
-            email="external@example.com",
-        )
-
-        meter = Meter(
-            name="Test Meter",
-            organization=organization,
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="model", operator=FilterOperator.eq, value="lite"
-                    )
-                ],
-            ),
-            aggregation=PropertyAggregation(
-                func=AggregationFunction.sum, property="tokens"
-            ),
-        )
-        await save_fixture(meter)
-
-        customer_meter = CustomerMeter(
-            customer=customer,
-            meter=meter,
-            activated_at=None,
-        )
-        await save_fixture(customer_meter)
-
-        assert customer_meter.activated_at is None
-
-        event = await create_event(
-            save_fixture,
-            external_customer_id="ext-customer-123",
-            organization=organization,
-            source=EventSource.user,
-            metadata={"model": "lite", "tokens": 10},
-        )
-
-        await event_service.ingested(session, [event.id])
-
-        await session.refresh(customer_meter)
-        assert customer_meter.activated_at is not None
-
-    async def test_activates_customers_sharing_an_external_id_across_organizations(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        organization_second: Organization,
-    ) -> None:
-        customer_meters: list[CustomerMeter] = []
-        event_ids: list[uuid.UUID] = []
-        for org in (organization, organization_second):
-            customer = await create_customer(
-                save_fixture, organization=org, external_id="SHARED_EXTERNAL_ID"
-            )
-            meter = await create_meter(save_fixture, organization=org, id=uuid.uuid4())
-            customer_meter = CustomerMeter(
-                customer=customer, meter=meter, activated_at=None
-            )
-            await save_fixture(customer_meter)
-            customer_meters.append(customer_meter)
-            event = await create_event(
-                save_fixture,
-                organization=org,
-                external_customer_id="SHARED_EXTERNAL_ID",
-                source=EventSource.user,
-            )
-            event_ids.append(event.id)
-
-        await event_service.ingested(session, event_ids)
-
-        for customer_meter in customer_meters:
-            await session.refresh(customer_meter)
-            assert customer_meter.activated_at is not None
-
-    async def test_activation_queries_do_not_scale_with_customers(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        meter = await create_meter(
-            save_fixture,
-            organization=organization,
-            filter=Filter(
-                conjunction=FilterConjunction.and_,
-                clauses=[
-                    FilterClause(
-                        property="model", operator=FilterOperator.eq, value="lite"
-                    )
-                ],
-            ),
-        )
-
-        async def count_events_queries(customer_count: int) -> int:
-            customer_meters: list[CustomerMeter] = []
-            event_ids: list[uuid.UUID] = []
-            for _ in range(customer_count):
-                customer = await create_customer(
-                    save_fixture,
-                    organization=organization,
-                    email=f"{uuid.uuid4()}@example.com",
-                )
-                customer_meter = CustomerMeter(
-                    customer=customer, meter=meter, activated_at=None
-                )
-                await save_fixture(customer_meter)
-                customer_meters.append(customer_meter)
-                event = await create_event(
-                    save_fixture,
-                    customer=customer,
-                    organization=organization,
-                    source=EventSource.user,
-                    metadata={"model": "lite"},
-                )
-                event_ids.append(event.id)
-
-            count = 0
-
-            def on_execute(*args: Any) -> None:
-                nonlocal count
-                if "FROM events" in args[2]:
-                    count += 1
-
-            bind = session.sync_session.bind
-            assert bind is not None
-            sqlalchemy_event.listen(bind, "before_cursor_execute", on_execute)
-            try:
-                await event_service.ingested(session, event_ids)
-            finally:
-                sqlalchemy_event.remove(bind, "before_cursor_execute", on_execute)
-
-            for customer_meter in customer_meters:
-                await session.refresh(customer_meter)
-                assert customer_meter.activated_at is not None
-            return count
-
-        assert await count_events_queries(1) == await count_events_queries(3)
+        update_calls = [
+            c
+            for c in enqueue_job_mock.call_args_list
+            if c.args[0] == "customer_meter.update_customer"
+        ]
+        assert update_calls == []
 
 
 @pytest.mark.anyio

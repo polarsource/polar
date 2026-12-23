@@ -13,7 +13,7 @@ from polar.meter.aggregation import AggregationFunction
 from polar.models import Reducer
 from polar.redis import Redis
 
-from .types import EMPTY_SUMMARY, BucketId, UsageSummary
+from .types import EMPTY_SUMMARY, BucketId, HotBucket, UsageSummary
 
 log: Logger = structlog.get_logger()
 
@@ -57,7 +57,10 @@ local key = KEYS[1]
 local ttl = tonumber(ARGV[1])
 local incoming_at = tonumber(ARGV[2])
 local current_at = redis.call('HGET', key, 'last_at')
-if not current_at or incoming_at >= tonumber(current_at) then
+if not current_at
+    or incoming_at > tonumber(current_at)
+    or (incoming_at == tonumber(current_at)
+        and tonumber(ARGV[3]) > tonumber(redis.call('HGET', key, 'last'))) then
     redis.call('HSET', key, 'last_at', ARGV[2], 'last', ARGV[3])
 end
 redis.call('HINCRBY', key, 'count', tonumber(ARGV[4]))
@@ -145,10 +148,7 @@ async def add_to_buckets(
                         *deduped[:max_unique_hashes],
                     )
                 case AggregationFunction.last:
-                    latest_at, latest_value = entries[0]
-                    for timestamp, value in entries[1:]:
-                        if timestamp >= latest_at:
-                            latest_at, latest_value = timestamp, value
+                    latest_at, latest_value = max(entries)
                     await pipe.eval(
                         _SET_LAST_BUCKET_SCRIPT,
                         1,
@@ -186,7 +186,7 @@ async def get_bucket_totals(
     return totals
 
 
-async def get_many_bucket_totals(
+async def _fetch_many_bucket_totals(
     redis: Redis,
     requests: Sequence[
         tuple[
@@ -196,9 +196,7 @@ async def get_many_bucket_totals(
             Sequence[tuple[uuid.UUID | None, str | None]],
         ]
     ],
-) -> list[list[UsageSummary]]:
-    """`get_bucket_totals` of each reducer, function, bucket starts and identities,
-    in one round trip."""
+) -> list[list[UsageSummary | None]]:
     async with redis.pipeline(transaction=False) as pipe:
         for reducer_id, func, bucket_starts, identities in requests:
             for bucket_start in bucket_starts:
@@ -227,11 +225,49 @@ async def get_many_bucket_totals(
 
     return [
         [
-            _parse_bucket_total(func, next(results)) or EMPTY_SUMMARY
+            _parse_bucket_total(func, next(results))
             for _ in range(len(bucket_starts) * len(identities))
         ]
         for _, func, bucket_starts, identities in requests
     ]
+
+
+async def get_existing_bucket_totals(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    func: AggregationFunction,
+    bucket_starts: Sequence[datetime],
+    identities: Sequence[tuple[uuid.UUID | None, str | None]],
+) -> list[HotBucket]:
+    """Present `(bucket_start, customer_id, external_customer_id, summary)` entries,
+    omitting absent Redis keys while preserving stored zero values."""
+    [raw_totals] = await _fetch_many_bucket_totals(
+        redis, [(reducer_id, func, bucket_starts, identities)]
+    )
+    totals_iter = iter(raw_totals)
+    return [
+        (bucket_start, customer_id, external_customer_id, summary)
+        for bucket_start in bucket_starts
+        for customer_id, external_customer_id in identities
+        if (summary := next(totals_iter)) is not None
+    ]
+
+
+async def get_many_bucket_totals(
+    redis: Redis,
+    requests: Sequence[
+        tuple[
+            uuid.UUID,
+            AggregationFunction,
+            Sequence[datetime],
+            Sequence[tuple[uuid.UUID | None, str | None]],
+        ]
+    ],
+) -> list[list[UsageSummary]]:
+    """`get_bucket_totals` of each reducer, function, bucket starts and identities,
+    in one round trip."""
+    raw = await _fetch_many_bucket_totals(redis, requests)
+    return [[summary or EMPTY_SUMMARY for summary in group] for group in raw]
 
 
 def _parse_bucket_total(func: AggregationFunction, raw: Any) -> UsageSummary | None:

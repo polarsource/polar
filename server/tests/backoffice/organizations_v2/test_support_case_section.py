@@ -71,7 +71,7 @@ class TestRenderMerchantResponse:
         assert html.count("policy.pdf") == 1
         assert f'name="category:{attachment.id}"' in html
         assert "They never canceled." in html
-        assert html.count("Missing") == 1
+        assert html.count("Missing") == 2
 
     def test_platform_fields_are_summarized(self) -> None:
         section = _section({}, [_merchant_message("Not fraud.")])

@@ -1,12 +1,6 @@
-import typing
-from uuid import UUID
-
 from fastapi import Depends, Request, Response
 from fastapi.responses import RedirectResponse
-from reauth.authentication_session import (
-    AuthenticationSession,
-    AuthenticationSessionException,
-)
+from reauth.authentication_session import AuthenticationSession
 from reauth.factors.backup_codes import (
     AlreadyUsedBackupCodeException,
     BackupCodesFactor,
@@ -23,10 +17,8 @@ from reauth.factors.totp import (
 from polar.auth.dependencies import WebUserOrAnonymous
 from polar.auth.exceptions import (
     PolarAuthError,
-    PolarAuthRedirectionError,
     SessionNotFreshError,
     SSORequired,
-    UnavailableFactorError,
 )
 from polar.auth.models import is_user
 from polar.auth.oauth2.github import get_github_factor
@@ -38,10 +30,8 @@ from polar.kit.http import ReturnTo, get_ip_address, get_safe_return_url
 from polar.openapi import APITag
 from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
-from polar.user.repository import UserRepository
 from polar.user.service import UserCannotAuthenticate
 from polar.user.service import user as user_service
-from polar.user_organization.repository import UserOrganizationRepository
 
 from .authentication_session import (
     AuthenticationSessionService,
@@ -57,7 +47,7 @@ from .factors import (
     get_email_otp_factor,
     get_totp_factor,
 )
-from .helpers import get_sso_redirect_url
+from .helpers import get_sso_redirect_url, require_factor
 from .oauth2.apple import get_apple_factor
 from .oauth2.router import get_oauth_link_router, get_oauth_login_router
 from .schemas import AuthenticationSession as AuthenticationSessionSchema
@@ -68,7 +58,6 @@ from .schemas import (
     EmailOTPRequest,
     EmailOTPVerify,
     GlobalAuthenticationSessionStart,
-    LoginMethod,
     TOTPEnable,
     TOTPEnrollment,
     TOTPStatus,
@@ -120,7 +109,7 @@ async def start(
     await authentication_session_service.set_cookie(
         request, response, token, authentication_session.expires_at
     )
-    return await authentication_session_service.to_schema(authentication_session)
+    return authentication_session_service.to_schema(authentication_session)
 
 
 @router.get(
@@ -138,7 +127,7 @@ async def status(
         get_authentication_session_service
     ),
 ) -> AuthenticationSessionSchema:
-    return await authentication_session_service.to_schema(authentication_session)
+    return authentication_session_service.to_schema(authentication_session)
 
 
 @router.get("/complete", include_in_schema=False)
@@ -158,50 +147,9 @@ async def complete(
             return RedirectResponse(get_safe_return_url(None), 303)
         raise InvalidAuthenticationSession()
 
-    try:
-        identity_id, _ = await authentication_session_service.complete(
-            request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY]
-        )
-    except AuthenticationSessionException as e:
-        raise PolarAuthRedirectionError(
-            "Authentication session cannot be completed"
-        ) from e
-
-    user_repository = UserRepository.from_session(session)
-    user = await user_repository.get_by_id(identity_id)
-    if user is None:
-        raise PolarAuthRedirectionError("User not found for authenticated identity")
-
-    context = authentication_session.context or {}
-
-    # An SSO-authenticated session stays scoped to its organization, whichever
-    # completion path (including the global 2FA pages) it reaches.
-    organization_ids: frozenset[UUID] | None = None
-    factor: LoginMethod
-    sso_organization_id = context.get("sso_organization_id")
-    if sso_organization_id is not None:
-        organization_id = UUID(sso_organization_id)
-        user_organization_repository = UserOrganizationRepository.from_session(session)
-        membership = await user_organization_repository.get_by_user_and_organization(
-            user.id, organization_id
-        )
-        if membership is None:
-            raise PolarAuthRedirectionError("You are not a member of this organization")
-        organization_ids = frozenset({organization_id})
-        factor = "sso"
-    else:
-        factor = typing.cast(LoginMethod, authentication_session.used_factors[0])
-
-    response = await auth_service.get_login_response(
-        session,
-        request,
-        user,
-        return_to=context.get("return_to"),
-        factor=factor,
-        organization_ids=organization_ids,
+    return await authentication_session_service.complete_login(
+        request, session, authentication_session
     )
-    await authentication_session_service.set_cookie(request, response, "", 0)
-    return response
 
 
 @router.post(
@@ -223,18 +171,11 @@ async def email_otp_request(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
     authentication_session: AuthenticationSession = Depends(get_authentication_session),
-    authentication_session_service: AuthenticationSessionService = Depends(
-        get_authentication_session_service
-    ),
     email_otp_factor: EmailOTPFactor = Depends(get_email_otp_factor),
 ) -> None:
     await verify_turnstile(email_otp_request.turnstile_token, get_ip_address(request))
 
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if email_otp_factor not in factors:
-        raise UnavailableFactorError(email_otp_factor.identifier)
+    require_factor(email_otp_factor, authentication_session)
 
     sso_redirect_url = await get_sso_redirect_url(
         session,
@@ -266,11 +207,7 @@ async def email_otp_verify(
     email_otp_factor: EmailOTPFactor = Depends(get_email_otp_factor),
     session: AsyncSession = Depends(get_db_session),
 ) -> AuthenticationSessionSchema:
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if email_otp_factor not in factors:
-        raise UnavailableFactorError(email_otp_factor.identifier)
+    require_factor(email_otp_factor, authentication_session)
 
     try:
         identity_id, email = await email_otp_factor.consume(
@@ -390,11 +327,7 @@ async def totp_verify(
     ),
     totp_factor: TOTPFactor = Depends(get_totp_factor),
 ) -> AuthenticationSessionSchema:
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if totp_factor not in factors:
-        raise UnavailableFactorError(totp_factor.identifier)
+    require_factor(totp_factor, authentication_session)
 
     try:
         await totp_factor.verify(authentication_session.identity_id, enable.code)
@@ -451,11 +384,7 @@ async def backup_codes_verify(
     ),
     backup_codes_factor: BackupCodesFactor = Depends(get_backup_codes_factor),
 ) -> AuthenticationSessionSchema:
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if backup_codes_factor not in factors:
-        raise UnavailableFactorError(backup_codes_factor.identifier)
+    require_factor(backup_codes_factor, authentication_session)
 
     try:
         await backup_codes_factor.verify(

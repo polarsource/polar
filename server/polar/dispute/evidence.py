@@ -74,6 +74,7 @@ _REASON_FIELDS: dict[str, tuple[DisputeEvidenceField, ...]] = {
     "fraudulent": _PURCHASE_FIELDS,
     "unrecognized": _PURCHASE_FIELDS,
     "product_not_received": _PURCHASE_FIELDS,
+    "debit_not_authorized": _PURCHASE_FIELDS,
     "product_unacceptable": (
         DisputeEvidenceField.product_description,
         DisputeEvidenceField.refund_policy,
@@ -84,11 +85,13 @@ _REASON_FIELDS: dict[str, tuple[DisputeEvidenceField, ...]] = {
         DisputeEvidenceField.cancellation_policy,
         DisputeEvidenceField.cancellation_policy_disclosure,
         DisputeEvidenceField.cancellation_rebuttal,
+        DisputeEvidenceField.access_activity_log,
     ),
     "credit_not_processed": (
         DisputeEvidenceField.refund_policy,
         DisputeEvidenceField.refund_policy_disclosure,
         DisputeEvidenceField.refund_refusal_explanation,
+        DisputeEvidenceField.access_activity_log,
     ),
     "duplicate": (
         DisputeEvidenceField.duplicate_charge_explanation,

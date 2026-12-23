@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import assert_never
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import logfire
 import structlog
@@ -14,12 +15,14 @@ from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncReadSession
+from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     PropertyAggregation,
+    SQLAggregationFunction,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
@@ -51,9 +54,11 @@ from .credit_service import credit_reducer
 from .helpers import finalize_quantity, get_customer_identities
 from .repository import ReducerRepository
 from .types import (
+    EMPTY_SUMMARY,
     Contributions,
     CustomerIdentity,
     CustomerMeterTotals,
+    HotBucket,
     MeterUsage,
     UsageSummary,
     UsageWindow,
@@ -68,6 +73,7 @@ SEAL_DELAY = timedelta(minutes=11)
 # Until a seal splits the slot of a reset, its usage after the reset is read from
 # its events, for no longer than this.
 POST_RESET_EVENTS_READ_LIMIT = timedelta(minutes=15)
+SYNC_CATCHUP_LOOKBACK = timedelta(hours=1)
 
 CREDIT_AGGREGATION = PropertyAggregation(func=AggregationFunction.sum, property="units")
 
@@ -460,7 +466,7 @@ class ReducerService:
             if bucket_id[1] < current_bucket_start
         }
         if closed:
-            await buckets.add_to_closed_buckets(session, closed)
+            await buckets.add_to_closed_buckets(session, closed, events=events)
 
         # Current buckets are only in Redis: `enqueue_bucket_syncs` persists them
         # once they close.
@@ -511,13 +517,40 @@ class ReducerService:
         if reducer is None:
             return
         repository = ReducerBucketRepository.from_session(session)
-        await buckets.lock_buckets(
-            repository, [(reducer, bucket_start, customer_id, external_customer_id)]
+        since = bucket_start - SYNC_CATCHUP_LOOKBACK
+        synced_ends = await repository.get_last_synced_ends(
+            reducer.organization_id,
+            [(reducer.id, (customer_id, external_customer_id))],
+            since=since,
         )
-        # Each window is synced twice: the second sync mostly finds nothing new.
-        if await buckets.sync_bucket_intervals(
-            repository, reducer, bucket_start, customer_id, external_customer_id
-        ):
+        last_synced = synced_ends.get((reducer.id, (customer_id, external_customer_id)))
+        earlier_starts: list[datetime] = []
+        if last_synced is None or last_synced < bucket_start:
+            catchup_since = since if last_synced is None else max(since, last_synced)
+            earlier_starts = await repository.get_bucket_starts_with_events(
+                reducer,
+                catchup_since,
+                bucket_start,
+                customer_id,
+                external_customer_id,
+                bucket_size=REDUCER_BUCKET_SIZE,
+            )
+        bucket_starts = [*earlier_starts, bucket_start]
+        await buckets.lock_buckets(
+            repository,
+            [
+                (reducer, start, customer_id, external_customer_id)
+                for start in bucket_starts
+            ],
+        )
+        changed = False
+        for start in bucket_starts:
+            # Each window is synced twice: the second sync mostly finds nothing new.
+            if await buckets.sync_bucket_intervals(
+                repository, reducer, start, customer_id, external_customer_id
+            ):
+                changed = True
+        if changed:
             buckets.enqueue_bucket_outpost_event(
                 reducer, customer_id, external_customer_id
             )
@@ -624,6 +657,88 @@ class ReducerService:
     async def get_database_now(self, session: AsyncReadSession) -> datetime:
         return await ReducerBucketRepository.from_session(session).get_database_now()
 
+    async def get_active_meter_ids_for_customer(
+        self,
+        session: AsyncReadSession,
+        redis: Redis,
+        customer: Customer,
+    ) -> set[UUID]:
+        """Active meter IDs in `customer`'s organization where the customer has
+        at least one persisted reducer bucket or hot Redis bucket."""
+        meter_reducers = await ReducerRepository.from_session(
+            session
+        ).get_active_meter_reducers_by_organization(
+            customer.organization_id, tuple(ReducerKind)
+        )
+        if not meter_reducers:
+            return set()
+
+        reducers_by_id: dict[UUID, Reducer] = {}
+        meter_ids_by_reducer: dict[UUID, list[UUID]] = defaultdict(list)
+        for meter_id, reducer in meter_reducers:
+            reducers_by_id[reducer.id] = reducer
+            meter_ids_by_reducer[reducer.id].append(meter_id)
+
+        identities = get_customer_identities(customer)
+        bucket_repository = ReducerBucketRepository.from_session(session)
+        matched_reducer_ids = await bucket_repository.get_reducer_ids_with_buckets(
+            customer.organization_id,
+            list(reducers_by_id),
+            identities,
+        )
+
+        unchecked_usage = [
+            reducer
+            for reducer in reducers_by_id.values()
+            if reducer.kind == ReducerKind.usage
+            and reducer.id not in matched_reducer_ids
+        ]
+        if unchecked_usage:
+            now = utc_now()
+            current_bucket_start = get_reducer_bucket_start(now)
+            previous_bucket_start = current_bucket_start - REDUCER_BUCKET_SIZE
+            next_bucket_start = current_bucket_start + REDUCER_BUCKET_SIZE
+            hot_slots: tuple[datetime, ...] = (
+                previous_bucket_start,
+                current_bucket_start,
+            )
+            if now + TIMESTAMP_AHEAD_TOLERANCE >= next_bucket_start:
+                hot_slots = (*hot_slots, next_bucket_start)
+            try:
+                hot_results = await redis_store.get_many_bucket_totals(
+                    redis,
+                    [
+                        (r.id, r.aggregation.func, hot_slots, identities)
+                        for r in unchecked_usage
+                    ],
+                )
+                for reducer, summaries in zip(
+                    unchecked_usage, hot_results, strict=True
+                ):
+                    if any(summary != EMPTY_SUMMARY for summary in summaries):
+                        matched_reducer_ids.add(reducer.id)
+            except RedisError:
+                logfire.warn(
+                    "Could not read hot reducer buckets for active meters",
+                    customer_id=str(customer.id),
+                )
+                end = max(next_bucket_start, now + TIMESTAMP_AHEAD_TOLERANCE)
+                slices = [
+                    (index, r, previous_bucket_start, end, identities)
+                    for index, r in enumerate(unchecked_usage)
+                ]
+                for index, summaries in (
+                    await self._get_event_slice_summaries(bucket_repository, slices)
+                ).items():
+                    if any(summary != EMPTY_SUMMARY for summary in summaries):
+                        matched_reducer_ids.add(unchecked_usage[index].id)
+
+        return {
+            meter_id
+            for reducer_id in matched_reducer_ids
+            for meter_id in meter_ids_by_reducer[reducer_id]
+        }
+
     async def get_customer_meter_units(
         self,
         session: AsyncReadSession,
@@ -676,13 +791,24 @@ class ReducerService:
         event_slices: list[
             tuple[int, Reducer, datetime, datetime, Sequence[CustomerIdentity]]
         ] = []
+        hot_by_item: dict[int, Sequence[UsageSummary]] | None = None
         if redis is not None and cutoff is None:
-            hot_by_item = await self._get_hot_bucket_summaries(
-                redis,
-                customer_meters,
-                totals_by_item,
-                hot_slots=(previous_bucket_start, current_bucket_start),
-            )
+            try:
+                hot_by_item = await self._get_hot_bucket_summaries(
+                    redis,
+                    customer_meters,
+                    totals_by_item,
+                    hot_slots=(previous_bucket_start, current_bucket_start),
+                )
+            except RedisError:
+                logfire.warn(
+                    "Could not read hot reducer buckets from Redis, falling back to Postgres",
+                    customer_meters=[
+                        f"{customer.id}:{meter_id}"
+                        for customer, meter_id in customer_meters
+                    ],
+                )
+        if hot_by_item is not None:
             post_reset_before: datetime | None = None
         else:
             hot_by_item = {}
@@ -828,6 +954,91 @@ class ReducerService:
         ).items():
             summaries_by_item[owners[request_index]].append(summary)
         return summaries_by_item
+
+    async def get_meter_quantities(
+        self,
+        session: AsyncReadSession,
+        redis: Redis,
+        meter_id: UUID,
+        *,
+        start_timestamp: datetime,
+        end_timestamp: datetime,
+        interval: TimeInterval,
+        timezone: ZoneInfo,
+        identities: Sequence[CustomerIdentity] | None = None,
+        customer_aggregation_function: SQLAggregationFunction | None = None,
+    ) -> tuple[list[tuple[datetime, Decimal]], Decimal]:
+        """Time-bucketed quantities and overall total for the meter.
+
+        `identities=None` aggregates across all customers from cold Postgres buckets
+        only (Redis hot buckets are keyed per customer identity). Non-empty
+        `identities` merges the two trailing hot slots; an empty sequence returns
+        zero quantities.
+        """
+        if identities is not None:
+            identities = list(dict.fromkeys(identities))
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.usage
+        )
+        repository = ReducerBucketRepository.from_session(session)
+        hot_buckets: list[HotBucket] = []
+        cold_before: datetime | None = None
+
+        if reducer is not None and identities:
+            current_start = get_reducer_bucket_start(utc_now())
+            previous_start = current_start - REDUCER_BUCKET_SIZE
+            cold_before = previous_start
+            hot_buckets = await self._get_meter_hot_buckets(
+                repository,
+                redis,
+                reducer,
+                (previous_start, current_start),
+                identities,
+            )
+
+        return await repository.get_meter_quantities(
+            reducer,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            interval=interval,
+            timezone=timezone,
+            identities=identities,
+            hot_buckets=hot_buckets,
+            cold_before=cold_before,
+            customer_aggregation_function=customer_aggregation_function,
+        )
+
+    async def _get_meter_hot_buckets(
+        self,
+        repository: ReducerBucketRepository,
+        redis: Redis,
+        reducer: Reducer,
+        hot_slots: Sequence[datetime],
+        identities: Sequence[CustomerIdentity],
+    ) -> list[HotBucket]:
+        try:
+            return await redis_store.get_existing_bucket_totals(
+                redis, reducer.id, reducer.aggregation.func, hot_slots, identities
+            )
+        except RedisError:
+            log.warning(
+                "Could not read meter quantities hot buckets from Redis",
+                reducer_id=str(reducer.id),
+            )
+
+        requests = [
+            (reducer, slot, slot + REDUCER_BUCKET_SIZE, customer_id, external_id)
+            for slot in hot_slots
+            for customer_id, external_id in identities
+        ]
+        summaries = await repository.aggregate_events_batch(
+            requests, include_sealed=True
+        )
+        return [
+            (slot, customer_id, external_id, summaries[index])
+            for index, (_, slot, _, customer_id, external_id) in enumerate(requests)
+            if index in summaries
+        ]
 
     async def _create_reducer(
         self,

@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     'Polar is the Merchant of Record for developers building AI-era software: payments, subscriptions, and usage-based billing, with global tax handled for you.',
   keywords:
-    'monetization, merchant of record, saas, digital products, platform, developer, open source, funding, open source, economy',
+    'usage-based billing, usage billing, metering, AI billing, LLM billing, token metering, credits, cost insights, pricing as code, merchant of record, AI startups',
   openGraph: {
     siteName: 'Polar',
     type: 'website',

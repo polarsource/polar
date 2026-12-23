@@ -96,7 +96,7 @@ const alertProps: PropRow[] = [
   },
   {
     name: 'surface',
-    type: "'secondary' | 'primary'",
+    type: "'secondary' | 'primary' | 'warning' | 'danger'",
     default: "'secondary'",
     description:
       'The background the alert is drawn on. Use primary when it sits between cards on a secondary page background.',

@@ -920,6 +920,7 @@ class TestCompleteStep:
         get_payment_method = mocker.patch(
             "polar.merchant_migration.cards.stripe_service.get_payment_method"
         )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
 
         response = await backoffice_client.post(
             f"/merchant-migrations/{migration.id}/steps/stripe_copy/complete",
@@ -938,13 +939,84 @@ class TestCompleteStep:
         )
 
         assert response.status_code == 200
-        assert "merchant-migrations" in response.headers["HX-Redirect"]
-        get_payment_method.assert_not_called()
+        assert "HX-Redirect" not in response.headers
+        assert "Importing in the background" in response.text
         await _reload(session, migration)
         step = next(
             step for step in migration.pan_transfer_steps if step.key == "stripe_copy"
         )
+        assert step.status != PanStepStatus.completed
+
+        (job,) = enqueue_job.call_args_list
+        assert job.args == ("merchant_migration.import_card_mapping",)
+        await merchant_migration_import_card_mapping(**job.kwargs)
+
+        progress = await backoffice_client.get(
+            f"/merchant-migrations/card-mappings/imports/{job.kwargs['import_id']}",
+            headers={"HX-Request": "true"},
+        )
+        assert "All 1 files are done." in progress.text
+        assert f"/merchant-migrations/{migration.id}" in progress.text
+        get_payment_method.assert_not_called()
+        session.expunge_all()
+        reloaded = await MerchantMigrationRepository.from_session(session).get_by_id(
+            migration.id
+        )
+        assert reloaded is not None
+        step = next(
+            step for step in reloaded.pan_transfer_steps if step.key == "stripe_copy"
+        )
         assert step.status == PanStepStatus.completed
+
+    async def test_stripe_copy_import_waits_for_a_running_import(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture,
+            organization,
+            step=MerchantMigrationStep.copy_cards,
+            steps=_advance_to("stripe_copy"),
+        )
+        await imported_customer(
+            save_fixture, migration, organization, source_id="cus_1"
+        )
+        enqueue_job = mocker.patch("polar.merchant_migration.service.enqueue_job")
+        await card_mapping_import.claim_migration(redis, migration.id, uuid.uuid4())
+
+        await backoffice_client.post(
+            f"/merchant-migrations/{migration.id}/steps/stripe_copy/complete",
+            files={
+                "payment_method_mapping": (
+                    "mapping.csv",
+                    MAPPING_CSV_HEADER + b"cus_1,,cus_1,\n",
+                    "text/csv",
+                )
+            },
+            headers={"HX-Request": "true"},
+        )
+        (job,) = enqueue_job.call_args_list
+        await merchant_migration_import_card_mapping(**job.kwargs)
+
+        progress = await backoffice_client.get(
+            f"/merchant-migrations/card-mappings/imports/{job.kwargs['import_id']}",
+            headers={"HX-Request": "true"},
+        )
+        assert "Another import of this migration" in progress.text
+        session.expunge_all()
+        reloaded = await MerchantMigrationRepository.from_session(session).get_by_id(
+            migration.id
+        )
+        assert reloaded is not None
+        step = next(
+            step for step in reloaded.pan_transfer_steps if step.key == "stripe_copy"
+        )
+        assert step.status != PanStepStatus.completed
 
     async def test_stripe_copy_refuses_another_merchants_mapping(
         self,

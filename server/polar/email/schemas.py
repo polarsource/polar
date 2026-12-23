@@ -145,7 +145,7 @@ class CustomerSessionCodeProps(EmailProps):
     organization: Organization
     code: str
     code_lifetime_minutes: int
-    url: str
+    url: str | None
     domain: str
 
 

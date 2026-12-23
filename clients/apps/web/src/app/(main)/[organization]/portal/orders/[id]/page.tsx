@@ -4,6 +4,7 @@ import {
   getOrganizationOrNotFound,
   getPortalSignInURL,
 } from '@/utils/customerPortal'
+import { isCustomerOrder } from '@/utils/order'
 import { unwrap } from '@polar-sh/client'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
@@ -101,6 +102,10 @@ export default async function Page(props: {
         ),
     },
   )
+
+  if (!isCustomerOrder(order)) {
+    notFound()
+  }
 
   return (
     <CustomerPortalPage

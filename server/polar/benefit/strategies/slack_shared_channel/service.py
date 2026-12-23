@@ -1,3 +1,5 @@
+import json
+from datetime import timedelta
 from typing import Any, Unpack, cast
 from uuid import UUID
 
@@ -40,6 +42,7 @@ from .template import (
 log: Logger = structlog.get_logger()
 
 _PROVISIONING_LOCK_TTL_SECONDS = 60
+_PENDING_INVITE_TTL = timedelta(hours=24)
 
 _ARCHIVE_NOOP_ERRORS = {"already_archived", "channel_not_found"}
 _TRANSIENT_ERRORS = {
@@ -122,9 +125,8 @@ class BenefitSlackSharedChannelService(
         bound_logger: Any,
     ) -> BenefitGrantSlackSharedChannelProperties:
         properties = self._get_properties(benefit)
-        _, bot_token = await self._get_installed_integration(benefit)
-
-        context = self._build_context(customer)
+        integration, bot_token = await self._get_installed_integration(benefit)
+        pending_invite_key: str | None = None
 
         existing_channel_id = grant_properties.get("channel_id")
         unarchive_error: str | None = None
@@ -147,16 +149,20 @@ class BenefitSlackSharedChannelService(
         ):
             channel_id, channel_name = sibling_channel
         else:
-            channel_id, channel_name, created = await self._create_channel(
-                bot_token=bot_token,
-                template=properties["channel_name_template"],
-                context=context,
-                is_private=properties["private"],
-                suffix=customer.id.hex[:4],
-                bound_logger=bound_logger,
+            pending_invite_key = (
+                f"slack_pending_invite:{integration.id}:{integration.team_id}:"
+                f"{benefit.id}:{customer.id}"
             )
+            if pending := await self.redis.getdel(pending_invite_key):
+                channel_id, channel_name = json.loads(pending)
+            else:
+                channel_id, channel_name = await self._create_channel(
+                    bot_token=bot_token,
+                    template=properties["channel_name_template"],
+                    context=self._build_context(customer),
+                    is_private=properties["private"],
+                )
 
-            if created:
                 team_invitees = properties.get("team_invitees") or []
                 if team_invitees:
                     await self._safe_invite_team(
@@ -185,6 +191,15 @@ class BenefitSlackSharedChannelService(
             invite = await self._invite_shared(
                 bot_token=bot_token, channel=channel_id, email=invited_email
             )
+        except BenefitRetriableError:
+            # The worker rolls back the grant on retry, but the Slack channel already exists.
+            if pending_invite_key is not None:
+                await self.redis.set(
+                    pending_invite_key,
+                    json.dumps((channel_id, channel_name)),
+                    ex=_PENDING_INVITE_TTL,
+                )
+            raise
         except BenefitActionRequiredError as e:
             raise BenefitActionRequiredError(
                 e.message, grant_properties=provisioned_properties
@@ -389,112 +404,15 @@ class BenefitSlackSharedChannelService(
         email = customer.email or ""
         return TemplateContext(
             customer_name=customer.name or email or "customer",
-            customer_email_local=email.split("@", 1)[0] if email else "customer",
+            customer_email=email,
             metadata=dict(customer.user_metadata or {}),
         )
 
-    def _render_channel_name(
-        self, template: str, context: TemplateContext, *, suffix: str | None = None
-    ) -> str:
+    def _render_channel_name(self, template: str, context: TemplateContext) -> str:
         try:
-            return render_channel_name(template, context, suffix=suffix)
+            return render_channel_name(template, context)
         except InvalidTemplateError as e:
             raise BenefitActionRequiredError(str(e)) from e
-
-    async def _find_channel_by_name(
-        self,
-        *,
-        bot_token: str,
-        name: str,
-        is_private: bool,
-        bound_logger: Any,
-    ) -> tuple[str, str] | None:
-        types = ["private_channel"] if is_private else ["public_channel"]
-        cursor: str | None = None
-
-        while True:
-            try:
-                result = await self._client.conversations_list(
-                    bot_token=bot_token,
-                    cursor=cursor,
-                    types=types,
-                    exclude_archived=False,
-                )
-            except httpx2.HTTPError as e:
-                raise BenefitRetriableError() from e
-
-            if not result.get("ok"):
-                error = result.get("error", "")
-                if error == "missing_scope":
-                    bound_logger.info("Slack channel lookup skipped", error=error)
-                    return None
-                raise BenefitActionRequiredError(f"Slack channel lookup error: {error}")
-
-            for channel in result.get("channels") or []:
-                channel_name = channel.get("name") or channel.get("name_normalized")
-                if not isinstance(channel_name, str) or channel_name != name:
-                    continue
-
-                channel_id = channel.get("id")
-                if not isinstance(channel_id, str):
-                    continue
-
-                if channel.get("is_archived"):
-                    unarchive_error = await self._unarchive_channel(
-                        bot_token=bot_token,
-                        channel=channel_id,
-                        bound_logger=bound_logger,
-                    )
-                    if unarchive_error is not None:
-                        return None
-
-                if channel.get("is_private"):
-                    if not channel.get("is_member"):
-                        bound_logger.info(
-                            "Slack private channel found but app is not a member",
-                            channel_id=channel_id,
-                        )
-                        return None
-                    return channel_id, channel_name
-
-                if not channel.get("is_member"):
-                    joined = await self._join_public_channel(
-                        bot_token=bot_token,
-                        channel=channel_id,
-                        bound_logger=bound_logger,
-                    )
-                    if not joined:
-                        return None
-
-                return channel_id, channel_name
-
-            cursor = (result.get("response_metadata") or {}).get("next_cursor")
-            if not cursor:
-                return None
-
-    async def _join_public_channel(
-        self,
-        *,
-        bot_token: str,
-        channel: str,
-        bound_logger: Any,
-    ) -> bool:
-        try:
-            result = await self._client.conversations_join(
-                bot_token=bot_token, channel=channel
-            )
-        except httpx2.HTTPError as e:
-            raise BenefitRetriableError() from e
-
-        if result.get("ok"):
-            return True
-
-        bound_logger.info(
-            "Slack public channel join skipped",
-            channel_id=channel,
-            error=result.get("error"),
-        )
-        return False
 
     async def _unarchive_channel(
         self,
@@ -531,62 +449,26 @@ class BenefitSlackSharedChannelService(
         template: str,
         context: TemplateContext,
         is_private: bool,
-        suffix: str,
-        bound_logger: Any,
-    ) -> tuple[str, str, bool]:
+    ) -> tuple[str, str]:
         name = self._render_channel_name(template, context)
-        result = await self._create_channel_once(
-            bot_token=bot_token, name=name, is_private=is_private
-        )
-        if result.get("ok"):
-            channel = result.get("channel") or {}
-            return channel["id"], channel.get("name", name), True
-
-        error = result.get("error", "")
-        if error != "name_taken":
-            raise BenefitActionRequiredError(f"Slack error: {error}")
-
-        existing = await self._find_channel_by_name(
-            bot_token=bot_token,
-            name=name,
-            is_private=is_private,
-            bound_logger=bound_logger,
-        )
-        if existing:
-            channel_id, channel_name = existing
-            return channel_id, channel_name, False
-
-        suffixed_name = self._render_channel_name(template, context, suffix=suffix)
-        result = await self._create_channel_once(
-            bot_token=bot_token, name=suffixed_name, is_private=is_private
-        )
-        if result.get("ok"):
-            channel = result.get("channel") or {}
-            return channel["id"], channel.get("name", suffixed_name), True
-
-        error = result.get("error", "")
-        if error == "name_taken":
-            existing = await self._find_channel_by_name(
-                bot_token=bot_token,
-                name=suffixed_name,
-                is_private=is_private,
-                bound_logger=bound_logger,
-            )
-            if existing:
-                channel_id, channel_name = existing
-                return channel_id, channel_name, False
-
-        raise BenefitActionRequiredError(f"Slack error: {error}")
-
-    async def _create_channel_once(
-        self, *, bot_token: str, name: str, is_private: bool
-    ) -> dict[str, Any]:
         try:
-            return await self._client.conversations_create(
+            result = await self._client.conversations_create(
                 bot_token=bot_token, name=name, is_private=is_private
             )
         except httpx2.HTTPError as e:
             raise BenefitRetriableError() from e
+
+        if result.get("ok"):
+            channel = result["channel"]
+            return channel["id"], channel.get("name", name)
+
+        error = result.get("error", "")
+        if error == "name_taken":
+            raise BenefitActionRequiredError(
+                "A Slack channel with this name already exists. "
+                "Contact the seller to choose a different channel name."
+            )
+        raise BenefitActionRequiredError(f"Slack error: {error}")
 
     async def _safe_invite_team(
         self,

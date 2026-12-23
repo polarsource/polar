@@ -14,6 +14,7 @@ from polar.integrations.stripe.service import (
 )
 from polar.kit.utils import utc_now
 from polar.models import Customer, Order, Organization, PaymentMethod, Product
+from polar.models.customer import CustomerType
 from polar.models.organization import OrganizationCustomerEmailSettings
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import SubscriptionStatus
@@ -832,6 +833,36 @@ async def create_expiring_card(
 
 @pytest.mark.anyio
 class TestSendExpiringReminderEmail:
+    async def test_team_contact_without_membership(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+        organization: Organization,
+        enqueue_email_template_mock: MagicMock,
+    ) -> None:
+        customer.type = CustomerType.team
+        payment_method = await create_expiring_card(save_fixture, customer)
+        await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+
+        await payment_method_service.send_expiration_reminder_email(
+            session, payment_method
+        )
+
+        enqueue_email_template_mock.assert_called_once()
+        assert (
+            enqueue_email_template_mock.call_args.kwargs["to_email_addr"]
+            == customer.email
+        )
+        email = enqueue_email_template_mock.call_args.args[0]
+        assert email.props.url == f"{organization.hosted_portal_url}/settings"
+
     async def test_enqueues_email_naming_the_product(
         self,
         session: AsyncSession,

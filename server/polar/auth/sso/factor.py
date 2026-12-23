@@ -80,7 +80,6 @@ class SSOClientSecretFactor(SSOFactorMixin, OIDCFactor):
             client_secret=client_secret,
             discovery_endpoint=_discovery_endpoint(issuer),
             state_service=state_service,
-            advance_by=2,
         )
         self.connection_id = connection_id
         self.organization_slug = organization_slug
@@ -106,7 +105,6 @@ class SSOPrivateKeyJWTFactor(SSOFactorMixin, PrivateKeyJWTOIDCFactor):
             signer=get_signer(),
             discovery_endpoint=_discovery_endpoint(issuer),
             state_service=state_service,
-            advance_by=2,
         )
         self.connection_id = connection_id
         self.organization_slug = organization_slug
@@ -119,7 +117,7 @@ async def build_sso_factor(
     *,
     organization_slug: str,
     state_service: OAuth2StateService,
-) -> OIDCFactorBase:
+) -> SSOFactorMixin:
     configuration = connection.configuration
     authorization_parameters = configuration["authorization_parameters"]
     if configuration["auth_method"] == OIDCAuthMethod.client_secret:

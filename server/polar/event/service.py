@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import logfire
@@ -24,7 +24,6 @@ from polar.authz.repository import select_accessible_org_ids
 from polar.authz.service import get_accessible_org_ids
 from polar.authz.types import AccessibleOrganizationID
 from polar.customer.repository import CustomerRepository
-from polar.customer_meter.repository import CustomerMeterRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.event_type.repository import EventTypeRepository
 from polar.event_type.schemas import EventTypeWithStats
@@ -83,7 +82,7 @@ from .schemas import (
     VarianceEvent,
 )
 from .sorting import EventNamesSortProperty, EventSortProperty
-from .system import SYSTEM_EVENT_LABELS
+from .system import SYSTEM_EVENT_LABELS, SystemEvent
 
 log: Logger = structlog.get_logger()
 
@@ -116,6 +115,11 @@ class EventIngestValidationError(EventError):
     def __init__(self, errors: list[ValidationError]) -> None:
         self.errors = errors
         super().__init__("Event ingest validation failed.")
+
+
+class MemberOwner(NamedTuple):
+    organization_id: uuid.UUID
+    customer_id: uuid.UUID
 
 
 class EventService:
@@ -1080,7 +1084,9 @@ class EventService:
                     )
                     if event_create.member_id is not None:
                         validate_member_id(
-                            index, event_create.member_id, organization_id
+                            index,
+                            event_create.member_id,
+                            MemberOwner(organization_id, event_create.customer_id),
                         )
             except EventIngestValidationError as e:
                 errors.extend(e.errors)
@@ -1246,25 +1252,42 @@ class EventService:
         customers: set[Customer] = set()
         organization_ids: set[uuid.UUID] = set()
         customers_with_user_events: set[uuid.UUID] = set()
+        user_events_with_customers: list[Event] = []
         for event in events:
             organization_ids.add(event.organization_id)
             if event.customer and not event.customer.is_deleted:
-                customers.add(event.customer)
+                if event.source == EventSource.user:
+                    user_events_with_customers.append(event)
+                elif event.name in (
+                    SystemEvent.meter_credited,
+                    SystemEvent.meter_reset,
+                ):
+                    customers.add(event.customer)
                 first_user_event_at = event.customer.first_user_event_at
                 if event.source == EventSource.user and (
                     first_user_event_at is None or event.timestamp < first_user_event_at
                 ):
                     customers_with_user_events.add(event.customer.id)
 
+        if user_events_with_customers:
+            meter_repository = MeterRepository.from_session(session)
+            filters_by_org = await meter_repository.get_active_filters_by_organizations(
+                {event.organization_id for event in user_events_with_customers}
+            )
+            for event in user_events_with_customers:
+                assert event.customer is not None
+                if event.customer in customers:
+                    continue
+                if any(
+                    meter_filter.matches(event)
+                    for meter_filter in filters_by_org.get(event.organization_id, ())
+                ):
+                    customers.add(event.customer)
+
         span = trace.get_current_span()
         span.set_attribute(
             "organization_ids", [str(org_id) for org_id in organization_ids]
         )
-
-        with logfire.span("activate_customer_meters", customer_count=len(customers)):
-            await self._activate_matching_customer_meters(
-                session, repository, complete_ids, customers
-            )
 
         for customer in customers:
             enqueue_job("customer_meter.update_customer", customer.id)
@@ -1276,41 +1299,6 @@ class EventService:
 
         for customer_id in customers_with_user_events:
             enqueue_job("customer.resolve_first_user_event_at", customer_id)
-
-    async def _activate_matching_customer_meters(
-        self,
-        session: AsyncSession,
-        event_repository: EventRepository,
-        event_ids: Sequence[uuid.UUID],
-        customers: set[Customer],
-    ) -> None:
-        if not customers:
-            return
-
-        customer_meter_repository = CustomerMeterRepository.from_session(session)
-        customer_ids = {c.id for c in customers}
-        customer_ids_by_external_id = {
-            (c.organization_id, c.external_id): c.id
-            for c in customers
-            if c.external_id is not None
-        }
-        external_ids = {external_id for _, external_id in customer_ids_by_external_id}
-
-        meters = await customer_meter_repository.get_unactivated_meters(customer_ids)
-        if not meters:
-            return
-
-        matches = await event_repository.get_meters_matching_customers(
-            event_ids, meters, customer_ids, external_ids
-        )
-        for meter in meters:
-            matched_customer_ids, matched_external_ids = matches[meter.id]
-            matched = matched_customer_ids | {
-                customer_ids_by_external_id[(meter.organization_id, external_id)]
-                for external_id in matched_external_ids
-            }
-            if matched:
-                await customer_meter_repository.activate(meter.id, matched)
 
     async def _route_by_metadata_key(
         self,
@@ -1467,11 +1455,13 @@ class EventService:
         session: AsyncSession,
         auth_subject: AuthSubject[Platform | User | Organization | Agent],
         member_ids: set[uuid.UUID],
-    ) -> Callable[[int, uuid.UUID, uuid.UUID], uuid.UUID]:
+    ) -> Callable[[int, uuid.UUID, MemberOwner], uuid.UUID]:
         if not member_ids:
-            allowed_members: dict[uuid.UUID, uuid.UUID] = {}
+            allowed_members: dict[uuid.UUID, MemberOwner] = {}
         else:
-            statement = select(Member.id, Member.organization_id).where(
+            statement = select(
+                Member.id, Member.organization_id, Member.customer_id
+            ).where(
                 ~Member.is_deleted,
                 Member.id.in_(member_ids),
             )
@@ -1489,14 +1479,14 @@ class EventService:
                 )
             result = await session.execute(statement)
             allowed_members = {
-                member_id: organization_id
-                for member_id, organization_id in result.tuples().all()
+                member_id: MemberOwner(organization_id, customer_id)
+                for member_id, organization_id, customer_id in result.tuples().all()
             }
 
         def _validate_member_id(
-            index: int, member_id: uuid.UUID, organization_id: uuid.UUID
+            index: int, member_id: uuid.UUID, owner: MemberOwner
         ) -> uuid.UUID:
-            if allowed_members.get(member_id) != organization_id:
+            if allowed_members.get(member_id) != owner:
                 raise EventIngestValidationError(
                     [
                         {

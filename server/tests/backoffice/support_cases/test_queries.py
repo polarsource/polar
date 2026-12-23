@@ -329,6 +329,39 @@ class TestCasesStatementEvidenceDueSort:
 
 
 @pytest.mark.anyio
+class TestCasesStatementAmountSort:
+    async def test_orders_by_largest_dispute_with_appeals_last(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        appeal = await create_appeal_case(save_fixture, organization)
+        small = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            amount=500,
+            payment_processor_id="STRIPE_DISPUTE_SMALL",
+        )
+        large = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            amount=50_000,
+            payment_processor_id="STRIPE_DISPUTE_LARGE",
+        )
+
+        rows = await _rows(session, organization_id=organization.id, sort="amount")
+
+        assert [row[0].id for row in rows] == [large.id, small.id, appeal.id]
+
+
+@pytest.mark.anyio
 class TestCasesStatementOpenedSort:
     async def test_oldest_reverses_the_default_newest_first_order(
         self,

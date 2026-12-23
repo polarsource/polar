@@ -16,11 +16,18 @@ from polar.models import (
     Customer,
     CustomerMeter,
     Organization,
+    ReducerBucket,
     SubscriptionUpdate,
     User,
 )
 from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
+from polar.models.reducer import ReducerKind
+from polar.models.subscription import SubscriptionStatus
+from polar.postgres import AsyncSession
+from polar.reducer.repository import ReducerRepository
+from polar.reducer.service import REDUCER_BUCKET_SIZE, get_reducer_bucket_start
+from polar.reducer.service import reducer as reducer_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -30,6 +37,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_meter,
     create_product,
+    create_subscription,
 )
 
 WRITERS = (
@@ -161,6 +169,8 @@ class TestCreate:
             "scheduled_subscriptions_count": 0,
             "canceling_subscriptions_count": 0,
             "changing_subscriptions_count": 0,
+            "past_due_subscriptions_count": 0,
+            "paused_subscriptions_count": 0,
             "customers_count": 0,
         }
         enqueue_job.assert_not_called()
@@ -299,6 +309,8 @@ class TestOutdated:
             "scheduled_subscriptions_count": 0,
             "canceling_subscriptions_count": 0,
             "changing_subscriptions_count": 0,
+            "past_due_subscriptions_count": 0,
+            "paused_subscriptions_count": 0,
             "customers_count": 0,
         }
         [item] = json["items"]
@@ -357,6 +369,68 @@ class TestOutdated:
         assert pro["canceling_subscriptions_count"] == 0
 
     @pytest.mark.auth
+    @pytest.mark.usefixtures("user_organization")
+    async def test_not_migrating(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        archived, live, removed = [
+            await create_product(
+                save_fixture,
+                organization=organization,
+                recurring_interval=SubscriptionRecurringInterval.month,
+                external_id=external_id,
+                is_current=is_current,
+            )
+            for external_id, is_current in (
+                ("pro", False),
+                ("pro", True),
+                ("legacy", False),
+            )
+        ]
+        subscriptions = {
+            (product.id, status): await create_subscription(
+                save_fixture, product=product, customer=customer, status=status
+            )
+            for product in (archived, live, removed)
+            for status in (
+                SubscriptionStatus.past_due,
+                SubscriptionStatus.paused,
+                SubscriptionStatus.canceled,
+            )
+        }
+
+        response = await client.get(
+            "/v1/catalogs/outdated", params={"organization_id": str(organization.id)}
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["subscriptions_count"] == 0
+        assert json["past_due_subscriptions_count"] == 1
+        assert json["paused_subscriptions_count"] == 1
+        [item] = json["items"]
+        assert item["external_id"] == "pro"
+        assert item["past_due_subscriptions_count"] == 1
+        assert item["paused_subscriptions_count"] == 1
+
+        for outcome, expected in (
+            ("past_due", {(archived.id, SubscriptionStatus.past_due)}),
+            ("paused", {(archived.id, SubscriptionStatus.paused)}),
+            ("switch_at_renewal", set()),
+        ):
+            response = await client.get(
+                "/v1/catalogs/outdated/subscriptions",
+                params={"organization_id": str(organization.id), "outcome": outcome},
+            )
+            assert {item["id"] for item in response.json()["items"]} == {
+                str(subscriptions[key].id) for key in expected
+            }
+
+    @pytest.mark.auth
     @pytest.mark.usefixtures("user_organization", "subscription_on_archived_version")
     async def test_migration_running(
         self,
@@ -380,6 +454,7 @@ class TestOutdated:
     @pytest.mark.usefixtures("user_organization")
     async def test_customers_with_credits_to_move(
         self,
+        session: AsyncSession,
         client: AsyncClient,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -391,6 +466,11 @@ class TestOutdated:
             external_id="tokens",
             is_current=False,
         )
+        await reducer_service.sync_meter(session, retired)
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(retired.id, ReducerKind.credit)
+        assert credit_reducer is not None
         await create_meter(
             save_fixture,
             organization=organization,
@@ -434,15 +514,29 @@ class TestOutdated:
             granted=True,
             subscription=granted_subscription,
         )
+        bucket_start = get_reducer_bucket_start(utc_now() - timedelta(hours=2))
+        bucket_end = bucket_start + REDUCER_BUCKET_SIZE
         for customer, balance in (
             (with_credits, 300),
             (moved, 0),
             (subscribed, 100),
             (granted, 100),
         ):
-            await save_fixture(
-                CustomerMeter(customer=customer, meter=retired, balance=balance)
-            )
+            await save_fixture(CustomerMeter(customer=customer, meter=retired))
+            if balance > 0:
+                await save_fixture(
+                    ReducerBucket(
+                        organization=organization,
+                        reducer=credit_reducer,
+                        customer=customer,
+                        bucket_start=bucket_start,
+                        bucket_end=bucket_end,
+                        count=1,
+                        sum=Decimal(balance),
+                        min=Decimal(balance),
+                        max=Decimal(balance),
+                    )
+                )
 
         response = await client.get(
             "/v1/catalogs/outdated",

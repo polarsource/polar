@@ -14,7 +14,7 @@ import { schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { PropsWithChildren } from 'react'
-import { DisputesBanner } from './DisputesBanner'
+import { DisputesBanner } from './DisputesBanner/DisputesBanner'
 import { OrganizationStatusBanner } from './OrganizationStatusBanner'
 
 const cellClassName =

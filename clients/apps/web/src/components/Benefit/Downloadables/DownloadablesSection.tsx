@@ -67,7 +67,13 @@ const columns: CondensedTableColumn<schemas['BenefitDownloadableFile']>[] = [
     header: 'File',
     meta: { grow: 1, minWidth: 140, skeleton: [160, 120, 180] },
     cell: ({ row: { original } }) => (
-      <Box alignItems="center" gap="m" minWidth={0}>
+      <Box
+        alignItems="center"
+        columnGap="m"
+        rowGap="xs"
+        flexWrap="wrap"
+        minWidth={0}
+      >
         <Text truncate>{original.name}</Text>
         {original.flagged_malicious_at !== null && <FlaggedMaliciousStatus />}
       </Box>
@@ -120,11 +126,10 @@ export const DownloadablesSection = ({
   const activeFileIds = files.filter((id) => !archived[id])
   const archivedCount = files.length - activeFileIds.length
   const [page, setPage] = useState(1)
-  const { data, isLoading, isError } = useBenefitFiles(
-    benefit.id,
-    { page, limit: 20 },
-    activeFileIds.length > 0,
-  )
+  const { data, isLoading, isError } = useBenefitFiles(benefit.id, {
+    page,
+    limit: 20,
+  })
   const activeCount = data?.pagination.total_count ?? activeFileIds.length
 
   return (

@@ -1,10 +1,12 @@
 'use client'
 
 import { DraftGlyph } from '@/components/Layout/Dashboard/CatalogHoverCard'
+import { useHasPermission } from '@/hooks/permissions'
 import {
   uniqueCatalogs,
   useCatalogMigrations,
   useInfiniteCatalogs,
+  useOutdatedCatalogSummary,
   useRemovedCatalogItems,
 } from '@/hooks/queries/catalogs'
 import { useInViewport } from '@/hooks/utils'
@@ -42,6 +44,15 @@ export const VersionsListSidebar = ({
   )
   const { data: migrationPages } = useCatalogMigrations(organization.id)
   const migrations = migrationPages?.pages[0]
+  const canMigrate = useHasPermission(organization.id, 'sales:manage')
+  const { data: outdated } = useOutdatedCatalogSummary(
+    organization.id,
+    canMigrate && migrations?.items.length === 0,
+  )
+  const showMigrations =
+    migrations?.items.length ||
+    outdated?.subscriptions_count ||
+    outdated?.customers_count
   const { ref: loadingRef, inViewport } = useInViewport<HTMLDivElement>()
 
   useEffect(() => {
@@ -134,7 +145,7 @@ export const VersionsListSidebar = ({
       </Box>
 
       {/* Kept when the count fails to load, so its page can ask again. */}
-      {removed?.length || isRemovedError || migrations?.items.length ? (
+      {removed?.length || isRemovedError || showMigrations ? (
         <Box
           flexDirection="column"
           flexShrink={0}
@@ -143,7 +154,7 @@ export const VersionsListSidebar = ({
           borderStyle="solid"
           borderColor="border-secondary"
         >
-          {migrations?.items.length ? (
+          {showMigrations ? (
             <VersionRow
               href={`${versionsPath}/migrations`}
               selected={segment === 'migrations'}
@@ -152,9 +163,11 @@ export const VersionsListSidebar = ({
               <Box as="span" display="flex" alignItems="center" columnGap="xs">
                 <History size={12} aria-hidden />
                 <Text as="span" color="inherit" variant="caption">
-                  {migrations.items[0].status === 'running'
-                    ? 'Running…'
-                    : `${migrations.pagination.total_count} ${migrations.pagination.total_count === 1 ? 'migration' : 'migrations'}`}
+                  {!migrations?.items.length
+                    ? 'Ready to migrate'
+                    : migrations.items[0].status === 'running'
+                      ? 'Running…'
+                      : `${migrations.pagination.total_count} ${migrations.pagination.total_count === 1 ? 'migration' : 'migrations'}`}
                 </Text>
               </Box>
             </VersionRow>

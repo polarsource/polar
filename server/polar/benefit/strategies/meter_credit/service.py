@@ -3,8 +3,6 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Unpack, cast
 
-from sqlalchemy.exc import DBAPIError
-
 from polar.auth.models import Agent, AuthSubject
 from polar.authz.types import AccessibleOrganizationID
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -12,7 +10,6 @@ from polar.customer_meter.service import customer_meter as customer_meter_servic
 from polar.event.repository import EventRepository
 from polar.event.service import event as event_service
 from polar.event.system import SystemEvent, build_system_event
-from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
 from polar.models import Benefit, Customer, Member, Organization, Platform, User
@@ -25,7 +22,6 @@ from polar.subscription.update import calculate_time_proration
 
 from ..base.service import (
     BenefitPropertiesValidationError,
-    BenefitRetriableError,
     BenefitServiceProtocol,
 )
 from .properties import BenefitGrantMeterCreditProperties, BenefitMeterCreditProperties
@@ -108,16 +104,7 @@ class BenefitMeterCreditService(
         if meter is None:
             return grant_properties
 
-        # We take a concurrency lock here
-        try:
-            async with self.session.begin_nested():
-                await CustomerMeterRepository.from_session(
-                    self.session
-                ).get_by_customer_and_meter_for_update(customer.id, meter.id)
-        except DBAPIError as e:
-            if not is_lock_not_available_error(e):
-                raise
-            raise BenefitRetriableError() from e
+        await customer_meter_service.lock_credit(self.session, customer.id, meter.id)
 
         # Credits are forward-looking: once the meter was reset after the last
         # credit, that period is closed and its credits aren't clawed back.
@@ -214,11 +201,15 @@ class BenefitMeterCreditService(
             ),
         )
 
-        meter_repository = MeterRepository.from_session(self.session)
-        meter = await meter_repository.get_by_id(meter_id)
-        if meter is not None:
-            await customer_meter_service.update_customer_meter(
-                self.session, self.redis, customer, meter, activate_meter=True
+        if (
+            await MeterRepository.from_session(self.session).get_by_id(meter_id)
+            is not None
+        ):
+            await CustomerMeterRepository.from_session(self.session).ensure_exists(
+                customer.id, meter_id
+            )
+            await customer_meter_service.refresh_subscription_meters(
+                self.session, customer
             )
 
         return {

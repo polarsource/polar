@@ -86,9 +86,14 @@ Every customer's channel follows the same template. It supports these placeholde
 
 - `{customer_name}`: the customer's name
 - `{customer_email_local}`: the part of the customer's email before the `@`
+- `{customer_email_domain}` uses the domain name without subdomains or the public suffix. Both `admin@acme.com` and `admin@team.acme.co.uk` give `acme`. The customer must have an email address.
 - `{metadata.<key>}`: a value from the customer's metadata, e.g. `{metadata.company}`
 
-`support-{customer_email_local}` produces `support-jane` for `jane@example.com`. Names are converted to lowercase Slack-safe slugs and cut to 80 characters. Polar rejects templates with other placeholders.
+`support-{customer_email_local}-{customer_email_domain}` produces `support-admin-acme` for `admin@acme.com`. Names are converted to lowercase Slack-safe slugs and cut to 80 characters. Polar rejects templates with other placeholders.
+
+If Slack reports that the name is taken, Polar stops and shows the customer an error. Choose a more specific template or rename the existing Slack channel, then ask the customer to retry.
+
+Polar only reuses a channel when it has saved the channel ID for the same customer and benefit. If Slack creates the channel but the invitation fails temporarily, Polar keeps the ID to retry the invitation while the benefit grant is still pending.
 
 ## Customer experience
 

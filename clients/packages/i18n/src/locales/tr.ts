@@ -212,6 +212,7 @@ export default {
         activationDeleted: 'Lisans anahtarı aktivasyonu silindi',
         activationDeletedDescription: 'Aktivasyon başarıyla silindi',
         activationDeactivationFailed: 'Aktivasyon devre dışı bırakılamadı',
+        copyFailed: 'Kopyalanamadı',
       },
       slackSharedChannel: {
         connected: 'Slack çalışma alanınıza bağlandı.',

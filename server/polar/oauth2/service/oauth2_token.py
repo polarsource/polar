@@ -10,7 +10,7 @@ from polar.enums import TokenType
 from polar.kit.services import ResourceServiceReader
 from polar.logging import Logger
 from polar.models import Agent, OAuth2Token, Organization, User
-from polar.oauth2.repository import OAuth2TokenRepository
+from polar.oauth2.repository import OAuth2TokenRepository, revoke_refresh_token_family
 from polar.postgres import AsyncSession
 from polar.user_organization.service import (
     user_organization as user_organization_service,
@@ -74,13 +74,25 @@ class OAuth2TokenService(ResourceServiceReader[OAuth2Token]):
         if oauth2_token is None:
             return False
 
-        if cast(bool, oauth2_token.is_revoked()):
-            return True
+        if (
+            token_type == TokenType.refresh_token
+            and oauth2_token.refresh_token_family_id is not None
+        ):
+            revoked = await session.run_sync(
+                revoke_refresh_token_family,
+                oauth2_token.refresh_token_family_id,
+                oauth2_token.client_id,
+            )
+            if not revoked:
+                return True
+        else:
+            if cast(bool, oauth2_token.is_revoked()):
+                return True
 
-        # Revoke
-        oauth2_token.access_token_revoked_at = int(time.time())  # pyright: ignore
-        oauth2_token.refresh_token_revoked_at = int(time.time())  # pyright: ignore
-        session.add(oauth2_token)
+            now = int(time.time())
+            oauth2_token.access_token_revoked_at = now  # pyright: ignore
+            oauth2_token.refresh_token_revoked_at = now  # pyright: ignore
+            session.add(oauth2_token)
 
         # Notify
         recipients: list[str]

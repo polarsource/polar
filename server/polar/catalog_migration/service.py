@@ -180,6 +180,8 @@ class CatalogMigrationService:
                 product.canceling for product in products
             ),
             changing_subscriptions_count=sum(product.changing for product in products),
+            past_due_subscriptions_count=sum(product.past_due for product in products),
+            paused_subscriptions_count=sum(product.paused for product in products),
             customers_count=customers_count,
             items=[
                 *(
@@ -192,6 +194,8 @@ class CatalogMigrationService:
                         scheduled_subscriptions_count=product.switching,
                         canceling_subscriptions_count=product.canceling,
                         changing_subscriptions_count=product.changing,
+                        past_due_subscriptions_count=product.past_due,
+                        paused_subscriptions_count=product.paused,
                         customers_count=0,
                     )
                     for product in products
@@ -206,6 +210,8 @@ class CatalogMigrationService:
                         scheduled_subscriptions_count=0,
                         canceling_subscriptions_count=0,
                         changing_subscriptions_count=0,
+                        past_due_subscriptions_count=0,
+                        paused_subscriptions_count=0,
                         customers_count=meter.customers,
                     )
                     for meter in meters

@@ -74,10 +74,9 @@ async def preview_channel_name(
             ]
         ) from e
 
-    email = payload.customer_email
     context = TemplateContext(
         customer_name=payload.customer_name,
-        customer_email_local=email.split("@", 1)[0] if email else "customer",
+        customer_email=payload.customer_email,
         metadata=dict(payload.customer_metadata),
     )
     try:

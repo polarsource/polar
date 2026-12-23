@@ -98,6 +98,8 @@ usage = await polar.meter(
 
 `meter()` returns a `CustomerMeter` object with `consumed_units`, `credited_units` and `balance` (credited minus consumed), or `null` (`None` in Python) if the customer has no meter record yet.
 
+The same call reads from your Redis instead of Polar's API if you enable [zero-latency metering](/features/usage-based-billing/zero-latency-metering).
+
 Create one shared client outside your request handlers and reuse it across requests. Member IDs (`external_member_id` or `member_id`) passed to `actor()` attach to tracked events; meter reads are always customer-wide.
 
 <Note>
@@ -209,5 +211,6 @@ The Customer Portal meters endpoints keep working even if **Show metered usage**
 | [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard) | Inspect meters, events and balances in the Polar UI or CLI |
 | [Build your own portal](/features/customer-portal/custom-portal) | Create customer sessions and call the Customer Portal API |
 | [Credits](/features/usage-based-billing/credits) | How credit balances, rollover and overage work |
+| [Zero-latency metering](/features/usage-based-billing/zero-latency-metering) | Read balances and check benefits from your own Redis |
 | [Get Meter Quantities API](/api-reference/current/meters/get-meter-quantities) | API reference |
 | [List Customer Meters API](/api-reference/current/customer_meters/list-customer-meters) | API reference |

@@ -1321,8 +1321,8 @@ class TestCatalogVersioning:
         assert version["visibility"] == "private"
         assert version["id"] != str(benefit_organization.id)
         assert [(call.args[2], call.args[3].id) for call in send.call_args_list] == [
-            (WebhookEventType.product_created, mocker.ANY),
             (WebhookEventType.benefit_created, uuid.UUID(version["id"])),
+            (WebhookEventType.product_created, mocker.ANY),
         ]
 
         response = await client.post("/v1/benefits/", json=payload)

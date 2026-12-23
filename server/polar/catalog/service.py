@@ -1182,9 +1182,9 @@ class CatalogService:
         organization: Organization,
         member: Product | Benefit,
     ) -> None:
-        """Make the organization's draft list this member for its key. The live
-        products granting an earlier version of a benefit get a draft version
-        that grants this one, announced as created."""
+        """Make the organization's draft list this member for its key. A benefit
+        is announced as created, then the draft versions of the live products
+        granting its earlier version. A product is announced by the caller."""
         assert member.external_id is not None
         new = CatalogMembers()
         getattr(new, _field(type(member)))[member.external_id] = member
@@ -1241,8 +1241,8 @@ class CatalogService:
     ) -> None:
         """Add these new versions and removals to the organization's draft, on top
         of what it already changes. A draft left without changes is discarded.
-        The products that get a new draft version to grant the draft's benefits
-        are announced as created, as config does."""
+        New benefits are announced as created, then the products that get a new
+        draft version to grant them, as config does."""
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         live_members = await self.get_members(session, organization, live)
@@ -1290,6 +1290,10 @@ class CatalogService:
         await self.save_draft(
             session, organization, live, members, version_hash, removals, settings
         )
+        for benefit in new.benefits.values():
+            await webhook_service.send(
+                session, organization, WebhookEventType.benefit_created, benefit
+            )
         for product in copies:
             await webhook_service.send(
                 session, organization, WebhookEventType.product_created, product

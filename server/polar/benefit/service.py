@@ -323,7 +323,7 @@ class BenefitService:
 
         if in_draft:
             await catalog_service.add_to_draft(session, organization, benefit)
-        if notify:
+        elif notify:
             await webhook_service.send(
                 session, organization, WebhookEventType.benefit_created, benefit
             )

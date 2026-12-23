@@ -446,7 +446,7 @@ class TestCollectWebsiteData:
 
     @pytest.mark.anyio
     async def test_timeout_returns_error_data(self) -> None:
-        async def slow_agent(url: str) -> WebsiteData:
+        async def slow_agent(url: str, **kwargs: str | None) -> WebsiteData:
             await asyncio.sleep(999)
             return WebsiteData(base_url=url)
 
@@ -463,18 +463,25 @@ class TestCollectWebsiteData:
 
         assert result.scrape_error is not None
         assert "timeout" in result.scrape_error.lower()
+        assert result.is_unavailable is False
 
     @pytest.mark.anyio
-    async def test_exception_returns_error_data(self) -> None:
+    @pytest.mark.parametrize(
+        ("error", "expected"),
+        [(RuntimeError("boom"), "boom"), (RuntimeError(), "RuntimeError")],
+    )
+    async def test_exception_returns_error_data(
+        self, error: Exception, expected: str
+    ) -> None:
         with patch(
             "polar.organization_review.collectors.website._run_website_agent",
             new_callable=AsyncMock,
-            side_effect=RuntimeError("boom"),
+            side_effect=error,
         ):
             result = await collect_website_data("https://example.com")
 
-        assert result.scrape_error is not None
-        assert "boom" in result.scrape_error
+        assert result.scrape_error == expected
+        assert result.is_unavailable is False
 
 
 # ---------------------------------------------------------------------------

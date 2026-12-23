@@ -18,10 +18,10 @@ export const Figure = ({
   wide = false,
   children,
 }: PropsWithChildren<FigureProps>) => (
-  <figure className="not-prose my-12">
-    <Box flexDirection="column" rowGap="2xl">
+  <figure className="not-prose my-8">
+    <Box flexDirection="column" rowGap="l">
       <Box flexDirection="column" rowGap="xs">
-        <Text variant="heading-xxs" as="h4">
+        <Text variant="body" as="h4">
           {title}
         </Text>
         {subtitle ? (

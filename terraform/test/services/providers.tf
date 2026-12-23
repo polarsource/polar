@@ -15,8 +15,3 @@ provider "vercel" {
   api_token = module.stack_vars.provider_credentials.vercel_api_token
   team      = "polar-sh"
 }
-
-provider "planetscale" {
-  service_token    = module.stack_vars.provider_credentials.planetscale_service_token
-  service_token_id = module.stack_vars.provider_credentials.planetscale_service_token_id
-}

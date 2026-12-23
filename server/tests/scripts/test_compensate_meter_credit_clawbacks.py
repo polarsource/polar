@@ -1,5 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
@@ -49,10 +48,6 @@ async def setup_credits(
     customer_meter = CustomerMeter(
         customer=customer,
         meter=meter,
-        activated_at=start,
-        consumed_units=Decimal(0),
-        credited_units=0,
-        balance=Decimal(0),
     )
     await save_fixture(customer_meter)
     return customer_meter, credits

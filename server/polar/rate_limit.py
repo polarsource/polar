@@ -146,7 +146,7 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         ),
     ],
     "^/v1/feedbacks/": [
-        Rule(hour=5, block_time=3600, zone="feedback-submit"),
+        Rule(group=RateLimitGroup.web, hour=5, zone="feedback-submit"),
     ],
     # Product name check validation in the dashboard product creation flow
     "^/v1/products/name-check": [

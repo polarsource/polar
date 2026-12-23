@@ -47,6 +47,7 @@ interface CondensedTableProps<T extends RowData> {
   selectedId?: string | null
   // Without it, and without an expansion, the rows are not interactive.
   onSelect?: (id: string) => void
+  canSelect?: (row: T) => boolean
   // Arrow keys move the selection. Defaults to onSelect.
   onStep?: (id: string) => void
   onClose?: () => void
@@ -63,6 +64,7 @@ export const CondensedTable = <T extends RowData>({
   table,
   selectedId = null,
   onSelect,
+  canSelect,
   onStep = onSelect,
   onClose,
   navigable = true,
@@ -71,7 +73,9 @@ export const CondensedTable = <T extends RowData>({
   expansion,
 }: CondensedTableProps<T>) => {
   const { rows } = table.getRowModel()
-  const ids = rows.map((row) => row.id)
+  const ids = rows
+    .filter((row) => canSelect?.(row.original) ?? true)
+    .map((row) => row.id)
 
   useEffect(() => {
     if (!navigable || !onStep) return
@@ -113,7 +117,7 @@ export const CondensedTable = <T extends RowData>({
         const expanded = canExpand && expansion.isExpanded(original)
         const onClick = canExpand
           ? () => expansion.onToggle(original)
-          : onSelect
+          : onSelect && (canSelect?.(original) ?? true)
             ? () => onSelect(id)
             : undefined
         const Chevron = expanded ? ChevronDown : ChevronRight

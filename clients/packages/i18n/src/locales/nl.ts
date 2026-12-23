@@ -211,6 +211,7 @@ export default {
         activationDeleted: 'Licentiesleutelactivatie verwijderd',
         activationDeletedDescription: 'Activatie succesvol verwijderd',
         activationDeactivationFailed: 'Deactiveren mislukt',
+        copyFailed: 'Kopiëren mislukt',
       },
       slackSharedChannel: {
         connected: 'Verbonden met je Slack-werkruimte.',

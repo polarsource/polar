@@ -1,7 +1,10 @@
 'use client'
 
 import { toast } from '@/components/Toast/use-toast'
-import { useDeleteFederationPolicy } from '@/hooks/queries'
+import {
+  useDeleteFederationPolicy,
+  useListOrganizationMembers,
+} from '@/hooks/queries'
 import {
   extractApiErrorMessage,
   isSessionNotFreshError,
@@ -21,8 +24,9 @@ import { useModal } from '../../Modal/useModal'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyModal } from './FederationPolicyModal'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
-import { formatScopeCount } from './federationPolicyScopes'
+import { formatScopes } from './federationPolicyScopes'
 import { FederationPolicySnippet } from './FederationPolicySnippet'
+import { describePolicy } from './federationPolicySubjects'
 
 export const FederationPolicyRow = ({
   organization,
@@ -59,6 +63,8 @@ export const FederationPolicyRow = ({
   }
 
   const preset = getFederationPolicyPreset(policy.issuer)
+  const { data: members } = useListOrganizationMembers(organization.id)
+  const { title, details } = describePolicy(preset, policy, members?.items)
 
   return (
     <>
@@ -77,36 +83,44 @@ export const FederationPolicyRow = ({
             <FederationPolicyProviderIcon preset={preset} />
           </Box>
           <Box flexDirection="column" gap="xs" minWidth={0}>
-            <Text variant="title" monospace truncate title={policy.subject}>
-              {policy.subject}
+            <Text variant="title" truncate title={policy.subject}>
+              {title}
             </Text>
             <Text variant="caption" color="muted" truncate>
-              {preset.value === 'custom' ? policy.issuer : preset.label} ·{' '}
-              {formatScopeCount(policy.scopes.length)}
+              {details.join(' · ')}
             </Text>
           </Box>
         </Box>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label="Federation policy actions"
-              loading={deletePolicy.isPending}
-            >
-              <EllipsisVertical size={16} aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={showSnippetModal}>
-              Connect workload
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={showEditModal}>Edit</DropdownMenuItem>
-            <DropdownMenuItem onClick={showDeleteModal}>
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Box alignItems="center" gap="m" flexShrink={0}>
+          <Text
+            variant="caption"
+            color="muted"
+            title={policy.scopes.join(', ')}
+          >
+            {formatScopes(policy.scopes)}
+          </Text>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Federation policy actions"
+                loading={deletePolicy.isPending}
+              >
+                <EllipsisVertical size={16} aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={showSnippetModal}>
+                Connect workload
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={showEditModal}>Edit</DropdownMenuItem>
+              <DropdownMenuItem onClick={showDeleteModal}>
+                Delete
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </Box>
       </Box>
       <ConfirmModal
         isShown={deleteModalShown}

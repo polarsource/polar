@@ -31,6 +31,9 @@ from polar.authz.service import (
     assert_organization_permission,
     assert_resource_permission,
 )
+from polar.catalog.copy import omitted_columns
+from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.sorting import CustomFieldSortProperty
 from polar.declarative_config.guard import assert_catalog_editable
 from polar.exceptions import PolarError, PolarRequestValidationError
@@ -140,12 +143,18 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             OrganizationPermission.custom_fields_manage,
         )
         await assert_catalog_editable(session, organization.id)
+        in_draft = organization.is_catalog_versioning_enabled
+        if in_draft:
+            await CatalogRepository.from_session(session).lock(organization.id)
+            await catalog_service.assert_not_in_draft(
+                session, organization, CustomField, custom_field_create.slug
+            )
 
         repository = CustomFieldRepository.from_session(session)
-        existing_field = await repository.get_by_organization_and_slug(
+        live = await repository.get_by_organization_and_slug(
             organization.id, custom_field_create.slug
         )
-        if existing_field is not None:
+        if live is not None and not in_draft:
             raise PolarRequestValidationError(
                 [
                     {
@@ -157,13 +166,37 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
                 ]
             )
 
+        inherited: dict[str, Any] = {}
+        if live is not None:
+            if live.type != custom_field_create.type:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "type"),
+                            "msg": "The type of an existing custom field can't be "
+                            "changed.",
+                            "input": custom_field_create.type,
+                        }
+                    ]
+                )
+            inherited = omitted_columns(live, custom_field_create)
+
         custom_field = CustomField(
-            **custom_field_create.model_dump(
-                exclude={"organization_id"}, by_alias=True
-            ),
             organization=organization,
+            is_current=not in_draft,
+            **{
+                **custom_field_create.model_dump(
+                    exclude={"organization_id"}, by_alias=True
+                ),
+                **inherited,
+            },
         )
         session.add(custom_field)
+        await session.flush()
+
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, custom_field)
 
         return custom_field
 
@@ -182,10 +215,28 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         )
         await assert_catalog_editable(session, custom_field.organization_id)
         repository = CustomFieldRepository.from_session(session)
-        if not custom_field.is_current or (
+        slug_changed = (
             custom_field_update.slug is not MISSING
             and custom_field.slug != custom_field_update.slug
-            and await repository.has_versions(custom_field)
+        )
+        if custom_field.organization.is_catalog_versioning_enabled:
+            await catalog_service.assert_in_draft(
+                session, custom_field.organization, custom_field
+            )
+            if slug_changed:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "slug"),
+                            "msg": "The slug of a custom field can't be changed "
+                            "when catalog versioning is enabled.",
+                            "input": custom_field_update.slug,
+                        }
+                    ]
+                )
+        elif not custom_field.is_current or (
+            slug_changed and await repository.has_versions(custom_field)
         ):
             raise CustomFieldVersionLocked()
 
@@ -264,6 +315,11 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             OrganizationPermission.custom_fields_manage,
         )
         await assert_catalog_editable(session, custom_field.organization_id)
+        if custom_field.organization.is_catalog_versioning_enabled:
+            await catalog_service.remove_from_draft(
+                session, custom_field.organization, custom_field
+            )
+            return custom_field
         if not custom_field.is_current:
             raise CustomFieldVersionLocked()
         custom_field.set_deleted_at()

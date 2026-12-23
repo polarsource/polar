@@ -1001,39 +1001,64 @@ class TestCheckPerCustomerLimitReached:
             is True
         )
 
-    async def test_limit_reached_by_email_alias(
+    @pytest.mark.parametrize("source", ["checkout", "subscription"])
+    @pytest.mark.parametrize(
+        ("prior_email", "current_email", "reached"),
+        [
+            ("customer@example.com", "customer+alias@example.com", True),
+            ("First.Last+old@GoogleMail.com", "firstlast@gmail.com", True),
+            ("firstlast@gmail.com", "first.last+new@googlemail.com", True),
+            ("first.last@gmail.com", "firstlast@gmail.com", True),
+            ("firstlast@gmail.com", "first.last@gmail.com", True),
+            ("fi.rst-la_st+old@proton.me", "firstlast@proton.me", True),
+            ("firstlast@protonmail.com", "fi.rst-la_st@protonmail.com", True),
+            ("first_last@protonmail.ch", "first-last@protonmail.ch", True),
+            ("first-last@pm.me", "first.last@pm.me", True),
+            ("firstlast@proton.me", "firstlast@protonmail.com", False),
+            ("first.last@example.com", "firstlast@example.com", False),
+            ("first-last@gmail.com", "firstlast@gmail.com", False),
+            ("first.last@gmail.com", "another@gmail.com", False),
+        ],
+    )
+    async def test_limit_by_email(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
         product: Product,
+        source: Literal["checkout", "subscription"],
+        prior_email: str,
+        current_email: str,
+        reached: bool,
     ) -> None:
         discount = await create_discount(
             save_fixture,
-            type=DiscountType.fixed,
-            amounts={"usd": 1000},
+            type=DiscountType.percentage,
+            basis_points=10_000,
             duration=DiscountDuration.once,
             organization=organization,
             max_redemptions_per_customer=1,
         )
-        # A *different* customer previously redeemed, but with the same base email.
-        prior_customer = await create_customer(
-            save_fixture, organization=organization, email="someone-else@example.com"
-        )
-        prior_checkout = await create_checkout(
-            save_fixture, products=[product], customer=prior_customer
-        )
-        prior_checkout.customer_email = "customer@example.com"
-        await save_fixture(prior_checkout)
-        await create_discount_redemption(
-            save_fixture, discount=discount, checkout=prior_checkout
-        )
+        if source == "checkout":
+            prior_checkout = await create_checkout(save_fixture, products=[product])
+            prior_checkout.customer_email = prior_email
+            await save_fixture(prior_checkout)
+            await create_discount_redemption(
+                save_fixture, discount=discount, checkout=prior_checkout
+            )
+        else:
+            prior_customer = await create_customer(
+                save_fixture, organization=organization, email=prior_email
+            )
+            subscription = await create_subscription(
+                save_fixture, product=product, customer=prior_customer
+            )
+            await create_discount_redemption(
+                save_fixture, discount=discount, subscription=subscription
+            )
 
-        # Current customer uses a `+alias` variant of the same email.
         current_customer = await create_customer(
-            save_fixture,
-            organization=organization,
-            email="customer+alias@example.com",
+            save_fixture, organization=organization, email=current_email
         )
         current_checkout = await create_checkout(
             save_fixture, products=[product], customer=current_customer
@@ -1046,7 +1071,7 @@ class TestCheckPerCustomerLimitReached:
                 checkout=current_checkout,
                 customer=current_customer,
             )
-            is True
+            is reached
         )
 
     async def test_limit_reached_by_fingerprint(

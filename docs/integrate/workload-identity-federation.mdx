@@ -43,7 +43,7 @@ Use the Polar API URL for your environment as the **audience** (`aud`). The SDKs
 In your project's **Settings → Security**, set [OIDC federation](https://vercel.com/docs/oidc/access-other-services#issuer-mode) to **Team** and save.
 
 - **Issuer URL** is `https://oidc.vercel.com/TEAM_SLUG`.
-- **Subject** follows [Vercel's format](https://vercel.com/docs/oidc/reference) of `owner:TEAM_SLUG:project:PROJECT_NAME:environment:ENVIRONMENT`. For example, `owner:acme:project:storefront:environment:production` trusts production deployments of `storefront`.
+- **Project** and **Environment** make up the subject in [Vercel's format](https://vercel.com/docs/oidc/reference). For example, `owner:acme:project:storefront:environment:production` trusts production deployments of `storefront`.
 
 ### AWS
 
@@ -330,7 +330,7 @@ polar auth login --production
 
 1. In **Settings → Workload Identity**, create a separate policy for local development.
 2. Under **Provider**, select **Polar CLI**. Polar fills in the issuer and audience with the Polar API URL.
-3. Under **Workload**, **Polar user ID** defaults to your dashboard user ID. To check it, run [`polar auth identity --production`](/integrate/cli/reference/auth#polar-auth-identity) and compare the **Subject** with the ID in the form.
+3. Under **Workload**, select a **Polar user** or enter a user ID. The user ID is the **Subject** shown by [`polar auth identity --production`](/integrate/cli/reference/auth#polar-auth-identity).
 4. Select the scopes your app needs for local development and click **Add policy**.
 
 Set `POLAR_ORGANIZATION_ID` and make sure `polar` is on your `PATH`. Use the following client locally and keep the rest of your integration unchanged. The SDK runs `polar auth identity-token --production` when it needs a fresh ID token.

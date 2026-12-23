@@ -91,7 +91,11 @@ from polar.models import (
     User,
 )
 from polar.models.discount import DiscountDuration, DiscountType
-from polar.models.order import OrderBillingReasonInternal, OrderStatus
+from polar.models.order import (
+    OrderBillingReason,
+    OrderBillingReasonInternal,
+    OrderStatus,
+)
 from polar.models.payment import PaymentTrigger
 from polar.models.product import ProductBillingType
 from polar.models.subscription import SubscriptionStatus
@@ -388,6 +392,13 @@ class SubscriptionNotTrialing(OrderError):
         super().__init__(message)
 
 
+class SubscriptionEnded(OrderError):
+    def __init__(self, subscription: Subscription) -> None:
+        self.subscription = subscription
+        message = f"Subscription {subscription.id} has already ended."
+        super().__init__(message, 409)
+
+
 def _parse_uuid(value: str) -> uuid.UUID | None:
     try:
         return uuid.UUID(value)
@@ -435,6 +446,8 @@ class OrderService:
         checkout_id: Sequence[uuid.UUID] | None = None,
         subscription_id: Sequence[uuid.UUID] | None = None,
         status: Sequence[OrderStatus] | None = None,
+        billing_reason: Sequence[OrderBillingReason] | None = None,
+        custom_field_slug: Sequence[str] | None = None,
         query: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
@@ -495,6 +508,16 @@ class OrderService:
 
         if status is not None:
             statement = statement.where(Order.status.in_(status))
+
+        if billing_reason is not None:
+            statement = statement.where(
+                repository.get_billing_reason_clause(billing_reason)
+            )
+
+        if custom_field_slug is not None:
+            statement = statement.where(
+                repository.get_custom_field_answered_clause(custom_field_slug)
+            )
 
         if query is not None:
             if (query_id := _parse_uuid(query)) is not None:
@@ -1745,6 +1768,15 @@ class OrderService:
         Returns:
             The created Order object.
         """
+        if billing_reason != OrderBillingReasonInternal.subscription_cancel:
+            await session.refresh(
+                subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if subscription.ended_at is not None:
+                raise SubscriptionEnded(subscription)
+
         include_metered = (
             billing_reason != OrderBillingReasonInternal.subscription_update
         )
@@ -2084,6 +2116,28 @@ class OrderService:
                 ),
             )
             return None
+
+        if (
+            order.billing_reason
+            in {
+                OrderBillingReasonInternal.subscription_cycle,
+                OrderBillingReasonInternal.subscription_cycle_after_trial,
+            }
+            and order.subscription is not None
+        ):
+            await session.refresh(
+                order.subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if order.subscription.ended_at is not None:
+                log.info(
+                    "Subscription has ended, skipping payment",
+                    order_id=order.id,
+                    subscription_id=order.subscription.id,
+                    ended_at=order.subscription.ended_at,
+                )
+                return None
 
         if order.payment_lock_acquired_at is not None:
             log.warning("Payment already in progress", order_id=order.id)
@@ -2927,6 +2981,12 @@ class OrderService:
         await notifications_service.send_to_org_members(
             session,
             org_id=organization.id,
+            is_free_product=all(
+                item.product_price is not None
+                and item.product_price.is_free
+                and item.amount == 0
+                for item in order.items
+            ),
             notif=PartialNotification(
                 type=NotificationType.maintainer_new_product_sale,
                 payload=MaintainerNewProductSaleNotificationPayload(

@@ -5,11 +5,16 @@ from decimal import Decimal
 import pytest
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
-from sqlalchemy.exc import DBAPIError
 
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import (
+    AggregationFunction,
+    LastAggregation,
+    PropertyAggregation,
+    UniqueAggregation,
+)
 from polar.models import (
     Customer,
     CustomerMeter,
@@ -32,6 +37,7 @@ from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
+    create_customer,
     create_event,
     create_meter,
 )
@@ -51,9 +57,6 @@ async def customer_meter_organization_second(
     customer_meter = CustomerMeter(
         customer=customer_organization_second,
         meter=meter,
-        consumed_units=Decimal(0),
-        credited_units=0,
-        balance=Decimal(0),
     )
     await save_fixture(customer_meter)
     return customer_meter
@@ -74,9 +77,6 @@ async def customer_meters_with_external_ids(
         customer_meter = CustomerMeter(
             customer=customer,
             meter=meter,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         await save_fixture(customer_meter)
         customer_meters.append(customer_meter)
@@ -144,9 +144,6 @@ class TestListCustomerMeters:
                 CustomerMeter(
                     customer=customer,
                     meter=meter,
-                    consumed_units=Decimal(0),
-                    credited_units=0,
-                    balance=Decimal(0),
                 )
             )
 
@@ -158,6 +155,289 @@ class TestListCustomerMeters:
         assert sorted(
             item["meter"]["is_current"] for item in response.json()["items"]
         ) == [False, True]
+
+    @pytest.mark.auth
+    async def test_sorts_by_reducer_units_ignoring_stored_columns(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=PropertyAggregation(
+                func=AggregationFunction.sum, property="tokens"
+            ),
+        )
+        await reducer_service.sync_meter(session, meter)
+        usage_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.usage)
+        credit_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(meter.id, ReducerKind.credit)
+        assert usage_reducer is not None
+        assert credit_reducer is not None
+
+        bucket_start = get_reducer_bucket_start(utc_now() - timedelta(hours=2))
+        bucket_end = bucket_start + REDUCER_BUCKET_SIZE
+
+        c_low = await create_customer(
+            save_fixture, organization=organization, email="low@example.com"
+        )
+        c_mid = await create_customer(
+            save_fixture,
+            organization=organization,
+            email="mid@example.com",
+            external_id="ext_mid",
+        )
+        c_high = await create_customer(
+            save_fixture, organization=organization, email="high@example.com"
+        )
+
+        for customer_obj in (c_low, c_mid, c_high):
+            await save_fixture(
+                CustomerMeter(
+                    customer=customer_obj,
+                    meter=meter,
+                )
+            )
+
+        # Reset c_low at bucket_start so the older pre-reset bucket (1000) is excluded,
+        # while a sealed post-reset bucket on c_high (50) is included.
+        await create_event(
+            save_fixture,
+            organization=organization,
+            customer=c_low,
+            source=EventSource.system,
+            name=SystemEvent.meter_reset,
+            timestamp=bucket_start,
+            metadata={"meter_id": str(meter.id)},
+        )
+
+        # Current-window usage: c_low=10, c_mid=30 (by external_id), c_high=50 (sealed)
+        for bucket_customer, ext, amount, start, sealed in [
+            (c_low, None, Decimal(10), bucket_start, None),
+            (
+                c_low,
+                None,
+                Decimal(1000),
+                bucket_start - REDUCER_BUCKET_SIZE,
+                None,
+            ),
+            (None, "ext_mid", Decimal(30), bucket_start, None),
+            (c_high, None, Decimal(50), bucket_start, bucket_end),
+        ]:
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=usage_reducer,
+                    customer=bucket_customer,
+                    external_customer_id=ext,
+                    bucket_start=start,
+                    bucket_end=start + REDUCER_BUCKET_SIZE,
+                    count=1,
+                    sum=amount,
+                    min=amount,
+                    max=amount,
+                    sealed_at=sealed,
+                )
+            )
+
+        # Current-window credits: c_low=100 (bal +90), c_mid=40 (bal +10), c_high=20 (bal -30)
+        # Plus a pre-reset credit bucket on c_low=500 that must be excluded.
+        for customer_obj, amount, start, sealed in [
+            (c_low, Decimal(100), bucket_start, bucket_end),
+            (c_low, Decimal(500), bucket_start - REDUCER_BUCKET_SIZE, None),
+            (c_mid, Decimal(40), bucket_start, None),
+            (c_high, Decimal(20), bucket_start, None),
+        ]:
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=credit_reducer,
+                    customer=customer_obj,
+                    bucket_start=start,
+                    bucket_end=start + REDUCER_BUCKET_SIZE,
+                    count=1,
+                    sum=amount,
+                    min=amount,
+                    max=amount,
+                    sealed_at=sealed,
+                )
+            )
+
+        consumed_desc = await client.get(
+            "/v1/customer-meters/",
+            params={"meter_id": str(meter.id), "sorting": "-consumed_units"},
+        )
+        assert consumed_desc.status_code == 200
+        assert [i["customer_id"] for i in consumed_desc.json()["items"]] == [
+            str(c_high.id),
+            str(c_mid.id),
+            str(c_low.id),
+        ]
+
+        credited_desc = await client.get(
+            "/v1/customer-meters/",
+            params={"meter_id": str(meter.id), "sorting": "-credited_units"},
+        )
+        assert credited_desc.status_code == 200
+        assert [i["customer_id"] for i in credited_desc.json()["items"]] == [
+            str(c_low.id),
+            str(c_mid.id),
+            str(c_high.id),
+        ]
+
+        balance_asc = await client.get(
+            "/v1/customer-meters/",
+            params={"meter_id": str(meter.id), "sorting": "balance"},
+        )
+        assert balance_asc.status_code == 200
+        assert [i["customer_id"] for i in balance_asc.json()["items"]] == [
+            str(c_high.id),
+            str(c_mid.id),
+            str(c_low.id),
+        ]
+
+    @pytest.mark.auth
+    async def test_sorts_unique_and_last_meters_by_consumed_units(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        bucket_start = get_reducer_bucket_start(utc_now() - timedelta(hours=2))
+        bucket_end = bucket_start + REDUCER_BUCKET_SIZE
+        c1 = await create_customer(
+            save_fixture, organization=organization, email="u1@example.com"
+        )
+        c2 = await create_customer(
+            save_fixture, organization=organization, email="u2@example.com"
+        )
+
+        unique_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+        )
+        await reducer_service.sync_meter(session, unique_meter)
+        unique_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(unique_meter.id, ReducerKind.usage)
+        assert unique_reducer is not None
+        h1, h2 = uuid.uuid4(), uuid.uuid4()
+        for customer_obj, hashes in [(c1, [h1]), (c2, [h1, h2])]:
+            await save_fixture(CustomerMeter(customer=customer_obj, meter=unique_meter))
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=unique_reducer,
+                    customer=customer_obj,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_end,
+                    count=len(hashes),
+                    sum=Decimal(0),
+                    hashes=hashes,
+                )
+            )
+
+        unique_res = await client.get(
+            "/v1/customer-meters/",
+            params={"meter_id": str(unique_meter.id), "sorting": "-consumed_units"},
+        )
+        assert unique_res.status_code == 200
+        assert [i["customer_id"] for i in unique_res.json()["items"]] == [
+            str(c2.id),
+            str(c1.id),
+        ]
+
+        last_meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, last_meter)
+        last_reducer = await ReducerRepository.from_session(
+            session
+        ).get_by_meter_and_kind(last_meter.id, ReducerKind.usage)
+        assert last_reducer is not None
+        for customer_obj, last_val in [(c1, 25), (c2, 5)]:
+            await save_fixture(CustomerMeter(customer=customer_obj, meter=last_meter))
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=last_reducer,
+                    customer=customer_obj,
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_end,
+                    count=1,
+                    sum=Decimal(0),
+                    last=last_val,
+                    last_at=bucket_start,
+                )
+            )
+
+        last_res = await client.get(
+            "/v1/customer-meters/",
+            params={"meter_id": str(last_meter.id), "sorting": "-consumed_units"},
+        )
+        assert last_res.status_code == 200
+        assert [i["customer_id"] for i in last_res.json()["items"]] == [
+            str(c1.id),
+            str(c2.id),
+        ]
+
+    @pytest.mark.auth
+    async def test_default_modified_at_sort_coalesces_null_modified_at(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        now = utc_now()
+        c_old_null = await create_customer(
+            save_fixture, organization=organization, email="old@example.com"
+        )
+        c_recent_modified = await create_customer(
+            save_fixture, organization=organization, email="recent@example.com"
+        )
+        await save_fixture(
+            CustomerMeter(
+                customer=c_old_null,
+                meter=meter,
+                created_at=now - timedelta(hours=2),
+                modified_at=None,
+            )
+        )
+        await save_fixture(
+            CustomerMeter(
+                customer=c_recent_modified,
+                meter=meter,
+                created_at=now - timedelta(hours=3),
+                modified_at=now - timedelta(minutes=5),
+            )
+        )
+
+        response = await client.get(
+            "/v1/customer-meters/",
+            params={"meter_id": str(meter.id)},
+        )
+        assert response.status_code == 200
+        assert [i["customer_id"] for i in response.json()["items"]] == [
+            str(c_recent_modified.id),
+            str(c_old_null.id),
+        ]
 
 
 @pytest.mark.anyio
@@ -237,6 +517,9 @@ class TestCreditCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
+        await session.flush()
+
         response = await client.post(
             "/v1/customer-meters/credits",
             json={
@@ -265,43 +548,17 @@ class TestCreditCustomerMeter:
             customer.id, meter.id
         )
         assert customer_meter is not None
-        assert customer_meter.activated_at is not None
-        assert customer_meter.balance == 100
 
-    @pytest.mark.api_version(V2027_01)
-    @pytest.mark.auth
-    async def test_activates_existing_customer_meter(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        client: AsyncClient,
-        user_organization: UserOrganization,
-        customer: Customer,
-        meter: Meter,
-    ) -> None:
-        customer_meter = CustomerMeter(customer=customer, meter=meter)
-        await save_fixture(customer_meter)
-
-        response = await client.post(
-            "/v1/customer-meters/credits",
-            json={
-                "customer_id": str(customer.id),
-                "meter_id": str(meter.id),
-                "units": 100,
-            },
+        list_response = await client.get(
+            "/v1/customer-meters/",
+            params={"customer_id": str(customer.id), "meter_id": str(meter.id)},
         )
-
-        assert response.status_code == 201
-
-        repository = CustomerMeterRepository.from_session(session)
-        updated = await repository.get_by_customer_and_meter(customer.id, meter.id)
-        assert updated is not None
-        assert updated.activated_at is not None
-        assert updated.balance == 100
+        assert list_response.status_code == 200
+        assert list_response.json()["items"][0]["balance"] == 100
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
-    async def test_customer_meter_locked(
+    async def test_credits_existing_customer_meter(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -311,14 +568,9 @@ class TestCreditCustomerMeter:
         customer: Customer,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         customer_meter = CustomerMeter(customer=customer, meter=meter)
         await save_fixture(customer_meter)
-        mocker.patch(
-            "polar.customer_meter.service.CustomerMeterService.update_customer_meter",
-            side_effect=DBAPIError(
-                "SELECT", {}, Exception("could not obtain lock on row")
-            ),
-        )
         enqueue_job_mock = mocker.patch("polar.customer_meter.service.enqueue_job")
 
         response = await client.post(
@@ -331,15 +583,15 @@ class TestCreditCustomerMeter:
         )
 
         assert response.status_code == 201
+        enqueue_job_mock.assert_called_once_with("customer.state_changed", customer.id)
 
-        repository = CustomerMeterRepository.from_session(session)
-        updated = await repository.get_by_customer_and_meter(customer.id, meter.id)
-        assert updated is not None
-        assert updated.activated_at is not None
-        assert updated.balance == 0
-        enqueue_job_mock.assert_called_once_with(
-            "customer_meter.update_customer", customer.id
+        list_response = await client.get(
+            "/v1/customer-meters/",
+            params={"customer_id": str(customer.id), "meter_id": str(meter.id)},
         )
+        assert list_response.status_code == 200
+        assert list_response.json()["items"][0]["id"] == str(customer_meter.id)
+        assert list_response.json()["items"][0]["balance"] == 100
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
@@ -527,10 +779,6 @@ class TestReverseCustomerMeterCredit:
             CustomerMeter(
                 customer=customer,
                 meter=meter,
-                activated_at=four_hours_ago,
-                credited_units=5,
-                balance=Decimal(5),
-                last_balanced_event=credit,
             )
         )
         credit_id = credit.id
@@ -557,11 +805,13 @@ class TestReverseCustomerMeterCredit:
         reversal = await session.get(Event, uuid.UUID(json["id"]))
         assert reversal is not None
         assert reversal.root_id == credit.root_id
-        customer_meter = await CustomerMeterRepository.from_session(
-            session
-        ).get_by_customer_and_meter(customer.id, meter.id)
-        assert customer_meter is not None
-        assert customer_meter.balance == 0
+
+        list_response = await client.get(
+            "/v1/customer-meters/",
+            params={"customer_id": str(customer.id), "meter_id": str(meter.id)},
+        )
+        assert list_response.status_code == 200
+        assert list_response.json()["items"][0]["balance"] == 0
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth

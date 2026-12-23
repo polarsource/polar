@@ -11,7 +11,7 @@ from polar.auth.scope import Scope
 from polar.enums import TaxBehavior
 from polar.models import Customer, Order, Organization, Product, User, UserOrganization
 from polar.models.discount import DiscountDuration, DiscountType
-from polar.models.order import OrderStatus
+from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.order.service import PaymentFailed, PaymentFailedReason
 from polar.tax.tax_id import TaxIDFormat
 from polar.version import V2026_10, V2027_01
@@ -161,6 +161,49 @@ class TestListOrders:
         assert response.status_code == 200
         json = response.json()
         assert json["pagination"]["total_count"] == 2
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
+    async def test_custom_field_answers(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        answered = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            custom_field_data={"company": "Acme"},
+        )
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle,
+            custom_field_data={"company": "Acme"},
+        )
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            custom_field_data={"company": None},
+        )
+        await create_order(save_fixture, product=product, customer=customer)
+
+        response = await client.get(
+            "/v1/orders/",
+            params={
+                "custom_field_slug": ["company", "team_size"],
+                "billing_reason": ["purchase", "subscription_create"],
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert [item["id"] for item in json["items"]] == [str(answered.id)]
 
     @pytest.mark.auth
     async def test_created_at_date_range(

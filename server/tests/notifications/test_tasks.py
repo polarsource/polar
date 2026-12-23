@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta
 from itertools import product
 from typing import Any, cast
@@ -9,6 +10,7 @@ import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
+from polar.auth.permission import OrganizationPermission
 from polar.email.tasks import email_send
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -19,8 +21,11 @@ from polar.models import (
     User,
     UserOrganization,
 )
-from polar.models.user_organization import OrganizationNotificationSettings
-from polar.notifications.notification import NotificationType
+from polar.models.user_organization import (
+    OrganizationNotificationSettings,
+    OrganizationRole,
+)
+from polar.notifications.notification import NOTIFICATIONS, NotificationType
 from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.notifications.tasks.dispatch import notifications_dispatch
@@ -264,6 +269,40 @@ class TestNotificationsDispatch:
             for email in enqueued_jobs(enqueue_job_mock, "email.send")
         ] == [user_second.email]
         assert event.dispatched_at is not None
+
+    async def test_skips_roles_outside_the_audience(
+        self,
+        mocker: MockerFixture,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        type = NotificationType.maintainer_account_credits_granted
+        definition = replace(
+            NOTIFICATIONS[type], audience=OrganizationPermission.finance_read
+        )
+        mocker.patch.dict(NOTIFICATIONS, {type: definition})
+        users = {role: await create_user(save_fixture) for role in OrganizationRole}
+        for role, user in users.items():
+            await save_fixture(
+                UserOrganization(user=user, organization=organization, role=role)
+            )
+        event = await notify(session, organization, type)
+
+        await notifications_dispatch(event_id=event.id)
+
+        rows = (await session.scalars(select(Notification))).all()
+        assert {row.user_id for row in rows} == {
+            users[role].id
+            for role in (
+                OrganizationRole.owner,
+                OrganizationRole.admin,
+                OrganizationRole.finance,
+            )
+        }
+        assert len(enqueued_jobs(enqueue_job_mock, "email.send")) == 3
+        assert len(enqueued_jobs(enqueue_job_mock, "notifications.push")) == 3
 
     @pytest.mark.parametrize("is_free_product", [False, True])
     @pytest.mark.parametrize("type", NotificationType)

@@ -956,7 +956,7 @@ class ProductService:
             not declarative_config
             and product.organization.is_catalog_versioning_enabled
         ):
-            # The draft's products grant its own versions of their benefits.
+            # Swap attached live benefits for the draft's versions of them.
             await catalog_service.add_to_draft(session, product.organization, product)
 
         if notify:

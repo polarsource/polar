@@ -8162,6 +8162,99 @@ class TestConfirm:
         assert checkout.customer_session_token is None
         assert "agent_channel" not in (checkout.analytics_metadata or {})
 
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("association", "expect_session"),
+        [("email", False), ("merchant", True), ("new", True)],
+    )
+    async def test_customer_session_after_payment_failures(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        stripe_service_mock: MagicMock,
+        product_one_time: Product,
+        customer: Customer,
+        association: str,
+        expect_session: bool,
+    ) -> None:
+        stripe_service_mock.create_customer_session.return_value = SimpleNamespace(
+            client_secret="STRIPE_CUSTOMER_SESSION_SECRET"
+        )
+        stripe_service_mock.create_customer.return_value = SimpleNamespace(id="cus_new")
+        stripe_service_mock.create_payment_intent.return_value = SimpleNamespace(
+            id="pi_test", client_secret="secret", status="requires_action"
+        )
+        checkout = await checkout_service.create(
+            session,
+            CheckoutProductsCreate(
+                products=[product_one_time.id],
+                customer_id=customer.id if association == "merchant" else None,
+                customer_email="new@example.com"
+                if association == "new"
+                else customer.email,
+                customer_billing_address=AddressInput.model_validate({"country": "FR"}),
+            ),
+            auth_subject,
+        )
+        secret = checkout.client_secret
+        for attempt in range(3):
+            if attempt:
+                await checkout_service.handle_failure(session, checkout)
+                assert checkout.status == CheckoutStatus.open
+            await session.flush()
+            session.expunge_all()
+            checkout = await checkout_service.get_by_client_secret(session, secret)
+            checkout = await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout,
+                CheckoutConfirmStripe(confirmation_token_id=f"ctoken_{attempt}"),
+            )
+            assert checkout.status == CheckoutStatus.confirmed
+            assert (checkout.customer_session_token is not None) is expect_session
+            if checkout.customer_session_token is not None:
+                portal_session = await customer_session_service.get_by_token(
+                    session, checkout.customer_session_token
+                )
+                assert portal_session is not None
+                assert portal_session.customer_id == checkout.customer_id
+
+    @pytest.mark.parametrize("legacy", [True, False])
+    async def test_prelinked_customer_requires_matching_session_authorization(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        product_one_time: Product,
+        customer: Customer,
+        legacy: bool,
+    ) -> None:
+        checkout = await create_checkout(
+            save_fixture, products=[product_one_time], customer=customer
+        )
+        if not legacy:
+            checkout.authorized_customer_id = uuid.uuid4()
+        stripe_service_mock.create_payment_intent.return_value = SimpleNamespace(
+            id="pi_test", client_secret="secret", status="succeeded"
+        )
+
+        checkout = await checkout_service.confirm(
+            session,
+            auth_subject,
+            checkout,
+            CheckoutConfirmStripe.model_validate(
+                {
+                    "confirmation_token_id": "ctoken_test",
+                    "customer_billing_address": {"country": "FR"},
+                }
+            ),
+        )
+
+        assert checkout.status == CheckoutStatus.confirmed
+        assert checkout.customer_session_token is None
+
     async def test_shared_payment_token_valid(
         self,
         stripe_service_mock: MagicMock,

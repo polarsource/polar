@@ -3,15 +3,24 @@ import uuid
 from unittest.mock import ANY
 
 import pytest
+from sqlalchemy import select
 
 from polar.config import settings
-from polar.models import Customer, Organization, Product, User
+from polar.models import (
+    Customer,
+    Notification,
+    NotificationEvent,
+    Organization,
+    Product,
+    User,
+)
 from polar.models.refund import RefundReason
 from polar.models.user_organization import (
     OrganizationNotificationSettings,
     OrganizationRole,
     UserOrganization,
 )
+from polar.notifications.notification import NotificationType
 from polar.postgres import AsyncSession
 from polar.refund.tasks import send_chargeback_prevention_notice
 from tests.fixtures.database import SaveFixture
@@ -87,6 +96,39 @@ class TestSendChargebackPreventionNotice:
         recipients = {email["to_email_addr"] for email in emails}
         assert recipients == {owner.email, admin.email}
         assert len(emails) == 2
+
+    async def test_redelivered_job_sends_nothing_twice(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        deliver_emails: DeliverEmails,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        order, payment, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        refund = await create_refund(
+            save_fixture, order, payment, reason=RefundReason.dispute_prevention
+        )
+
+        await send_chargeback_prevention_notice(refund.id)
+        assert len(await deliver_emails()) == 1
+        await send_chargeback_prevention_notice(refund.id)
+        assert await deliver_emails() == []
+
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.organization_id == organization.id
+        assert event.type == NotificationType.chargeback_prevention_refund
+        assert event.dedup_key == str(refund.id)
+        inbox = (await session.scalars(select(Notification))).one()
+        assert inbox.user_id == user_organization.user_id
 
     async def test_no_admins_sends_nothing(
         self,

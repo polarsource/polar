@@ -14,6 +14,7 @@ from polar.kit.repository import (
     RepositorySoftDeletionIDMixin,
     RepositorySoftDeletionMixin,
 )
+from polar.kit.utils import utc_now
 from polar.models import BillingEntry
 from polar.models.billing_entry import BillingEntryType
 from polar.models.product_price import (
@@ -208,6 +209,33 @@ class BillingEntryRepository(
         """
         await pg_advisory_xact_lock(
             self.session, "billing_entry.pending", subscription_id
+        )
+
+    async def void_pending_renewal(self, subscription_id: UUID) -> None:
+        """
+        Soft-delete the recurring charge of a renewal not billed yet, and the
+        changes made since: they adjust a period that was never charged.
+        """
+        await self.lock_pending_by_subscription(subscription_id)
+        pending = (
+            BillingEntry.subscription_id == subscription_id,
+            BillingEntry.order_item_id.is_(None),
+            BillingEntry.deleted_at.is_(None),
+        )
+        renewal_start = (
+            select(func.max(BillingEntry.start_timestamp))
+            .where(*pending, BillingEntry.type == BillingEntryType.cycle)
+            .scalar_subquery()
+        )
+        await self.session.execute(
+            update(BillingEntry)
+            .where(
+                *pending,
+                BillingEntry.type != BillingEntryType.metered,
+                BillingEntry.start_timestamp >= renewal_start,
+            )
+            .values(deleted_at=utc_now())
+            .execution_options(synchronize_session=False)
         )
 
     def get_pending_by_subscription_statement(

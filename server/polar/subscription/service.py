@@ -3866,7 +3866,11 @@ class SubscriptionService:
         if immediately:
             if bill_usage and subscription.status == SubscriptionStatus.active:
                 # The final order settles the usage so far and the prorations
-                # still waiting for a renewal that won't come.
+                # still waiting for a renewal that won't come, but not a renewal
+                # still in its grace period: the customer won't get that period.
+                await BillingEntryRepository.from_session(session).void_pending_renewal(
+                    subscription.id
+                )
                 self._enqueue_subscription_order(
                     subscription,
                     OrderBillingReasonInternal.subscription_cancel,

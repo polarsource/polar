@@ -138,6 +138,7 @@ from tests.fixtures.random_objects import (
     create_active_subscription,
     create_benefit,
     create_benefit_grant,
+    create_billing_entry,
     create_canceled_subscription,
     create_checkout,
     create_customer,
@@ -3960,6 +3961,54 @@ class TestRevoke:
             cutoff=frozen_time.isoformat(),
             period_start=subscription.current_period_start.isoformat(),
         )
+
+    async def test_merchant_revoke_voids_unbilled_renewal(
+        self,
+        frozen_time: datetime,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        enqueue_job_mock: MagicMock,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        renewed_at = frozen_time - timedelta(minutes=5)
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_start=renewed_at,
+            current_period_end=renewed_at + timedelta(days=30),
+        )
+        earlier_change, _renewal, _later_change = [
+            await create_billing_entry(
+                save_fixture,
+                type=type,
+                customer=customer,
+                product_price=product.prices[0],
+                start_timestamp=start,
+                end_timestamp=start + timedelta(days=30),
+                amount=1000,
+                currency="usd",
+                subscription=subscription,
+            )
+            for type, start in (
+                (BillingEntryType.proration, renewed_at - timedelta(days=10)),
+                (BillingEntryType.cycle, renewed_at),
+                (BillingEntryType.proration, renewed_at + timedelta(minutes=1)),
+            )
+        ]
+
+        async with SubscriptionUpdateContext(
+            session, subscription, subscription_service
+        ) as ctx:
+            await subscription_service.update(
+                session, ctx, subscription, update=SubscriptionRevoke(revoke=True)
+            )
+
+        pending = await BillingEntryRepository.from_session(
+            session
+        ).get_pending_by_subscription(subscription.id)
+        assert [entry.id for entry in pending] == [earlier_change.id]
 
     async def test_past_due_does_not_settle_usage(
         self,

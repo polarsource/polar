@@ -29,12 +29,12 @@ locals {
         POLAR_DATABASE_POOL_SIZE      = "20"
         POLAR_LOGFIRE_ROOT_SPANS_ONLY = "true"
 
-        POLAR_POSTGRES_DATABASE      = module.stack[0].planetscale.database_name
+        POLAR_POSTGRES_DATABASE      = local.db.planetscale.database_name
         POLAR_POSTGRES_HOST          = module.stack[0].planetscale_postgres_config.host
         POLAR_POSTGRES_PORT          = module.stack[0].planetscale_postgres_config.port
         POLAR_POSTGRES_USER          = module.stack[0].planetscale_postgres_config.user
         POLAR_POSTGRES_PWD           = module.stack[0].planetscale_postgres_config.password
-        POLAR_POSTGRES_READ_DATABASE = module.stack[0].planetscale.database_name
+        POLAR_POSTGRES_READ_DATABASE = local.db.planetscale.database_name
         POLAR_POSTGRES_READ_HOST     = module.stack[0].planetscale_postgres_config.read_host
         POLAR_POSTGRES_READ_PORT     = module.stack[0].planetscale_postgres_config.read_port
         POLAR_POSTGRES_READ_USER     = module.stack[0].planetscale_postgres_config.read_user
@@ -43,7 +43,7 @@ locals {
         PGSSLMODE                    = module.stack[0].planetscale_postgres_config.sslmode
         PGSSLROOTCERT                = module.stack[0].planetscale_postgres_config.sslrootcert
 
-        POLAR_REDIS_URL = "rediss://${module.stack[0].redis_host}:${module.stack[0].redis_port}/1"
+        POLAR_REDIS_URL = "rediss://${local.db.redis_host}:${local.db.redis_port}/1"
       },
     ) : key => value
     # The S3 span exporter stays off to measure its CPU cost under load.
@@ -75,8 +75,8 @@ resource "aws_secretsmanager_secret_version" "ghcr" {
   count     = local.test_enabled ? 1 : 0
   secret_id = aws_secretsmanager_secret.ghcr[0].id
   secret_string = jsonencode({
-    username = module.stack_vars.values.ghcr_username
-    password = module.stack_vars.values.ghcr_auth_token
+    username = local.base.ghcr_username
+    password = local.base.ghcr_auth_token
   })
 }
 
@@ -129,7 +129,7 @@ resource "aws_security_group" "events_api_alb" {
   count       = local.test_enabled ? 1 : 0
   name        = "polar-test-${local.events_api_name}-alb"
   description = "HTTPS from Cloudflare to the event ingestion API load balancer."
-  vpc_id      = module.stack[0].vpc_id
+  vpc_id      = local.base.vpc_id
   tags        = local.events_api_tags
 }
 
@@ -170,7 +170,7 @@ resource "aws_security_group" "events_api" {
   count       = local.test_enabled ? 1 : 0
   name        = "polar-test-${local.events_api_name}"
   description = "Event ingestion API tasks."
-  vpc_id      = module.stack[0].vpc_id
+  vpc_id      = local.base.vpc_id
   tags        = local.events_api_tags
 
   egress {
@@ -192,10 +192,20 @@ resource "aws_vpc_security_group_ingress_rule" "events_api_alb" {
 
 resource "aws_vpc_security_group_ingress_rule" "redis_events_api" {
   count                        = local.test_enabled ? 1 : 0
-  security_group_id            = module.stack[0].redis_security_group_id
+  security_group_id            = local.db.redis_security_group_id
   referenced_security_group_id = aws_security_group.events_api[0].id
-  from_port                    = module.stack[0].redis_port
-  to_port                      = module.stack[0].redis_port
+  from_port                    = local.db.redis_port
+  to_port                      = local.db.redis_port
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "planetscale_events_api" {
+  for_each = local.test_enabled ? toset(["5432", "6432"]) : []
+
+  security_group_id            = local.db.planetscale_endpoint_security_group_id
+  referenced_security_group_id = aws_security_group.events_api[0].id
+  from_port                    = tonumber(each.value)
+  to_port                      = tonumber(each.value)
   ip_protocol                  = "tcp"
 }
 
@@ -236,7 +246,7 @@ resource "aws_lb" "events_api" {
   count              = local.test_enabled ? 1 : 0
   name               = "polar-test-${local.events_api_name}"
   load_balancer_type = "application"
-  subnets            = module.stack[0].public_subnet_ids
+  subnets            = local.base.public_subnet_ids
   security_groups    = [aws_security_group.events_api_alb[0].id]
   tags               = local.events_api_tags
 }
@@ -247,7 +257,7 @@ resource "aws_lb_target_group" "events_api" {
   port                 = local.events_api_port
   protocol             = "HTTP"
   target_type          = "ip"
-  vpc_id               = module.stack[0].vpc_id
+  vpc_id               = local.base.vpc_id
   deregistration_delay = 30
   tags                 = local.events_api_tags
 
@@ -303,7 +313,7 @@ resource "aws_lb_target_group" "events" {
   port                 = local.events_api_port
   protocol             = "HTTP"
   target_type          = "ip"
-  vpc_id               = module.stack[0].vpc_id
+  vpc_id               = local.base.vpc_id
   deregistration_delay = 30
   tags                 = local.events_api_tags
 
@@ -337,11 +347,11 @@ resource "aws_lb_listener_rule" "events_host" {
 
 module "events_api" {
   count  = local.test_enabled ? 1 : 0
-  source = "../modules/ecs_service"
+  source = "../../modules/ecs_service"
 
   environment = "test"
   name        = local.events_api_name
-  cluster_arn = module.stack[0].ecs_cluster_arn
+  cluster_arn = local.base.ecs_cluster_arn
   # Tracks :latest; the deploy-ecs-test job in deploy.yml rolls it after each build.
   image = "ghcr.io/polarsource/polar:latest"
   command = [
@@ -354,7 +364,7 @@ module "events_api" {
   memory         = 8192
   container_port = local.events_api_port
 
-  subnet_ids               = module.stack[0].private_subnet_ids
+  subnet_ids               = local.base.private_subnet_ids
   security_group_ids       = [aws_security_group.events_api[0].id]
   task_role_arn            = aws_iam_role.events_api_task[0].arn
   permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
@@ -385,16 +395,16 @@ module "events_api" {
 
 module "events" {
   count  = local.test_enabled ? 1 : 0
-  source = "../modules/ecs_service"
+  source = "../../modules/ecs_service"
 
   environment    = "test"
   name           = local.events_name
-  cluster_arn    = module.stack[0].ecs_cluster_arn
+  cluster_arn    = local.base.ecs_cluster_arn
   image          = "ghcr.io/polarsource/polar-events:latest"
   profile        = "small"
   container_port = local.events_api_port
 
-  subnet_ids               = module.stack[0].private_subnet_ids
+  subnet_ids               = local.base.private_subnet_ids
   security_group_ids       = [aws_security_group.events_api[0].id]
   task_role_arn            = aws_iam_role.events_api_task[0].arn
   permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
@@ -449,7 +459,7 @@ data "aws_iam_policy_document" "ecs_deploy" {
     actions = ["ecs:UpdateService", "ecs:DescribeServices"]
     resources = [
       for service_name in [module.events_api[0].service_name, module.events[0].service_name] :
-      "arn:aws:ecs:us-east-2:${data.aws_caller_identity.current.account_id}:service/${module.stack[0].ecs_cluster_name}/${service_name}"
+      "arn:aws:ecs:us-east-2:${data.aws_caller_identity.current.account_id}:service/${local.base.ecs_cluster_name}/${service_name}"
     ]
   }
 }

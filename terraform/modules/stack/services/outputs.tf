@@ -1,58 +1,3 @@
-output "vpc_id" {
-  description = "ID of the environment VPC."
-  value       = module.vpc.vpc_id
-}
-
-output "public_subnet_ids" {
-  description = "Public subnets of the VPC."
-  value       = module.vpc.public_subnet_ids
-}
-
-output "private_subnet_ids" {
-  description = "Private subnets the workloads run in."
-  value       = local.private_subnet_ids
-}
-
-output "egress_ip" {
-  description = "Static NAT egress IP of the VPC."
-  value       = module.egress_ip.public_ip
-}
-
-output "ecs_cluster_arn" {
-  description = "ARN of the ECS cluster."
-  value       = module.ecs_cluster.cluster_arn
-}
-
-output "ecs_cluster_name" {
-  description = "Name of the ECS cluster."
-  value       = module.ecs_cluster.cluster_name
-}
-
-output "redis_host" {
-  description = "Hostname of the worker Redis."
-  value       = module.redis.host
-}
-
-output "redis_port" {
-  description = "Port of the worker Redis."
-  value       = module.redis.port
-}
-
-output "redis_security_group_id" {
-  description = "Security group of the worker Redis."
-  value       = module.redis.security_group_id
-}
-
-output "redis_endpoint_service_name" {
-  description = "VPC endpoint service name for the worker Redis."
-  value       = module.redis_private_link.service_name
-}
-
-output "redis_endpoint_service_name_b" {
-  description = "VPC endpoint service name for the worker Redis on the secondary subnets, when it exists."
-  value       = one(module.redis_private_link_b[*].service_name)
-}
-
 output "hash_secret_read_policy_json" {
   description = "IAM policy document that grants read access to the hash secret."
   value       = module.hash_secret.read_policy_json
@@ -74,20 +19,10 @@ output "backend_secret_environment_variables" {
   sensitive   = true
 }
 
-output "planetscale" {
-  description = "PlanetScale branch and application role."
-  value       = module.planetscale
-}
-
 output "planetscale_postgres_config" {
   description = "Connection settings of the application database."
   value       = local.planetscale_postgres_config
   sensitive   = true
-}
-
-output "registry_credential_id" {
-  description = "Render registry credential for GHCR."
-  value       = render_registry_credential.ghcr.id
 }
 
 output "api_service_url" {

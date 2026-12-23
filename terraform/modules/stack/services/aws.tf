@@ -3,7 +3,7 @@ data "aws_iam_policy" "permission_boundary" {
 }
 
 module "secrets_kms" {
-  source = "../render_secrets_kms"
+  source = "../../render_secrets_kms"
 
   environment              = var.name
   render_owner_id          = "tea-ch0f74hjvhtkjjvvhnr0"
@@ -12,7 +12,7 @@ module "secrets_kms" {
 }
 
 module "jwks_signing_key" {
-  source = "../jwks_signing_key"
+  source = "../../jwks_signing_key"
 
   environment = var.name
   role_name   = module.secrets_kms.role_name
@@ -25,90 +25,33 @@ module "jwks_signing_key" {
 }
 
 module "hash_secret" {
-  source = "../hash_secret"
+  source = "../../hash_secret"
 
   environment = var.name
   role_name   = module.secrets_kms.role_name
 }
 
 module "lambda_worker_ecr" {
-  source = "../ecr_repository"
+  source = "../../ecr_repository"
 
   name = "polar-${var.name}-lambda-worker"
 }
 
-module "redis" {
-  source = "../aws_redis"
-
-  name       = "polar-${var.name}-worker"
-  vpc_id     = module.vpc.vpc_id
-  subnet_ids = local.private_subnet_ids
-  node_type  = var.redis_node_type
-  node_count = var.redis_node_count
-  tags       = local.lambda_worker_tags
-}
-
-resource "aws_vpc_security_group_ingress_rule" "redis_lambda" {
-  security_group_id            = module.redis.security_group_id
-  referenced_security_group_id = aws_security_group.lambda.id
-  from_port                    = module.redis.port
-  to_port                      = module.redis.port
-  ip_protocol                  = "tcp"
-}
-
-resource "aws_vpc_security_group_ingress_rule" "redis_tailscale" {
-  security_group_id            = module.redis.security_group_id
-  referenced_security_group_id = module.ec2_tailscale.security_group_id
-  from_port                    = module.redis.port
-  to_port                      = module.redis.port
-  ip_protocol                  = "tcp"
-}
-
-module "redis_private_link" {
-  source = "../redis_private_link"
-
-  name                     = "polar-${var.name}-worker-redis"
-  vpc_id                   = module.vpc.vpc_id
-  subnet_ids               = var.redis_private_link.secondary_subnets ? module.vpc.secondary_private_subnet_ids : module.vpc.private_subnet_ids
-  nlb_name                 = var.redis_private_link.nlb_name
-  target_group_name        = var.redis_private_link.target_group_name
-  redis_host               = module.redis.host
-  redis_port               = module.redis.port
-  redis_arn                = module.redis.arn
-  allowed_principals       = ["arn:aws:iam::557508356783:root"]
-  permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
-}
-
-resource "aws_vpc_security_group_ingress_rule" "redis_nlb" {
-  security_group_id            = module.redis.security_group_id
-  referenced_security_group_id = module.redis_private_link.nlb_security_group_id
-  from_port                    = module.redis.port
-  to_port                      = module.redis.port
-  ip_protocol                  = "tcp"
-}
-
-module "redis_private_link_b" {
-  count  = var.redis_private_link_b_enabled ? 1 : 0
-  source = "../redis_private_link"
-
-  name                     = "polar-${var.name}-worker-redis-b"
-  vpc_id                   = module.vpc.vpc_id
-  subnet_ids               = module.vpc.secondary_private_subnet_ids
-  redis_host               = module.redis.host
-  redis_port               = module.redis.port
-  redis_arn                = module.redis.arn
-  allowed_principals       = ["arn:aws:iam::557508356783:root"]
-  permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
-}
-
-resource "aws_vpc_security_group_ingress_rule" "redis_nlb_b" {
-  count = var.redis_private_link_b_enabled ? 1 : 0
-
-  security_group_id            = module.redis.security_group_id
-  referenced_security_group_id = module.redis_private_link_b[0].nlb_security_group_id
-  from_port                    = module.redis.port
-  to_port                      = module.redis.port
-  ip_protocol                  = "tcp"
+locals {
+  planetscale_postgres_config = {
+    host               = var.database.host
+    port               = "6432"
+    user               = var.database.app_user
+    password           = var.planetscale_app_password
+    read_host          = var.database.host
+    read_port          = "6432"
+    read_user          = var.database.read_user
+    read_password      = var.planetscale_app_password
+    migration_user     = var.database.migration_user
+    migration_password = var.planetscale_migrator_password
+    sslmode            = "verify-full"
+    sslrootcert        = "/etc/ssl/certs/ca-certificates.crt"
+  }
 }
 
 locals {
@@ -122,14 +65,14 @@ locals {
     module.backend_environment.environment_variables,
     module.backend_environment.secret_environment_variables,
     {
-      POLAR_POSTGRES_DATABASE = module.planetscale.database_name
+      POLAR_POSTGRES_DATABASE = var.database.name
       POLAR_POSTGRES_HOST     = local.planetscale_postgres_config.host
       POLAR_POSTGRES_PORT     = local.planetscale_postgres_config.port
       POLAR_POSTGRES_USER     = local.planetscale_postgres_config.user
       POLAR_POSTGRES_SSL      = "false"
       PGSSLMODE               = local.planetscale_postgres_config.sslmode
       PGSSLROOTCERT           = "/etc/pki/tls/certs/ca-bundle.crt"
-      POLAR_REDIS_URL         = "rediss://${module.redis.host}:${tostring(module.redis.port)}/1"
+      POLAR_REDIS_URL         = "rediss://${var.redis.host}:${tostring(var.redis.port)}/1"
       POLAR_POSTGRES_PWD      = local.planetscale_postgres_config.password
       TAILSCALE_AUTHKEY       = var.lambda_worker_tailscale_token
     },
@@ -156,7 +99,7 @@ resource "aws_secretsmanager_secret_version" "lambda_worker" {
 }
 
 module "lambda_worker" {
-  source = "../aws_task_worker"
+  source = "../../aws_task_worker"
 
   environment              = var.name
   name                     = local.lambda_worker_name
@@ -166,8 +109,8 @@ module "lambda_worker" {
   enabled                  = true
   reserved_concurrency     = local.lambda_worker_reserved_concurrency
   tags                     = local.lambda_worker_tags
-  subnet_ids               = local.lambda_subnet_ids
-  security_group_ids       = local.lambda_security_group_ids
+  subnet_ids               = var.lambda_subnet_ids
+  security_group_ids       = var.lambda_security_group_ids
   permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
 
   secrets_arn        = aws_secretsmanager_secret.lambda_worker.arn
@@ -182,7 +125,7 @@ module "lambda_worker" {
 
 module "lambda_worker_queue" {
   for_each = var.lambda_worker_queues
-  source   = "../aws_task_worker"
+  source   = "../../aws_task_worker"
 
   environment              = var.name
   name                     = each.key
@@ -196,8 +139,8 @@ module "lambda_worker_queue" {
   max_retries              = each.value.max_retries
   memory_size              = each.value.memory_mb
   tags                     = local.lambda_worker_tags
-  subnet_ids               = local.lambda_subnet_ids
-  security_group_ids       = local.lambda_security_group_ids
+  subnet_ids               = var.lambda_subnet_ids
+  security_group_ids       = var.lambda_security_group_ids
   permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
 
   secrets_arn        = aws_secretsmanager_secret.lambda_worker.arn
@@ -342,7 +285,7 @@ resource "aws_iam_policy" "lambda_worker_deploy" {
 }
 
 module "github_oidc_lambda_worker" {
-  source = "../github_oidc"
+  source = "../../github_oidc"
 
   role_name       = "github-actions-lambda-worker${var.github_actions_name_suffix}"
   github_org      = "polarsource"
@@ -359,7 +302,7 @@ module "github_oidc_lambda_worker" {
 # =============================================================================
 
 module "guardduty_scan_events" {
-  source = "../guardduty_scan_events"
+  source = "../../guardduty_scan_events"
 
   environment       = var.name
   bucket_names      = [local.files_bucket_name, local.files_public_bucket_name]
@@ -371,7 +314,7 @@ module "guardduty_scan_events" {
 }
 
 module "grafana_cloudwatch_role" {
-  source = "../grafana_cloudwatch_role"
+  source = "../../grafana_cloudwatch_role"
 
   name                     = "polar-${var.name}-grafana-cloudwatch"
   external_id              = var.grafana_cloud_aws_external_id

@@ -109,7 +109,7 @@ locals {
 }
 
 module "backend_environment" {
-  source = "../backend_environment"
+  source = "../../backend_environment"
 
   environment                 = var.name
   backend_config              = local.backend_config

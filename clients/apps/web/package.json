@@ -37,7 +37,7 @@
     "@next/mdx": "^16.5.2",
     "@next/third-parties": "^16.5.2",
     "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
-    "@opentelemetry/sdk-trace": "^3.1.1",
+    "@opentelemetry/sdk-trace": "^3.2.0",
     "@polar-sh/checkout": "workspace:^",
     "@polar-sh/client": "workspace:*",
     "@polar-sh/currency": "workspace:^",

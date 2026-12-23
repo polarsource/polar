@@ -844,6 +844,14 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
+        if (
+            update_schema.attached_custom_fields is not MISSING
+            and not declarative_config
+            and product.organization.is_catalog_versioning_enabled
+        ):
+            # Swap attached live custom fields for the draft's versions of them.
+            await catalog_service.add_to_draft(session, product.organization, product)
+
         await self.notify_updated(session, product)
         self._enqueue_organization_review(product)
 

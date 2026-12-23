@@ -472,6 +472,7 @@ class SubscriptionTrialPaymentMethodRequiredProps(SubscriptionPropsBase):
     trial_end_date: str
     payment_method_required: bool = True
     billing_address_required: bool = False
+    requires_reactivation: bool = False
 
 
 class SubscriptionTrialPaymentMethodRequiredEmail(BaseModel):

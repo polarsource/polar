@@ -13,6 +13,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import (
     contains_eager,
     joinedload,
+    load_only,
     raiseload,
     selectinload,
     undefer,
@@ -32,6 +33,7 @@ from polar.billing_entry.service import billing_entry as billing_entry_service
 from polar.billing_interval.service import billing_interval as billing_interval_service
 from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
 from polar.checkout.guard import has_product_checkout
+from polar.checkout.repository import CheckoutRepository
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -1621,8 +1623,8 @@ class SubscriptionService:
             return False
         if not subscription.has_future_charges:
             return False
-        if self._has_payment_method(subscription) and (
-            self._has_complete_billing_address(subscription)
+        if self._has_complete_billing_address(subscription) and (
+            await self.resolve_payment_method_id(session, subscription) is not None
         ):
             return False
         # A change the merchant scheduled for the trial end is applied as is,
@@ -5301,10 +5303,19 @@ class SubscriptionService:
             return
         if not subscription.has_future_charges:
             return
-        payment_method_required = not self._has_payment_method(subscription)
+        requires_reactivation = (
+            subscription.payment_method_id is None
+            and not await self.can_use_customer_payment_method(session, subscription)
+        )
+        payment_method_required = requires_reactivation or (
+            subscription.payment_method_id is None
+            and subscription.customer.default_payment_method_id is None
+        )
         billing_address_required = not self._has_complete_billing_address(subscription)
         if payment_method_required or billing_address_required:
-            if not billing_address_required:
+            if requires_reactivation:
+                subject_template = "Your {product.name} trial is ending soon"
+            elif not billing_address_required:
                 subject_template = (
                     "Add a payment method to keep your {product.name} subscription"
                 )
@@ -5326,6 +5337,7 @@ class SubscriptionService:
                     "trial_end_date": format_date(subscription.trial_end),
                     "payment_method_required": payment_method_required,
                     "billing_address_required": billing_address_required,
+                    "requires_reactivation": requires_reactivation,
                 },
                 deduplication_key=subscription_trial_conversion_reminder_key(
                     subscription.id, subscription.trial_end.date()
@@ -5343,11 +5355,33 @@ class SubscriptionService:
             ),
         )
 
-    def _has_payment_method(self, subscription: Subscription) -> bool:
-        return (
-            subscription.payment_method_id is not None
-            or subscription.customer.default_payment_method_id is not None
+    async def can_use_customer_payment_method(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> bool:
+        # Keep checking the trial's origin after conversion, including on retries.
+        if subscription.checkout_id is None or subscription.trial_end is None:
+            return True
+        checkout = await CheckoutRepository.from_session(session).get_by_id(
+            subscription.checkout_id,
+            options=(load_only(Checkout.customer_id, Checkout.authorized_customer_id),),
         )
+        return (
+            checkout is not None
+            and checkout.customer_id == subscription.customer_id
+            and checkout.is_customer_authorized
+        )
+
+    async def resolve_payment_method_id(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> uuid.UUID | None:
+        if subscription.payment_method_id is not None:
+            return subscription.payment_method_id
+        default_payment_method_id = subscription.customer.default_payment_method_id
+        if default_payment_method_id is None:
+            return None
+        if not await self.can_use_customer_payment_method(session, subscription):
+            return None
+        return default_payment_method_id
 
     def _has_complete_billing_address(self, subscription: Subscription) -> bool:
         billing_address = subscription.customer.billing_address
@@ -5581,6 +5615,8 @@ class SubscriptionService:
         subscriptions = await repository.list_payable_by_customer(customer.id)
         if len(subscriptions) == 1:
             subscription = subscriptions[0]
+            if not await self.can_use_customer_payment_method(session, subscription):
+                return
             subscription.payment_method = payment_method
             await repository.update(subscription)
 

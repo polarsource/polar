@@ -485,6 +485,11 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
         if subscription.payment_method_id is not None:
             return
 
+        if not await subscription_service.can_use_customer_payment_method(
+            session, subscription
+        ):
+            raise PaymentMethodRequired(action)
+
         payment_method = await payment_method_service.get_customer_payment_method(
             session, subscription.customer
         )

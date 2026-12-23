@@ -9,7 +9,7 @@ import {
 import { organization, product } from '../preview'
 import type { schemas } from '../types'
 
-const getCopy = (
+const getBillingAction = (
   paymentMethodRequired: boolean,
   billingAddressRequired: boolean,
 ) => {
@@ -43,13 +43,28 @@ export function SubscriptionTrialPaymentMethodRequired({
   previous_billing_provider,
   payment_method_required,
   billing_address_required,
+  requires_reactivation,
 }: schemas['SubscriptionTrialPaymentMethodRequiredProps']) {
-  const copy = getCopy(payment_method_required, billing_address_required)
+  const billing = getBillingAction(
+    payment_method_required,
+    billing_address_required,
+  )
+  const copy = requires_reactivation
+    ? {
+        headline: 'Your trial is ending soon',
+        preview: `Your ${product.name} trial ends on ${trial_end_date}`,
+        message:
+          'Your trial won’t convert to a paid plan automatically. When it ends, visit your customer portal to see your options for continuing.',
+        button: 'Manage subscription',
+      }
+    : {
+        headline: billing.headline,
+        preview: `${billing.action} to keep your ${product.name} subscription`,
+        message: `${billing.action} before then to continue on the paid plan. Otherwise, your subscription will end when the trial ends.`,
+        button: billing.button,
+      }
   return (
-    <WrapperOrganization
-      organization={organization}
-      preview={`${copy.action} to keep your ${product.name} subscription`}
-    >
+    <WrapperOrganization organization={organization} preview={copy.preview}>
       <Intro headline={copy.headline}>
         Your{' '}
         <Text as="span" weight="medium">
@@ -61,10 +76,7 @@ export function SubscriptionTrialPaymentMethodRequired({
         </Text>
         .
       </Intro>
-      <Text>
-        {copy.action} before then to continue on the paid plan. Otherwise, your
-        subscription will end when the trial ends.
-      </Text>
+      <Text>{copy.message}</Text>
       {previous_billing_provider && (
         <BillingMigrationNotice
           organizationName={organization.display_name}
@@ -89,6 +101,7 @@ SubscriptionTrialPaymentMethodRequired.PreviewProps = {
   previous_billing_provider: 'Stripe',
   payment_method_required: true,
   billing_address_required: false,
+  requires_reactivation: false,
   url: 'https://polar.sh/acme-inc/portal',
 }
 

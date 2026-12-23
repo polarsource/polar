@@ -3552,6 +3552,11 @@ export interface components {
        * @default false
        */
       billing_address_required: boolean
+      /**
+       * Requires Reactivation
+       * @default false
+       */
+      requires_reactivation: boolean
     }
     /** SubscriptionUncanceledEmail */
     SubscriptionUncanceledEmail: {

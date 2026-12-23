@@ -1927,11 +1927,13 @@ class OrderService:
                 session, order, subscription.organization
             )
             await self._on_order_updated(session, order, previous_status)
+            return order
+
+        payment_method_id = await subscription_service.resolve_payment_method_id(
+            session, subscription
+        )
         # Sync mode, attempt payment immediately and raise if it fails
-        elif payment_mode == PaymentMode.sync:
-            payment_method_id = (
-                subscription.payment_method_id or customer.default_payment_method_id
-            )
+        if payment_mode == PaymentMode.sync:
             if payment_method_id is None:
                 raise PaymentFailed(PaymentFailedReason.missing_payment_method)
             payment_method_repository = PaymentMethodRepository.from_session(session)
@@ -1949,9 +1951,6 @@ class OrderService:
             )
         # Async mode, allow payment to fail and be retried later
         else:
-            payment_method_id = (
-                subscription.payment_method_id or customer.default_payment_method_id
-            )
             if payment_method_id is None:
                 previous_status = order.status
                 order = await self.handle_payment_failure(session, order)
@@ -2139,6 +2138,17 @@ class OrderService:
 
         async with self.acquire_payment_lock(session, order):
             subscription = order.subscription
+            # A queued charge may predate the checkout authorization check.
+            if (
+                subscription is not None
+                and payment_method.id != subscription.payment_method_id
+                and not await subscription_service.can_use_customer_payment_method(
+                    session, subscription
+                )
+            ):
+                await self.handle_payment_failure(session, order)
+                raise PaymentFailed(PaymentFailedReason.missing_payment_method)
+
             granted_token: dict[str, Any] | None = None
             if payment_method.is_shared_payment_token and subscription is not None:
                 granted_token = await stripe_service.get_shared_payment_granted_token(
@@ -3933,6 +3943,10 @@ class OrderService:
 
         for order in orders:
             assert order.subscription is not None
+            if not await subscription_service.can_use_customer_payment_method(
+                session, order.subscription
+            ):
+                continue
 
             log.info(
                 "Scheduling dunning retry after payment method update",

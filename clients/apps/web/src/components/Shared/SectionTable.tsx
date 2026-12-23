@@ -19,6 +19,7 @@ export const LIMIT = 10
 export const STATUS = { width: 168 }
 export const DATE = { width: 128 }
 export const END = { width: 152, align: 'end' as const }
+export const AMOUNT = { width: 104, align: 'end' as const }
 
 export const SectionTabs = <T extends string>({
   label,
@@ -59,6 +60,7 @@ export const SectionTable = <T extends RowData>({
   isLoading = false,
   empty,
   onSelect,
+  canSelect,
   selectedId,
   expansion,
   pagination,
@@ -73,6 +75,7 @@ export const SectionTable = <T extends RowData>({
   isLoading?: boolean
   empty: ReactNode
   onSelect?: (id: string) => void
+  canSelect?: (row: T) => boolean
   selectedId?: string | null
   expansion?: CondensedTableExpansion<T>
   pagination?: {
@@ -117,6 +120,7 @@ export const SectionTable = <T extends RowData>({
               inset="m"
               navigable={false}
               onSelect={onSelect}
+              canSelect={canSelect}
               selectedId={selectedId}
               expansion={expansion}
             />

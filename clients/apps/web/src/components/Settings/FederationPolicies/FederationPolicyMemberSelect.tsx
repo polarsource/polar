@@ -51,7 +51,7 @@ const MemberLabel = ({
   </Box>
 )
 
-const SOMEONE_ELSE = 'someone-else'
+const OTHER_USER = 'other-user'
 
 export const FederationPolicyMemberSelect = ({
   organizationId,
@@ -69,11 +69,11 @@ export const FederationPolicyMemberSelect = ({
     useListOrganizationMembers(organizationId)
   const [enteringId, setEnteringId] = useState(false)
   const selected = members?.items.find((member) => member.user_id === value)
-  const isSomeoneElse = enteringId || (!isLoading && !!value && !selected)
+  const isOtherUser = enteringId || (!isLoading && !!value && !selected)
 
   const onSelect = (next: string) => {
-    setEnteringId(next === SOMEONE_ELSE)
-    onChange(next === SOMEONE_ELSE ? '' : next)
+    setEnteringId(next === OTHER_USER)
+    onChange(next === OTHER_USER ? '' : next)
   }
 
   const onEnterId = (userId: string) => {
@@ -89,12 +89,12 @@ export const FederationPolicyMemberSelect = ({
             {preset.subjectLabel}
           </Text>
           <Select
-            value={isSomeoneElse ? SOMEONE_ELSE : value}
+            value={isOtherUser ? OTHER_USER : value}
             onValueChange={onSelect}
           >
             <SelectTrigger id="federation-policy-subject">
-              {isSomeoneElse ? (
-                'Someone else'
+              {isOtherUser ? (
+                'Other user'
               ) : selected ? (
                 <MemberLabel
                   member={selected}
@@ -120,18 +120,16 @@ export const FederationPolicyMemberSelect = ({
                 </SelectItem>
               ))}
               <SelectSeparator />
-              <SelectItem value={SOMEONE_ELSE}>Someone else</SelectItem>
+              <SelectItem value={OTHER_USER}>Enter a user ID</SelectItem>
             </SelectContent>
           </Select>
         </Box>
         <Box flexDirection="column" gap="xs">
           <Text color="muted">{preset.subjectDescription}</Text>
-          {value && !isSomeoneElse && (
-            <Text color="muted">User ID: {value}</Text>
-          )}
+          {value && !isOtherUser && <Text color="muted">User ID: {value}</Text>}
         </Box>
       </Box>
-      {isSomeoneElse && (
+      {isOtherUser && (
         <LabeledInput
           id="federation-policy-user-id"
           label="User ID"

@@ -110,9 +110,10 @@ it('trusts a user ID entered by hand once it is valid', async () => {
   Element.prototype.scrollIntoView = vi.fn()
   renderPolicy(ME)
   fireEvent.keyDown(screen.getByLabelText('Team member'), { key: 'Enter' })
-  fireEvent.keyDown(screen.getByRole('option', { name: 'Someone else' }), {
+  fireEvent.keyDown(screen.getByRole('option', { name: 'Enter a user ID' }), {
     key: 'Enter',
   })
+  expect(screen.getByLabelText('Team member')).toHaveTextContent('Other user')
   const input = screen.getByLabelText('User ID')
   expect(input).toHaveValue('')
   fireEvent.change(input, { target: { value: 'not-an-id' } })

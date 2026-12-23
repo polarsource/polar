@@ -65,10 +65,7 @@ def require_external_id(create_schema: ExternalIDInputMixin) -> None:
                 {
                     "type": "missing",
                     "loc": ("body", "external_id"),
-                    "msg": (
-                        "An external ID is required when catalog versioning is "
-                        f"enabled. Set it with API version {V2027_01} or later."
-                    ),
+                    "msg": "An external ID is required when catalog versioning is enabled.",
                     "input": None,
                 }
             ]

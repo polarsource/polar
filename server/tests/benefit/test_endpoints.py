@@ -1585,6 +1585,4 @@ class TestCatalogVersioning:
         )
 
         assert response.status_code == 422
-        [error] = response.json()["detail"]
-        assert error["loc"] == ["body", "external_id"]
-        assert str(V2027_01) in error["msg"]
+        assert response.json()["detail"][0]["loc"] == ["body", "external_id"]

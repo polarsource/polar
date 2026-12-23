@@ -1,0 +1,26 @@
+server/specs/README.md
+  h_6aa6f5c50f181e 11,13,76-89
+server/specs/billing_cycle/BillingCycle.tla
+  h_6aa6f5c50f181e 1-1334
+server/specs/billing_cycle/BillingCycleFixed.cfg
+  h_6aa6f5c50f181e 1-31
+server/specs/billing_cycle/BillingCycleFixedMeter.cfg
+  h_6aa6f5c50f181e 1-30
+server/specs/billing_cycle/BillingCycleFixedTrial.cfg
+  h_6aa6f5c50f181e 1-30
+server/specs/billing_cycle/scenarios/CurrentMain.cfg
+  h_6aa6f5c50f181e 1-29
+server/specs/billing_cycle/scenarios/SchedulerCrash.cfg
+  h_6aa6f5c50f181e 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3bb40c9a109d9930e0cd764a97b8e5642061cfc4",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -7,7 +7,6 @@ import { getMeterCreditOptions, getMeterCreditVersions } from './creditPreview'
 export const useMeterCreditOptions = (
   organizationId: string,
   customer: schemas['Customer'],
-  customerVersionId?: string,
 ) => {
   const { data: meters, isLoading: metersLoading } = useMeters(organizationId, {
     is_archived: false,
@@ -34,7 +33,7 @@ export const useMeterCreditOptions = (
 
   return {
     versions,
-    options: getMeterCreditOptions(versions, customerVersionId),
+    options: getMeterCreditOptions(versions),
     isLoading: metersLoading || customerMetersLoading || subscriptionsLoading,
   }
 }

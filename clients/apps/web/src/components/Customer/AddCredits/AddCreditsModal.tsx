@@ -56,11 +56,9 @@ export const AddCreditsModal = ({
   onClose: () => void
 }) => {
   const [externalId] = useState(() => crypto.randomUUID())
-  const [customerVersionId, setCustomerVersionId] = useState<string>()
   const { options, versions, isLoading } = useMeterCreditOptions(
     organization.id,
     customer,
-    customerVersionId,
   )
   const creditCustomerMeter = useCreditCustomerMeter()
   const form = useForm<AddCreditsForm>({
@@ -80,29 +78,26 @@ export const AddCreditsModal = ({
     const submittedUnits = parseCreditUnits(submitted.units)
     if (!option || !submittedUnits) return
 
-    const { error } = await creditCustomerMeter.mutateAsync({
-      customer_id: customer.id,
-      meter_id: option.meter.id,
-      units: submittedUnits,
-      rollover: submitted.rollover,
-      external_id: externalId,
-    })
+    const credit = (meterId: string) =>
+      creditCustomerMeter.mutateAsync({
+        customer_id: customer.id,
+        meter_id: meterId,
+        units: submittedUnits,
+        rollover: submitted.rollover,
+        external_id: externalId,
+      })
+
+    let { error } = await credit(option.meter.id)
+    const customerVersion =
+      error &&
+      isValidationError(error.detail) &&
+      getCustomerVersion(error.detail, versions, option.meter.id)
+    if (customerVersion) {
+      ;({ error } = await credit(customerVersion.meter.id))
+    }
 
     if (error) {
       if (isValidationError(error.detail)) {
-        const customerVersion = getCustomerVersion(
-          error.detail,
-          versions,
-          option.meter.id,
-        )
-        if (customerVersion) {
-          setCustomerVersionId(customerVersion.meter.id)
-          form.setError('meter_id', {
-            message:
-              'Switched to the meter version this customer is on. Add the credits again.',
-          })
-          return
-        }
         setValidationErrors(error.detail, form.setError)
         return
       }

@@ -64,13 +64,11 @@ export const meterKey = (meter: schemas['Meter']) =>
 /** One version per meter: the one the customer is on. */
 export const getMeterCreditOptions = (
   versions: MeterCreditOption[],
-  customerVersionId?: string,
 ): MeterCreditOption[] => {
   const keys = [...new Set(versions.map(({ meter }) => meterKey(meter)))]
   return keys.map((key) => {
     const group = versions.filter(({ meter }) => meterKey(meter) === key)
     return (
-      group.find(({ meter }) => meter.id === customerVersionId) ??
       group.find(({ unitPrice }) => unitPrice) ??
       group.find(({ meter, credited }) => !meter.is_current && credited > 0) ??
       group.find(({ meter }) => meter.is_current) ??

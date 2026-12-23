@@ -187,12 +187,6 @@ describe('getMeterCreditOptions', () => {
       'exports_v2',
     ])
   })
-
-  it('takes the version the API named', () => {
-    expect(
-      getMeterCreditOptions(versions, 'tokens_v2').map((o) => o.meter.id),
-    ).toEqual(['tokens_v2', 'calls_v1', 'exports_v2'])
-  })
 })
 
 describe('getCustomerVersion', () => {

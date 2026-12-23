@@ -8,15 +8,18 @@ import {
 } from '../components/foundation'
 import { organization, product } from '../preview'
 import type { schemas } from '../types'
+import { formatSubscriptionCharge } from '../utils/formatters'
 
 export function SubscriptionRenewalReminder({
   email,
   organization,
   product,
+  subscription,
   url,
   renewal_date,
   previous_billing_provider,
 }: schemas['SubscriptionRenewalReminderProps']) {
+  const charge = formatSubscriptionCharge(subscription)
   return (
     <WrapperOrganization
       organization={organization}
@@ -31,6 +34,15 @@ export function SubscriptionRenewalReminder({
         <Text as="span" weight="medium">
           {renewal_date}
         </Text>
+        {charge && (
+          <>
+            {' '}
+            at{' '}
+            <Text as="span" weight="medium">
+              {charge}
+            </Text>
+          </>
+        )}
         .
       </Intro>
       {previous_billing_provider && (
@@ -53,6 +65,17 @@ SubscriptionRenewalReminder.PreviewProps = {
   email: 'john@example.com',
   organization,
   product,
+  subscription: {
+    id: '12345',
+    status: 'active',
+    amount: 2000,
+    currency: 'usd',
+    recurring_interval: 'month',
+    recurring_interval_count: 1,
+    current_period_end: '2026-04-15T10:30:00Z',
+    trial_end: null,
+    tax_behavior: 'exclusive',
+  },
   renewal_date: 'April 15, 2026',
   previous_billing_provider: 'Stripe',
   url: 'https://polar.sh/acme-inc/portal/subscriptions/12345',

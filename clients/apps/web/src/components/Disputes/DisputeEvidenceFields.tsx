@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  DisputeEvidenceCopy,
+  DisputeEvidenceCopyBySection,
   DisputeEvidenceSection,
   DisputeEvidenceSectionTitle,
   DisputePolarEvidenceLabel,
@@ -84,10 +84,9 @@ export const DisputeEvidenceFields = ({
   ) as DisputeEvidenceSection[]
 
   return sections.map((section) => {
+    const copy = DisputeEvidenceCopyBySection[section]
     const requirements = dispute.evidence_requirements.filter(
-      ({ field, source }) =>
-        source === 'merchant' &&
-        DisputeEvidenceCopy[field]?.section === section,
+      ({ field, source }) => source === 'merchant' && copy[field],
     )
     if (requirements.length === 0) return null
 
@@ -104,8 +103,8 @@ export const DisputeEvidenceFields = ({
         {requirements.map(({ field, kind }) => (
           <DisputeFormField
             key={field}
-            label={DisputeEvidenceCopy[field]?.title ?? field}
-            description={DisputeEvidenceCopy[field]?.description}
+            label={copy[field]?.title ?? field}
+            description={copy[field]?.description}
           >
             {kind === 'file' ? (
               <DisputeEvidenceUpload
@@ -117,7 +116,7 @@ export const DisputeEvidenceFields = ({
               />
             ) : (
               <Textarea
-                aria-label={DisputeEvidenceCopy[field]?.title}
+                aria-label={copy[field]?.title}
                 value={values[field]?.text ?? ''}
                 onChange={(event) =>
                   setValue(field, { text: event.target.value })

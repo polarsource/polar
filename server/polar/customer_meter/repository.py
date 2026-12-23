@@ -295,8 +295,8 @@ class CustomerMeterRepository(
     async def get_previous_meter_versions(
         self, customer_id: UUID, external_id: str
     ) -> Sequence[Meter]:
-        """The older versions of the meter the customer has a customer meter
-        on, newest first."""
+        """The older, unarchived versions of the meter the customer has a
+        customer meter on, newest first."""
         statement = (
             select(Meter)
             .join(CustomerMeter, CustomerMeter.meter_id == Meter.id)
@@ -306,6 +306,7 @@ class CustomerMeterRepository(
                 Meter.external_id == external_id,
                 ~Meter.is_current,
                 Meter.deleted_at.is_(None),
+                Meter.archived_at.is_(None),
             )
             .order_by(Meter.created_at.desc())
         )

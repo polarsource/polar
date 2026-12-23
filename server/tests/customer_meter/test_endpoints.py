@@ -769,6 +769,31 @@ class TestCreditCustomerMeter:
 
     @pytest.mark.api_version(V2027_01)
     @pytest.mark.auth
+    async def test_credits_the_live_meter_version_when_previous_is_archived(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        credited_previous_meter_version: tuple[Meter, Meter],
+    ) -> None:
+        previous, live = credited_previous_meter_version
+        previous.archived_at = utc_now()
+        await save_fixture(previous)
+
+        response = await client.post(
+            "/v1/customer-meters/credits",
+            json={
+                "external_customer_id": "usr_1337",
+                "external_meter_id": "tokens",
+                "units": 100,
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["metadata"]["meter_id"] == str(live.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
     async def test_credits_the_meter_version_a_subscription_bills(
         self,
         save_fixture: SaveFixture,

@@ -1,109 +1,160 @@
-import { useNotifications, useNotificationsMarkRead } from '@/hooks/queries'
-import { Bell } from '@polar-sh/orbit/icons'
-import { Button, Text } from '@polar-sh/orbit'
+import { useOptionalDashboardOrganization } from '@/hooks/dashboardOrganization'
+import {
+  INBOX_UNREAD_COUNT_MAX,
+  useInboxUnreadCount,
+  useMarkInboxRead,
+  type InboxFilter,
+} from '@/hooks/queries/notifications'
+import { Button, SegmentedControl, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import { Bell, Settings2 } from '@polar-sh/orbit/icons'
 import {
   Popover,
+  PopoverClose,
   PopoverContent,
   PopoverTrigger,
 } from '@polar-sh/ui/components/ui/popover'
+import Link from 'next/link'
 import { useState } from 'react'
-import { NotificationRow } from './NotificationRow'
+import { NotificationList } from './NotificationList'
+
+const FILTERS: { value: InboxFilter; label: string }[] = [
+  { value: 'unread', label: 'Unread' },
+  { value: 'all', label: 'All' },
+]
 
 export const NotificationsPopover = () => {
-  const { data } = useNotifications()
-  const markRead = useNotificationsMarkRead()
-  const [open, setOpen] = useState(false)
-
-  const notifications = data?.notifications ?? []
-  const lastReadIndex = notifications.findIndex(
-    (n) => n.id === data?.last_read_notification_id,
-  )
-  const unreadCount =
-    lastReadIndex === -1 ? notifications.length : lastReadIndex
-  const hasUnread = unreadCount > 0
-
-  // Mark as read on close, so what was new stays marked while it's open.
-  const onOpenChange = (next: boolean) => {
-    setOpen(next)
-    if (!next && hasUnread) {
-      markRead.mutate({ notification_id: notifications[0].id })
-    }
-  }
+  const { data: unreadCount = 0 } = useInboxUnreadCount()
+  const unreadLabel =
+    unreadCount >= INBOX_UNREAD_COUNT_MAX
+      ? `${INBOX_UNREAD_COUNT_MAX - 1}+`
+      : `${unreadCount}`
 
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <Button
-        className="relative size-8! cursor-pointer p-0"
-        variant="ghost"
-        asChild
-      >
-        <PopoverTrigger
-          aria-label="Notifications"
-          className="flex size-full cursor-pointer items-center justify-center"
+    <Popover modal>
+      <PopoverTrigger asChild>
+        <Button
+          className="relative size-8! p-0"
+          variant="ghost"
+          aria-label={
+            unreadCount > 0
+              ? `Notifications, ${unreadLabel} unread`
+              : 'Notifications'
+          }
         >
           <Bell size={16} aria-hidden="true" />
-          {hasUnread && !open && (
-            <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-blue-500" />
+          {unreadCount > 0 && (
+            <Box
+              as="span"
+              display="flex"
+              position="absolute"
+              top={-2}
+              left="l"
+              height={16}
+              minWidth={16}
+              alignItems="center"
+              justifyContent="center"
+              paddingHorizontal="xs"
+              borderRadius="full"
+              backgroundColor="background-inverse"
+            >
+              <Text
+                as="span"
+                variant="label"
+                leading="none"
+                color="inverse"
+                tabularNums
+              >
+                {unreadLabel}
+              </Text>
+            </Box>
           )}
-        </PopoverTrigger>
-      </Button>
+        </Button>
+      </PopoverTrigger>
+      <span className="sr-only" aria-live="polite">
+        {unreadCount > 0 && `${unreadLabel} unread notifications`}
+      </span>
       <PopoverContent
         sideOffset={8}
         collisionPadding={8}
         align="start"
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        aria-label="Notifications"
         className="w-[400px] max-w-[calc(100vw-16px)] overflow-hidden rounded-2xl p-0"
       >
-        <Box flexDirection="column" maxHeight={560}>
-          <Box
-            alignItems="center"
-            justifyContent="between"
-            paddingHorizontal="l"
-            paddingTop="l"
-            paddingBottom="xs"
-          >
-            <Text variant="title" as="h2">
-              Notification Inbox
-            </Text>
-            {notifications.length > 0 && (
-              <Box alignItems="center" columnGap="s">
-                <span
-                  className={`size-1.5 rounded-full ${hasUnread ? 'bg-blue-500' : 'dark:bg-polar-600 bg-gray-300'}`}
-                />
-                <Text variant="caption" color="muted" tabularNums>
-                  {unreadCount >= 100 ? '99+' : unreadCount} new
-                </Text>
-              </Box>
-            )}
-          </Box>
-          <Box
-            flexDirection="column"
-            minHeight={0}
-            overflowY="auto"
-            paddingHorizontal="s"
-            paddingVertical="s"
-          >
-            {notifications.length === 0 ? (
-              <Box justifyContent="center" paddingVertical="3xl">
-                <Text color="muted">You don&apos;t have any notifications</Text>
-              </Box>
-            ) : (
-              <Box as="ul" flexDirection="column">
-                {notifications.map((notification, index) => (
-                  <NotificationRow
-                    key={notification.id}
-                    notification={notification}
-                    unread={index < unreadCount}
-                  />
-                ))}
-              </Box>
-            )}
-          </Box>
-        </Box>
+        <NotificationsPanel hasUnread={unreadCount > 0} />
       </PopoverContent>
     </Popover>
   )
 }
 
-export default Popover
+const NotificationsPanel = ({ hasUnread }: { hasUnread: boolean }) => {
+  const [filter, setFilter] = useState<InboxFilter>('unread')
+  const organization = useOptionalDashboardOrganization()
+  const markAllRead = useMarkInboxRead()
+  const settingsHref =
+    organization && `/dashboard/${organization.slug}/settings/notifications`
+
+  return (
+    <Box flexDirection="column" maxHeight={560}>
+      <Box
+        alignItems="center"
+        columnGap="s"
+        paddingHorizontal="l"
+        paddingVertical="s"
+        borderBottomWidth={1}
+        borderStyle="solid"
+        borderColor="border-primary"
+      >
+        <Box flex={1}>
+          <Text variant="title" as="h2">
+            Notifications
+          </Text>
+        </Box>
+        <SegmentedControl
+          size="sm"
+          options={FILTERS}
+          value={filter}
+          onChange={setFilter}
+        />
+        {settingsHref && (
+          <PopoverClose asChild>
+            <Link href={settingsHref} aria-label="Notification settings">
+              <Box
+                padding="s"
+                borderRadius="full"
+                backgroundColor={{ hover: 'background-card' }}
+              >
+                <Settings2 size={16} aria-hidden="true" />
+              </Box>
+            </Link>
+          </PopoverClose>
+        )}
+      </Box>
+      <Box flexDirection="column" minHeight={0} overflowY="auto" padding="s">
+        <NotificationList
+          filter={filter}
+          onViewAll={() => setFilter('all')}
+          settingsHref={settingsHref}
+        />
+      </Box>
+      {hasUnread && (
+        <Box
+          paddingHorizontal="s"
+          paddingVertical="xs"
+          borderTopWidth={1}
+          borderStyle="solid"
+          borderColor="border-primary"
+        >
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={markAllRead.isPending}
+            onClick={() => markAllRead.mutate()}
+          >
+            Mark all as read
+          </Button>
+        </Box>
+      )}
+    </Box>
+  )
+}

@@ -3,7 +3,7 @@
 # =============================================================================
 
 module "vercel" {
-  source = "../vercel"
+  source = "../../vercel"
 
   name     = var.vercel.name
   git_repo = "polarsource/polar"

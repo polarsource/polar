@@ -1,81 +1,6 @@
-# =============================================================================
-# Configuration: set in the root that calls the module.
-# =============================================================================
-
-variable "name" {
-  description = "Environment name."
-  type        = string
-
-  validation {
-    condition     = contains(["production", "sandbox", "test"], var.name)
-    error_message = "Must be \"production\", \"sandbox\" or \"test\"."
-  }
-}
-
-variable "render_environment_id" {
-  description = "Render environment the services run in."
-  type        = string
-}
-
-variable "frontend_host" {
-  description = "Hostname of the dashboard."
-  type        = string
-}
-
 variable "api_host" {
   description = "Hostname of the API."
   type        = string
-}
-
-variable "private_backoffice_hostname" {
-  description = "Hostname of the backoffice."
-  type        = string
-}
-
-variable "database_internal_host" {
-  description = "Hostname that resolves to the PlanetScale private link."
-  type        = string
-}
-
-variable "backend_config" {
-  description = "Static backend settings, as in modules/backend_environment. The module adds the hostnames and the settings it reads from variables."
-  type = object({
-    environment                                 = optional(string)
-    database_statement_cache_size               = optional(number)
-    database_prepared_statement_cache_size      = optional(number)
-    organization_access_token_cache_ttl_seconds = optional(number)
-    checkout_link_host                          = optional(string)
-    user_session_cookie_domain                  = string
-    user_session_cookie_key                     = optional(string)
-    authentication_session_cookie_domain        = string
-    oauth2_session_state_cookie_domain          = string
-    email_sender                                = string
-    email_from_name                             = string
-    email_from_domain                           = string
-    checkout_base_url                           = string
-    log_level                                   = string
-    testing                                     = string
-    auth_cookie_key                             = optional(string)
-    invoices_additional_info                    = optional(string)
-    invoices_vat_numbers                        = optional(string)
-    tax_processors                              = optional(string)
-    tax_record_processor                        = optional(string)
-    tasks_outbox_enabled                        = optional(bool)
-  })
-}
-
-variable "aws_s3_config" {
-  description = "S3 settings of modules/backend_environment."
-  type = object({
-    region                        = string
-    signature_version             = string
-    files_presign_ttl             = string
-    files_public_bucket_name      = string
-    customer_invoices_bucket_name = string
-    customer_receipts_bucket_name = string
-    payout_invoices_bucket_name   = string
-    logs_bucket_name              = string
-  })
 }
 
 variable "api_service_config" {
@@ -88,187 +13,6 @@ variable "api_service_config" {
     gc_monitor_enabled = optional(string)
   })
 }
-
-variable "workers" {
-  description = "Render workers, as in modules/render_service."
-  type = map(object({
-    start_command      = string
-    custom_domains     = optional(list(object({ name = string })))
-    dramatiq_prom_port = optional(string)
-    plan               = optional(string)
-    num_instances      = optional(number)
-    database_pool_size = optional(string)
-  }))
-}
-
-variable "resend_dkim_public_key" {
-  description = "DKIM public key of the Resend sending domain."
-  type        = string
-}
-
-variable "lambda_worker_queues" {
-  description = "Lambda task workers keyed by queue name."
-  type = map(object({
-    processing_enabled        = optional(bool)
-    task_time_limit_seconds   = optional(number)
-    max_parallel_tasks        = optional(number)
-    guaranteed_parallel_tasks = optional(number)
-    max_retries               = optional(number)
-    memory_mb                 = optional(number)
-  }))
-}
-
-variable "lambda_worker_deploy_policy_documents" {
-  description = "Extra IAM policy documents for the GitHub Actions deploy role."
-  type        = list(string)
-  default     = []
-}
-
-variable "github_actions_name_suffix" {
-  description = "Suffix of the GitHub Actions deploy role and policy names."
-  type        = string
-  default     = ""
-}
-
-variable "secret_recovery_window_in_days" {
-  description = "Recovery window of the Secrets Manager secrets."
-  type        = number
-  default     = null
-}
-
-variable "vpc_secondary_cidr_block" {
-  description = "Secondary VPC CIDR block. When set, workloads run in its subnets."
-  type        = string
-  default     = null
-}
-
-variable "vpc_primary_private_subnets_enabled" {
-  description = "Whether the primary-CIDR private subnets exist."
-  type        = bool
-  default     = true
-  nullable    = false
-}
-
-variable "redis_node_type" {
-  description = "ElastiCache node type."
-  type        = string
-  default     = "cache.t4g.micro"
-  nullable    = false
-}
-
-variable "redis_node_count" {
-  description = "Number of Redis nodes."
-  type        = number
-  default     = 1
-  nullable    = false
-}
-
-variable "redis_private_link" {
-  description = "Placement and name overrides of the Redis private link."
-  type = object({
-    secondary_subnets = optional(bool, false)
-    nlb_name          = optional(string)
-    target_group_name = optional(string)
-  })
-  default  = {}
-  nullable = false
-}
-
-variable "redis_private_link_b_enabled" {
-  description = "Whether a second Redis private link exists on the secondary subnets."
-  type        = bool
-  default     = false
-  nullable    = false
-}
-
-variable "planetscale" {
-  description = "PlanetScale branch settings, as in modules/planetscale_postgres."
-  type = object({
-    cluster_size       = string
-    deletion_protected = optional(bool, true)
-    storage = optional(object({
-      storage_iops            = optional(number)
-      storage_throughput_mibs = optional(number)
-      minimum_storage_bytes   = optional(number)
-      maximum_storage_bytes   = optional(number)
-      storage_autoscaling     = optional(bool)
-    }))
-    parameters = optional(map(map(string)), {})
-    dedicated_read_replicas = optional(map(object({
-      cluster_size = string
-      region       = optional(string)
-      replicas     = optional(number, 1)
-    })), {})
-    bouncers = map(object({
-      target            = optional(string, "primary")
-      size              = optional(string, "PGB_5")
-      replicas_per_cell = optional(number, 1)
-      parameters        = optional(map(map(string)), {})
-    }))
-  })
-}
-
-variable "planetscale_client_security_group_ids" {
-  description = "Extra security groups allowed to reach the PlanetScale private link."
-  type        = list(string)
-  default     = []
-}
-
-variable "tailscale_advertise_connector" {
-  description = "Advertise the subnet router as a Tailscale App Connector."
-  type        = bool
-  default     = false
-  nullable    = false
-}
-
-variable "tailscale_advertise_tags" {
-  description = "Extra tags the subnet router advertises."
-  type        = list(string)
-  default     = []
-}
-
-variable "vercel" {
-  description = "Vercel project settings, as in modules/vercel."
-  type = object({
-    name                                  = string
-    preview_deployments_disabled          = bool
-    s3_upload_origins                     = string
-    checkout_embed_script_allowed_origins = string
-    resource_config = optional(object({
-      fluid                     = optional(bool, true)
-      function_default_cpu_type = optional(string)
-      function_default_regions  = optional(set(string), ["iad1"])
-      function_default_timeout  = optional(number)
-    }), {})
-    domains = list(object({
-      name                 = string
-      redirect             = optional(string)
-      redirect_status_code = optional(number)
-      git_branch           = optional(string)
-      dns = optional(object({
-        zone_id = string
-        type    = optional(string, "CNAME")
-        content = string
-        proxied = optional(bool, false)
-        ttl     = optional(number, 1)
-      }))
-    }))
-  })
-}
-
-variable "vercel_environment_variables" {
-  description = "Environment-specific Vercel environment variables, as in modules/vercel."
-  type = list(object({
-    key       = string
-    value     = string
-    target    = optional(set(string), ["production", "preview", "development"])
-    sensitive = optional(bool, false)
-  }))
-}
-
-# =============================================================================
-# Variables each root feeds from Parameter Store.
-# =============================================================================
 
 variable "apple_client_id" {
   description = "Apple Client ID"
@@ -301,6 +45,20 @@ variable "aws_access_key_id" {
   default     = null
 }
 
+variable "aws_s3_config" {
+  description = "S3 settings of modules/backend_environment."
+  type = object({
+    region                        = string
+    signature_version             = string
+    files_presign_ttl             = string
+    files_public_bucket_name      = string
+    customer_invoices_bucket_name = string
+    customer_receipts_bucket_name = string
+    payout_invoices_bucket_name   = string
+    logs_bucket_name              = string
+  })
+}
+
 variable "aws_secret_access_key" {
   description = "AWS Secret Access Key"
   type        = string
@@ -327,6 +85,33 @@ variable "backend_chargebackstop_webhook_secret" {
   type        = string
   sensitive   = true
   default     = null
+}
+
+variable "backend_config" {
+  description = "Static backend settings, as in modules/backend_environment. The module adds the hostnames and the settings it reads from variables."
+  type = object({
+    environment                                 = optional(string)
+    database_statement_cache_size               = optional(number)
+    database_prepared_statement_cache_size      = optional(number)
+    organization_access_token_cache_ttl_seconds = optional(number)
+    checkout_link_host                          = optional(string)
+    user_session_cookie_domain                  = string
+    user_session_cookie_key                     = optional(string)
+    authentication_session_cookie_domain        = string
+    oauth2_session_state_cookie_domain          = string
+    email_sender                                = string
+    email_from_name                             = string
+    email_from_domain                           = string
+    checkout_base_url                           = string
+    log_level                                   = string
+    testing                                     = string
+    auth_cookie_key                             = optional(string)
+    invoices_additional_info                    = optional(string)
+    invoices_vat_numbers                        = optional(string)
+    tax_processors                              = optional(string)
+    tax_record_processor                        = optional(string)
+    tasks_outbox_enabled                        = optional(bool)
+  })
 }
 
 variable "backend_discord_bot_token" {
@@ -429,10 +214,16 @@ variable "customer_portal_url_overrides" {
   default     = "{}"
 }
 
-variable "ec2_tailscale_oauth_client_secret" {
-  description = "Tailscale OAuth client secret with Auth Keys write permission for tag:router and tag:production, and DNS write permission"
-  type        = string
-  sensitive   = true
+variable "database" {
+  description = "Application database: name, host and role usernames."
+  type = object({
+    name              = string
+    host              = string
+    app_user          = string
+    read_user         = string
+    migration_user    = string
+    app_role_username = string
+  })
 }
 
 variable "firecrawl_api_key" {
@@ -442,16 +233,15 @@ variable "firecrawl_api_key" {
   sensitive   = true
 }
 
-variable "ghcr_auth_token" {
-  description = "GitHub Container Registry auth token (Personal Access Token with read:packages scope)"
+variable "frontend_host" {
+  description = "Hostname of the dashboard."
   type        = string
-  sensitive   = true
 }
 
-variable "ghcr_username" {
-  description = "GitHub username for GHCR authentication"
+variable "github_actions_name_suffix" {
+  description = "Suffix of the GitHub Actions deploy role and policy names."
   type        = string
-  sensitive   = true
+  default     = ""
 }
 
 variable "github_client_id" {
@@ -550,6 +340,34 @@ variable "gram_api_key" {
   sensitive   = true
 }
 
+variable "lambda_security_group_ids" {
+  description = "Security groups of the Lambda workers."
+  type        = list(string)
+}
+
+variable "lambda_subnet_ids" {
+  description = "Subnets the Lambda workers run in."
+  type        = list(string)
+}
+
+variable "lambda_worker_deploy_policy_documents" {
+  description = "Extra IAM policy documents for the GitHub Actions deploy role."
+  type        = list(string)
+  default     = []
+}
+
+variable "lambda_worker_queues" {
+  description = "Lambda task workers keyed by queue name."
+  type = map(object({
+    processing_enabled        = optional(bool)
+    task_time_limit_seconds   = optional(number)
+    max_parallel_tasks        = optional(number)
+    guaranteed_parallel_tasks = optional(number)
+    max_retries               = optional(number)
+    memory_mb                 = optional(number)
+  }))
+}
+
 variable "lambda_worker_tailscale_token" {
   description = "Tailscale auth token for production Lambda workers"
   type        = string
@@ -593,6 +411,16 @@ variable "mintlify_assistant_api_key" {
   type        = string
   default     = ""
   sensitive   = true
+}
+
+variable "name" {
+  description = "Environment name."
+  type        = string
+
+  validation {
+    condition     = contains(["production", "sandbox", "test"], var.name)
+    error_message = "Must be \"production\", \"sandbox\" or \"test\"."
+  }
 }
 
 variable "next_public_apple_domain_association" {
@@ -653,12 +481,6 @@ variable "planetscale_app_password" {
   }
 }
 
-variable "planetscale_metrics_token" {
-  description = "PlanetScale service token with read_metrics_endpoints, as <token id>:<token>."
-  type        = string
-  sensitive   = true
-}
-
 variable "planetscale_migrator_password" {
   description = "Password for the PlanetScale migrator role returned by module.planetscale.migrator_role_username."
   type        = string
@@ -668,12 +490,6 @@ variable "planetscale_migrator_password" {
     condition     = length(var.planetscale_migrator_password) > 0
     error_message = "Set planetscale_migrator_password before running production migrations as the migrator role."
   }
-}
-
-variable "planetscale_organization" {
-  description = "PlanetScale organization slug."
-  type        = string
-  sensitive   = true
 }
 
 variable "polar_access_token" {
@@ -715,6 +531,11 @@ variable "private_backoffice_enabled" {
   default     = false
 }
 
+variable "private_backoffice_hostname" {
+  description = "Hostname of the backoffice."
+  type        = string
+}
+
 variable "private_backoffice_tailscale_ip" {
   description = "Stable TailVIP IPv4 address of the pre-created Tailscale Service."
   type        = string
@@ -748,8 +569,26 @@ variable "pydantic_ai_gateway_api_key" {
   sensitive   = true
 }
 
+variable "redis" {
+  description = "Worker Redis endpoint."
+  type = object({
+    host = string
+    port = number
+  })
+}
+
 variable "redis_private_link_host" {
   description = "DNS name of the Render private link to the production worker Redis"
+  type        = string
+}
+
+variable "registry_credential_id" {
+  description = "Render registry credential for GHCR."
+  type        = string
+}
+
+variable "render_environment_id" {
+  description = "Render environment the services run in."
   type        = string
 }
 
@@ -757,6 +596,11 @@ variable "resend_active_users_segment_id" {
   description = "Resend ACTIVE_USERS segment ID; empty disables contact synchronization"
   type        = string
   default     = ""
+}
+
+variable "resend_dkim_public_key" {
+  description = "DKIM public key of the Resend sending domain."
+  type        = string
 }
 
 variable "s3_files_download_salt" {
@@ -769,6 +613,12 @@ variable "s3_files_download_secret" {
   description = "S3 Files Download Secret"
   type        = string
   sensitive   = true
+}
+
+variable "secret_recovery_window_in_days" {
+  description = "Recovery window of the Secrets Manager secrets."
+  type        = number
+  default     = null
 }
 
 variable "slo_report_slack_bot_token" {
@@ -822,11 +672,6 @@ variable "stripe_webhook_secret" {
   sensitive   = true
 }
 
-variable "tailscale_version" {
-  description = "Shared Tailscale release from the Global Settings variable set."
-  type        = string
-}
-
 variable "tinybird_api_token" {
   description = "Tinybird API Token"
   type        = string
@@ -862,14 +707,65 @@ variable "turnstile_secret" {
   sensitive   = true
 }
 
-variable "worker_sqs_actors" {
-  description = "JSON array of Dramatiq actor names routed to the SQS execution engine"
-  type        = string
-  default     = "[\"dummy\"]"
+variable "vercel" {
+  description = "Vercel project settings, as in modules/vercel."
+  type = object({
+    name                                  = string
+    preview_deployments_disabled          = bool
+    s3_upload_origins                     = string
+    checkout_embed_script_allowed_origins = string
+    resource_config = optional(object({
+      fluid                     = optional(bool, true)
+      function_default_cpu_type = optional(string)
+      function_default_regions  = optional(set(string), ["iad1"])
+      function_default_timeout  = optional(number)
+    }), {})
+    domains = list(object({
+      name                 = string
+      redirect             = optional(string)
+      redirect_status_code = optional(number)
+      git_branch           = optional(string)
+      dns = optional(object({
+        zone_id = string
+        type    = optional(string, "CNAME")
+        content = string
+        proxied = optional(bool, false)
+        ttl     = optional(number, 1)
+      }))
+    }))
+  })
+}
+
+variable "vercel_environment_variables" {
+  description = "Environment-specific Vercel environment variables, as in modules/vercel."
+  type = list(object({
+    key       = string
+    value     = string
+    target    = optional(set(string), ["production", "preview", "development"])
+    sensitive = optional(bool, false)
+  }))
 }
 
 variable "vercel_pydantic_ai_gateway_api_key" {
   description = "Pydantic AI Gateway API key of the dashboard."
   type        = string
   sensitive   = true
+}
+
+variable "worker_sqs_actors" {
+  description = "JSON array of Dramatiq actor names routed to the SQS execution engine"
+  type        = string
+  default     = "[\"dummy\"]"
+}
+
+variable "workers" {
+  description = "Render workers, as in modules/render_service."
+  type = map(object({
+    start_command      = string
+    custom_domains     = optional(list(object({ name = string })))
+    dramatiq_prom_port = optional(string)
+    plan               = optional(string)
+    num_instances      = optional(number)
+    database_pool_size = optional(string)
+  }))
 }

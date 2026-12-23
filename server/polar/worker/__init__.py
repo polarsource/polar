@@ -15,7 +15,7 @@ from polar.config import settings
 from polar.observability import metrics as _prometheus_metrics
 from polar.observability.task_logging import register_task_logging
 
-from ._broker import get_broker
+from ._broker import TASK_TIME_LIMIT_DEFAULT_MS, get_broker
 from ._encoder import JSONEncoder
 from ._enqueue import (
     BulkJobDelayCalculator,
@@ -131,6 +131,7 @@ def actor[**P, R](
 
 __all__ = [
     "MAX_JOB_PAYLOAD_BYTES",
+    "TASK_TIME_LIMIT_DEFAULT_MS",
     "AsyncReadSessionMaker",
     "BulkJobDelayCalculator",
     "CronTrigger",

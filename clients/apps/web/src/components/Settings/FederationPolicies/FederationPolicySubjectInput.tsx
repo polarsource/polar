@@ -12,46 +12,17 @@ import { Box } from '@polar-sh/orbit/Box'
 import { toast } from '@/components/Toast/use-toast'
 import { useSafeCopy } from '@/hooks/clipboard'
 import { Copy } from '@polar-sh/orbit/icons'
-import { ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { FederationPolicyPreset } from './federationPolicyPresets'
-
-type RefKind = 'environment' | 'branch'
-
-interface SubjectParts {
-  path: string
-  kind: RefKind
-  name: string
-}
-
-const buildSubject = ({ path, kind, name }: SubjectParts) => {
-  if (!path.trim() || !name.trim()) return ''
-  return kind === 'environment'
-    ? `repo:${path}:environment:${name}`
-    : `repo:${path}:ref:refs/heads/${name}`
-}
-
-const parseSubject = (subject: string): SubjectParts | null => {
-  if (!subject) return { path: '', kind: 'environment', name: '' }
-  const environment = /^repo:([^:]+):environment:(.+)$/.exec(subject)
-  if (environment) {
-    return { path: environment[1], kind: 'environment', name: environment[2] }
-  }
-  const branch = /^repo:([^:]+):ref:refs\/heads\/(.+)$/.exec(subject)
-  return branch ? { path: branch[1], kind: 'branch', name: branch[2] } : null
-}
-
-const Placeholder = ({
-  value,
-  placeholder,
-}: {
-  value: string
-  placeholder: string
-}) =>
-  value || (
-    <Text as="span" variant="caption" monospace color="muted">
-      {placeholder}
-    </Text>
-  )
+import { LabeledInput, SubjectPreview } from './FederationPolicySubjectFields'
+import {
+  buildSubject,
+  getVercelTeam,
+  parseSubject,
+  RefKind,
+  SubjectParts,
+} from './federationPolicySubjects'
+import { FederationPolicyVercelSubject } from './FederationPolicyVercelSubject'
 
 const REPOSITORY_ID_COMMAND = `gh api repos/OWNER/REPO --jq '"\\(.owner.login)@\\(.owner.id)/\\(.name)@\\(.id)"'`
 
@@ -83,49 +54,33 @@ const CopyRepositoryIdCommand = () => {
   )
 }
 
-const LabeledInput = ({
-  id,
-  label,
-  value,
-  placeholder,
-  description,
-  onChange,
-}: {
-  id: string
-  label: string
-  value: string
-  placeholder: string
-  description?: ReactNode
-  onChange: (value: string) => void
-}) => (
-  <Box flexDirection="column" gap="xs">
-    <Text as="label" variant="title" htmlFor={id}>
-      {label}
-    </Text>
-    <Input
-      id={id}
-      value={value}
-      placeholder={placeholder}
-      onChange={(event) => onChange(event.target.value)}
-      autoComplete="off"
-      spellCheck={false}
-    />
-    {description}
-  </Box>
-)
-
 export const FederationPolicySubjectInput = ({
   preset,
+  issuer,
   value,
+  error,
   onChange,
 }: {
   preset: FederationPolicyPreset
+  issuer: string
   value: string
+  error?: string
   onChange: (subject: string) => void
 }) => {
   const [parts, setParts] = useState(() =>
     preset.value === 'github' ? parseSubject(value) : null,
   )
+
+  if (preset.value === 'vercel') {
+    return (
+      <FederationPolicyVercelSubject
+        team={getVercelTeam(issuer)}
+        value={value}
+        error={error}
+        onChange={onChange}
+      />
+    )
+  }
 
   if (!parts) {
     return (
@@ -135,6 +90,7 @@ export const FederationPolicySubjectInput = ({
           label={preset.subjectLabel}
           value={value}
           placeholder={preset.subjectPlaceholder}
+          error={error}
           onChange={onChange}
         />
         {preset.subjectDescription && (
@@ -151,6 +107,16 @@ export const FederationPolicySubjectInput = ({
   }
   const byEnvironment = parts.kind === 'environment'
 
+  const path = parts.path.trim()
+  const pathError = !path
+    ? 'Enter the repository'
+    : !path.includes(':') && preset.subjectPattern?.value.test(`repo:${path}`)
+      ? undefined
+      : preset.subjectPattern?.message
+  const repositoryError = error ? pathError : undefined
+  const nameError =
+    error && !parts.name.trim() ? `Enter the ${parts.kind}` : undefined
+
   return (
     <Box flexDirection="column" gap="l">
       <LabeledInput
@@ -158,6 +124,7 @@ export const FederationPolicySubjectInput = ({
         label="Repository"
         value={parts.path}
         placeholder="acme@1234/storefront@5678"
+        error={repositoryError}
         description={
           <Box alignItems="center" gap="m" flexWrap="wrap">
             <Text variant="caption" color="muted">
@@ -191,27 +158,30 @@ export const FederationPolicySubjectInput = ({
               onChange={(event) => update({ name: event.target.value })}
               autoComplete="off"
               spellCheck={false}
+              aria-invalid={!!nameError}
+              aria-describedby={
+                nameError ? 'federation-policy-ref-error' : undefined
+              }
             />
           </Box>
         </Box>
+        {nameError && (
+          <Text id="federation-policy-ref-error" color="danger" role="alert">
+            {nameError}
+          </Text>
+        )}
       </Box>
-      <Box
-        paddingHorizontal="m"
-        paddingVertical="s"
-        borderRadius="m"
-        backgroundColor="background-secondary"
-        overflow="hidden"
-      >
-        <Text variant="caption" monospace truncate title={value || undefined}>
-          repo:
-          <Placeholder value={parts.path} placeholder="owner/repo" />
-          {byEnvironment ? ':environment:' : ':ref:refs/heads/'}
-          <Placeholder
-            value={parts.name}
-            placeholder={byEnvironment ? 'name' : 'branch'}
-          />
+      <SubjectPreview subject={value}>
+        repo:
+        {parts.path || 'owner/repo'}
+        {byEnvironment ? ':environment:' : ':ref:refs/heads/'}
+        {parts.name || (byEnvironment ? 'name' : 'branch')}
+      </SubjectPreview>
+      {error && !repositoryError && !nameError && (
+        <Text color="danger" role="alert">
+          {error}
         </Text>
-      </Box>
+      )}
     </Box>
   )
 }

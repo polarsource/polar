@@ -11,6 +11,7 @@ it('reads a saved GitHub branch subject back into its fields', () => {
   render(
     <FederationPolicySubjectInput
       preset={github}
+      issuer={github.issuer!}
       value="repo:acme/app:ref:refs/heads/main"
       onChange={vi.fn()}
     />,
@@ -27,6 +28,7 @@ it('builds the GitHub subject only once both fields are filled', () => {
   render(
     <FederationPolicySubjectInput
       preset={github}
+      issuer={github.issuer!}
       value=""
       onChange={onChange}
     />,
@@ -47,6 +49,7 @@ it('reads a subject with immutable owner and repository IDs', () => {
   render(
     <FederationPolicySubjectInput
       preset={github}
+      issuer={github.issuer!}
       value="repo:acme@1234/app@5678:environment:production"
       onChange={vi.fn()}
     />,

@@ -484,3 +484,48 @@ class TestEffectiveChannels:
         )
 
         assert channels == expected
+
+    @pytest.mark.parametrize(
+        "type",
+        [
+            NotificationType.dispute_opened,
+            NotificationType.dispute_response_reminder,
+            NotificationType.dispute_status_changed,
+        ],
+    )
+    def test_dispute_is_emailed_with_every_setting_off(
+        self, type: NotificationType
+    ) -> None:
+        member = _member(
+            new_order=False,
+            new_subscription=False,
+            new_trial=False,
+            subscription_renewal=False,
+            subscription_cancellation=False,
+            chargeback_prevention=False,
+        )
+
+        channels = effective_channels(
+            member, NOTIFICATIONS[type], is_free_product=False
+        )
+
+        assert channels == {NotificationChannel.inbox, NotificationChannel.email}
+        assert NotificationChannel.email in NOTIFICATIONS[type].required_channels
+
+    @pytest.mark.parametrize(
+        ("enabled", "expected"),
+        [
+            (True, {NotificationChannel.inbox, NotificationChannel.email}),
+            (False, frozenset()),
+        ],
+    )
+    def test_chargeback_prevention_setting(
+        self, enabled: bool, expected: frozenset[NotificationChannel]
+    ) -> None:
+        channels = effective_channels(
+            _member(chargeback_prevention=enabled),
+            NOTIFICATIONS[NotificationType.chargeback_prevention_refund],
+            is_free_product=False,
+        )
+
+        assert channels == expected

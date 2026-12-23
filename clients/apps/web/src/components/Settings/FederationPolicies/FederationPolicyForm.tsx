@@ -115,15 +115,6 @@ export const FederationPolicyForm = ({
         return
       }
       if (Array.isArray(error.detail)) {
-        if (
-          error.detail.some(({ loc }) => loc[1] === 'scopes' && loc.length > 2)
-        ) {
-          setError('scopes', {
-            message:
-              "Some of these scopes aren't available. Reload the page and try again.",
-          })
-          return
-        }
         setValidationErrors(error.detail, setError)
         const invalidStep = STEP_FIELDS.findIndex((fields) =>
           fields.some((field) => getFieldState(field).invalid),

@@ -31,7 +31,7 @@ from polar.notifications.service import PartialNotification, preferences_from_le
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
-from tests.notifications.payloads import PAYLOADS
+from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
 
 FROZEN_PAYLOADS: dict[str, dict[str, Any]] = json.loads(
     (Path(__file__).parent / "testdata" / "legacy_notifications.json").read_text()
@@ -75,7 +75,7 @@ async def _write_with_new_path(
     session: AsyncSession, organization: Organization, type: NotificationType
 ) -> Notification:
     await notifications_service.notify(
-        session, organization, PAYLOADS[type], dedup_key="key-1"
+        session, organization, ALL_PAYLOADS[type], dedup_key="key-1"
     )
     event_id = (await session.scalars(select(NotificationEvent.id))).one()
     await notifications_service.dispatch(session, event_id)
@@ -156,6 +156,33 @@ class TestGet:
         response = await client.get("/v1/notifications")
 
         assert [n["id"] for n in response.json()["notifications"]] == [str(served.id)]
+
+    async def test_member_with_only_newer_types_has_an_empty_list(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        member: UserOrganization,
+    ) -> None:
+        newer = await _write_with_new_path(
+            session, organization, NotificationType.dispute_opened
+        )
+
+        response = await client.get("/v1/notifications")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "notifications": [],
+            "last_read_notification_id": None,
+        }
+
+        response = await client.post(
+            "/v1/notifications/read", json={"notification_id": str(newer.id)}
+        )
+
+        assert response.status_code == 200
+        assert (await client.get("/v1/notifications")).json()["notifications"] == []
+        assert await session.scalar(select(Notification.read_at)) is None
 
     async def test_last_read_is_the_newest_of_read_rows_and_stored_cursor(
         self,

@@ -76,7 +76,17 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.organization_access_token_leaked: None,
         NotificationType.oauth2_leaked_token: None,
         NotificationType.webhook_endpoint_disabled: "webhook_endpoint",
+        NotificationType.support_case_organization_new_message: "support_case",
     }
+
+
+def test_message_on_a_dispute_opens_the_dispute() -> None:
+    payload = ALL_PAYLOADS[NotificationType.support_case_organization_new_message]
+
+    target = payload.model_copy(update={"dispute_id": "dispute"}).target()
+
+    assert target is not None
+    assert (target.kind, target.id) == ("dispute", "dispute")
 
 
 def test_dispute_inbox_title_and_subtitle() -> None:
@@ -127,6 +137,10 @@ def test_account_and_developers_inbox_title_and_subtitle() -> None:
         NotificationType.webhook_endpoint_disabled: (
             "Webhook endpoint disabled",
             "https://example.com/webhooks",
+        ),
+        NotificationType.support_case_organization_new_message: (
+            "New support message",
+            "Appeal",
         ),
     }
 

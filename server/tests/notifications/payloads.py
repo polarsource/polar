@@ -27,6 +27,7 @@ from polar.notifications.notification import (
     NotificationType,
     OAuth2LeakedTokenNotificationPayload,
     OrganizationAccessTokenLeakedNotificationPayload,
+    SupportCaseOrganizationNewMessageNotificationPayload,
     WebhookEndpointDisabledNotificationPayload,
 )
 from polar.types import JSONDict
@@ -223,6 +224,15 @@ MEMBER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
             webhook_endpoint_url="https://example.com/webhooks",
             organization=ORGANIZATION_SCHEMA,
             dashboard_url="https://polar.sh/dashboard/acme/settings/webhooks",
+        )
+    ),
+    NotificationType.support_case_organization_new_message: (
+        SupportCaseOrganizationNewMessageNotificationPayload(
+            case_id="5d2a7f0c-3b1e-4f6a-9c8d-7e6f5a4b3c2d",
+            dispute_id=None,
+            organization_name="Acme",
+            case_label="appeal",
+            url="https://polar.sh/dashboard/acme/finance/account",
         )
     ),
 }

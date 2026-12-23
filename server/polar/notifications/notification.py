@@ -43,6 +43,7 @@ class NotificationType(StrEnum):
     organization_access_token_leaked = "organization_access_token_leaked"
     oauth2_leaked_token = "oauth2_leaked_token"
     webhook_endpoint_disabled = "webhook_endpoint_disabled"
+    support_case_organization_new_message = "support_case_organization_new_message"
 
 
 class NotificationChannel(StrEnum):
@@ -64,6 +65,7 @@ class NotificationTargetKind(StrEnum):
     subscription = "subscription"
     dispute = "dispute"
     webhook_endpoint = "webhook_endpoint"
+    support_case = "support_case"
 
 
 class NotificationTarget(Schema):
@@ -79,6 +81,15 @@ class EmailOptions(TypedDict, total=False):
     from_email_addr: str
     reply_to_name: str | None
     reply_to_email_addr: str | None
+
+
+# For the emails answered on the dashboard: with the default reply-to, a reply would
+# open a Plain thread disconnected from the case.
+NO_REPLY: EmailOptions = {
+    "from_email_addr": f"noreply@{settings.EMAIL_FROM_DOMAIN}",
+    "reply_to_name": None,
+    "reply_to_email_addr": None,
+}
 
 
 class NotificationPayloadBase(BaseModel):
@@ -473,11 +484,7 @@ class DisputeNotificationPayloadBase(NotificationPayloadBase):
         )
 
     def email_options(self) -> EmailOptions:
-        return {
-            "from_email_addr": f"noreply@{settings.EMAIL_FROM_DOMAIN}",
-            "reply_to_name": None,
-            "reply_to_email_addr": None,
-        }
+        return NO_REPLY
 
 
 class DisputeOpenedNotificationPayload(DisputeNotificationPayloadBase):
@@ -644,6 +651,37 @@ class WebhookEndpointDisabledNotificationPayload(NotificationPayloadBase):
         return "webhook_endpoint_disabled"
 
 
+class SupportCaseOrganizationNewMessageNotificationPayload(NotificationPayloadBase):
+    case_id: str
+    dispute_id: str | None
+    organization_name: str
+    case_label: str
+    url: str
+
+    def title(self) -> str:
+        return "New support message"
+
+    def subtitle(self) -> str | None:
+        return self.case_label.capitalize()
+
+    def subject(self) -> str:
+        return f"Update on your {self.case_label} · {self.organization_name}"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.dispute, self.dispute_id
+        ) or NotificationTarget.from_id(
+            NotificationTargetKind.support_case, self.case_id
+        )
+
+    def email_options(self) -> EmailOptions:
+        return NO_REPLY
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "support_case_organization_new_message"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -795,6 +833,14 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             category=NotificationCategory.developers,
             audience=None,
             default_channels=INBOX_AND_EMAIL,
+        ),
+        NotificationDefinition(
+            type=NotificationType.support_case_organization_new_message,
+            payload=SupportCaseOrganizationNewMessageNotificationPayload,
+            category=NotificationCategory.account,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
         ),
     )
 }

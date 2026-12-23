@@ -6,11 +6,6 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import joinedload
 
 from polar.config import settings
-from polar.email.schemas import (
-    SupportCaseOrganizationNewMessageEmail,
-    SupportCaseOrganizationNewMessageProps,
-)
-from polar.email.sender import enqueue_email_template
 from polar.exceptions import PolarTaskError
 from polar.file.s3 import S3_SERVICES
 from polar.kit.utils import utc_now
@@ -22,6 +17,10 @@ from polar.models.support_case import (
     SupportCaseMessageAuthorKind,
     SupportCaseType,
 )
+from polar.notifications.notification import (
+    SupportCaseOrganizationNewMessageNotificationPayload,
+)
+from polar.notifications.service import notifications as notifications_service
 from polar.observability.task_logging import LoggableField
 from polar.postgres import AsyncSession
 from polar.support_case.pdf import is_mergeable, merge_attachments
@@ -31,9 +30,6 @@ from polar.support_case.repository import (
     SupportCaseRepository,
 )
 from polar.support_case.service import support_case as support_case_service
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
-)
 from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 
@@ -74,14 +70,12 @@ def _case_dashboard_path(case: SupportCase, organization: Organization) -> str:
 async def notify_organization_of_new_message(
     message_id: Annotated[UUID, LoggableField],
 ) -> None:
-    """Email an organization's members when a new staff message is posted on
+    """Notify an organization's members when a new staff message is posted on
     their case — a reply or a decision (a decision is just another message).
-    Polar staff work the case in the backoffice and are never emailed.
+    Polar staff work the case in the backoffice and are never notified.
 
-    Merchant participation is org-level, so all members are notified. Direct
-    email (bypassing the legacy notification system); discoverable via
-    ``enqueue_email_template``. Runs after the request commits, so a rolled-back message
-    never emails.
+    Merchant participation is org-level, so all members are notified. Runs after
+    the request commits, so a rolled-back message never notifies.
     """
     session = SQLAlchemyMiddleware.get()
     message = await SupportCaseMessageRepository.from_session(session).get_by_id(
@@ -93,38 +87,27 @@ async def notify_organization_of_new_message(
     if message.author_kind != SupportCaseMessageAuthorKind.platform:
         return
 
-    case = await SupportCaseRepository.from_session(session).get_by_id(message.case_id)
+    case = await SupportCaseRepository.from_session(session).get_by_id(
+        message.case_id, options=(joinedload(SupportCase.organization),)
+    )
     if case is None:
         return
-    members = await user_organization_service.list_by_org(session, case.organization_id)
-    if not members:
-        return
-    organization = members[0].organization
-    recipients = [member.user.email for member in members]
-
-    case_label = _CASE_LABELS.get(case.type, "support case")
-    url = settings.generate_frontend_url(_case_dashboard_path(case, organization))
-    subject = f"Update on your {case_label} · {organization.display_name}"
-
-    for email in recipients:
-        enqueue_email_template(
-            SupportCaseOrganizationNewMessageEmail(
-                props=SupportCaseOrganizationNewMessageProps(
-                    email=email,
-                    organization_name=organization.display_name,
-                    case_label=case_label,
-                    url=url,
-                )
+    await notifications_service.notify(
+        session,
+        case.organization,
+        SupportCaseOrganizationNewMessageNotificationPayload(
+            case_id=str(case.id),
+            dispute_id=(
+                str(case.dispute_id) if isinstance(case, DisputeSupportCase) else None
             ),
-            to_email_addr=email,
-            subject=subject,
-            # Notification-only: send from noreply and drop the default
-            # support@ reply-to, so replies don't open a disconnected Plain
-            # thread. The footer tells recipients to respond on the case.
-            from_email_addr=f"noreply@{settings.EMAIL_FROM_DOMAIN}",
-            reply_to_name=None,
-            reply_to_email_addr=None,
-        )
+            organization_name=case.organization.display_name,
+            case_label=_CASE_LABELS.get(case.type, "support case"),
+            url=settings.generate_frontend_url(
+                _case_dashboard_path(case, case.organization)
+            ),
+        ),
+        dedup_key=str(message.id),
+    )
 
 
 def _read_attachment(service: FileServiceTypes, path: str) -> bytes:

@@ -56,15 +56,19 @@ class ExternalIDOutputMixin(BaseModel):
     ]
 
 
-def require_external_id(external_id: object) -> None:
-    """Reject a create without an external ID: a versioned catalog is keyed by it."""
-    if not isinstance(external_id, str):
+def require_external_id(create_schema: ExternalIDInputMixin) -> None:
+    """Reject a create without an external ID: a versioned catalog is keyed by it.
+    API versions without the field drop it from the dump."""
+    if "external_id" not in create_schema.model_dump(include={"external_id"}):
         raise PolarRequestValidationError(
             [
                 {
                     "type": "missing",
                     "loc": ("body", "external_id"),
-                    "msg": "An external ID is required when catalog versioning is enabled.",
+                    "msg": (
+                        "An external ID is required when catalog versioning is "
+                        f"enabled. Set it with API version {V2027_01} or later."
+                    ),
                     "input": None,
                 }
             ]

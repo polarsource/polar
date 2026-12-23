@@ -200,7 +200,7 @@ class BenefitService:
             raise DeclarativeConfigManaged()
         in_draft = not declarative_config and organization.is_catalog_versioning_enabled
         if in_draft:
-            require_external_id(create_schema.external_id)
+            require_external_id(create_schema)
             await CatalogRepository.from_session(session).lock(organization.id)
 
         if (
@@ -273,6 +273,10 @@ class BenefitService:
         with all_api_versions() if declarative_config else contextlib.nullcontext():
             properties_dict = create_schema.properties.model_dump(
                 mode="json", by_alias=True
+            )
+        if live is not None:
+            self._keep_omitted_properties(
+                live, create_schema.properties, properties_dict
             )
         properties = await benefit_strategy.validate_properties(
             auth_subject, organization, properties_dict
@@ -423,16 +427,7 @@ class BenefitService:
             benefit_strategy = get_benefit_strategy(benefit.type, session, redis)
             with all_api_versions() if declarative_config else contextlib.nullcontext():
                 properties = properties_update.model_dump(mode="json", by_alias=True)
-            if (
-                benefit.type == BenefitType.downloadables
-                and "archived" not in properties_update.model_fields_set
-            ):
-                properties["archived"] = benefit.properties.get("archived", {})
-            if (
-                benefit.type == BenefitType.meter_credit
-                and "prorate" not in properties_update.model_fields_set
-            ):
-                properties["prorate"] = benefit.properties.get("prorate", False)
+            self._keep_omitted_properties(benefit, properties_update, properties)
             update_dict["properties"] = await benefit_strategy.validate_properties(
                 auth_subject, benefit.organization, properties
             )
@@ -492,6 +487,22 @@ class BenefitService:
         )
 
         return benefit
+
+    def _keep_omitted_properties(
+        self, benefit: Benefit, sent: BaseModel, properties: dict[str, Any]
+    ) -> None:
+        """Keep the benefit's archived files and proration when a change to it
+        doesn't mention them."""
+        if (
+            benefit.type == BenefitType.downloadables
+            and "archived" not in sent.model_fields_set
+        ):
+            properties["archived"] = benefit.properties.get("archived", {})
+        if (
+            benefit.type == BenefitType.meter_credit
+            and "prorate" not in sent.model_fields_set
+        ):
+            properties["prorate"] = benefit.properties.get("prorate", False)
 
 
 benefit = BenefitService()

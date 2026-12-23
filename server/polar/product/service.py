@@ -420,7 +420,7 @@ class ProductService:
             raise DeclarativeConfigManaged()
         in_draft = not declarative_config and organization.is_catalog_versioning_enabled
         if in_draft:
-            require_external_id(create_schema.external_id)
+            require_external_id(create_schema)
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (

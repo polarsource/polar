@@ -14,6 +14,7 @@ from polar.models import (
     Catalog,
     Customer,
     Downloadable,
+    File,
     Member,
     Organization,
     Product,
@@ -1521,3 +1522,69 @@ class TestCatalogVersioning:
         )
         [draft] = [item for item in response.json()["items"] if not item["is_current"]]
         assert draft["benefits"] == []
+
+    async def test_omitted_archived_files_stay_archived(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        uploaded_logo_jpg: File,
+        user_organization: UserOrganization,
+    ) -> None:
+        file_id = str(uploaded_logo_jpg.id)
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.downloadables,
+            properties={"files": [file_id], "archived": {file_id: True}},
+        )
+        benefit.external_id = "files"
+        await save_fixture(benefit)
+
+        response = await client.post(
+            "/v1/benefits/",
+            json={**next_version_payload(benefit), "properties": {"files": [file_id]}},
+        )
+
+        assert response.status_code == 201
+        assert response.json()["properties"]["archived"] == {file_id: True}
+
+    @pytest.mark.parametrize(
+        ("path", "payload"),
+        [
+            (
+                "/v1/benefits/",
+                {"type": "custom", "description": "Support", "properties": {}},
+            ),
+            (
+                "/v1/products/",
+                {
+                    "name": "Pro",
+                    "recurring_interval": "month",
+                    "prices": [{"amount_type": "free"}],
+                },
+            ),
+        ],
+    )
+    async def test_api_version_without_external_id_rejected(
+        self,
+        path: str,
+        payload: dict[str, Any],
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            path,
+            headers={"Polar-Version": str(V2026_10)},
+            json={
+                **payload,
+                "external_id": "new",
+                "organization_id": str(organization.id),
+            },
+        )
+
+        assert response.status_code == 422
+        [error] = response.json()["detail"]
+        assert error["loc"] == ["body", "external_id"]
+        assert str(V2027_01) in error["msg"]

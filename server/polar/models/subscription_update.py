@@ -125,6 +125,12 @@ class SubscriptionUpdate(RecordModel):
             != self.subscription.recurring_interval_count
         )
 
+    def resets_cycle(self) -> bool:
+        return (
+            self.proration_behavior == SubscriptionProrationBehavior.reset
+            or self.is_interval_changed()
+        )
+
     def get_effective_proration_behavior(self) -> SubscriptionProrationBehavior:
         """Return how the update is billed: a billing-interval change resets the
         cycle, so outside a trial `prorate` is invoiced immediately."""

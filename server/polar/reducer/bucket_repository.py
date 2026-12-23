@@ -1,7 +1,7 @@
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, assert_never
 from uuid import UUID
@@ -15,6 +15,7 @@ from sqlalchemy import (
     ColumnElement,
     ColumnExpressionArgument,
     Integer,
+    Interval,
     Numeric,
     RowMapping,
     Select,
@@ -582,6 +583,38 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             (customer_id, external_customer_id)
             for customer_id, external_customer_id in result.all()
         ]
+
+    async def get_bucket_starts_with_events(
+        self,
+        reducer: Reducer,
+        start: datetime,
+        end: datetime,
+        customer_id: UUID | None,
+        external_customer_id: str | None,
+        *,
+        bucket_size: timedelta,
+    ) -> list[datetime]:
+        if start >= end:
+            return []
+        epoch = literal(
+            datetime(1970, 1, 1, tzinfo=UTC), type_=TIMESTAMP(timezone=True)
+        )
+        interval = literal(bucket_size, type_=Interval)
+        statement = union(
+            *(
+                select(
+                    func.date_bin(interval, model.timestamp, epoch).label(
+                        "bucket_start"
+                    )
+                ).where(
+                    *_event_clauses(model, reducer, start, end),
+                    _is_customer(model, customer_id, external_customer_id),
+                )
+                for model in (Event, StagedEvent)
+            )
+        )
+        result = await self.session.execute(statement)
+        return sorted(row[0] for row in result.all())
 
     def _latest_sealed_at_subquery(
         self,

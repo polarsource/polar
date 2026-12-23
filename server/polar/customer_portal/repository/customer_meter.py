@@ -1,9 +1,14 @@
 from uuid import UUID
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 
 from polar.auth.models import AuthSubject, Customer, Member
+from polar.customer_meter.repository import (
+    balance_expr,
+    consumed_units_expr,
+    credited_units_expr,
+)
 from polar.kit.repository import (
     RepositoryBase,
     RepositorySoftDeletionIDMixin,
@@ -64,6 +69,7 @@ class CustomerMeterRepository(
 
         return (
             self.get_base_statement()
+            .join(CustomerMeter.customer)
             .join(CustomerMeter.meter)
             .where(
                 CustomerMeter.customer_id == customer_id,
@@ -82,14 +88,14 @@ class CustomerMeterRepository(
             case CustomerCustomerMeterSortProperty.created_at:
                 return self.model.created_at
             case CustomerCustomerMeterSortProperty.modified_at:
-                return self.model.modified_at
+                return func.coalesce(self.model.modified_at, self.model.created_at)
             case CustomerCustomerMeterSortProperty.meter_id:
                 return self.model.meter_id
             case CustomerCustomerMeterSortProperty.meter_name:
                 return Meter.name
             case CustomerCustomerMeterSortProperty.consumed_units:
-                return self.model.consumed_units
+                return consumed_units_expr()
             case CustomerCustomerMeterSortProperty.credited_units:
-                return self.model.credited_units
+                return credited_units_expr()
             case CustomerCustomerMeterSortProperty.balance:
-                return self.model.balance
+                return balance_expr()

@@ -2175,7 +2175,7 @@ class TestGetReducerUnits:
         assert customer_meter not in session.dirty
 
     @pytest.mark.auth
-    async def test_reads_the_stored_units_when_redis_fails(
+    async def test_falls_back_to_postgres_when_redis_fails(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -2194,7 +2194,7 @@ class TestGetReducerUnits:
             session, redis, auth_subject, pagination=PaginationParams(1, 10)
         )
 
-        assert [result.consumed_units for result in results] == [Decimal(0)]
+        assert [result.consumed_units for result in results] == [Decimal(3)]
 
 
 @pytest.mark.anyio
@@ -2218,7 +2218,7 @@ class TestCustomerStateReducerUnits:
         assert raw_state is not None
         assert b'"consumed_units":0.0' in raw_state
 
-    async def test_reads_the_cached_units_when_redis_fails(
+    async def test_falls_back_to_postgres_when_redis_fails(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -2234,7 +2234,7 @@ class TestCustomerStateReducerUnits:
 
         state = await customer_service.get_state(session, redis, customer)
 
-        assert [meter.consumed_units for meter in state.active_meters] == [0]
+        assert [meter.consumed_units for meter in state.active_meters] == [3]
 
 
 class TestCreditBalance:

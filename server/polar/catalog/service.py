@@ -1246,7 +1246,7 @@ class CatalogService:
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         live_members = await self.get_members(session, organization, live)
-        before = (
+        current = (
             live_members
             if draft is None
             else await self.get_members(session, organization, draft)
@@ -1260,23 +1260,25 @@ class CatalogService:
                 key: member for key, member in members.items() if key not in dropped
             } | dict(added)
 
-        after = CatalogMembers(
-            products=apply(before.products, new.products, removed.products),
-            benefits=apply(before.benefits, new.benefits, removed.benefits),
-            meters=apply(before.meters, new.meters, removed.meters),
+        members = CatalogMembers(
+            products=apply(current.products, new.products, removed.products),
+            benefits=apply(current.benefits, new.benefits, removed.benefits),
+            meters=apply(current.meters, new.meters, removed.meters),
             custom_fields=apply(
-                before.custom_fields, new.custom_fields, removed.custom_fields
+                current.custom_fields, new.custom_fields, removed.custom_fields
             ),
         )
-        copies = await self._repoint_benefits(session, live_members, before, after)
-        removals = CatalogRemovals(
-            products=live_members.products.keys() - after.products.keys(),
-            benefits=live_members.benefits.keys() - after.benefits.keys(),
-            meters=live_members.meters.keys() - after.meters.keys(),
-            custom_fields=live_members.custom_fields.keys()
-            - after.custom_fields.keys(),
+        copies = await self._repoint_benefits(
+            session, live_members, before=current, after=members
         )
-        entries = _entries(after)
+        removals = CatalogRemovals(
+            products=live_members.products.keys() - members.products.keys(),
+            benefits=live_members.benefits.keys() - members.benefits.keys(),
+            meters=live_members.meters.keys() - members.meters.keys(),
+            custom_fields=live_members.custom_fields.keys()
+            - members.custom_fields.keys(),
+        )
+        entries = _entries(members)
         if entries == _entries(live_members) and not settings:
             if draft is not None:
                 await self.discard_draft(session, draft)
@@ -1286,7 +1288,7 @@ class CatalogService:
         )
         assert version_hash is not None
         await self.save_draft(
-            session, organization, live, after, version_hash, removals, settings
+            session, organization, live, members, version_hash, removals, settings
         )
         for product in copies:
             await webhook_service.send(

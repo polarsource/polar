@@ -369,11 +369,9 @@ class TestGetMyNotificationSettings:
         organization: Organization,
         user_organization: UserOrganization,
     ) -> None:
-        user_organization.notification_settings = {
-            "new_order": True,
-            "new_subscription": False,
-            "chargeback_prevention": True,
-            "subscription_renewal": False,
+        user_organization.notification_preferences = {
+            "types": {NotificationType.maintainer_new_paid_subscription: []},
+            "exclude_free_products": False,
         }
         await save_fixture(user_organization)
 
@@ -759,3 +757,105 @@ class TestUpdateMyNotificationPreferences:
         response = await client.get(url)
         channels = {type["type"]: type["channels"] for type in response.json()["types"]}
         assert channels[chargeback] == []
+
+
+@pytest.mark.anyio
+@pytest.mark.auth
+class TestNotificationSettingsAndPreferencesStayInStep:
+    async def test_settings_update_keeps_a_finer_choice_of_channels(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        base = f"/v1/users/me/organizations/{organization.id}"
+        sale = NotificationType.maintainer_new_product_sale
+        settings = {
+            "new_order": True,
+            "new_subscription": True,
+            "chargeback_prevention": True,
+            "subscription_renewal": False,
+        }
+
+        async def sale_channels_after(new_order: bool) -> list[str]:
+            await client.patch(
+                f"{base}/notification-settings",
+                json={"notification_settings": {**settings, "new_order": new_order}},
+            )
+            response = await client.get(f"{base}/notification-preferences")
+            return next(
+                type["channels"]
+                for type in response.json()["types"]
+                if type["type"] == sale
+            )
+
+        await client.patch(
+            f"{base}/notification-preferences", json={"types": {sale: ["inbox"]}}
+        )
+
+        assert await sale_channels_after(new_order=True) == ["inbox"]
+        assert await sale_channels_after(new_order=False) == []
+        assert await sale_channels_after(new_order=True) == ["email", "inbox", "push"]
+
+    async def test_app_settings_update_keeps_a_push_chosen_on_a_newer_type(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        base = f"/v1/users/me/organizations/{organization.id}"
+        app_headers = {"Polar-Version": "2027-01"}
+        every_channel = ["email", "inbox", "push"]
+        chosen = {
+            NotificationType.dispute_opened: every_channel,
+            NotificationType.chargeback_prevention_refund: every_channel,
+        }
+        await client.patch(f"{base}/notification-preferences", json={"types": chosen})
+        response = await client.get(
+            f"{base}/notification-settings", headers=app_headers
+        )
+        settings = response.json()["notification_settings"]
+
+        response = await client.patch(
+            f"{base}/notification-settings",
+            json={"notification_settings": {**settings, "new_order": False}},
+            headers=app_headers,
+        )
+
+        assert response.status_code == 200
+        assert await session.scalar(
+            select(UserOrganization.notification_preferences)
+        ) == {
+            "types": {**chosen, NotificationType.maintainer_new_product_sale: []},
+            "exclude_free_products": False,
+        }
+
+    async def test_preferences_update_writes_the_settings(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.patch(
+            f"/v1/users/me/organizations/{organization.id}/notification-preferences",
+            json={
+                "types": {
+                    NotificationType.maintainer_new_product_sale: [],
+                    NotificationType.maintainer_subscription_renewal: ["inbox"],
+                },
+                "exclude_free_products": True,
+            },
+        )
+
+        assert response.status_code == 200
+        assert await session.scalar(select(UserOrganization.notification_settings)) == {
+            "new_order": False,
+            "new_subscription": True,
+            "new_trial": True,
+            "chargeback_prevention": True,
+            "subscription_renewal": True,
+            "subscription_cancellation": False,
+            "exclude_free_products": True,
+        }

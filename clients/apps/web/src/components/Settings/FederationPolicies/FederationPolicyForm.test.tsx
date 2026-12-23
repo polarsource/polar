@@ -19,6 +19,14 @@ vi.mock('@/hooks', () => ({
 vi.mock('@/hooks/queries', () => ({
   useCreateFederationPolicy: () => ({ mutateAsync: create }),
   useUpdateFederationPolicy: () => ({}),
+  useListOrganizationMembers: () => ({
+    data: {
+      items: [
+        { user_id: 'user-id', email: 'me@acme.com', avatar_url: null },
+        { user_id: 'other-user', email: 'other@acme.com', avatar_url: null },
+      ],
+    },
+  }),
 }))
 vi.mock('@/components/SyntaxHighlighterShiki/SyntaxHighlighterClient', () => ({
   SyntaxHighlighterProvider: ({ children }: { children: React.ReactNode }) =>
@@ -37,9 +45,10 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   fireEvent.click(screen.getByText('Polar CLI'))
   expect(screen.getByLabelText('Issuer URL')).toHaveValue(CONFIG.BASE_URL)
   fireEvent.click(screen.getByText('Continue'))
-  expect(await screen.findByLabelText('Polar user ID')).toHaveValue('user-id')
-  expect(screen.getByLabelText('Audience')).toHaveValue(CONFIG.BASE_URL)
-  expect(screen.getByLabelText('Audience')).toHaveAttribute('readonly')
+  expect(await screen.findByLabelText('Team member')).toHaveTextContent(
+    'me@acme.com (you)',
+  )
+  expect(screen.queryByLabelText('Audience')).toBeNull()
   fireEvent.click(screen.getByText('Continue'))
   fireEvent.click(await screen.findByText('Catalog'))
   fireEvent.click(screen.getByRole('switch', { name: 'read products' }))
@@ -62,10 +71,13 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   expect(python).toHaveTextContent('environment="sandbox"')
 })
 
-it('preserves the CLI subject when another user edits the policy', () => {
+it.each([
+  ['other-user', 'other@acme.com'],
+  ['former-member', 'former-member'],
+])('keeps %s selected when another user edits the policy', (subject, label) => {
   const policy = {
     issuer: CONFIG.BASE_URL,
-    subject: 'other-user',
+    subject,
     audience: CONFIG.BASE_URL,
     scopes: ['products:read'],
   } as schemas['FederationPolicy']
@@ -76,7 +88,7 @@ it('preserves the CLI subject when another user edits the policy', () => {
       onDone={vi.fn()}
     />,
   )
-  expect(screen.getByLabelText('Polar user ID')).toHaveValue(policy.subject)
+  expect(screen.getByLabelText('Team member')).toHaveTextContent(label)
 })
 
 it('quotes a custom audience in both SDKs', () => {

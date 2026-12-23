@@ -94,9 +94,10 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     explainer:
       'Use your saved Polar CLI session to authenticate your app during local development.',
     issuer: CONFIG.BASE_URL,
-    subjectLabel: 'Polar user ID',
-    subjectPlaceholder: 'User ID from your CLI session',
-    subjectDescription: `Defaults to your Polar user ID. Run polar auth identity ${POLAR_CLI_FLAG} to check the subject of your CLI session.`,
+    subjectLabel: 'Team member',
+    subjectPlaceholder: 'Select a team member',
+    subjectDescription:
+      'Apps they run locally can call Polar using their CLI login.',
   },
   {
     value: 'custom',

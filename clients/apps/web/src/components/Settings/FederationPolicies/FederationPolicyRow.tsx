@@ -19,6 +19,7 @@ import {
 import { ConfirmModal } from '../../Modal/ConfirmModal'
 import { useModal } from '../../Modal/useModal'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
+import { useFederationPolicySubjectLabel } from './FederationPolicyMemberSelect'
 import { FederationPolicyModal } from './FederationPolicyModal'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
 import { formatScopeCount } from './federationPolicyScopes'
@@ -59,6 +60,11 @@ export const FederationPolicyRow = ({
   }
 
   const preset = getFederationPolicyPreset(policy.issuer)
+  const subjectLabel = useFederationPolicySubjectLabel(
+    organization.id,
+    preset,
+    policy.subject,
+  )
 
   return (
     <>
@@ -77,8 +83,13 @@ export const FederationPolicyRow = ({
             <FederationPolicyProviderIcon preset={preset} />
           </Box>
           <Box flexDirection="column" gap="xs" minWidth={0}>
-            <Text variant="title" monospace truncate title={policy.subject}>
-              {policy.subject}
+            <Text
+              variant="title"
+              monospace={subjectLabel === policy.subject}
+              truncate
+              title={policy.subject}
+            >
+              {subjectLabel}
             </Text>
             <Text variant="caption" color="muted" truncate>
               {preset.value === 'custom' ? policy.issuer : preset.label} ·{' '}

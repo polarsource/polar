@@ -25,10 +25,12 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
 export const FederationPolicyCreated = ({
   preset,
   policy,
+  subjectLabel,
   onDone,
 }: {
   preset: FederationPolicyPreset
   policy: schemas['FederationPolicy']
+  subjectLabel: string
   onDone: () => void
 }) => (
   <div className={STEP_REVEAL_CLASS_NAME}>
@@ -77,7 +79,7 @@ export const FederationPolicyCreated = ({
             value={preset.value === 'custom' ? policy.issuer : preset.label}
           />
         </Box>
-        <Fact label="Workload" value={policy.subject} />
+        <Fact label="Workload" value={subjectLabel} />
         <Fact label="Scopes" value={formatScopeCount(policy.scopes.length)} />
       </Box>
       <Box flexDirection="column" gap="s">

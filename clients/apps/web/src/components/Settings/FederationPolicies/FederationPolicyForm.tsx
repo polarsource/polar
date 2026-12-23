@@ -27,6 +27,10 @@ import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyCreated } from './FederationPolicyCreated'
+import {
+  FederationPolicyMemberSelect,
+  useFederationPolicySubjectLabel,
+} from './FederationPolicyMemberSelect'
 import { FederationPolicyProviderFields } from './FederationPolicyProviders'
 import { FederationPolicyScopePicker } from './FederationPolicyScopePicker'
 import { ALL_SCOPES } from './federationPolicyScopes'
@@ -73,6 +77,12 @@ export const FederationPolicyForm = ({
     name: ['issuer', 'subject', 'scopes'],
   })
 
+  const subjectLabel = useFederationPolicySubjectLabel(
+    organization.id,
+    preset,
+    subject,
+  )
+
   const createPolicy = useCreateFederationPolicy(organization.id)
   const updatePolicy = useUpdateFederationPolicy(
     organization.id,
@@ -118,6 +128,7 @@ export const FederationPolicyForm = ({
       <FederationPolicyCreated
         preset={preset}
         policy={created}
+        subjectLabel={subjectLabel}
         onDone={onDone}
       />
     )
@@ -159,11 +170,11 @@ export const FederationPolicyForm = ({
             title="Workload"
             question={
               isCLI
-                ? 'Which CLI user should Polar trust?'
+                ? 'Whose CLI login should Polar trust?'
                 : 'Which workload should Polar trust?'
             }
             hint="The identity your provider assigns to your workload"
-            summary={subject}
+            summary={subjectLabel}
             state={stateOf(1)}
             onChange={changeTo(1)}
           >
@@ -171,43 +182,56 @@ export const FederationPolicyForm = ({
               <FormField
                 control={control}
                 name="subject"
-                rules={{ required: 'Enter the workload to trust' }}
+                rules={{
+                  required: isCLI
+                    ? 'Select a team member'
+                    : 'Enter the workload to trust',
+                }}
                 render={({ field }) => (
                   <FormItem>
-                    <FederationPolicySubjectInput
-                      key={preset.value}
-                      preset={preset}
-                      value={field.value}
-                      onChange={field.onChange}
-                    />
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={control}
-                name="audience"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Audience</FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        placeholder={CONFIG.BASE_URL}
-                        readOnly={isCLI}
-                        autoComplete="off"
-                        spellCheck={false}
+                    {isCLI ? (
+                      <FederationPolicyMemberSelect
+                        organizationId={organization.id}
+                        preset={preset}
+                        value={field.value}
+                        onChange={field.onChange}
                       />
-                    </FormControl>
-                    <FormDescription>
-                      {isCLI
-                        ? 'The Polar CLI always uses the Polar API URL.'
-                        : 'Request your ID tokens for this audience. Leave it empty to use the Polar API URL.'}
-                    </FormDescription>
+                    ) : (
+                      <FederationPolicySubjectInput
+                        key={preset.value}
+                        preset={preset}
+                        value={field.value}
+                        onChange={field.onChange}
+                      />
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
               />
+              {!isCLI && (
+                <FormField
+                  control={control}
+                  name="audience"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Audience</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder={CONFIG.BASE_URL}
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        Request your ID tokens for this audience. Leave it empty
+                        to use the Polar API URL.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
               <FederationPolicyStepAction>Continue</FederationPolicyStepAction>
             </Box>
           </FederationPolicyStep>

@@ -173,7 +173,8 @@ class TestListInbox:
                     "read_at": None,
                     "type": "MaintainerNewProductSaleNotification",
                     "category": "sales",
-                    "title": "You've made a new sale ($5.00)!",
+                    "title": "Jane Doe purchased",
+                    "subtitle": "My Awesome Digital Product · $5.00",
                     "organization": {
                         "id": str(organization.id),
                         "name": organization.name,

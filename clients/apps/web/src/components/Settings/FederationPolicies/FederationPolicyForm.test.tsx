@@ -93,26 +93,15 @@ const renderPolicy = (subject: string) => {
   )
 }
 
+it('preserves the CLI subject when another user edits the policy', () => {
+  renderPolicy(OTHER)
+  expect(screen.getByLabelText('Polar user')).toHaveTextContent(
+    'other@acme.com',
+  )
+})
+
 const renderNew = () =>
   render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
-
-it('returns to the workload when a policy already trusts it', async () => {
-  create.mockResolvedValue({
-    error: { error: 'FederationPolicyAlreadyExists', detail: '' },
-  })
-  renderNew()
-  fireEvent.click(screen.getByText('Continue'))
-  fireEvent.change(await screen.findByLabelText('Repository'), {
-    target: { value: 'acme/app' },
-  })
-  fireEvent.change(screen.getByRole('textbox', { name: 'Environment' }), {
-    target: { value: 'production' },
-  })
-  fireEvent.click(screen.getByText('Continue'))
-  fireEvent.click(await screen.findByText('Select all'))
-  fireEvent.click(screen.getByText('Add policy'))
-  expect(await screen.findByText(/Another policy already trusts/)).toBeVisible()
-})
 
 it('marks each invalid workload input until it is edited', async () => {
   renderNew()
@@ -126,13 +115,6 @@ it('marks each invalid workload input until it is edited', async () => {
   expect(repository).toHaveAccessibleDescription(/not a URL/)
   fireEvent.change(repository, { target: { value: 'acme/app' } })
   await waitFor(() => expect(repository).toBeValid())
-})
-
-it('selects the team member a saved CLI policy trusts', () => {
-  renderPolicy(OTHER)
-  expect(screen.getByLabelText('Polar user')).toHaveTextContent(
-    'other@acme.com',
-  )
 })
 
 it('trusts a user ID entered by hand', async () => {

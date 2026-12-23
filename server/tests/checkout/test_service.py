@@ -3783,6 +3783,13 @@ class TestUpdate:
                 ),
             )
 
+    @pytest.mark.parametrize(
+        ("prior_email", "current_email"),
+        [
+            ("customer@example.com", "customer@example.com"),
+            ("first.last+old@googlemail.com", "firstlast@gmail.com"),
+        ],
+    )
     async def test_discount_code_per_customer_limit_reached(
         self,
         save_fixture: SaveFixture,
@@ -3790,18 +3797,20 @@ class TestUpdate:
         organization: Organization,
         product: Product,
         checkout_one_time_fixed: Checkout,
+        prior_email: str,
+        current_email: str,
     ) -> None:
         discount = await create_discount(
             save_fixture,
             type=DiscountType.percentage,
-            basis_points=1000,
+            basis_points=10_000,
             duration=DiscountDuration.once,
             organization=organization,
             code="LIMITEDPERCUSTOMER",
             max_redemptions_per_customer=1,
         )
         prior_customer = await create_customer(
-            save_fixture, organization=organization, email="customer@example.com"
+            save_fixture, organization=organization, email=prior_email
         )
         prior_checkout = await create_checkout(
             save_fixture,
@@ -3809,7 +3818,7 @@ class TestUpdate:
             customer=prior_customer,
             discount=discount,
         )
-        prior_checkout.customer_email = "customer@example.com"
+        prior_checkout.customer_email = prior_email
         await save_fixture(prior_checkout)
         await create_discount_redemption(
             save_fixture, discount=discount, checkout=prior_checkout
@@ -3821,7 +3830,7 @@ class TestUpdate:
                 checkout_one_time_fixed,
                 CheckoutUpdatePublic(
                     discount_code=discount.code,
-                    customer_email="customer@example.com",
+                    customer_email=current_email,
                 ),
             )
 

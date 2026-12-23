@@ -2,7 +2,7 @@ import { Redis } from "ioredis";
 import { expect, it, vi } from "vitest";
 
 import { ClientBase } from "../../base";
-import { startRedisServer } from "../../outpost/testing";
+import { failOver, startRedisServer } from "../../outpost/testing";
 import { createIngest } from "../event";
 import type { EventInput } from "../event";
 import type { EventQueue } from "./index";
@@ -85,6 +85,23 @@ it("queues an event on a connection Redis closed while the instance slept", asyn
     await queue.close();
     redis.disconnect();
     await server.stop();
+  }
+});
+
+it("queues an event on the new primary after a failover", async () => {
+  const [server, promoted] = await Promise.all([startRedisServer(), startRedisServer()]);
+  const primary = new Redis(promoted.socket);
+  const queue = new RedisEventQueue(server.socket, { stream: "test:queue" });
+  try {
+    await queue.start({ ingest: vi.fn().mockResolvedValue(undefined) });
+    await primary.ping();
+    await failOver(server, promoted);
+    await queue.enqueue({ name: "call", external_customer_id: "alice", external_id: "event-0" });
+    expect(await primary.xlen("test:queue")).toBe(1);
+  } finally {
+    await queue.close();
+    primary.disconnect();
+    await Promise.all([server.stop(), promoted.stop()]);
   }
 });
 

@@ -38,7 +38,7 @@ import {
 import { consumedUnits, decodeState } from "./state";
 import stateWebhooks from "./state_webhooks.json";
 import { SAMPLE_RATE_ATTRIBUTE } from "./telemetry";
-import { startRedisServer, type RedisServer } from "./testing";
+import { failOver, startRedisServer, type RedisServer } from "./testing";
 
 const { exported, metrics } = vi.hoisted(() => ({
   exported: [] as ReadableSpan[],
@@ -1170,6 +1170,27 @@ it("changes nothing for an older snapshot or one already applied", async () => {
   expect(await applySnapshot("external:alice:tokens", bucket, 3, 2, 8, 3, 5)).toEqual([]);
   expect(await redis.hmget(key, "cold:sum", "snapshot_version")).toEqual(["8", "3"]);
   expect(await applySnapshot("external:alice:tokens", bucket, 4, 3, 9, 3, 5)).not.toEqual([]);
+});
+
+it.each([
+  [
+    "a write",
+    (outpost: Outpost) => expect(ingest(outpost, 3)).rejects.toThrow(UnavailableRedisError),
+  ],
+  ["a pull", (outpost: Outpost) => outpost["pull"]()],
+])("follows a failover %s runs into", async (_, runInto) => {
+  const [demoted, promoted] = await Promise.all([startRedisServer(), startRedisServer()]);
+  const outpost = new Outpost(demoted.socket, { client: core, snapshotTimeout: 100 });
+  outposts.push(outpost);
+  try {
+    await outpost.start();
+    await failOver(demoted, promoted);
+    await runInto(outpost);
+    await vi.waitFor(() => ingest(outpost, 3), { timeout: 2_000 });
+  } finally {
+    await outpost.close();
+    await Promise.all([demoted.stop(), promoted.stop()]);
+  }
 });
 
 it("reads again once Redis reconnects", async () => {

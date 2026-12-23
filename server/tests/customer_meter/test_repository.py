@@ -134,3 +134,20 @@ class TestGetUnactivatedMeters:
         meters = await repository.get_unactivated_meters({customer.id})
 
         assert meters == [live]
+
+
+@pytest.mark.anyio
+class TestEnsureExists:
+    async def test_creates_when_missing_and_is_idempotent(
+        self, session: AsyncSession, customer: Customer, meter: Meter
+    ) -> None:
+        repository = CustomerMeterRepository.from_session(session)
+
+        await repository.ensure_exists(customer.id, meter.id)
+        first = await repository.get_by_customer_and_meter(customer.id, meter.id)
+        assert first is not None
+
+        await repository.ensure_exists(customer.id, meter.id)
+        second = await repository.get_by_customer_and_meter(customer.id, meter.id)
+        assert second is not None
+        assert second.id == first.id

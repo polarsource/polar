@@ -8,15 +8,18 @@ import {
 } from '../components/foundation'
 import { organization, product } from '../preview'
 import type { schemas } from '../types'
+import { formatSubscriptionCharge } from '../utils/formatters'
 
 export function SubscriptionTrialConversionReminder({
   email,
   organization,
   product,
+  subscription,
   url,
   conversion_date,
   previous_billing_provider,
 }: schemas['SubscriptionTrialConversionReminderProps']) {
+  const charge = formatSubscriptionCharge(subscription)
   return (
     <WrapperOrganization
       organization={organization}
@@ -31,7 +34,17 @@ export function SubscriptionTrialConversionReminder({
         <Text as="span" weight="medium">
           {conversion_date}
         </Text>{' '}
-        and your subscription will convert to a paid plan.
+        and your subscription will convert to a paid plan
+        {charge && (
+          <>
+            {' '}
+            at{' '}
+            <Text as="span" weight="medium">
+              {charge}
+            </Text>
+          </>
+        )}
+        .
       </Intro>
       {previous_billing_provider && (
         <BillingMigrationNotice
@@ -56,6 +69,13 @@ SubscriptionTrialConversionReminder.PreviewProps = {
   subscription: {
     id: '12345',
     status: 'trialing',
+    amount: 2000,
+    currency: 'usd',
+    recurring_interval: 'month',
+    recurring_interval_count: 1,
+    current_period_end: '2026-04-15T10:30:00Z',
+    trial_end: '2026-03-17T10:30:00Z',
+    tax_behavior: 'exclusive',
   },
   conversion_date: 'March 17, 2026',
   previous_billing_provider: 'Stripe',

@@ -205,7 +205,7 @@ export class PolarEventClient<MeterSelector extends Record<string, string | unde
   }
 
   /**
-   * Apply a webhook event Polar sent, already checked with `validateEvent`, to Outpost: a
+   * Apply a webhook event Polar sent, already checked with `validateWebhook`, to Outpost: a
    * `customer.state_changed` updates the customer's benefits before the next pull.
    *
    * Without Outpost, or while Redis is out of reach, it does nothing: the pull catches up.

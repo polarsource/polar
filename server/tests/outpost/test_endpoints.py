@@ -2284,6 +2284,387 @@ class TestRequests:
 
         assert response.status_code == 422
 
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_get_cold_usage_out_of_order_sync_skips_earlier_unsynced_bucket(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=15)
+        b1 = b0 + timedelta(minutes=5)
+        b2 = b1 + timedelta(minutes=5)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b0",
+            timestamp=b0 + timedelta(seconds=10),
+            ingested_at=b0 + timedelta(seconds=10),
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b1",
+            timestamp=b1 + timedelta(seconds=10),
+            ingested_at=b1 + timedelta(seconds=10),
+        )
+        await reducer_service.sync_bucket(session, reducer.id, b1, None, "alice")
+        await session.flush()
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b2)
+        assert external["count"] == 2
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_sync_bucket_catches_up_earlier_staged_event(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=15)
+        b1 = b0 + timedelta(minutes=5)
+        b2 = b1 + timedelta(minutes=5)
+        await save_fixture(
+            StagedEvent(
+                organization_id=organization.id,
+                name=METER_TEST_EVENT,
+                source=EventSource.user,
+                timestamp=b0 + timedelta(seconds=10),
+                ingested_at=b0 + timedelta(seconds=10),
+                external_customer_id="alice",
+                external_id="staged-b0",
+                user_metadata={},
+            )
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b1",
+            timestamp=b1 + timedelta(seconds=10),
+            ingested_at=b1 + timedelta(seconds=10),
+        )
+        await reducer_service.sync_bucket(session, reducer.id, b1, None, "alice")
+        await session.flush()
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b2)
+        assert external["count"] == 2
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_sync_bucket_ignores_other_reducer_earlier_events(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        from polar.meter.filter import (
+            Filter,
+            FilterClause,
+            FilterConjunction,
+            FilterOperator,
+        )
+
+        other_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            id=uuid.uuid4(),
+            name="Other Meter",
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="name",
+                        operator=FilterOperator.eq,
+                        value="other_event",
+                    )
+                ],
+            ),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        await create_reducer(
+            save_fixture, organization=organization, meters=[other_meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=15)
+        b1 = b0 + timedelta(minutes=5)
+        b2 = b1 + timedelta(minutes=5)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="other-b0",
+            name="other_event",
+            timestamp=b0 + timedelta(seconds=10),
+            ingested_at=b0 + timedelta(seconds=10),
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b1",
+            timestamp=b1 + timedelta(seconds=10),
+            ingested_at=b1 + timedelta(seconds=10),
+        )
+        await reducer_service.sync_bucket(session, reducer.id, b1, None, "alice")
+        await session.flush()
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b2)
+        assert external["count"] == 1
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_sync_bucket_catches_up_unsynced_split_bucket_half(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=15)
+        split_at = b0 + timedelta(minutes=2)
+        b1 = b0 + timedelta(minutes=5)
+        b2 = b1 + timedelta(minutes=5)
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                external_customer_id="alice",
+                bucket_start=b0,
+                bucket_end=split_at,
+                count=0,
+                sum=Decimal(0),
+                sealed_at=split_at,
+                synced_at=split_at,
+            )
+        )
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                external_customer_id="alice",
+                bucket_start=split_at,
+                bucket_end=b1,
+                count=0,
+                sum=Decimal(0),
+                synced_at=None,
+            )
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b0-second-half",
+            timestamp=split_at + timedelta(seconds=10),
+            ingested_at=split_at + timedelta(seconds=10),
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b1",
+            timestamp=b1 + timedelta(seconds=10),
+            ingested_at=b1 + timedelta(seconds=10),
+        )
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b0)
+        assert external["count"] == 0
+
+        await reducer_service.sync_bucket(session, reducer.id, b1, None, "alice")
+        await session.flush()
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b2)
+        assert external["count"] == 2
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_late_event_in_empty_earlier_bucket_keeps_cold_until_monotonic(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=15)
+        b1 = b0 + timedelta(minutes=5)
+        b2 = b1 + timedelta(minutes=5)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b1",
+            timestamp=b1 + timedelta(seconds=10),
+            ingested_at=b1 + timedelta(seconds=10),
+        )
+        await reducer_service.sync_bucket(session, reducer.id, b1, None, "alice")
+        await session.flush()
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b2)
+        assert external["count"] == 1
+
+        await save_fixture(
+            ReducerBucket(
+                organization=organization,
+                reducer=reducer,
+                external_customer_id="alice",
+                bucket_start=b0,
+                bucket_end=b1,
+                count=1,
+                sum=Decimal(1),
+                min=Decimal(1),
+                max=Decimal(1),
+                synced_at=None,
+            )
+        )
+
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b2)
+        assert external["count"] == 2
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_sync_bucket_steady_state_skips_catchup(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+        mocker: MockerFixture,
+    ) -> None:
+        from polar.reducer.bucket_repository import ReducerBucketRepository
+
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=15)
+        b1 = b0 + timedelta(minutes=5)
+        b2 = b1 + timedelta(minutes=5)
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b0",
+            timestamp=b0 + timedelta(seconds=10),
+            ingested_at=b0 + timedelta(seconds=10),
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            external_customer_id="alice",
+            external_id="evt-b1",
+            timestamp=b1 + timedelta(seconds=10),
+            ingested_at=b1 + timedelta(seconds=10),
+        )
+        await reducer_service.sync_bucket(session, reducer.id, b0, None, "alice")
+        await session.flush()
+
+        spy = mocker.spy(ReducerBucketRepository, "get_bucket_starts_with_events")
+        await reducer_service.sync_bucket(session, reducer.id, b1, None, "alice")
+        await session.flush()
+
+        spy.assert_not_called()
+        response = await client.post(
+            "/v1/outpost/meter-usage",
+            json={
+                "identities": [
+                    {"reducer_id": str(reducer.id), "external_customer_id": "alice"}
+                ]
+            },
+        )
+        assert response.status_code == 200
+        [external] = response.json()
+        assert external["cold_until"] == to_epoch_microseconds(b2)
+        assert external["count"] == 2
+
 
 def _export_request(**attributes: str) -> ExportTraceServiceRequest:
     request = ExportTraceServiceRequest()

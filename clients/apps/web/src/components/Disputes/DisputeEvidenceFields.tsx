@@ -8,7 +8,7 @@ import {
   HIGH_IMPACT_MESSAGES_REASONS,
 } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
-import { Textarea } from '@polar-sh/orbit/ui/textarea'
+import { TextArea } from '@polar-sh/orbit'
 import { DisputeEvidenceUpload } from './DisputeEvidenceUpload'
 import {
   DisputeFormAccordionItem,
@@ -115,7 +115,7 @@ export const DisputeEvidenceFields = ({
                 }
               />
             ) : (
-              <Textarea
+              <TextArea
                 aria-label={copy[field]?.title}
                 value={values[field]?.text ?? ''}
                 onChange={(event) =>

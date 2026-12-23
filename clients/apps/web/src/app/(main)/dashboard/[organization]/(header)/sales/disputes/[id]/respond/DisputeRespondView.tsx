@@ -22,9 +22,8 @@ import { toast } from '@/components/Toast/use-toast'
 import { useReplyToSupportCase } from '@/hooks/queries/org'
 import { useOrder } from '@/hooks/queries/orders'
 import { schemas } from '@polar-sh/client'
-import { Button, Input, Text } from '@polar-sh/orbit'
+import { Button, Input, Text, TextArea } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { Textarea } from '@polar-sh/orbit/ui/textarea'
 import { Accordion } from '@polar-sh/ui/components/ui/accordion'
 import { Label } from '@polar-sh/ui/components/ui/label'
 import {
@@ -163,7 +162,7 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
                 label="Explain your case"
                 description="Describe what happened and why the customer's claim is incorrect. Include dates and specifics."
               >
-                <Textarea
+                <TextArea
                   value={explanation}
                   onChange={(event) => setExplanation(event.target.value)}
                   placeholder="Describe what happened…"

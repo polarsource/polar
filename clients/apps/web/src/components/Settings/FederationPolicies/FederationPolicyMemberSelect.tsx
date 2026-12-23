@@ -129,10 +129,7 @@ export const FederationPolicyMemberSelect = ({
             </SelectContent>
           </Select>
         </Box>
-        <Box flexDirection="column" gap="xs">
-          <Text color="muted">{preset.subjectDescription}</Text>
-          {value && !isOtherUser && <Text color="muted">User ID: {value}</Text>}
-        </Box>
+        <Text color="muted">{preset.subjectDescription}</Text>
       </Box>
       {isOtherUser && (
         <LabeledInput

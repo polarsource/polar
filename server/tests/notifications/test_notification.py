@@ -8,7 +8,12 @@ from polar.notifications.notification import (
     NotificationDefinition,
     NotificationType,
 )
-from tests.notifications.payloads import ALL_PAYLOADS, DISPUTE_PAYLOADS, PAYLOADS
+from tests.notifications.payloads import (
+    ALL_PAYLOADS,
+    DISPUTE_PAYLOADS,
+    LEAKED_TOKEN_PAYLOADS,
+    PAYLOADS,
+)
 
 
 def test_every_type_has_one_definition_and_payload_class() -> None:
@@ -27,7 +32,7 @@ async def test_email_template_renders(definition: NotificationDefinition) -> Non
 
 
 @pytest.mark.parametrize("role", OrganizationRole)
-@pytest.mark.parametrize("type", PAYLOADS)
+@pytest.mark.parametrize("type", [*PAYLOADS, *LEAKED_TOKEN_PAYLOADS])
 def test_audience_keeps_every_role_notified_today(
     type: NotificationType, role: OrganizationRole
 ) -> None:
@@ -67,6 +72,8 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.dispute_response_reminder: "dispute",
         NotificationType.dispute_status_changed: "dispute",
         NotificationType.chargeback_prevention_refund: "order",
+        NotificationType.organization_access_token_leaked: None,
+        NotificationType.oauth2_leaked_token: None,
     }
 
 
@@ -90,6 +97,21 @@ def test_dispute_inbox_title_and_subtitle() -> None:
             "Chargeback prevented",
             "$12.50 · Order ACME-0001",
         ),
+    }
+
+
+def test_leaked_token_inbox_title_and_subtitle() -> None:
+    texts = {
+        type: (payload.title(), payload.subtitle())
+        for type, payload in LEAKED_TOKEN_PAYLOADS.items()
+    }
+
+    assert texts == {
+        NotificationType.organization_access_token_leaked: (
+            "Organization access token leaked",
+            "Production",
+        ),
+        NotificationType.oauth2_leaked_token: ("OAuth token leaked", "Acme CLI"),
     }
 
 

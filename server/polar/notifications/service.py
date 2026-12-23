@@ -25,6 +25,7 @@ from polar.worker import enqueue_job
 
 from .notification import (
     ALL_CHANNELS,
+    INBOX_AND_EMAIL,
     NOTIFICATIONS,
     NOTIFICATIONS_BY_PAYLOAD,
     NotificationCategory,
@@ -66,6 +67,9 @@ def _legacy_channels(
             enabled = settings.get("new_trial", settings.get("new_subscription", False))
         case NotificationType.maintainer_subscription_cancellation:
             enabled = settings.get("subscription_cancellation", False)
+        case NotificationType.chargeback_prevention_refund:
+            enabled = settings.get("chargeback_prevention", False)
+            return INBOX_AND_EMAIL if enabled else frozenset()
         case _:
             return None
     return ALL_CHANNELS if enabled else frozenset()
@@ -308,10 +312,11 @@ class NotificationsService:
             member, channels = recipients[user_id]
             if NotificationChannel.email in channels:
                 enqueue_email_template(
-                    payload.to_email(),
+                    payload.to_email(member.user.email),
                     to_email_addr=member.user.email,
                     subject=payload.subject(),
                     deduplication_key=event.dedup_key,
+                    **payload.email_options(),
                 )
                 emails += 1
         for user_id, notification_id in rows.items():

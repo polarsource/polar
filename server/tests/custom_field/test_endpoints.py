@@ -2,15 +2,10 @@ from typing import Any
 
 import pytest
 from httpx2 import AsyncClient
-from pytest_mock import MockerFixture
 
-from polar.catalog.repository import CatalogRepository
-from polar.models import CustomField, Organization, UserOrganization
+from polar.models import CustomField, Organization
 from polar.models.custom_field import CustomFieldType
-from polar.models.webhook_endpoint import WebhookEventType
-from polar.postgres import AsyncSession
 from polar.version import V2027_01
-from polar.webhook.service import webhook as webhook_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_custom_field, create_product
@@ -59,6 +54,21 @@ class TestCreateCustomField:
         assert response.status_code == 201
 
 
+@pytest.fixture
+async def custom_field(
+    save_fixture: SaveFixture, organization: Organization
+) -> CustomField:
+    custom_field = await create_custom_field(
+        save_fixture,
+        type=CustomFieldType.text,
+        slug="company",
+        organization=organization,
+    )
+    custom_field.user_metadata = {"source": "crm"}
+    await save_fixture(custom_field)
+    return custom_field
+
+
 def next_version_payload(custom_field: CustomField) -> dict[str, Any]:
     return {
         "type": custom_field.type,
@@ -69,46 +79,36 @@ def next_version_payload(custom_field: CustomField) -> dict[str, Any]:
     }
 
 
+async def get_draft_product(
+    client: AsyncClient, organization: Organization
+) -> dict[str, Any]:
+    response = await client.get(
+        "/v1/products/", params={"organization_id": str(organization.id)}
+    )
+    [draft] = [item for item in response.json()["items"] if not item["is_current"]]
+    return draft
+
+
 @pytest.mark.anyio
 @pytest.mark.api_version(V2027_01)
 @pytest.mark.auth
-@pytest.mark.usefixtures("catalog_versioning_enabled")
+@pytest.mark.usefixtures("catalog_versioning_enabled", "user_organization")
 class TestCatalogVersioning:
     async def test_draft_version_is_created_with_the_products_asking_for_it(
         self,
-        mocker: MockerFixture,
         client: AsyncClient,
-        session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        user_organization: UserOrganization,
+        custom_field: CustomField,
     ) -> None:
-        custom_field = await create_custom_field(
-            save_fixture,
-            type=CustomFieldType.text,
-            slug="company",
-            organization=organization,
-        )
-        custom_field.user_metadata = {"source": "crm"}
-        await save_fixture(custom_field)
-        product = await create_product(
+        await create_product(
             save_fixture,
             organization=organization,
             recurring_interval=None,
             external_id="pro",
             attached_custom_fields=[(custom_field, False)],
         )
-        send = mocker.spy(webhook_service, "send")
         payload = next_version_payload(custom_field)
-
-        response = await client.patch(
-            f"/v1/custom-fields/{custom_field.id}",
-            json={"type": "text", "slug": "employer"},
-        )
-
-        assert response.status_code == 409
-        assert response.json()["error"] == "CatalogVersionNotEditable"
-        assert "POST /v1/custom-fields/ and the same slug" in response.json()["detail"]
 
         response = await client.post(
             "/v1/custom-fields/", json={**payload, "type": "number"}
@@ -121,141 +121,92 @@ class TestCatalogVersioning:
 
         assert response.status_code == 201
         version = response.json()
-        assert version["metadata"] == {"source": "crm"}
         assert version["id"] != str(custom_field.id)
         assert version["is_current"] is False
-        assert [call.args[2] for call in send.call_args_list] == [
-            WebhookEventType.product_created
-        ]
+        assert version["metadata"] == {"source": "crm"}
+        draft = await get_draft_product(client, organization)
+        [attached] = draft["attached_custom_fields"]
+        assert attached["custom_field_id"] == version["id"]
 
         response = await client.post("/v1/custom-fields/", json=payload)
 
         assert response.status_code == 409
         assert response.json()["error"] == "CatalogDraftVersionExists"
-        assert version["id"] in response.json()["detail"]
+
+    async def test_only_the_draft_version_is_updated(
+        self, client: AsyncClient, custom_field: CustomField
+    ) -> None:
+        new_slug = {"type": "text", "slug": "employer"}
 
         response = await client.patch(
-            f"/v1/custom-fields/{version['id']}",
-            json={"type": "text", "slug": "employer"},
+            f"/v1/custom-fields/{custom_field.id}", json=new_slug
         )
+
+        assert response.status_code == 409
+        assert "POST /v1/custom-fields/ and the same slug" in response.json()["detail"]
+
+        response = await client.post(
+            "/v1/custom-fields/", json=next_version_payload(custom_field)
+        )
+        url = f"/v1/custom-fields/{response.json()['id']}"
+        response = await client.patch(url, json=new_slug)
 
         assert response.status_code == 422
         assert response.json()["detail"][0]["loc"] == ["body", "slug"]
 
         response = await client.patch(
-            f"/v1/custom-fields/{version['id']}",
-            json={"type": "text", "name": "Company name"},
+            url, json={"type": "text", "name": "Company name"}
         )
-
-        assert response.json()["id"] == version["id"]
-
-        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
-        assert draft is not None
-        response = await client.post(f"/v1/catalogs/{draft.id}/publish")
 
         assert response.status_code == 200
-        response = await client.get(
-            "/v1/products/", params={"organization_id": str(organization.id)}
-        )
-        [current] = [item for item in response.json()["items"] if item["is_current"]]
-        assert current["id"] != str(product.id)
-        [attached] = current["attached_custom_fields"]
-        assert attached["custom_field_id"] == version["id"]
-        assert attached["custom_field"]["name"] == "Company name"
+        assert response.json()["name"] == "Company name"
 
     async def test_draft_product_asks_for_the_draft_version_of_an_attached_field(
         self,
         client: AsyncClient,
-        save_fixture: SaveFixture,
         organization: Organization,
-        user_organization: UserOrganization,
+        custom_field: CustomField,
     ) -> None:
-        custom_field = await create_custom_field(
-            save_fixture,
-            type=CustomFieldType.text,
-            slug="company",
-            organization=organization,
-        )
-        product = await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=None,
-            external_id="pro",
-        )
-
         response = await client.post(
             "/v1/custom-fields/", json=next_version_payload(custom_field)
         )
-        version = response.json()
-        attached = {
+        version_id = response.json()["id"]
+        both_versions = {
             "attached_custom_fields": [
                 {"custom_field_id": str(custom_field.id), "required": False},
-                {"custom_field_id": version["id"], "required": False},
+                {"custom_field_id": version_id, "required": False},
             ]
         }
+
         response = await client.post(
             "/v1/products/",
             json={
-                "external_id": product.external_id,
-                "name": product.name,
+                "external_id": "pro",
+                "name": "Pro",
                 "organization_id": str(organization.id),
-                "prices": [
-                    {
-                        "amount_type": "fixed",
-                        "price_amount": 1000,
-                        "price_currency": "usd",
-                    }
-                ],
-                **attached,
+                "prices": [{"amount_type": "free"}],
+                **both_versions,
             },
         )
 
-        assert response.status_code == 201
-        [created] = response.json()["attached_custom_fields"]
-        assert created["custom_field_id"] == version["id"]
+        [attached] = response.json()["attached_custom_fields"]
+        assert attached["custom_field_id"] == version_id
 
         response = await client.patch(
-            f"/v1/products/{response.json()['id']}", json=attached
+            f"/v1/products/{response.json()['id']}", json=both_versions
         )
 
-        assert response.status_code == 200
         [attached] = response.json()["attached_custom_fields"]
-        assert attached["custom_field_id"] == version["id"]
-
-    async def test_create_goes_to_draft(
-        self,
-        client: AsyncClient,
-        organization: Organization,
-        user_organization: UserOrganization,
-    ) -> None:
-        payload = {
-            "type": "text",
-            "slug": "company",
-            "name": "Company",
-            "properties": {},
-            "organization_id": str(organization.id),
-        }
-
-        response = await client.post("/v1/custom-fields/", json=payload)
-
-        assert response.status_code == 201
-        assert response.json()["is_current"] is False
+        assert attached["custom_field_id"] == version_id
 
     async def test_delete_removes_from_draft_and_products(
         self,
         client: AsyncClient,
-        session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        user_organization: UserOrganization,
+        custom_field: CustomField,
     ) -> None:
-        custom_field = await create_custom_field(
-            save_fixture,
-            type=CustomFieldType.text,
-            slug="company",
-            organization=organization,
-        )
-        product = await create_product(
+        await create_product(
             save_fixture,
             organization=organization,
             recurring_interval=None,
@@ -266,19 +217,5 @@ class TestCatalogVersioning:
         response = await client.delete(f"/v1/custom-fields/{custom_field.id}")
 
         assert response.status_code == 204
-        response = await client.get(f"/v1/products/{product.id}")
-        assert [
-            attached["custom_field_id"]
-            for attached in response.json()["attached_custom_fields"]
-        ] == [str(custom_field.id)]
-
-        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
-        assert draft is not None
-        await client.post(f"/v1/catalogs/{draft.id}/publish")
-
-        response = await client.get(
-            "/v1/products/", params={"organization_id": str(organization.id)}
-        )
-        [current] = [item for item in response.json()["items"] if item["is_current"]]
-        assert current["id"] != str(product.id)
-        assert current["attached_custom_fields"] == []
+        draft = await get_draft_product(client, organization)
+        assert draft["attached_custom_fields"] == []

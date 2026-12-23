@@ -3,6 +3,7 @@ allowBuilds:
   sharp: true
 minimumReleaseAge: 1440
 overrides:
+  'domutils@>=1 <4.1.0': '^4.1.0'
   'js-yaml@>=4 <4.3.2': '^4.3.2'
   'tar@<8.0.2': '^8.0.2'
   'ws@>=8 <8.23.0': '^8.23.0'

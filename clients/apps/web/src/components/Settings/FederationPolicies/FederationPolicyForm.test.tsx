@@ -119,7 +119,7 @@ it('marks each invalid workload input until it is edited', async () => {
   fireEvent.click(screen.getByText('Continue'))
   const repository = await screen.findByLabelText('Repository')
   fireEvent.change(repository, {
-    target: { value: 'https://github.com/acme/app' },
+    target: { value: 'acme/app:bad' },
   })
   fireEvent.click(screen.getByText('Continue'))
   expect(await screen.findByText('Enter the environment')).toBeVisible()
@@ -157,9 +157,13 @@ it('builds the Vercel subject and keeps its team in sync with the issuer', async
     target: { value: 'https://oidc.vercel.com/https://oidc.vercel.com/acme' },
   })
   fireEvent.click(screen.getByText('Continue'))
-  fireEvent.change(await screen.findByLabelText('Project'), {
-    target: { value: 'storefront' },
-  })
+  const project = await screen.findByLabelText('Project')
+  fireEvent.change(project, { target: { value: 'store:front' } })
+  fireEvent.click(screen.getByText('Continue'))
+  expect(
+    await screen.findByText("The project can't contain a colon"),
+  ).toBeVisible()
+  fireEvent.change(project, { target: { value: 'storefront' } })
   fireEvent.click(screen.getByText('Continue'))
   expect(await screen.findByText('What can it access?')).toBeVisible()
   expect(

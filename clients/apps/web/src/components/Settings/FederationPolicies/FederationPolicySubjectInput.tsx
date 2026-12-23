@@ -124,7 +124,7 @@ export const FederationPolicySubjectInput = ({
   const path = parts.path.trim()
   const pathError = !path
     ? 'Enter the repository'
-    : preset.subjectPattern?.value.test(`repo:${path}`)
+    : !path.includes(':') && preset.subjectPattern?.value.test(`repo:${path}`)
       ? undefined
       : preset.subjectPattern?.message
   const repositoryError = error ? pathError : undefined

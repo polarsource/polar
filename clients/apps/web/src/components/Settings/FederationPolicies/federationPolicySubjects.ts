@@ -15,7 +15,7 @@ export interface SubjectParts {
 export const buildSubject = ({ path, kind, name }: SubjectParts) => {
   const repository = path.trim()
   const ref = name.trim()
-  if (!repository || !ref) return ''
+  if (!repository || repository.includes(':') || !ref) return ''
   return kind === 'environment'
     ? `repo:${repository}:environment:${ref}`
     : `repo:${repository}:ref:refs/heads/${ref}`
@@ -46,10 +46,11 @@ export const buildVercelSubject = ({
   team,
   project,
   environment,
-}: VercelSubjectParts) =>
-  project.trim() && environment.trim()
-    ? `owner:${team}:project:${project.trim()}:environment:${environment.trim()}`
-    : ''
+}: VercelSubjectParts) => {
+  const parts = [project.trim(), environment.trim()]
+  if (parts.some((part) => !part || part.includes(':'))) return ''
+  return `owner:${team}:project:${parts[0]}:environment:${parts[1]}`
+}
 
 export const parseVercelSubject = (
   subject: string,

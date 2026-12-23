@@ -14,6 +14,11 @@ import {
   parseVercelSubject,
 } from './federationPolicySubjects'
 
+const getPartError = (name: string, value: string) => {
+  if (!value.trim()) return `Enter the ${name}`
+  if (value.includes(':')) return `The ${name} can't contain a colon`
+}
+
 export const FederationPolicyVercelSubject = ({
   team,
   value,
@@ -36,10 +41,9 @@ export const FederationPolicyVercelSubject = ({
     onChange(buildVercelSubject({ ...merged, team }))
   }
 
-  const projectError =
-    error && !fields.project.trim() ? 'Enter the project' : undefined
+  const projectError = error && getPartError('project', fields.project)
   const environmentError =
-    error && !fields.environment.trim() ? 'Enter the environment' : undefined
+    error && getPartError('environment', fields.environment)
 
   return (
     <Box flexDirection="column" gap="l">

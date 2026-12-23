@@ -89,12 +89,12 @@ export const ALL_SCOPES = RESOURCES.flatMap((resource) =>
   [resource.read, resource.write].filter((scope): scope is Scope => !!scope),
 )
 
-const isRead = (scope: string) => scope.endsWith(':read')
-
 export const formatScopes = (scopes: string[]) => {
-  const readOnly = scopes.every(isRead)
+  const readOnly = scopes.every((scope) => scope.endsWith(':read'))
   const access = readOnly ? 'read ' : ''
-  const available = readOnly ? ALL_SCOPES.filter(isRead) : ALL_SCOPES
+  const available = readOnly
+    ? ALL_SCOPES.filter((scope) => scope.endsWith(':read'))
+    : ALL_SCOPES
   if (available.every((scope) => scopes.includes(scope))) {
     return `All ${access}scopes`
   }

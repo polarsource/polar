@@ -72,7 +72,7 @@ const Label = ({ children }: { children: string }) => (
 
 /** The moments where a billing check matters, each with what happens without real-time usage and what happens with Polar. The Polar column is raised so it reads as one answer down the page. */
 export const MomentsCompared = () => (
-  <div className="not-prose my-12 lg:-mx-32">
+  <div className="not-prose my-8 lg:-mx-32">
     <div className={`${ROW} max-md:hidden`}>
       <div className="pb-4" />
       <div className="pt-6 pb-4">

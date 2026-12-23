@@ -16,10 +16,7 @@ from polar.integrations.resend.service import resend as resend_service
 from polar.kit.utils import utc_now
 from polar.models import User, UserOrganization
 from polar.models.user import IdentityVerificationStatus
-from polar.models.user_organization import (
-    OrganizationNotificationSettings,
-    OrganizationRole,
-)
+from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncReadSession, AsyncSession, sql
 
 from .repository import UserOrganizationRepository
@@ -186,6 +183,8 @@ class UserOrganizationService:
         session: AsyncReadSession,
         user_id: UUID,
         organization_id: UUID,
+        *,
+        for_update: bool = False,
     ) -> UserOrganization | None:
         stmt = (
             sql.select(UserOrganization)
@@ -199,6 +198,8 @@ class UserOrganizationService:
                 joinedload(UserOrganization.organization),
             )
         )
+        if for_update:
+            stmt = stmt.with_for_update(of=UserOrganization)
 
         res = await session.execute(stmt)
         return res.scalars().unique().one_or_none()
@@ -459,25 +460,6 @@ class UserOrganizationService:
             stmt = stmt.order_by(UserOrganization.created_at.asc())
 
         return stmt
-
-    async def update_notification_settings(
-        self,
-        session: AsyncSession,
-        *,
-        user_id: UUID,
-        organization_id: UUID,
-        notification_settings: OrganizationNotificationSettings,
-    ) -> UserOrganization:
-        """Update the current user's notification settings for an organization."""
-        user_org = await self.get_by_user_and_org(session, user_id, organization_id)
-        if user_org is None:
-            raise UserNotMemberOfOrganization(user_id, organization_id)
-
-        user_org.notification_settings = {
-            **user_org.notification_settings,
-            **notification_settings,
-        }
-        return user_org
 
 
 user_organization = UserOrganizationService()

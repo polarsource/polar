@@ -41,9 +41,6 @@ from polar.user_organization.schemas import (
     UserOrganizationNotificationSettingsUpdate,
 )
 from polar.user_organization.service import (
-    UserNotMemberOfOrganization,
-)
-from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
 
@@ -125,6 +122,8 @@ async def _get_membership(
     session: AsyncReadSession,
     auth_subject: AuthSubject[User],
     organization_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> UserOrganization:
     if (
         auth_subject.organization_ids is not None
@@ -133,7 +132,7 @@ async def _get_membership(
         raise ResourceNotFound()
 
     user_org = await user_organization_service.get_by_user_and_org(
-        session, auth_subject.subject.id, organization_id
+        session, auth_subject.subject.id, organization_id, for_update=for_update
     )
     if user_org is None:
         raise ResourceNotFound()
@@ -157,22 +156,13 @@ async def update_authenticated_notification_settings(
     session: AsyncSession = Depends(get_db_session),
 ) -> UserOrganizationNotificationSettings:
     """Update the authenticated user's notification settings for an organization."""
-    if (
-        auth_subject.organization_ids is not None
-        and organization_id not in auth_subject.organization_ids
-    ):
-        raise ResourceNotFound()
-    try:
-        user_org = await user_organization_service.update_notification_settings(
-            session,
-            user_id=auth_subject.subject.id,
-            organization_id=organization_id,
-            notification_settings=body.notification_settings,
-        )
-    except UserNotMemberOfOrganization as exc:
-        raise ResourceNotFound() from exc
-
-    return UserOrganizationNotificationSettings.model_validate(user_org)
+    user_org = await _get_membership(
+        session, auth_subject, organization_id, for_update=True
+    )
+    notifications_service.update_legacy_settings(user_org, body.notification_settings)
+    return UserOrganizationNotificationSettings(
+        notification_settings=notifications_service.get_legacy_settings(user_org)
+    )
 
 
 @router.get(
@@ -191,19 +181,10 @@ async def get_authenticated_notification_settings(
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> UserOrganizationNotificationSettings:
     """Get the authenticated user's notification settings for an organization."""
-    if (
-        auth_subject.organization_ids is not None
-        and organization_id not in auth_subject.organization_ids
-    ):
-        raise ResourceNotFound()
-
-    user_org = await user_organization_service.get_by_user_and_org(
-        session, auth_subject.subject.id, organization_id
+    user_org = await _get_membership(session, auth_subject, organization_id)
+    return UserOrganizationNotificationSettings(
+        notification_settings=notifications_service.get_legacy_settings(user_org)
     )
-    if user_org is None:
-        raise ResourceNotFound()
-
-    return UserOrganizationNotificationSettings.model_validate(user_org)
 
 
 @router.get(
@@ -243,7 +224,9 @@ async def update_authenticated_notification_preferences(
     session: AsyncSession = Depends(get_db_session),
 ) -> UserOrganizationNotificationPreferences:
     """Update the authenticated user's notification preferences for an organization."""
-    user_org = await _get_membership(session, auth_subject, organization_id)
+    user_org = await _get_membership(
+        session, auth_subject, organization_id, for_update=True
+    )
     notifications_service.update_preferences(user_org, body)
     return notifications_service.get_preferences(user_org)
 

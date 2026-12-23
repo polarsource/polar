@@ -136,5 +136,8 @@ class NotificationsService:
         )
         await session.execute(stmt)
 
+        repository = NotificationRepository.from_session(session)
+        await repository.mark_read_until(user_id, notification_id)
+
 
 notifications = NotificationsService()

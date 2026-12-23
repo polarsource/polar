@@ -1,10 +1,12 @@
 from collections.abc import Sequence
+from uuid import UUID
 
-from sqlalchemy import or_
+from sqlalchemy import or_, select, update
 
 from polar.auth.models import AuthSubject, User
 from polar.authz.repository import select_accessible_org_ids
 from polar.kit.repository import RepositoryBase
+from polar.kit.utils import utc_now
 from polar.models.notification import Notification
 
 
@@ -29,3 +31,21 @@ class NotificationRepository(RepositoryBase[Notification]):
             .limit(limit)
         )
         return await self.get_all(statement)
+
+    async def mark_read_until(self, user_id: UUID, notification_id: UUID) -> None:
+        target_created_at = (
+            select(Notification.created_at)
+            .where(Notification.id == notification_id, Notification.user_id == user_id)
+            .scalar_subquery()
+        )
+        statement = (
+            update(Notification)
+            .where(
+                Notification.user_id == user_id,
+                Notification.read_at.is_(None),
+                Notification.created_at <= target_created_at,
+            )
+            .values(read_at=utc_now())
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(statement)

@@ -108,7 +108,7 @@
     "@opentelemetry/sdk-trace": { "optional": true },
     "ioredis": { "optional": true }
   },
-  "packageManager": "pnpm@12.8.0",
+  "packageManager": "pnpm@12.25.1",
   "keywords": [
     "polar",
     "sdk",

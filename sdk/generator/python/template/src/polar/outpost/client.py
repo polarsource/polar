@@ -432,6 +432,7 @@ class _Confirmation:
     age: float
     messages: int = 0
     asked: int = 0
+    asked_ids: dict[int, list[str]] = dataclasses.field(default_factory=dict)
     confirmed: dict[int, list[str]] = dataclasses.field(default_factory=dict)
 
 
@@ -1816,17 +1817,11 @@ class Outpost:
             confirmation, answered, needs_retry = await self._ask_confirmation(
                 identity, customer, current, [int(start) for start in sealed], renew
             )
-            if confirmation is not None and (
-                needs_retry
-                or (
-                    answered
-                    and confirmation.snapshot["cold_until"] > current["cold_until"]
-                )
-            ):
+            if needs_retry and confirmation is not None:
                 current = confirmation.snapshot
                 continue
             target = confirmation.snapshot if confirmation is not None else current
-            await self._apply_snapshot_now(
+            applied = await self._apply_snapshot_now(
                 identity,
                 customer,
                 target,
@@ -1840,7 +1835,9 @@ class Outpost:
                     else resets
                 ),
             )
-            return True
+            if applied:
+                return True
+            current = target
         if await redis.exists(key):
             await redis.hset(key, "reset", str(UNCONFIRMED))
         return False
@@ -1877,6 +1874,7 @@ class Outpost:
                     f"{self._prefix}:pending:{identity}:{bucket_start}"
                 )
             ]
+            confirmation.asked_ids[bucket_start] = ids
             if not ids:
                 continue
             offset = 0
@@ -1947,15 +1945,16 @@ class Outpost:
         *,
         answered: bool = False,
         resets: int | None,
-    ) -> None:
-        """Settles the confirmed events and applies the snapshot in one transaction: a
+    ) -> bool:
+        """Settles the confirmed events and applies the snapshot in one script: a
         read sees the bucket either fully local or as Polar's total plus what is still
-        pending."""
+        pending. Returns False if a concurrent pending write aborted the apply."""
         applying = time.perf_counter()
         assert self._redis is not None
         assert self._apply_snapshot is not None
-        assert self._confirm_script is not None
         key = f"{self._prefix}:state:{identity}"
+        guarded = confirmation is None or answered
+        keys = [key]
         snapshot_arguments: list[str | int | float] = [
             snapshot["cold_until"],
             snapshot["version"],
@@ -1968,17 +1967,38 @@ class Outpost:
         ]
         # A unique reducer's snapshot, even with no value, carries its hashes, as "" at least.
         unique_hashes = snapshot.get("unique_hashes")
-        if unique_hashes is not None:
+        if guarded:
+            if unique_hashes is not None:
+                hashes = unique_values(unique_hashes)
+                snapshot_arguments += ["gu", len(hashes), *hashes]
+            elif (last := _last_of(snapshot)) is not None:
+                snapshot_arguments += ["gl", last_entry(*last)]
+            else:
+                snapshot_arguments.append("g")
+            asked_ids = confirmation.asked_ids if confirmation is not None else {}
+            confirmed_map = confirmation.confirmed if confirmation is not None else {}
+            for bucket_start, ids in asked_ids.items():
+                keys += [
+                    f"{self._prefix}:pending:{identity}:{bucket_start}",
+                    f"{self._prefix}:settled:{identity}:{bucket_start}",
+                ]
+                confirmed_ids = confirmed_map.get(bucket_start, [])
+                snapshot_arguments += [
+                    bucket_start,
+                    len(ids),
+                    *ids,
+                    len(confirmed_ids),
+                    *confirmed_ids,
+                ]
+        elif unique_hashes is not None:
             snapshot_arguments += ["u", *unique_values(unique_hashes)]
-        if (last := _last_of(snapshot)) is not None:
+        elif (last := _last_of(snapshot)) is not None:
             snapshot_arguments.append(last_entry(*last))
-        confirmed = {
-            bucket_start: ids
-            for bucket_start, ids in (
-                confirmation.confirmed.items() if confirmation is not None else ()
-            )
-            if ids
-        }
+        confirmed_count = (
+            sum(len(ids) for ids in confirmation.confirmed.values())
+            if confirmation is not None
+            else 0
+        )
         with self._span(
             "outpost.snapshot.received",
             **{
@@ -1997,42 +2017,22 @@ class Outpost:
             )
             if reducer_kind is not None:
                 span.set_attribute("outpost.reducer_kind", reducer_kind)
-            before = None
-            if confirmed:
-                async with self._redis.pipeline(transaction=True) as pipeline:
-                    pipeline.hgetall(key)
-                    keys, args = _confirm_arguments(
-                        self._prefix,
-                        "confirm",
-                        {
-                            (identity, bucket_start): ids
-                            for bucket_start, ids in confirmed.items()
-                        },
-                    )
-                    await self._confirm_script(keys=keys, args=args, client=pipeline)
-                    await self._apply_snapshot(
-                        keys=[key], args=snapshot_arguments, client=pipeline
-                    )
-                    results = await pipeline.execute()
-                before, replaced = results[0], results[-1]
-            else:
-                replaced = await self._apply_snapshot(
-                    keys=[key], args=snapshot_arguments
-                )
-            _report_local_value(span, snapshot, replaced, before)
-            if confirmation is not None:
+            replaced = await self._apply_snapshot(keys=keys, args=snapshot_arguments)
+            if replaced is None:
+                return False
+            _report_local_value(span, snapshot, replaced)
+            if confirmation is not None and confirmation.messages > 0:
                 span.set_attributes(
                     {
                         "outpost.pending.asked": confirmation.asked,
-                        "outpost.pending.confirmed": sum(
-                            len(ids) for ids in confirmed.values()
-                        ),
+                        "outpost.pending.confirmed": confirmed_count,
                         "outpost.pending.answered": answered,
                         "outpost.pending.messages": confirmation.messages,
                         "outpost.pending.age": confirmation.age,
                         "outpost.confirm.duration": applying - confirmation.started,
                     }
                 )
+        return True
 
     async def _push_telemetry(self) -> None:
         spans, metrics = self._telemetry_buffer.take()

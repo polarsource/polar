@@ -274,7 +274,7 @@ def ingested() -> set[str]:
 
 @pytest.fixture
 def confirmations() -> dict[str, typing.Any]:
-    return {"answer": True, "snapshot": None}
+    return {"answer": True, "snapshot": None, "on_confirm": None}
 
 
 # The telemetry relays Polar received: their path and body.
@@ -436,6 +436,9 @@ async def polar_client(
             # Unanswered: the client gives up after its confirm timeout.
             if not confirmations["answer"]:
                 await anyio.sleep_forever()
+            on_confirm = confirmations["on_confirm"]
+            if on_confirm is not None:
+                await on_confirm(body)
             answered = dict(confirmations["snapshot"] or snapshots[identity(body)])
             answered.pop("delay", None)
             if "buckets" in body:
@@ -2174,14 +2177,6 @@ async def test_independent_reducers_concurrent_statistics_and_meter_credits(
             *(f"bucket:{BUCKET}:{name}" for name in ("count", "sum", "min", "max")),
         ) == [b"20", b"100", b"2", b"8"]
         await first.on_ack(events)
-        event_ids = [typing.cast(str, event["external_id"]) for event in events]
-        await redis.register_script(CONFIRM_SCRIPT)(
-            keys=[
-                f"outpost:v1:org-1:state:{identity}",
-                f"outpost:v1:org-1:pending:{identity}:{BUCKET}",
-            ],
-            args=["", BUCKET, len(event_ids), *event_ids],
-        )
         await first.track(
             {
                 "name": "call",
@@ -2191,7 +2186,30 @@ async def test_independent_reducers_concurrent_statistics_and_meter_credits(
                 "metadata": {"tokens": 4},
             }
         )
-        await seal("tokens", BUCKET + BUCKET_SIZE, 21, 22, 120, 2, 15)
+        event_ids = [typing.cast(str, event["external_id"]) for event in events]
+        await apply_snapshot(
+            keys=[
+                f"outpost:v1:org-1:state:{identity}",
+                f"outpost:v1:org-1:pending:{identity}:{BUCKET}",
+                f"outpost:v1:org-1:settled:{identity}:{BUCKET}",
+            ],
+            args=[
+                BUCKET + BUCKET_SIZE,
+                21,
+                22,
+                120,
+                2,
+                15,
+                "",
+                "",
+                "g",
+                BUCKET,
+                len(event_ids),
+                *event_ids,
+                len(event_ids),
+                *event_ids,
+            ],
+        )
         await seal("credits", BUCKET + BUCKET_SIZE, 21, 2, 150, 50, 100)
         # Every event in the bucket is confirmed: Polar counts it, the local copy is gone.
         assert (
@@ -2645,6 +2663,77 @@ async def test_exhausted_confirm_retries_marks_state_unconfirmed_and_returns_fal
         assert attempts == 5
         assert await redis.hget(key, "reset") == b"-1"
         assert await redis.hget(key, "cold_until") == str(BUCKET).encode()
+
+
+@pytest.mark.anyio
+async def test_concurrent_late_event_during_confirm_does_not_double_count(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    ingested: set[str],
+    confirmations: dict[str, typing.Any],
+) -> None:
+    url, redis = redis_connection
+    key = "outpost:v1:org-1:state:external:alice:tokens"
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        e0 = _usage("first-event", 10)
+        await outpost.track(e0)
+        ingested.add("first-event")
+        initial = _sealing(1, 10)
+        snapshots["external:alice:tokens"] = initial
+        fired = False
+
+        async def inject_late_event(_body: dict[str, typing.Any]) -> None:
+            nonlocal fired
+            if not fired:
+                fired = True
+                await outpost.track(_usage("late-event", 20))
+                ingested.add("late-event")
+                confirmations["snapshot"] = {
+                    **_sealing(2, 30),
+                    "version": 1791807000000006,
+                }
+
+        confirmations["on_confirm"] = inject_late_event
+        await _deliver(outpost, changes, initial)
+        assert await _consumed(outpost) == 30
+        assert await redis.hget(key, f"pending:{BUCKET}:count") is None
+
+
+@pytest.mark.anyio
+async def test_stale_snapshot_does_not_mutate_pending_or_settled(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    ingested: set[str],
+    confirmations: dict[str, typing.Any],
+) -> None:
+    url, redis = redis_connection
+    key = "outpost:v1:org-1:state:external:alice:tokens"
+    settled_key = f"outpost:v1:org-1:settled:external:alice:tokens:{BUCKET}"
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        await outpost.track(_usage("evt-1", 10))
+        ingested.add("evt-1")
+        initial = _sealing(1, 10)
+        snapshots["external:alice:tokens"] = initial
+
+        async def advance_redis(_body: dict[str, typing.Any]) -> None:
+            await redis.register_script(APPLY_SNAPSHOT_SCRIPT)(
+                keys=[key],
+                args=[BUCKET + 2 * BUCKET_SIZE, 1791807000000999, 1, 10, 10, 10],
+            )
+
+        confirmations["on_confirm"] = advance_redis
+        await _deliver(outpost, changes, initial)
+        assert await redis.hget(key, f"pending:{BUCKET}:count") == b"1"
+        assert await redis.hexists(settled_key, "evt-1") == 0
+        assert await redis.hget(key, "snapshot_version") == b"1791807000000999"
 
 
 async def _queued(redis: Redis) -> list[typing.Any]:

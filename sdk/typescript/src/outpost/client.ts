@@ -212,6 +212,7 @@ interface Confirmation {
   age: number;
   messages: number;
   asked: number;
+  askedIds: Map<number, string[]>;
   confirmed: Map<number, string[]>;
 }
 interface OutpostRedis extends Redis {
@@ -228,7 +229,10 @@ interface OutpostRedis extends Redis {
     ...args: (string | number | Buffer)[]
   ): Promise<number>;
   outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): Promise<number[]>;
-  outpostApplySnapshot(key: string, ...args: (string | number)[]): Promise<string[]>;
+  outpostApplySnapshot(
+    numberOfKeys: number,
+    ...args: (string | number)[]
+  ): Promise<string[] | null>;
   outpostCommitPull(key: string, lockKey: string, ...args: (string | number)[]): Promise<number>;
   outpostApplyGrants(
     key: string,
@@ -525,10 +529,7 @@ export class Outpost {
         lua: WRITE_BUCKET_SCRIPT,
       });
       this.redis.defineCommand("outpostConfirm", { lua: CONFIRM_SCRIPT });
-      this.redis.defineCommand("outpostApplySnapshot", {
-        numberOfKeys: 1,
-        lua: APPLY_SNAPSHOT_SCRIPT,
-      });
+      this.redis.defineCommand("outpostApplySnapshot", { lua: APPLY_SNAPSHOT_SCRIPT });
       this.redis.defineCommand("outpostCommitPull", { numberOfKeys: 2, lua: COMMIT_PULL_SCRIPT });
       this.redis.defineCommand("outpostApplyGrants", {
         numberOfKeys: 2,
@@ -1543,15 +1544,12 @@ export class Outpost {
         sealed.map(Number),
         renew,
       );
-      if (
-        confirmation &&
-        (needsRetry || (answered && confirmation.snapshot.cold_until > current.cold_until))
-      ) {
+      if (needsRetry && confirmation) {
         current = confirmation.snapshot;
         continue;
       }
       const target = confirmation?.snapshot ?? current;
-      await this.applySnapshot(
+      const applied = await this.applySnapshot(
         identity,
         customer,
         target,
@@ -1561,7 +1559,8 @@ export class Outpost {
         confirmation,
         answered,
       );
-      return true;
+      if (applied) return true;
+      current = target;
     }
     if (await this.requireRedis().exists(key))
       await this.requireRedis().hset(key, "reset", String(UNCONFIRMED));
@@ -1588,6 +1587,7 @@ export class Outpost {
       age: (Date.now() * 1_000 - sortedSealed[0] - BUCKET_SIZE) / 1_000_000,
       messages: 0,
       asked: 0,
+      askedIds: new Map(),
       confirmed: new Map(),
     };
     const redis = this.requireRedis();
@@ -1596,6 +1596,7 @@ export class Outpost {
     let batchSize = 0;
     for (const bucketStart of sortedSealed) {
       const ids = await redis.hkeys(`${this.prefix}:pending:${identity}:${bucketStart}`);
+      confirmation.askedIds.set(bucketStart, ids);
       if (!ids.length) continue;
       let offset = 0;
       while (offset < ids.length) {
@@ -1654,8 +1655,9 @@ export class Outpost {
     return [confirmation, true, false];
   }
 
-  // Settles the confirmed events and applies the snapshot in one transaction: a read sees the
-  // bucket either fully local or as Polar's total plus what is still pending.
+  // Settles the confirmed events and applies the snapshot in one script: a read sees the
+  // bucket either fully local or as Polar's total plus what is still pending. Returns false if
+  // a concurrent pending write aborted the apply.
   private async applySnapshot(
     identity: string,
     customer: string,
@@ -1663,9 +1665,11 @@ export class Outpost {
     resets: number | null,
     confirmation?: Confirmation,
     answered = false,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const confirmDuration = confirmation && (performance.now() - confirmation.started) / 1_000;
     const key = `${this.prefix}:state:${identity}`;
+    const guarded = !confirmation || answered;
+    const keys: string[] = [key];
     const snapshotArguments: (string | number)[] = [
       snapshot.cold_until,
       snapshot.version,
@@ -1675,50 +1679,61 @@ export class Outpost {
       snapshot.max ?? "",
       resets ?? "",
       snapshot.is_billed ? "1" : "",
-      // A unique reducer's snapshot, even with no value, carries its hashes, as "" at least.
-      ...(snapshot.unique_hashes == null ? [] : ["u", ...uniqueValues(snapshot.unique_hashes)]),
-      ...(snapshot.last == null || snapshot.last_at == null
-        ? []
-        : [lastEntry({ at: snapshot.last_at, value: snapshot.last })]),
     ];
-    await this.trace(
+    if (guarded) {
+      if (snapshot.unique_hashes != null) {
+        const hashes = uniqueValues(snapshot.unique_hashes);
+        snapshotArguments.push("gu", hashes.length, ...hashes);
+      } else if (snapshot.last != null && snapshot.last_at != null) {
+        snapshotArguments.push("gl", lastEntry({ at: snapshot.last_at, value: snapshot.last }));
+      } else {
+        snapshotArguments.push("g");
+      }
+      for (const [bucketStart, ids] of confirmation?.askedIds ?? []) {
+        keys.push(
+          `${this.prefix}:pending:${identity}:${bucketStart}`,
+          `${this.prefix}:settled:${identity}:${bucketStart}`,
+        );
+        const confirmedIds = confirmation?.confirmed.get(bucketStart) ?? [];
+        snapshotArguments.push(
+          bucketStart,
+          ids.length,
+          ...ids,
+          confirmedIds.length,
+          ...confirmedIds,
+        );
+      }
+    } else if (snapshot.unique_hashes != null) {
+      snapshotArguments.push("u", ...uniqueValues(snapshot.unique_hashes));
+    } else if (snapshot.last != null && snapshot.last_at != null) {
+      snapshotArguments.push(lastEntry({ at: snapshot.last_at, value: snapshot.last }));
+    }
+    const confirmedCount = [...(confirmation?.confirmed.values() ?? [])].reduce(
+      (sum, ids) => sum + ids.length,
+      0,
+    );
+    return this.trace(
       "outpost.snapshot.received",
       async (span) => {
         const redis = this.requireRedis();
-        let replaced: string[];
-        let before: Record<string, string> | undefined;
-        const confirmed = [...(confirmation?.confirmed ?? [])].filter(([, ids]) => ids.length);
-        if (confirmed.length) {
-          const transaction = redis.multi() as OutpostPipeline;
-          transaction.hgetall(key);
-          transaction.outpostConfirm(
-            ...confirmArguments(
-              this.prefix,
-              "confirm",
-              confirmed.map(([bucketStart, ids]) => ({ identity, bucketStart, ids })),
-            ),
-          );
-          transaction.outpostApplySnapshot(key, ...snapshotArguments);
-          const results = await transaction.exec();
-          if (results === null) throw new UnavailableRedisError();
-          const [error, result] = results[results.length - 1];
-          if (error) throw error;
-          replaced = result as string[];
-          before = results[0][1] as Record<string, string>;
-        } else {
-          replaced = await redis.outpostApplySnapshot(key, ...snapshotArguments);
-        }
-        reportLocalValue(span, snapshot, replaced, before);
-        if (confirmation) {
+        const replaced = await redis.outpostApplySnapshot(
+          keys.length,
+          ...keys,
+          ...snapshotArguments,
+        );
+        if (replaced === null) return false;
+        reportLocalValue(span, snapshot, replaced);
+        if (confirmation && confirmation.messages > 0) {
           span.setAttributes({
             "outpost.pending.asked": confirmation.asked,
-            "outpost.pending.confirmed": confirmed.reduce((sum, [, ids]) => sum + ids.length, 0),
+            "outpost.pending.confirmed": confirmedCount,
             "outpost.pending.answered": answered,
             "outpost.pending.messages": confirmation.messages,
             "outpost.pending.age": confirmation.age,
             "outpost.confirm.duration": confirmDuration,
           });
         }
+        return true;
       },
       {
         "outpost.customer": customer,

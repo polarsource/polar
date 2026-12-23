@@ -139,7 +139,7 @@ export const FederationPolicyMemberSelect = ({
           id="federation-policy-user-id"
           label="User ID"
           value={value}
-          placeholder="00000000-0000-0000-0000-000000000000"
+          placeholder="12345678-abcd-…"
           description={
             <Text color="muted">
               The subject shown when they run polar auth identity{' '}

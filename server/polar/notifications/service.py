@@ -4,7 +4,6 @@ from uuid import UUID
 
 import structlog
 from pydantic import MISSING
-from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
 from polar.auth.permission import roles_with_permission
@@ -149,11 +148,7 @@ def _legacy_types() -> list[NotificationType]:
 
 class NotificationsService:
     async def get(self, session: AsyncSession, id: UUID) -> Notification | None:
-        stmt = (
-            sql.select(Notification)
-            .where(Notification.id == id)
-            .options(joinedload(Notification.user))
-        )
+        stmt = sql.select(Notification).where(Notification.id == id)
 
         res = await session.execute(stmt)
         return res.scalars().unique().one_or_none()

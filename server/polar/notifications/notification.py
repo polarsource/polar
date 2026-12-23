@@ -428,3 +428,7 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
         ),
     )
 }
+
+NOTIFICATIONS_BY_PAYLOAD = {
+    definition.payload: definition for definition in NOTIFICATIONS.values()
+}

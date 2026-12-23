@@ -7,6 +7,7 @@ from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
 from polar.kit.extensions.sqlalchemy import sql
+from polar.models import Organization
 from polar.models.notification import Notification
 from polar.models.user_notification import UserNotification
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -15,9 +16,14 @@ from polar.user_organization.service import (
 )
 from polar.worker import enqueue_job
 
+from .notification import (
+    NOTIFICATIONS_BY_PAYLOAD,
+    NotificationPayload,
+    NotificationPayloadBase,
+    NotificationType,
+)
 from .notification import Notification as NotificationSchema
-from .notification import NotificationPayload, NotificationType
-from .repository import NotificationRepository
+from .repository import NotificationEventRepository, NotificationRepository
 
 _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
     NotificationSchema
@@ -110,6 +116,33 @@ class NotificationsService:
                 organization_id=org_id,
                 notif=notif,
             )
+
+    async def notify(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        payload: NotificationPayloadBase,
+        *,
+        dedup_key: str,
+        is_free_product: bool = False,
+    ) -> None:
+        """
+        Notify the members of `organization`.
+
+        `dedup_key` names the occurrence of the fact: a second call with the same key
+        for the same organization and type does nothing.
+        """
+        definition = NOTIFICATIONS_BY_PAYLOAD[type(payload)]
+        repository = NotificationEventRepository.from_session(session)
+        event_id = await repository.insert_on_conflict_do_nothing(
+            organization_id=organization.id,
+            type=definition.type,
+            payload=payload.model_dump(mode="json"),
+            dedup_key=dedup_key,
+            is_free_product=is_free_product,
+        )
+        if event_id is not None:
+            enqueue_job("notifications.dispatch", event_id=event_id)
 
     def parse_payload(self, n: Notification) -> NotificationPayload:
         notification = _notification_type_adapter.validate_python(n)

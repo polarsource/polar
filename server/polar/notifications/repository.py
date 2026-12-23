@@ -3,6 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import delete, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 
 from polar.auth.models import AuthSubject, User
 from polar.authz.repository import select_accessible_org_ids
@@ -10,6 +11,7 @@ from polar.kit.repository import RepositoryBase
 from polar.kit.utils import utc_now
 from polar.models.notification import Notification
 from polar.models.notification_event import NotificationEvent
+from polar.types import JSONDict
 
 
 class NotificationRepository(RepositoryBase[Notification]):
@@ -55,6 +57,31 @@ class NotificationRepository(RepositoryBase[Notification]):
 
 class NotificationEventRepository(RepositoryBase[NotificationEvent]):
     model = NotificationEvent
+
+    async def insert_on_conflict_do_nothing(
+        self,
+        *,
+        organization_id: UUID,
+        type: str,
+        payload: JSONDict,
+        dedup_key: str,
+        is_free_product: bool,
+    ) -> UUID | None:
+        statement = (
+            insert(NotificationEvent)
+            .values(
+                organization_id=organization_id,
+                type=type,
+                payload=payload,
+                dedup_key=dedup_key,
+                is_free_product=is_free_product,
+            )
+            .on_conflict_do_nothing(
+                index_elements=["organization_id", "type", "dedup_key"]
+            )
+            .returning(NotificationEvent.id)
+        )
+        return await self.session.scalar(statement)
 
     async def delete_before(self, before: datetime) -> None:
         statement = delete(NotificationEvent).where(

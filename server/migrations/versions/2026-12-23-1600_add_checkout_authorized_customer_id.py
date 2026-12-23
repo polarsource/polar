@@ -1,7 +1,7 @@
 """add checkout authorized customer ID
 
 Revision ID: 2468369c383c
-Revises: dfa67d415f49
+Revises: 9b2c4e8ec728
 Create Date: 2026-12-23 08:46:41.643841
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "2468369c383c"
-down_revision = "dfa67d415f49"
+down_revision = "9b2c4e8ec728"
 branch_labels: tuple[str] | None = None
 depends_on: tuple[str] | None = None
 

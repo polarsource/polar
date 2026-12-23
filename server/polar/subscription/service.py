@@ -1463,11 +1463,7 @@ class SubscriptionService:
                     SubscriptionUpdateRepository.from_session(session)
                 )
                 # Check before apply_update() changes subscription.product
-                pending_update_resets_cycle = (
-                    pending_update.is_interval_changed()
-                    or pending_update.proration_behavior
-                    == SubscriptionProrationBehavior.reset
-                )
+                pending_update_resets_cycle = pending_update.resets_cycle()
                 try:
                     pending_update.apply_update()
                 except NoPricesForCurrencies:

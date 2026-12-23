@@ -19,16 +19,16 @@
     "release-packages": "turbo run build test --filter='./packages/*' --filter='./adapters/*' --filter='!@polar-sh/cli' && turbo run lint --filter='!@polar-sh/cli' && changeset publish"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.1.0",
+    "@changesets/cli": "^3.2.0",
     "@effect/tsgo": "catalog:",
     "@manypkg/cli": "^0.25.1",
     "esbuild": "^0.28.2",
-    "knip": "^6.54.0",
+    "knip": "^6.56.0",
     "only-allow": "1.2.2",
-    "oxfmt": "^0.82.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "^7.0.2009",
-    "turbo": "^2.11.14",
+    "turbo": "^2.11.15",
     "typescript": "catalog:"
   },
   "packageManager": "pnpm@12.25.1",

@@ -20,13 +20,13 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.1",
+    "@cloudflare/vite-plugin": "2.0.3",
     "@effect/tsgo": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "cf": "1.0.0",
+    "cf": "1.1.0",
     "typescript": "catalog:",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "catalog:"
   }
 }

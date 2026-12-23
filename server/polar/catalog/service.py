@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy.orm import joinedload, selectinload, undefer
+from sqlalchemy.orm import selectinload, undefer
 
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
@@ -19,7 +19,6 @@ from polar.benefit.repository import BenefitRepository
 from polar.custom_field.repository import CustomFieldRepository
 from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
-from polar.kit.repository import Options
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
 from polar.models import (
@@ -970,8 +969,6 @@ class CatalogService:
         session: AsyncReadSession,
         organization: Organization,
         catalog: Catalog | None,
-        *,
-        product_options: Options = (),
     ) -> CatalogMembers:
         return CatalogMembers(
             products={}
@@ -980,7 +977,7 @@ class CatalogService:
                 member.external_id: member.product
                 for member in await CatalogProductRepository.from_session(
                     session
-                ).get_all_by_catalog(catalog.id, options=product_options)
+                ).get_all_by_catalog(catalog.id)
             },
             benefits=await self.get_catalog_benefits(session, organization, catalog),
             meters=await self.get_catalog_meters(session, organization, catalog),
@@ -1262,20 +1259,11 @@ class CatalogService:
         does."""
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
-        product_options = (
-            joinedload(CatalogProduct.product).selectinload(
-                Product.attached_custom_fields
-            ),
-        )
-        live_members = await self.get_members(
-            session, organization, live, product_options=product_options
-        )
+        live_members = await self.get_members(session, organization, live)
         current = (
             live_members
             if draft is None
-            else await self.get_members(
-                session, organization, draft, product_options=product_options
-            )
+            else await self.get_members(session, organization, draft)
         )
         settings = {} if draft is None else (draft.settings or {})
 

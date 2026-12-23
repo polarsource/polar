@@ -309,16 +309,15 @@ class TestSyncUser:
             "POST",
             "https://api.resend.com/contacts/contact-id/segments/active-users",
         ] = Mock(return_value=httpx2.Response(200))
-        remove = http_mocks[
-            "DELETE",
-            "https://api.resend.com/contacts/contact-id/segments/active-users",
-        ] = Mock(return_value=httpx2.Response(200))
+        delete = http_mocks["DELETE", "https://api.resend.com/contacts/contact-id"] = (
+            Mock(return_value=httpx2.Response(200))
+        )
 
         user = await resend_service.sync_user(session, user.id)
 
-        assert user.resend_id == "contact-id"
+        assert user.resend_id == ("contact-id" if in_segment else None)
         assert add.called is in_segment
-        assert remove.called is not in_segment
+        assert delete.called is not in_segment
 
     @pytest.mark.parametrize("linked", [False, True])
     async def test_no_organization(
@@ -331,16 +330,48 @@ class TestSyncUser:
     ) -> None:
         mocker.patch.object(settings, "RESEND_ACTIVE_USERS_SEGMENT_ID", "active-users")
         user.resend_id = "contact-id" if linked else None
-        remove = http_mocks[
-            "DELETE",
-            "https://api.resend.com/contacts/contact-id/segments/active-users",
-        ] = Mock(return_value=httpx2.Response(404))
+        lookup = http_mocks["GET", "https://api.resend.com/contacts/contact-id"] = Mock(
+            return_value=httpx2.Response(
+                200,
+                json={"id": "contact-id", "email": user.email, "unsubscribed": False},
+            )
+        )
+        delete = http_mocks["DELETE", "https://api.resend.com/contacts/contact-id"] = (
+            Mock(return_value=httpx2.Response(200))
+        )
 
         user = await resend_service.sync_user(session, user.id)
 
-        assert user.resend_id == ("contact-id" if linked else None)
-        assert remove.call_count == (1 if linked else 0)
-        assert sum(mock.call_count for mock in http_mocks.values()) == remove.call_count
+        assert user.resend_id is None
+        assert lookup.call_count == (1 if linked else 0)
+        assert delete.call_count == (1 if linked else 0)
+        assert sum(mock.call_count for mock in http_mocks.values()) == 2 * int(linked)
+
+    async def test_no_organization_unsubscribed(
+        self,
+        session: AsyncSession,
+        user: User,
+        mocker: MockerFixture,
+        http_mocks: dict[tuple[str, str], Mock],
+    ) -> None:
+        mocker.patch.object(settings, "RESEND_ACTIVE_USERS_SEGMENT_ID", "active-users")
+        user.resend_id = "contact-id"
+        http_mocks["GET", "https://api.resend.com/contacts/contact-id"] = Mock(
+            return_value=httpx2.Response(
+                200,
+                json={"id": "contact-id", "email": user.email, "unsubscribed": True},
+            )
+        )
+        remove = http_mocks[
+            "DELETE",
+            "https://api.resend.com/contacts/contact-id/segments/active-users",
+        ] = Mock(return_value=httpx2.Response(200))
+
+        user = await resend_service.sync_user(session, user.id)
+
+        assert user.resend_id == "contact-id"
+        assert remove.called
+        assert sum(mock.call_count for mock in http_mocks.values()) == 2
 
     async def test_no_organization_email_change(
         self,

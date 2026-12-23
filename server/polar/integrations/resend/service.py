@@ -99,10 +99,6 @@ class ResendService:
         active = await user_organization_repository.has_organization_with_status(
             user.id, ACTIVE_ORGANIZATION_STATUSES
         )
-        if not active and previous_email is None:
-            if user.resend_id is not None:
-                await client.remove_contact_from_segment(user.resend_id, segment_id)
-            return user
 
         previous_contact: dict[str, typing.Any] | None = None
         previous_identifier = previous_email or user.resend_id
@@ -112,8 +108,12 @@ class ResendService:
             except ContactDoesNotExist, InvalidIdentifier:
                 pass
 
-        if not active and previous_contact is None:
-            return user
+        if not active:
+            if previous_contact is None:
+                return user
+            if not previous_contact["unsubscribed"]:
+                await client.delete_contact(previous_contact["id"])
+                return await repository.update(user, update_dict={"resend_id": None})
 
         if (
             previous_contact is not None

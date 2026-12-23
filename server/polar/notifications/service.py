@@ -99,7 +99,12 @@ class NotificationsService:
         self, session: AsyncReadSession, auth_subject: AuthSubject[User]
     ) -> Sequence[Notification]:
         repository = NotificationRepository.from_session(session)
-        return await repository.list_readable(auth_subject, limit=100)
+        legacy_types = [
+            type for type, definition in NOTIFICATIONS.items() if definition.legacy
+        ]
+        return await repository.list_readable(
+            auth_subject, types=legacy_types, limit=100
+        )
 
     async def send_to_user(
         self,

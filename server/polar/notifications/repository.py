@@ -13,17 +13,24 @@ from polar.models.notification import Notification
 from polar.models.notification_event import NotificationEvent
 from polar.types import JSONDict
 
+from .notification import NotificationType
+
 
 class NotificationRepository(RepositoryBase[Notification]):
     model = Notification
 
     async def list_readable(
-        self, auth_subject: AuthSubject[User], *, limit: int
+        self,
+        auth_subject: AuthSubject[User],
+        *,
+        types: Collection[NotificationType],
+        limit: int,
     ) -> Sequence[Notification]:
         statement = (
             self.get_base_statement()
             .where(
                 Notification.user_id == auth_subject.subject.id,
+                Notification.type.in_(types),
                 or_(
                     Notification.organization_id.is_(None),
                     Notification.organization_id.in_(

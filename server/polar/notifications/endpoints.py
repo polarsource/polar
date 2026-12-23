@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends, Path, Query
 from pydantic import UUID4
 
+from polar.exceptions import ResourceNotFound
 from polar.kit.pagination import (
     ListResource,
     ListResourceWithCursorPagination,
@@ -32,7 +33,9 @@ from polar.routing import APIRouter
 
 from .schemas import (
     InboxListParams,
+    InboxMarkRead,
     InboxNotification,
+    InboxNotificationUpdate,
     InboxUnreadCount,
     InboxUnreadCountParams,
     NotificationsList,
@@ -44,6 +47,7 @@ from .service import notifications
 NotificationRecipientID = Annotated[
     UUID4, Path(description="The notification recipient ID.")
 ]
+NotificationID = Annotated[UUID4, Path(description="The notification ID.")]
 
 router = APIRouter(tags=["notifications", APITag.private])
 
@@ -121,6 +125,48 @@ async def get_inbox_unread_count(
         session, auth_subject, organization_id=filters.organization_id
     )
     return InboxUnreadCount(count=count)
+
+
+@router.patch(
+    "/notifications/inbox/{id}",
+    summary="Update Inbox Notification",
+    response_model=InboxNotification,
+    responses={
+        404: {
+            "description": "Notification not found.",
+            "model": ResourceNotFound.schema(),
+        }
+    },
+)
+async def update_inbox_notification(
+    id: NotificationID,
+    notification_update: InboxNotificationUpdate,
+    auth_subject: notifications_auth.NotificationsWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> InboxNotification:
+    """Mark a notification as read or unread."""
+    notification = await notifications.update_inbox_notification(
+        session, auth_subject, id, read=notification_update.read
+    )
+    return InboxNotification.from_notification(notification)
+
+
+@router.post(
+    "/notifications/inbox/read-all",
+    summary="Mark Inbox Read",
+    status_code=204,
+)
+async def mark_inbox_read(
+    auth_subject: notifications_auth.NotificationsWrite,
+    body: InboxMarkRead | None = None,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Mark every unread notification of the authenticated user as read."""
+    await notifications.mark_inbox_read(
+        session,
+        auth_subject,
+        organization_id=body.organization_id if body else None,
+    )
 
 
 @router.post(

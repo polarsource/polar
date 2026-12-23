@@ -88,3 +88,19 @@ class InboxUnreadCount(Schema):
     count: int = Field(
         description="Number of unread notifications. Counting stops at 100."
     )
+
+
+class InboxNotificationUpdate(Schema):
+    read: bool = Field(
+        description="`true` marks the notification as read, `false` as unread."
+    )
+
+
+class InboxMarkRead(Schema):
+    organization_id: OrganizationID | None = Field(
+        None,
+        description=(
+            "Mark only the notifications of this organization as read. "
+            "By default, those of every organization are."
+        ),
+    )

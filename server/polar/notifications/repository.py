@@ -110,6 +110,33 @@ class NotificationRepository(RepositoryBase[Notification]):
         )
         return result.scalar_one()
 
+    async def get_inbox_notification(
+        self, auth_subject: AuthSubject[User], id: UUID
+    ) -> Notification | None:
+        statement = (
+            self.get_base_statement()
+            .where(Notification.id == id, *self._get_inbox_clauses(auth_subject))
+            .options(joinedload(Notification.organization))
+        )
+        return await self.get_one_or_none(statement)
+
+    async def mark_inbox_read(
+        self,
+        auth_subject: AuthSubject[User],
+        *,
+        organization_id: Collection[UUID] | None,
+    ) -> None:
+        statement = (
+            update(Notification)
+            .where(
+                *self._get_inbox_clauses(auth_subject, organization_id),
+                Notification.read_at.is_(None),
+            )
+            .values(read_at=utc_now())
+            .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(statement)
+
     def _get_inbox_clauses(
         self,
         auth_subject: AuthSubject[User],

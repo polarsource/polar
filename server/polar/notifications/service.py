@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from polar.auth.models import AuthSubject, User
 from polar.auth.permission import roles_with_permission
 from polar.email.sender import enqueue_email_template
+from polar.exceptions import ResourceNotFound
 from polar.kit.extensions.sqlalchemy import sql
 from polar.kit.utils import utc_now
 from polar.logging import Logger
@@ -143,6 +144,37 @@ class NotificationsService:
             auth_subject,
             organization_id=organization_id,
             limit=INBOX_UNREAD_COUNT_MAX,
+        )
+
+    async def update_inbox_notification(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        id: UUID,
+        *,
+        read: bool,
+    ) -> Notification:
+        repository = NotificationRepository.from_session(session)
+        notification = await repository.get_inbox_notification(auth_subject, id)
+        if notification is None:
+            raise ResourceNotFound()
+        if read == (notification.read_at is not None):
+            return notification
+        return await repository.update(
+            notification, update_dict={"read_at": utc_now() if read else None}
+        )
+
+    async def mark_inbox_read(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        *,
+        organization_id: UUID | None,
+    ) -> None:
+        repository = NotificationRepository.from_session(session)
+        await repository.mark_inbox_read(
+            auth_subject,
+            organization_id=None if organization_id is None else [organization_id],
         )
 
     async def send_to_user(

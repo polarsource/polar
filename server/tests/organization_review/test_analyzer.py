@@ -204,15 +204,6 @@ def _stub_analyzer_io(
 
 
 class TestBuildPromptWebsiteUnavailable:
-    def test_marked_as_high_risk(self, review_analyzer: ReviewAnalyzer) -> None:
-        website = _make_website_data(scrape_error="Overall timeout after 90s")
-        snapshot = _minimal_snapshot().model_copy(update={"website": website})
-
-        prompt = review_analyzer._build_prompt(snapshot)
-
-        assert "WEBSITE UNAVAILABLE" in prompt
-        assert "HIGH risk" in prompt
-
     @pytest.mark.parametrize(
         ("metrics", "expected"),
         [
@@ -228,14 +219,18 @@ class TestBuildPromptWebsiteUnavailable:
             ),
         ],
     )
-    def test_denies_only_with_sales(
+    def test_high_risk_but_denies_only_with_sales(
         self, review_analyzer: ReviewAnalyzer, metrics: PaymentMetrics, expected: str
     ) -> None:
         snapshot = _minimal_snapshot().model_copy(
             update={"website": _make_website_data(), "metrics": metrics}
         )
 
-        assert expected in review_analyzer._build_prompt(snapshot)
+        prompt = review_analyzer._build_prompt(snapshot)
+
+        assert "WEBSITE UNAVAILABLE" in prompt
+        assert "HIGH risk" in prompt
+        assert expected in prompt
 
     def test_not_marked_when_content_was_read(
         self, review_analyzer: ReviewAnalyzer

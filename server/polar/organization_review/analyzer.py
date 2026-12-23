@@ -562,7 +562,7 @@ Key areas to cover thoroughly:
 
 - **Policy compliance & product legitimacy**: Cross-reference products listed on Polar \
 against the organization's stated business and website. Look for mismatches suggesting \
-a disguised prohibited business. Flag high-priced items (one-time > $1,000, recurring > $500/month). \
+a disguised prohibited business. Flag high-priced items (one-time > $1,000, recurring > $500/month).
 - **Identity & account signals**:
   - Unverified identity is a red flag. Identity verification errors (e.g. "selfie_mismatch", \
 "document_expired") indicate potential fraud even if verification eventually succeeded.

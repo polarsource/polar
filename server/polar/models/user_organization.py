@@ -33,17 +33,6 @@ class OrganizationNotificationSettings(TypedDict):
     exclude_free_products: Annotated[NotRequired[bool], Version(starting_from=V2027_01)]
 
 
-_default_notification_settings: OrganizationNotificationSettings = {
-    "new_order": True,
-    "new_subscription": True,
-    "new_trial": True,
-    "chargeback_prevention": True,
-    "subscription_renewal": False,
-    "subscription_cancellation": False,
-    "exclude_free_products": False,
-}
-
-
 class NotificationPreferences(TypedDict):
     # Channels chosen per notification type. A type left out follows its defaults.
     types: dict[str, list[str]]
@@ -83,10 +72,6 @@ class UserOrganization(TimestampedModel):
         StringEnum(OrganizationRole),
         nullable=False,
         default=OrganizationRole.member,
-    )
-
-    notification_settings: Mapped[OrganizationNotificationSettings] = mapped_column(
-        JSONB, nullable=True, default=_default_notification_settings
     )
 
     notification_preferences: Mapped[NotificationPreferences] = mapped_column(

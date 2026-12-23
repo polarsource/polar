@@ -890,32 +890,3 @@ class TestNotificationSettingsAndPreferencesStayInStep:
             },
             None,
         )
-
-    async def test_preferences_update_writes_the_settings(
-        self,
-        client: AsyncClient,
-        session: AsyncSession,
-        organization: Organization,
-        user_organization: UserOrganization,
-    ) -> None:
-        response = await client.patch(
-            f"/v1/users/me/organizations/{organization.id}/notification-preferences",
-            json={
-                "types": {
-                    NotificationType.maintainer_new_product_sale: [],
-                    NotificationType.maintainer_subscription_renewal: ["inbox"],
-                },
-                "exclude_free_products": True,
-            },
-        )
-
-        assert response.status_code == 200
-        assert await session.scalar(select(UserOrganization.notification_settings)) == {
-            "new_order": False,
-            "new_subscription": True,
-            "new_trial": True,
-            "chargeback_prevention": True,
-            "subscription_renewal": True,
-            "subscription_cancellation": False,
-            "exclude_free_products": True,
-        }

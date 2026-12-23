@@ -26,7 +26,7 @@ from polar.models.user_organization import (
     OrganizationRole,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
-from polar.notifications.service import PartialNotification, preferences_from_legacy
+from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
@@ -37,7 +37,6 @@ from polar.notifications.tasks.prune import notifications_prune
 from polar.notifications.tasks.push import notifications_push
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.notifications import EVERY_LEGACY_SETTINGS
 from tests.fixtures.random_objects import create_user
 from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
 
@@ -53,11 +52,6 @@ def enqueued_jobs(enqueue_job_mock: MagicMock, actor: str) -> list[Mapping[str, 
     return [
         call.kwargs for call in enqueue_job_mock.call_args_list if call.args == (actor,)
     ]
-
-
-LEGACY_SETTINGS = [
-    settings for settings in EVERY_LEGACY_SETTINGS if settings["chargeback_prevention"]
-]
 
 
 async def deliveries(
@@ -336,14 +330,20 @@ class TestNotificationsDispatch:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
+        choices = [["email", "inbox", "push"]]
+        if not NOTIFICATIONS[type].required_channels:
+            choices.append([])
         members = [
             UserOrganization(
                 user=await create_user(save_fixture),
                 organization=organization,
-                notification_settings=settings,
-                notification_preferences=preferences_from_legacy(settings),
+                notification_preferences={
+                    "types": {type: channels},
+                    "exclude_free_products": exclude_free_products,
+                },
             )
-            for settings in LEGACY_SETTINGS
+            for channels in choices
+            for exclude_free_products in (False, True)
         ]
         session.add_all(members)
         await session.flush()
@@ -378,13 +378,6 @@ class TestNotificationsDispatch:
             UserOrganization(
                 user=user,
                 organization=organization,
-                notification_settings={
-                    "new_order": True,
-                    "new_subscription": True,
-                    "chargeback_prevention": True,
-                    "subscription_renewal": True,
-                    "exclude_free_products": True,
-                },
                 notification_preferences={"types": {}, "exclude_free_products": True},
             )
         )

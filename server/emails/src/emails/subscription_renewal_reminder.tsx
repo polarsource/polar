@@ -84,6 +84,8 @@ SubscriptionRenewalReminder.PreviewProps = {
     amount: 24000,
     tax_amount: 4000,
     includes_usage: false,
+    recurring_interval: 'year',
+    recurring_interval_count: 1,
   },
   url: 'https://polar.sh/acme-inc/portal/subscriptions/12345',
 }

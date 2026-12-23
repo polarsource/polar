@@ -59,6 +59,10 @@ export const formatUpcomingCharge = (
   subscription: schemas['SubscriptionEmail'],
 ): string => {
   const amount = formatCurrency(upcomingCharge.amount, subscription.currency)
+  const interval = formatInterval(
+    upcomingCharge.recurring_interval,
+    upcomingCharge.recurring_interval_count,
+  )
   const tax =
     upcomingCharge.tax_amount > 0
       ? ' including tax'
@@ -68,5 +72,5 @@ export const formatUpcomingCharge = (
   const usage = upcomingCharge.includes_usage
     ? ', based on your usage so far'
     : ''
-  return `${amount}${tax}${usage}`
+  return `${amount} ${interval}${tax}${usage}`
 }

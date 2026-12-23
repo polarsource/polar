@@ -9550,6 +9550,10 @@ async def test_send_renewal_reminder_email_upcoming_charge_without_expired_disco
     assert email.props.upcoming_charge is not None
     assert email.props.upcoming_charge.tax_amount == 200
     assert email.props.upcoming_charge.amount == full_amount + 200
+    assert (
+        email.props.upcoming_charge.recurring_interval
+        == subscription.recurring_interval
+    )
     assert email.props.upcoming_charge.includes_usage is False
 
 
@@ -9591,6 +9595,10 @@ async def test_send_renewal_reminder_email_upcoming_charge_with_pending_update(
     assert email.props.product.id == product.id
     assert email.props.upcoming_charge is not None
     assert email.props.upcoming_charge.amount == 10000 + 200
+    assert (
+        email.props.upcoming_charge.recurring_interval
+        == SubscriptionRecurringInterval.year
+    )
 
 
 @pytest.mark.anyio

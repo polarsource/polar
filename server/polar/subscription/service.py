@@ -5371,6 +5371,15 @@ class SubscriptionService:
     ) -> dict[str, Any]:
         subscription_id = subscription.id
         includes_usage = len(subscription.meters) > 0
+        recurring_interval = subscription.recurring_interval
+        recurring_interval_count = subscription.recurring_interval_count
+        pending_update = subscription.pending_update
+        if pending_update is not None and pending_update.product_id is not None:
+            product_repository = ProductRepository.from_session(session)
+            next_product = await product_repository.get_by_id(pending_update.product_id)
+            if next_product is not None and next_product.recurring_interval:
+                recurring_interval = next_product.recurring_interval
+                recurring_interval_count = next_product.recurring_interval_count or 1
         preview = await self.calculate_charge_preview(session, subscription)
         # The preview rolls back a savepoint, which expires the subscription
         # when it applied a pending update: reload it for the email.
@@ -5382,6 +5391,8 @@ class SubscriptionService:
             "amount": preview.total_amount,
             "tax_amount": preview.tax_amount,
             "includes_usage": includes_usage,
+            "recurring_interval": recurring_interval,
+            "recurring_interval_count": recurring_interval_count,
         }
 
     async def _send_customer_email(

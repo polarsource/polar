@@ -3764,6 +3764,9 @@ export interface components {
       tax_amount: number
       /** Includes Usage */
       includes_usage: boolean
+      recurring_interval: components['schemas']['RecurringInterval']
+      /** Recurring Interval Count */
+      recurring_interval_count: number
     }
     /** WebhookEndpointDisabledEmail */
     WebhookEndpointDisabledEmail: {

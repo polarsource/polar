@@ -14,7 +14,7 @@ from pydantic import (
 )
 
 from polar.benefit.schemas import Benefit
-from polar.enums import TaxBehavior
+from polar.enums import SubscriptionRecurringInterval, TaxBehavior
 from polar.kit.visibility import Visibility
 from polar.models.user_organization import OrganizationRole
 from polar.notifications.notification import (
@@ -364,6 +364,8 @@ class UpcomingChargeEmail(BaseModel):
     amount: int
     tax_amount: int
     includes_usage: bool
+    recurring_interval: SubscriptionRecurringInterval
+    recurring_interval_count: int
 
 
 class SubscriptionPropsBase(EmailProps):

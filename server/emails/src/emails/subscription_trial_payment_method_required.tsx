@@ -104,6 +104,8 @@ SubscriptionTrialPaymentMethodRequired.PreviewProps = {
     amount: 2400,
     tax_amount: 400,
     includes_usage: false,
+    recurring_interval: 'month',
+    recurring_interval_count: 1,
   },
   payment_method_required: true,
   billing_address_required: false,

@@ -85,6 +85,8 @@ SubscriptionTrialConversionReminder.PreviewProps = {
     amount: 2400,
     tax_amount: 400,
     includes_usage: false,
+    recurring_interval: 'month',
+    recurring_interval_count: 1,
   },
   url: 'https://polar.sh/acme-inc/portal/subscriptions/12345',
 }

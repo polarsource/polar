@@ -8,7 +8,7 @@ from polar.account_credit.service import account_credit_service
 from polar.enums import PayoutAccountType
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.logging import Logger
-from polar.models import Account, Payout, PayoutAccount, Transaction
+from polar.models import Account, Dispute, Payout, PayoutAccount, Transaction
 from polar.models.transaction import PlatformFeeType, Processor, TransactionType
 from polar.postgres import AsyncSession
 from polar.transaction.fees.stripe import (
@@ -51,6 +51,7 @@ class PlatformFeeTransactionService(BaseTransactionService):
         self,
         session: AsyncSession,
         *,
+        dispute: Dispute,
         dispute_fees: list[Transaction],
         balance_transactions: tuple[Transaction, Transaction],
     ) -> list[tuple[Transaction, Transaction]]:
@@ -65,6 +66,7 @@ class PlatformFeeTransactionService(BaseTransactionService):
                 platform_fee_type=PlatformFeeType.dispute,
                 outgoing_incurred_by=incoming,
                 incoming_incurred_by=outgoing,
+                dispute=dispute,
             )
             fees_balances.append(fee_balances)
 

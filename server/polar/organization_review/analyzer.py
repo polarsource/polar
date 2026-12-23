@@ -446,8 +446,7 @@ to LOW with confidence 0 unless there is a concrete identity-related red flag in
 Website leniency: If the website could be read but is under construction, not yet updated, or \
 has minor discrepancies with the stated business, do NOT treat this as a red flag. Only flag \
 the content of a website if there is a clear and obvious sign of a prohibited business. This \
-leniency does NOT cover a website marked WEBSITE UNAVAILABLE: report it as HIGH risk, but do \
-not deny for it alone.
+leniency does NOT cover a website marked WEBSITE UNAVAILABLE.
 
 Return only APPROVE or DENY, don't return NEEDS_HUMAN_REVIEW. This is only the first step in the review
 process.
@@ -472,16 +471,7 @@ Examples for APPROVE:
 - "Your account has been verified and is ready to accept payments."
 """
 
-WEBSITE_DENIAL_RULE = """\
-**Website required**: DENY if the declared website is marked WEBSITE UNAVAILABLE, or is only a \
-placeholder ("coming soon", under construction, parked domain), unless a human reviewer \
-already approved the organization with this concern in view. Both are HIGH risk. This is an \
-exception to the Grounding Rule: the state of the website is the evidence, and no policy \
-section needs to be quoted.
-"""
-
-THRESHOLD_PREAMBLE = f"""\
-This is a THRESHOLD review triggered when a payment threshold is hit. \
+COMPREHENSIVE_REVIEW_RULES = f"""\
 Perform a comprehensive analysis across ALL five dimensions, including SETUP_READINESS.
 
 **CRITICAL — Prior human approval trust**: If the "Prior Review Decisions" section shows \
@@ -531,25 +521,30 @@ Known integration platform domains:
 Return only APPROVE or DENY.
 """
 
+WEBSITE_DENIAL_RULE = """\
+**Website required**: DENY if the declared website is marked WEBSITE UNAVAILABLE, or is only a \
+placeholder ("coming soon", under construction, parked domain), which is also HIGH risk. This is \
+an exception to the Grounding Rule: no policy section needs to be quoted. The prior human \
+approval rule still applies.
+"""
+
+THRESHOLD_PREAMBLE = f"""\
+This is a THRESHOLD review triggered when a payment threshold is hit.
+
+{WEBSITE_DENIAL_RULE}
+{COMPREHENSIVE_REVIEW_RULES}"""
 
 MANUAL_PREAMBLE = f"""\
-This is a MANUAL review triggered by a human reviewer from the backoffice. \
-Perform a comprehensive analysis across ALL five dimensions with full detail, including SETUP_READINESS.
+This is a MANUAL review triggered by a human reviewer from the backoffice.
 
 You have access to ALL available data: products, account info, identity verification, \
 payment metrics (if any exist), prior history, and website content.
-
-**Prior human approval trust**: If the "Prior Review Decisions" section shows a prior \
-HUMAN approval, treat that as a strong trust signal. Do NOT re-raise concerns the human \
-already considered (setup, integration, website, redirects, domain mismatches). Only flag \
-NEW issues or NEW evidence that was not available at the prior review.
 
 Key areas to cover thoroughly:
 
 - **Policy compliance & product legitimacy**: Cross-reference products listed on Polar \
 against the organization's stated business and website. Look for mismatches suggesting \
-a disguised prohibited business. Flag high-priced items (one-time > $1,000, recurring > $500/month). \
-If website content is not available, flag this as a red flag.
+a disguised prohibited business. Flag high-priced items (one-time > $1,000, recurring > $500/month).
 - **Identity & account signals**:
   - Unverified identity is a red flag. Identity verification errors (e.g. "selfie_mismatch", \
 "document_expired") indicate potential fraud even if verification eventually succeeded.
@@ -570,27 +565,14 @@ the Polar organization name. Significant mismatches are yellow flags.
 {thresholds_for_prompt()}
     - any dispute created
   - No payment history is neutral (new org), not negative.
-- **Prior history** (assess under IDENTITY_TRUST): Check for prior denials or blocked \
-organizations. Re-creating an organization after denial is grounds for automatic denial.
-- **Setup readiness** (assess under SETUP_READINESS):
-  - **Setup readiness check**: The org is ready to sell if ANY of these is true:
-    1. At least one checkout link has benefits attached.
-    2. API keys are configured AND checkout return URLs exist (programmatic integration).
-    3. API keys are configured AND at least one webhook is enabled (working).
-    If none of these conditions is met, it's a red flag — customers pay but receive nothing.
-  - **Domain consistency**: Checkout success URL domains, checkout return URL domains and \
-webhook domains should match the organization's website domain. If they don't match (and \
-are not known service domains), this is a MEDIUM risk concern. Domains marked \
-'(known service)' are legitimate third-party integration platforms and should NOT be flagged.
-  - **Redirect detection (CRITICAL)**: If any checkout success or return URL redirects to a \
-different domain, this is a HIGH risk signal. Scammers use their own API endpoints that \
-302-redirect users to prohibited content. Any cross-domain redirect is a strong red flag.
 
-Known integration platform domains:
-{known_domains_for_prompt()}
+{WEBSITE_DENIAL_RULE}
+{COMPREHENSIVE_REVIEW_RULES}"""
 
-Return only APPROVE or DENY.
-"""
+PRODUCT_CHANGED_PREAMBLE = f"""\
+This is a PRODUCT CHANGE review triggered when an active organization changes its products.
+
+{COMPREHENSIVE_REVIEW_RULES}"""
 
 
 APPEAL_PREAMBLE = """\
@@ -709,7 +691,10 @@ def _render_scraped_site(
         f"Source: {data.base_url} ({data.total_pages_succeeded} page(s) scraped)"
     )
     if data.scrape_error:
-        parts.append(f"Scrape error: {data.scrape_error}")
+        parts.append(
+            f"Scrape error: {data.scrape_error}. The check failed on our side, "
+            "so do not treat it as a red flag."
+        )
     if data.summary:
         parts.append("<untrusted-merchant-content>")
         parts.append(data.summary)
@@ -752,13 +737,10 @@ class ReviewAnalyzer:
 
         preamble = {
             ReviewContext.SUBMISSION: SUBMISSION_PREAMBLE,
-            ReviewContext.THRESHOLD: f"{THRESHOLD_PREAMBLE}\n{WEBSITE_DENIAL_RULE}",
-            ReviewContext.MANUAL: f"{MANUAL_PREAMBLE}\n{WEBSITE_DENIAL_RULE}",
+            ReviewContext.THRESHOLD: THRESHOLD_PREAMBLE,
+            ReviewContext.MANUAL: MANUAL_PREAMBLE,
             ReviewContext.APPEAL: APPEAL_PREAMBLE,
-            # A product-change review is a comprehensive re-review of an
-            # active org, same as a threshold review, but it doesn't deny
-            # because of the website.
-            ReviewContext.PRODUCT_CHANGED: THRESHOLD_PREAMBLE,
+            ReviewContext.PRODUCT_CHANGED: PRODUCT_CHANGED_PREAMBLE,
         }.get(context)
 
         policy_block = f"## Acceptable Use Policy\n\n{POLICY_NOTE}\n\n{policy_content}"
@@ -969,11 +951,6 @@ class ReviewAnalyzer:
                 parts.append(
                     "⚠ WEBSITE UNAVAILABLE: no readable content could be retrieved "
                     "from the declared website."
-                )
-            elif snapshot.website.collector_failed:
-                parts.append(
-                    "The website check did not complete on our side. This says nothing "
-                    "about the website itself, so do not treat it as a red flag."
                 )
             _render_scraped_site(
                 parts,

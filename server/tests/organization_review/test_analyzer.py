@@ -206,37 +206,30 @@ def _stub_analyzer_io(
 
 
 class TestBuildPromptWebsiteUnavailable:
-    def test_marked_when_nothing_was_read(
-        self, review_analyzer: ReviewAnalyzer
+    @pytest.mark.parametrize(
+        ("website", "expected"),
+        [
+            pytest.param(_make_website_data(), True, id="nothing read"),
+            pytest.param(
+                _make_website_data(summary="Sells fonts", total_pages_succeeded=1),
+                False,
+                id="content read",
+            ),
+            pytest.param(
+                _make_website_data(scrape_error="gateway down"),
+                False,
+                id="check failed on our side",
+            ),
+        ],
+    )
+    def test_marker(
+        self, review_analyzer: ReviewAnalyzer, website: WebsiteData, expected: bool
     ) -> None:
-        snapshot = _minimal_snapshot().model_copy(
-            update={"website": _make_website_data()}
-        )
-
-        assert "WEBSITE UNAVAILABLE" in review_analyzer._build_prompt(snapshot)
-
-    def test_not_marked_when_content_was_read(
-        self, review_analyzer: ReviewAnalyzer
-    ) -> None:
-        website = _make_website_data(summary="Sells fonts", total_pages_succeeded=1)
-        snapshot = _minimal_snapshot().model_copy(update={"website": website})
-
-        assert "WEBSITE UNAVAILABLE" not in review_analyzer._build_prompt(snapshot)
-
-    def test_not_marked_when_check_failed_on_our_side(
-        self, review_analyzer: ReviewAnalyzer
-    ) -> None:
-        website = WebsiteData(
-            base_url="https://example.com",
-            scrape_error="gateway down",
-            collector_failed=True,
-        )
         snapshot = _minimal_snapshot().model_copy(update={"website": website})
 
         prompt = review_analyzer._build_prompt(snapshot)
 
-        assert "WEBSITE UNAVAILABLE" not in prompt
-        assert "did not complete on our side" in prompt
+        assert ("WEBSITE UNAVAILABLE" in prompt) is expected
 
 
 class TestBuildPromptRiskSignals:

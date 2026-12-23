@@ -463,7 +463,6 @@ class TestCollectWebsiteData:
 
         assert result.scrape_error is not None
         assert "timeout" in result.scrape_error.lower()
-        assert result.collector_failed is True
         assert result.is_unavailable is False
 
     @pytest.mark.anyio
@@ -477,7 +476,6 @@ class TestCollectWebsiteData:
 
         assert result.scrape_error is not None
         assert "boom" in result.scrape_error
-        assert result.collector_failed is True
         assert result.is_unavailable is False
 
 

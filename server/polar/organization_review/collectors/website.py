@@ -379,13 +379,10 @@ async def collect_website_data(
         return WebsiteData(
             base_url=base_url,
             scrape_error=f"Overall timeout after {OVERALL_TIMEOUT_S}s",
-            collector_failed=True,
         )
     except Exception as e:
         log.warning("website_collector.failed", url=base_url, error=str(e))
-        return WebsiteData(
-            base_url=base_url, scrape_error=str(e)[:200], collector_failed=True
-        )
+        return WebsiteData(base_url=base_url, scrape_error=str(e)[:200])
 
 
 # ---------------------------------------------------------------------------

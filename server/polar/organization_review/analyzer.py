@@ -991,7 +991,7 @@ class ReviewAnalyzer:
                 )
             elif snapshot.website.collector_failed:
                 parts.append(
-                    "The website check failed on our side. This says nothing about "
+                    "The website check did not complete on our side. This says nothing about "
                     "the website itself, so do not treat it as a red flag."
                 )
             _render_scraped_site(

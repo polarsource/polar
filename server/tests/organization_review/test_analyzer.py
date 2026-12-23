@@ -253,7 +253,7 @@ class TestBuildPromptWebsiteUnavailable:
         prompt = review_analyzer._build_prompt(snapshot)
 
         assert "WEBSITE UNAVAILABLE" not in prompt
-        assert "failed on our side" in prompt
+        assert "did not complete on our side" in prompt
 
 
 class TestBuildPromptRiskSignals:

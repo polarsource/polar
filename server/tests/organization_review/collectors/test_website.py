@@ -463,7 +463,8 @@ class TestCollectWebsiteData:
 
         assert result.scrape_error is not None
         assert "timeout" in result.scrape_error.lower()
-        assert result.is_unavailable is True
+        assert result.collector_failed is True
+        assert result.is_unavailable is False
 
     @pytest.mark.anyio
     async def test_exception_returns_error_data(self) -> None:

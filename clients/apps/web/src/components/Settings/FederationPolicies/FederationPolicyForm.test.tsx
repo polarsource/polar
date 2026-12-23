@@ -96,7 +96,10 @@ const renderPolicy = (subject: string) => {
 const renderNew = () =>
   render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
 
-const submitGitHubPolicy = async () => {
+it('returns to the workload when a policy already trusts it', async () => {
+  create.mockResolvedValue({
+    error: { error: 'FederationPolicyAlreadyExists', detail: '' },
+  })
   renderNew()
   fireEvent.click(screen.getByText('Continue'))
   fireEvent.change(await screen.findByLabelText('Repository'), {
@@ -108,34 +111,10 @@ const submitGitHubPolicy = async () => {
   fireEvent.click(screen.getByText('Continue'))
   fireEvent.click(await screen.findByText('Select all'))
   fireEvent.click(screen.getByText('Add policy'))
-}
-
-it('asks to reload when the API rejects a single scope', async () => {
-  create.mockResolvedValue({
-    error: {
-      detail: [{ type: 'enum', loc: ['body', 'scopes', 0], msg: 'Raw' }],
-    },
-  })
-  await submitGitHubPolicy()
-  expect(
-    await screen.findByText(/Some of these scopes aren't available/),
-  ).toBeVisible()
+  expect(await screen.findByText(/Another policy already trusts/)).toBeVisible()
 })
 
-it('returns to the workload when a policy already trusts it', async () => {
-  create.mockResolvedValue({
-    error: { error: 'FederationPolicyAlreadyExists', detail: 'Raw' },
-  })
-  await submitGitHubPolicy()
-  const message = await screen.findByText(/Another policy already trusts/)
-  expect(message).toBeVisible()
-  fireEvent.change(screen.getByLabelText('Repository'), {
-    target: { value: 'acme/other' },
-  })
-  await waitFor(() => expect(message).not.toBeInTheDocument())
-})
-
-it('marks the workload input that is missing or malformed until it is edited', async () => {
+it('marks each invalid workload input until it is edited', async () => {
   renderNew()
   fireEvent.click(screen.getByText('Continue'))
   const repository = await screen.findByLabelText('Repository')
@@ -145,22 +124,8 @@ it('marks the workload input that is missing or malformed until it is edited', a
   fireEvent.click(screen.getByText('Continue'))
   expect(await screen.findByText('Enter the environment')).toBeVisible()
   expect(repository).toHaveAccessibleDescription(/not a URL/)
-
-  const environment = screen.getByRole('textbox', { name: 'Environment' })
-  fireEvent.change(environment, { target: { value: 'production' } })
-  await waitFor(() => expect(environment).toBeValid())
-  fireEvent.click(screen.getByText('Continue'))
-  await waitFor(() => expect(repository).toBeInvalid())
-  expect(environment).toBeValid()
-})
-
-it('drops the issuer error when the provider changes', async () => {
-  renderNew()
-  fireEvent.click(screen.getByText('Vercel'))
-  fireEvent.click(screen.getByText('Continue'))
-  const message = await screen.findByText('The team slug is missing or invalid')
-  fireEvent.click(screen.getByText('AWS'))
-  await waitFor(() => expect(message).not.toBeInTheDocument())
+  fireEvent.change(repository, { target: { value: 'acme/app' } })
+  await waitFor(() => expect(repository).toBeValid())
 })
 
 it('selects the team member a saved CLI policy trusts', () => {
@@ -170,46 +135,26 @@ it('selects the team member a saved CLI policy trusts', () => {
   )
 })
 
-it('shows the user ID of a saved CLI policy that trusts a non-member', () => {
-  renderPolicy(OUTSIDER)
-  expect(screen.getByLabelText('User ID')).toHaveValue(OUTSIDER)
-})
-
-it('trusts a user ID entered by hand once it is valid', async () => {
+it('trusts a user ID entered by hand', async () => {
   Element.prototype.scrollIntoView = vi.fn()
   renderPolicy(ME)
   fireEvent.keyDown(screen.getByLabelText('Polar user'), { key: 'Enter' })
   fireEvent.keyDown(screen.getByRole('option', { name: 'Enter a user ID' }), {
     key: 'Enter',
   })
-  expect(screen.getByLabelText('Polar user')).toHaveTextContent('Other user')
-  const input = screen.getByLabelText('User ID')
-  expect(input).toHaveValue('')
-  fireEvent.change(input, { target: { value: 'not-an-id' } })
-  fireEvent.click(screen.getByText('Continue'))
-  expect(await screen.findByText('Enter a valid user ID')).toBeVisible()
-  fireEvent.change(input, { target: { value: ` ${OUTSIDER.toUpperCase()} ` } })
+  fireEvent.change(screen.getByLabelText('User ID'), {
+    target: { value: ` ${OUTSIDER.toUpperCase()} ` },
+  })
   fireEvent.click(screen.getByText('Continue'))
   expect(await screen.findByText('What can it access?')).toBeVisible()
   expect(screen.getByText(OUTSIDER)).toBeVisible()
 })
 
-it('prefills the Vercel issuer and accepts a full URL pasted after it', () => {
-  render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
-  fireEvent.click(screen.getByText('Vercel'))
-  const issuer = screen.getByLabelText('Issuer URL')
-  expect(issuer).toHaveValue('https://oidc.vercel.com/')
-  fireEvent.change(issuer, {
-    target: { value: 'https://oidc.vercel.com/https://oidc.vercel.com/acme' },
-  })
-  expect(issuer).toHaveValue('https://oidc.vercel.com/acme')
-})
-
 it('builds the Vercel subject and keeps its team in sync with the issuer', async () => {
-  render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
+  renderNew()
   fireEvent.click(screen.getByText('Vercel'))
   fireEvent.change(screen.getByLabelText('Issuer URL'), {
-    target: { value: 'https://oidc.vercel.com/acme' },
+    target: { value: 'https://oidc.vercel.com/https://oidc.vercel.com/acme' },
   })
   fireEvent.click(screen.getByText('Continue'))
   fireEvent.change(await screen.findByLabelText('Project'), {

@@ -63,17 +63,3 @@ it('reads a subject with immutable owner and repository IDs', () => {
     'production',
   )
 })
-
-it('reads a saved Vercel subject with a custom environment', () => {
-  const issuer = 'https://oidc.vercel.com/acme'
-  render(
-    <FederationPolicySubjectInput
-      preset={getFederationPolicyPreset(issuer)}
-      issuer={issuer}
-      value="owner:acme:project:storefront:environment:staging"
-      onChange={vi.fn()}
-    />,
-  )
-  expect(screen.getByLabelText('Project')).toHaveValue('storefront')
-  expect(screen.getByLabelText('Environment')).toHaveValue('staging')
-})

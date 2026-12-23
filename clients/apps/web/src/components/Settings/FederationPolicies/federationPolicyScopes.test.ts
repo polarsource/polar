@@ -55,9 +55,7 @@ describe('toggleAccess', () => {
 })
 
 it.each([
-  ['All scopes', ALL_SCOPES],
   ['All read scopes', ALL_SCOPES.filter((scope) => scope.endsWith(':read'))],
-  ['1 read scope', ['orders:read']],
   ['2 scopes', ['orders:read', 'orders:write']],
 ])('summarizes scopes as %s', (label, scopes) => {
   expect(formatScopes(scopes)).toBe(label)

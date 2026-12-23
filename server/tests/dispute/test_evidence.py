@@ -13,6 +13,7 @@ REASONS = (
     "fraudulent",
     "unrecognized",
     "product_not_received",
+    "debit_not_authorized",
     "product_unacceptable",
     "subscription_canceled",
     "credit_not_processed",
@@ -34,6 +35,15 @@ def test_reason_requirements_have_no_duplicates() -> None:
         fields = [r.field for r in get_evidence_requirements(reason)]
         assert len(fields) > len(get_evidence_requirements(None))
         assert len(fields) == len(set(fields))
+
+
+def test_access_log_is_asked_for_except_on_duplicates() -> None:
+    assert {
+        reason
+        for reason in REASONS
+        if DisputeEvidenceField.access_activity_log
+        not in {r.field for r in get_evidence_requirements(reason)}
+    } == {"duplicate"}
 
 
 def test_platform_provides_customer_details() -> None:

@@ -10,11 +10,15 @@ export class UnavailableRedisError extends PolarOutpostError {
 }
 export const redisUnavailable = (error: unknown): UnavailableRedisError =>
   new UnavailableRedisError({ cause: error });
+// A failover left the connection on the old primary, now a replica. Before Redis 7, a script wraps
+// the error.
+export const isReadOnlyError = (error: Error): boolean => error.message.includes("READONLY");
 export const isRedisConnectionError = (error: unknown): boolean => {
   if (error instanceof UnavailableRedisError) return isRedisConnectionError(error.cause);
   return (
     error instanceof Error &&
     (error.name === "MaxRetriesPerRequestError" ||
+      isReadOnlyError(error) ||
       [
         "ECONNABORTED",
         "ECONNREFUSED",

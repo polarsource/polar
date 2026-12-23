@@ -20,6 +20,7 @@ from polar.config import settings
 from polar.kit.schemas import Schema
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.subscription import CustomerCancellationReason
+from polar.types import JSONDict
 
 if TYPE_CHECKING:
     from polar.email.schemas import Email
@@ -41,6 +42,7 @@ class NotificationType(StrEnum):
     chargeback_prevention_refund = "chargeback_prevention_refund"
     organization_access_token_leaked = "organization_access_token_leaked"
     oauth2_leaked_token = "oauth2_leaked_token"
+    webhook_endpoint_disabled = "webhook_endpoint_disabled"
 
 
 class NotificationChannel(StrEnum):
@@ -54,12 +56,14 @@ class NotificationCategory(StrEnum):
     disputes = "disputes"
     account = "account"
     security = "security"
+    developers = "developers"
 
 
 class NotificationTargetKind(StrEnum):
     order = "order"
     subscription = "subscription"
     dispute = "dispute"
+    webhook_endpoint = "webhook_endpoint"
 
 
 class NotificationTarget(Schema):
@@ -612,6 +616,34 @@ class OAuth2LeakedTokenNotificationPayload(NotificationPayloadBase):
         return "oauth2_leaked_token"
 
 
+class WebhookEndpointDisabledNotificationPayload(NotificationPayloadBase):
+    webhook_endpoint_id: str
+    webhook_endpoint_url: str
+    # The email takes the whole organization. Untyped, so that the inbox can still read
+    # the payload after a change to its API schema. `to_email` validates it: a field
+    # that becomes required before the dispatch runs makes the email fail.
+    organization: JSONDict
+    dashboard_url: str
+
+    def title(self) -> str:
+        return "Webhook endpoint disabled"
+
+    def subtitle(self) -> str | None:
+        return self.webhook_endpoint_url
+
+    def subject(self) -> str:
+        return f"Webhook endpoint disabled for {self.organization['display_name']}"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.webhook_endpoint, self.webhook_endpoint_id
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "webhook_endpoint_disabled"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -756,6 +788,13 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             audience=None,
             default_channels=INBOX_AND_EMAIL,
             required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.webhook_endpoint_disabled,
+            payload=WebhookEndpointDisabledNotificationPayload,
+            category=NotificationCategory.developers,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
         ),
     )
 }

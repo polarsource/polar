@@ -12,6 +12,7 @@ from tests.notifications.payloads import (
     ALL_PAYLOADS,
     DISPUTE_PAYLOADS,
     LEAKED_TOKEN_PAYLOADS,
+    MEMBER_PAYLOADS,
     PAYLOADS,
 )
 
@@ -32,7 +33,7 @@ async def test_email_template_renders(definition: NotificationDefinition) -> Non
 
 
 @pytest.mark.parametrize("role", OrganizationRole)
-@pytest.mark.parametrize("type", [*PAYLOADS, *LEAKED_TOKEN_PAYLOADS])
+@pytest.mark.parametrize("type", [*PAYLOADS, *LEAKED_TOKEN_PAYLOADS, *MEMBER_PAYLOADS])
 def test_audience_keeps_every_role_notified_today(
     type: NotificationType, role: OrganizationRole
 ) -> None:
@@ -74,6 +75,7 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.chargeback_prevention_refund: "order",
         NotificationType.organization_access_token_leaked: None,
         NotificationType.oauth2_leaked_token: None,
+        NotificationType.webhook_endpoint_disabled: "webhook_endpoint",
     }
 
 
@@ -112,6 +114,20 @@ def test_leaked_token_inbox_title_and_subtitle() -> None:
             "Production",
         ),
         NotificationType.oauth2_leaked_token: ("OAuth token leaked", "Acme CLI"),
+    }
+
+
+def test_account_and_developers_inbox_title_and_subtitle() -> None:
+    texts = {
+        type: (payload.title(), payload.subtitle())
+        for type, payload in MEMBER_PAYLOADS.items()
+    }
+
+    assert texts == {
+        NotificationType.webhook_endpoint_disabled: (
+            "Webhook endpoint disabled",
+            "https://example.com/webhooks",
+        ),
     }
 
 

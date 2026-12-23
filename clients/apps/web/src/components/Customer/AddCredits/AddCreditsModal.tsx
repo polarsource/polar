@@ -87,7 +87,7 @@ export const AddCreditsModal = ({
         external_id: externalId,
       })
 
-    // Hack: our version is a guess, so retry on the one the API's error names.
+    // Our version is a guess, so retry on the one the API's error names.
     let { error } = await credit(option.meter.id)
     const customerVersion =
       error &&

@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy.orm import selectinload, undefer
 
@@ -16,6 +16,9 @@ from polar.authz.service import get_accessible_org_ids
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
+from polar.benefit.strategies.meter_credit.properties import (
+    BenefitMeterCreditProperties,
+)
 from polar.custom_field.repository import CustomFieldRepository
 from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
@@ -37,15 +40,17 @@ from polar.models import (
     ProductCustomField,
     ProductMedia,
 )
+from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.organization import resolve_default_customer_email_settings
+from polar.models.product_price import MeteredPrice
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
 from polar.webhook.service import webhook as webhook_service
 
-from .copy import copy_product
+from .copy import copy_benefit, copy_product
 from .repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
@@ -209,16 +214,18 @@ class CatalogMembers:
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
 
 
-def _field(model: type[Product | Benefit | CustomField]) -> str:
+def _field(model: type[Product | Benefit | Meter | CustomField]) -> str:
     """The `CatalogMembers` and `CatalogRemovals` field that holds this model."""
     if issubclass(model, Product):
         return "products"
     if issubclass(model, Benefit):
         return "benefits"
+    if issubclass(model, Meter):
+        return "meters"
     return "custom_fields"
 
 
-def _key(member: Product | Benefit | CustomField) -> str | None:
+def _key(member: Product | Benefit | Meter | CustomField) -> str | None:
     """What identifies a member across its versions."""
     return member.slug if isinstance(member, CustomField) else member.external_id
 
@@ -371,6 +378,15 @@ class CatalogArchiveNotSupported(PolarError):
         super().__init__(
             "This organization versions its catalog, so products aren't "
             "archived. Delete the product to remove it from the next version.",
+            409,
+        )
+
+
+class CatalogMeterInUse(PolarError):
+    def __init__(self, kind: str, name: str) -> None:
+        super().__init__(
+            f"The {kind} {name!r} still uses this meter, so it can't be removed "
+            "from the next version. Change or delete it first.",
             409,
         )
 
@@ -1155,7 +1171,7 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> None:
         """Reject an API change to a live or earlier version of a member: it goes
         to its draft version."""
@@ -1172,7 +1188,7 @@ class CatalogService:
         self,
         session: AsyncReadSession,
         organization: Organization,
-        model: type[Product | Benefit | CustomField],
+        model: type[Product | Benefit | Meter | CustomField],
         key: str,
     ) -> None:
         """Reject creating a member the draft already has its own version of:
@@ -1189,12 +1205,12 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> None:
         """Make the organization's draft list this member for its key, and give
-        the live products using an earlier version of it a draft version. Those
-        products and a benefit are announced as created here; a product passed in
-        is announced by the caller."""
+        the live benefits and products using an earlier version of it a draft
+        version. Those and a new benefit are announced as created here; a product
+        passed in is announced by the caller."""
         key = _key(member)
         assert key is not None
         new = CatalogMembers()
@@ -1205,16 +1221,16 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> None:
         """Take this member's key out of the catalog the organization's draft
         publishes, like removing it from the config. The live products using a
         removed benefit or custom field get a draft version without it,
-        announced as created."""
+        announced as created. A meter that's still used can't be removed."""
         draft, key = await self._draft_key(session, organization, member)
         if not member.is_current and (draft is None or member.catalog_id != draft.id):
             raise CatalogVersionNotEditable(
-                "This is an earlier version. Delete the current version instead."
+                "This is an earlier version. Remove the current version instead."
             )
         await self._update_draft(
             session,
@@ -1227,7 +1243,7 @@ class CatalogService:
         self,
         session: AsyncSession,
         organization: Organization,
-        member: Product | Benefit | CustomField,
+        member: Product | Benefit | Meter | CustomField,
     ) -> tuple[Catalog | None, str]:
         """Under the catalog lock, the organization's draft and the key of
         `member` in it."""
@@ -1255,8 +1271,7 @@ class CatalogService:
         """Add these new versions and removals to the organization's draft, on top
         of what it already changes. A draft left without changes is discarded.
         New benefits are announced as created, then the products that get a new
-        draft version to use the changed benefits and custom fields, as config
-        does."""
+        draft version to use the changed members, as config does."""
         live = await self.get_or_create_live(session, organization)
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         live_members = await self.get_members(session, organization, live)
@@ -1282,6 +1297,9 @@ class CatalogService:
                 current.custom_fields, new.custom_fields, removed.custom_fields
             ),
         )
+        await self._repoint_benefits(
+            session, organization, live_members, before=current, after=members
+        )
         copies = await self._repoint_products(
             session, live_members, before=current, after=members
         )
@@ -1304,14 +1322,48 @@ class CatalogService:
         await self.save_draft(
             session, organization, live, members, version_hash, removals, settings
         )
-        for benefit in new.benefits.values():
-            await webhook_service.send(
-                session, organization, WebhookEventType.benefit_created, benefit
-            )
+        for key, benefit in members.benefits.items():
+            if benefit != current.benefits.get(key):
+                await webhook_service.send(
+                    session, organization, WebhookEventType.benefit_created, benefit
+                )
         for product in copies:
             await webhook_service.send(
                 session, organization, WebhookEventType.product_created, product
             )
+
+    async def _repoint_benefits(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        live: CatalogMembers,
+        before: CatalogMembers,
+        after: CatalogMembers,
+    ) -> None:
+        """Make the draft's meter credit benefits use its meters. `before` and
+        `after` are the draft without and with this change. Live benefits that
+        have to change are replaced in `after` by a draft version."""
+        external_ids = await MeterRepository.from_session(
+            session
+        ).get_external_ids_by_id(organization.id)
+        for key, benefit in after.benefits.items():
+            if benefit.type != BenefitType.meter_credit:
+                continue
+            properties = cast(BenefitMeterCreditProperties, benefit.properties)
+            meter_key = external_ids.get(properties["meter_id"], "")
+            meter = after.meters.get(meter_key)
+            if meter is None:
+                if meter_key in live.meters or meter_key in before.meters:
+                    raise CatalogMeterInUse("benefit", benefit.description)
+                continue
+            if str(meter.id) == properties["meter_id"]:
+                continue
+            if benefit == live.benefits.get(key):
+                benefit = copy_benefit(benefit, organization)
+                session.add(benefit)
+                after.benefits[key] = benefit
+            benefit.properties = {**properties, "meter_id": str(meter.id)}
+        await session.flush()
 
     async def _repoint_products(
         self,
@@ -1320,12 +1372,12 @@ class CatalogService:
         before: CatalogMembers,
         after: CatalogMembers,
     ) -> builtins.list[Product]:
-        """Make the draft's products use its benefits and custom fields. `before`
-        and `after` are the draft without and with this change. Live products that
-        have to change are replaced in `after` by a draft version. Returns those
-        versions."""
+        """Make the draft's products use its benefits, custom fields and meters.
+        `before` and `after` are the draft without and with this change. Live
+        products that have to change are replaced in `after` by a draft version.
+        Returns those versions."""
 
-        def resolve[M: (Benefit, CustomField)](member: M) -> M | None:
+        def resolve[M: (Benefit, Meter, CustomField)](member: M) -> M | None:
             """The version of `member` the draft uses, or None if it was removed."""
             name, key = _field(type(member)), _key(member)
             if key is None:
@@ -1342,6 +1394,11 @@ class CatalogService:
             or any(
                 resolve(attached.custom_field) != attached.custom_field
                 for attached in product.attached_custom_fields
+            )
+            or any(
+                resolve(price.meter) != price.meter
+                for price in product.prices
+                if isinstance(price, MeteredPrice)
             )
         }
         if not outdated:
@@ -1376,6 +1433,12 @@ class CatalogService:
                     product_custom_field.custom_field = custom_field
                     attached[custom_field] = product_custom_field
             product.attached_custom_fields = list(attached.values())
+            for price in product.prices:
+                if isinstance(price, MeteredPrice):
+                    meter = resolve(price.meter)
+                    if meter is None:
+                        raise CatalogMeterInUse("product", product.name)
+                    price.meter = meter
         await session.flush()
         return copies
 

@@ -119,7 +119,9 @@ class MeterRepository(
     def get_statement_by_org_ids(
         self, org_ids: set[AccessibleOrganizationID]
     ) -> Select[Meter]:
-        return self.get_base_statement().where(Meter.organization_id.in_(org_ids))
+        return self.get_base_statement().where(
+            Meter.organization_id.in_(org_ids), Meter.deleted_at.is_(None)
+        )
 
     async def get_all_readable_by_ids(
         self, ids: Sequence[UUID], org_ids: set[AccessibleOrganizationID]

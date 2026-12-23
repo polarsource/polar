@@ -1,0 +1,108 @@
+terraform/test/services/main.tf
+  s_470e192b9359e5::t_f737f2f4cd9dbb 194,196
+  s_470e192b9359e5::t_c044c46c1589ad 147
+  s_470e192b9359e5::t_0385bd6aede2c7 166
+  s_470e192b9359e5::t_ebe5851fbb6b92 195
+  s_470e192b9359e5::t_d32c5644f6af6b 1-146,148-165,167-193,197-223
+terraform/modules/stack/services/aws.tf
+  s_470e192b9359e5::t_494fb0773a17fc 1-323
+terraform/test/base/terraform.tf
+  s_470e192b9359e5::t_c044c46c1589ad 15-19
+  s_470e192b9359e5::t_d32c5644f6af6b 1-14,20-23
+terraform/test/db/outputs.tf
+  s_470e192b9359e5::t_f737f2f4cd9dbb 41-50
+  s_470e192b9359e5::t_ebe5851fbb6b92 36-40
+  s_470e192b9359e5::t_d32c5644f6af6b 1-34
+  s_470e192b9359e5::t_d625d078f713ba 35,51
+terraform/test/db/terraform.tf
+  s_470e192b9359e5::t_d32c5644f6af6b 1-28
+terraform/modules/stack_vars/main.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 2-9,12-14,24-153,155,161-163
+  s_470e192b9359e5::t_c044c46c1589ad 10-11,15-23,165
+terraform/modules/stack_vars/variables.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 6-15,17,22-23
+terraform/test/base/.terraform.lock.hcl
+  s_470e192b9359e5::t_0385bd6aede2c7 1-26
+  s_470e192b9359e5::t_c044c46c1589ad 27-48
+terraform/test/base/main.tf
+  s_470e192b9359e5::t_c044c46c1589ad 29-30
+  s_470e192b9359e5::t_d32c5644f6af6b 1-21,26-27,32
+  s_470e192b9359e5::t_0385bd6aede2c7 22-25,28,31
+.github/workflows/deploy.yml
+  s_470e192b9359e5::t_a29c35c21dd70c 137
+terraform/test/services/events_api.tf
+  s_470e192b9359e5::t_0d5d0f95868601 350,398
+  s_470e192b9359e5::t_0385bd6aede2c7 1-77,80-349,351-397,399-465
+  s_470e192b9359e5::t_c044c46c1589ad 78-79
+terraform/modules/stack/services/vercel.tf
+  s_470e192b9359e5::t_494fb0773a17fc 1-40
+terraform/modules/stack/base/main.tf
+  s_470e192b9359e5::t_26424d5a65478a 1-93
+terraform/modules/stack/db/main.tf
+  s_470e192b9359e5::t_26424d5a65478a 1-142
+terraform/modules/stack/base/terraform.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 1-6,12-15
+  s_470e192b9359e5::t_c044c46c1589ad 7-11
+terraform/modules/stack/base/outputs.tf
+  s_470e192b9359e5::t_c044c46c1589ad 50-54
+  s_470e192b9359e5::t_9b54b8e7ef5554 1-49
+terraform/modules/stack/services/backend.tf
+  s_470e192b9359e5::t_494fb0773a17fc 1-147
+terraform/test/base/providers.tf
+  s_470e192b9359e5::t_d32c5644f6af6b 1-3
+  s_470e192b9359e5::t_c044c46c1589ad 4-8
+terraform/modules/stack/services/outputs.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 1-81
+terraform/test/db/providers.tf
+  s_470e192b9359e5::t_d32c5644f6af6b 1-12
+terraform/test/db/main.tf
+  s_470e192b9359e5::t_0385bd6aede2c7 27-28,83-87
+  s_470e192b9359e5::t_d32c5644f6af6b 1-26,29-82,88
+terraform/modules/stack/services/variables.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 219,574
+  s_470e192b9359e5::t_c044c46c1589ad 582-586
+  s_470e192b9359e5::t_2e6105ddcfcbd8 1-218,220-573,575-581,587-771
+terraform/modules/stack/db/terraform.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 1-15
+terraform/test/db/.terraform.lock.hcl
+  s_470e192b9359e5::t_0385bd6aede2c7 1-86
+terraform/test/services/outputs.tf
+  s_470e192b9359e5::t_0385bd6aede2c7 1-19
+terraform/test/services/.terraform.lock.hcl
+  s_470e192b9359e5::t_0d5d0f95868601 1-108
+terraform/modules/stack/db/outputs.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 1-34
+terraform/modules/stack/services/render.tf
+  s_470e192b9359e5::t_494fb0773a17fc 1-40,42-104
+  s_470e192b9359e5::t_c044c46c1589ad 41
+terraform/modules/stack/base/variables.tf
+  s_470e192b9359e5::t_c044c46c1589ad 7-18
+  s_470e192b9359e5::t_2e6105ddcfcbd8 1-6,19-64
+terraform/test/services/terraform.tf
+  s_470e192b9359e5::t_d32c5644f6af6b 1-33
+terraform/modules/stack/services/terraform.tf
+  s_470e192b9359e5::t_9b54b8e7ef5554 1-20
+terraform/test/base/outputs.tf
+  s_470e192b9359e5::t_d32c5644f6af6b 1-49
+  s_470e192b9359e5::t_c044c46c1589ad 50-66
+terraform/modules/stack/db/variables.tf
+  s_470e192b9359e5::t_2e6105ddcfcbd8 1-137
+terraform/test/services/providers.tf
+  s_470e192b9359e5::t_d32c5644f6af6b 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fbe17bbf06b5d9880981e213781c3ee3d53c82d3",
+  "prompts": {},
+  "sessions": {
+    "s_470e192b9359e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0c7b554-49e6-4284-bf1c-df040c7e63bb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

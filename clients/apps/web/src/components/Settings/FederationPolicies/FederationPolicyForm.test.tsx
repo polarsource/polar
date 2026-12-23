@@ -50,7 +50,7 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   fireEvent.click(screen.getByText('Polar CLI'))
   expect(screen.getByLabelText('Issuer URL')).toHaveValue(CONFIG.BASE_URL)
   fireEvent.click(screen.getByText('Continue'))
-  expect(await screen.findByLabelText('Team member')).toHaveTextContent(
+  expect(await screen.findByLabelText('Polar user')).toHaveTextContent(
     'me@acme.com (you)',
   )
   expect(screen.getByText(`User ID: ${ME}`)).toBeVisible()
@@ -96,7 +96,7 @@ const renderPolicy = (subject: string) => {
 
 it('selects the team member a saved CLI policy trusts', () => {
   renderPolicy(OTHER)
-  expect(screen.getByLabelText('Team member')).toHaveTextContent(
+  expect(screen.getByLabelText('Polar user')).toHaveTextContent(
     'other@acme.com',
   )
 })
@@ -109,11 +109,11 @@ it('shows the user ID of a saved CLI policy that trusts a non-member', () => {
 it('trusts a user ID entered by hand once it is valid', async () => {
   Element.prototype.scrollIntoView = vi.fn()
   renderPolicy(ME)
-  fireEvent.keyDown(screen.getByLabelText('Team member'), { key: 'Enter' })
+  fireEvent.keyDown(screen.getByLabelText('Polar user'), { key: 'Enter' })
   fireEvent.keyDown(screen.getByRole('option', { name: 'Enter a user ID' }), {
     key: 'Enter',
   })
-  expect(screen.getByLabelText('Team member')).toHaveTextContent('Other user')
+  expect(screen.getByLabelText('Polar user')).toHaveTextContent('Other user')
   const input = screen.getByLabelText('User ID')
   expect(input).toHaveValue('')
   fireEvent.change(input, { target: { value: 'not-an-id' } })

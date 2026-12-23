@@ -186,7 +186,7 @@ export const FederationPolicyForm = ({
                 name="subject"
                 rules={{
                   required: isCLI
-                    ? 'Select a team member or enter a user ID'
+                    ? 'Select a user or enter a user ID'
                     : 'Enter the workload to trust',
                   pattern: isCLI
                     ? {

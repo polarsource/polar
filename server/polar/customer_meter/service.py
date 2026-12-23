@@ -5,7 +5,6 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 import logfire
-from redis import RedisError
 from sqlalchemy import (
     Select,
     or_,
@@ -31,7 +30,10 @@ from polar.event.system import (
     build_system_event,
 )
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
-from polar.kit.db.locking import is_lock_not_available_error
+from polar.kit.db.locking import (
+    is_lock_not_available_error,
+    pg_advisory_xact_lock,
+)
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
@@ -186,55 +188,30 @@ class CustomerMeterService:
         redis: Redis,
         customer_meters: Sequence[CustomerMeter],
     ) -> None:
-        """Read the units live from the reducer, instead of waiting for the debounced
-        customer meter update. The override isn't persisted."""
+        """Read the units live from the reducer, falling back to Postgres when
+        Redis is unavailable. The override isn't persisted."""
         if not customer_meters:
             return
-        units = await self.get_reducer_units(
-            session,
-            redis,
-            [
-                (customer_meter.customer, customer_meter.meter_id)
-                for customer_meter in customer_meters
-            ],
-        )
-        if units is None:
-            return
+        pairs = [
+            (customer_meter.customer, customer_meter.meter_id)
+            for customer_meter in customer_meters
+        ]
+        units = await reducer_service.get_customer_meter_units(session, redis, pairs)
         for customer_meter, (consumed_units, credited_units) in zip(
             customer_meters, units, strict=True
         ):
-            if consumed_units is None:
-                consumed_units = customer_meter.consumed_units
-            credited = (
-                customer_meter.credited_units
-                if credited_units is None
-                else credited_units
-            )
-            set_committed_value(customer_meter, "consumed_units", consumed_units)
+            consumed = Decimal(0) if consumed_units is None else consumed_units
+            credited = Decimal(0) if credited_units is None else credited_units
+            set_committed_value(customer_meter, "consumed_units", consumed)
             set_committed_value(customer_meter, "credited_units", credited)
-            set_committed_value(customer_meter, "balance", credited - consumed_units)
+            set_committed_value(customer_meter, "balance", credited - consumed)
 
-    async def get_reducer_units(
-        self,
-        session: AsyncReadSession,
-        redis: Redis,
-        customer_meters: Sequence[tuple[Customer, uuid.UUID]],
-    ) -> Sequence[tuple[Decimal | None, Decimal | None]] | None:
-        """Each customer and meter's consumed and credited units read live from the
-        reducer, or `None` if Redis can't be read."""
-        try:
-            return await reducer_service.get_customer_meter_units(
-                session, redis, customer_meters
-            )
-        except RedisError:
-            logfire.warn(
-                "Could not read customer meter units from the reducer",
-                customer_meters=[
-                    f"{customer.id}:{meter_id}"
-                    for customer, meter_id in customer_meters
-                ],
-            )
-            return None
+    async def lock_credit(
+        self, session: AsyncSession, customer_id: uuid.UUID, meter_id: uuid.UUID
+    ) -> None:
+        await pg_advisory_xact_lock(
+            session, "customer_meter.credit", f"{customer_id}:{meter_id}"
+        )
 
     async def update_customer(
         self, session: AsyncSession, redis: Redis, customer: Customer
@@ -324,12 +301,11 @@ class CustomerMeterService:
             return customer_meter, False
 
         with logfire.span("get_usage"):
-            units = await self.get_reducer_units(session, redis, [(customer, meter.id)])
-            if units is None:
-                units = await reducer_service.get_customer_meter_units(
-                    session, None, [(customer, meter.id)]
-                )
-            consumed_units, credited_units = units[0]
+            [
+                (consumed_units, credited_units)
+            ] = await reducer_service.get_customer_meter_units(
+                session, redis, [(customer, meter.id)]
+            )
             customer_meter.consumed_units = (
                 Decimal(0) if consumed_units is None else consumed_units
             )
@@ -469,28 +445,12 @@ class CustomerMeterService:
             if existing_event is None:
                 raise CustomerMeterCreditExternalIDConflict()
             event = existing_event
-
-        try:
-            async with session.begin_nested():
-                _, updated = await self.update_customer_meter(
-                    session, redis, customer, meter, activate_meter=True
-                )
-            if updated:
-                enqueue_job("customer.state_changed", customer.id)
-        except DBAPIError as e:
-            if not is_lock_not_available_error(e):
-                raise
-            # A worker is balancing this meter from a snapshot that predates the
-            # credit, so schedule another pass once this transaction commits.
-            enqueue_job("customer_meter.update_customer", customer.id)
-            customer_meter_repository = CustomerMeterRepository.from_session(session)
-            customer_meter = await customer_meter_repository.get_by_customer_and_meter(
+        else:
+            await CustomerMeterRepository.from_session(session).ensure_exists(
                 customer.id, meter.id
             )
-            if customer_meter is not None and customer_meter.activated_at is None:
-                await customer_meter_repository.update(
-                    customer_meter, update_dict={"activated_at": utc_now()}
-                )
+            enqueue_job("customer.state_changed", customer.id)
+            await self._refresh_subscription_meters(session, customer)
 
         loaded = await event_repository.get_by_id_with_eager(event.id)
         assert loaded is not None
@@ -528,19 +488,8 @@ class CustomerMeterService:
         if meter is None:
             raise ResourceNotFound()
 
-        try:
-            # Creates the row if missing, so concurrent reversals always have one to lock.
-            await CustomerMeterRepository.from_session(session).get_or_create(
-                customer, meter
-            )
-        except DBAPIError as e:
-            if not is_lock_not_available_error(e):
-                raise
-            raise CustomerMeterCreditNotReversible(
-                "This customer meter is being updated. Try again shortly."
-            ) from e
+        await self.lock_credit(session, customer.id, meter.id)
 
-        # Checked after locking the meter so a cycle committed concurrently is seen.
         meter_reset = await event_repository.get_latest_meter_reset(customer, meter.id)
         invoiced = await credit_reducer_service.is_billed(
             session, customer, meter.id, credit
@@ -585,15 +534,11 @@ class CustomerMeterService:
         event.root_id = credit.root_id
         await event_service.create_event(session, event)
 
-        _, updated = await self.update_customer_meter(
-            session,
-            redis,
-            customer,
-            meter,
-            activate_meter=True,
+        await CustomerMeterRepository.from_session(session).ensure_exists(
+            customer.id, meter.id
         )
-        if updated:
-            enqueue_job("customer.state_changed", customer.id)
+        enqueue_job("customer.state_changed", customer.id)
+        await self._refresh_subscription_meters(session, customer)
 
         loaded = await event_repository.get_by_id_with_eager(event.id)
         assert loaded is not None
@@ -801,16 +746,9 @@ class CustomerMeterService:
         cutoff: datetime | None = None,
     ) -> Decimal:
         """The customer's usage since the meter's latest reset before `cutoff`."""
-        units = (
-            await self.get_reducer_units(session, redis, [(customer, meter.id)])
-            if redis is not None and cutoff is None
-            else None
+        [(consumed_units, _)] = await reducer_service.get_customer_meter_units(
+            session, redis, [(customer, meter.id)], cutoff=cutoff
         )
-        if units is None:
-            units = await reducer_service.get_customer_meter_units(
-                session, None, [(customer, meter.id)], cutoff=cutoff
-            )
-        consumed_units = units[0][0]
         return Decimal(0) if consumed_units is None else consumed_units
 
     async def _get_credit_balance(

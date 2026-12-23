@@ -18,30 +18,31 @@ export const CustomerPageShell = ({
   customer,
   children,
 }: CustomerPageShellProps) => {
-  const hasName = (customer.name?.length ?? 0) > 0
+  const name = customer.name || customer.billing_name
   const showBillingName =
-    hasName &&
+    !!customer.name &&
     !!customer.billing_name &&
-    customer.name?.toLocaleLowerCase() !==
+    customer.name.toLocaleLowerCase() !==
       customer.billing_name.toLocaleLowerCase()
 
   return (
     <MasterDetailLayoutContent
       header={
-        <Box width="100%" alignItems="center" justifyContent="between" gap="l">
-          <Box flexDirection="column" minWidth={0}>
-            <Text variant="heading-xs" as="h1">
-              {hasName ? customer.name : (customer.billing_name ?? '—')}
+        <Box width="100%" alignItems="start" justifyContent="between" gap="l">
+          <Box flexDirection="column" rowGap="s" minWidth={0}>
+            <Box alignItems="baseline" columnGap="s" minWidth={0}>
+              <Text variant="heading-xxs" as="h1" truncate>
+                {name || customer.email || '—'}
+              </Text>
               {showBillingName && (
-                <Text as="span" variant="body" color="muted">
-                  {' '}
+                <Text color="muted" truncate>
                   {customer.billing_name}
                 </Text>
               )}
-            </Text>
-            {(customer.email || customer.type === 'individual') && (
-              <Text variant="heading-xs" color="muted" truncate>
-                {customer.email ?? '—'}
+            </Box>
+            {name && customer.email && (
+              <Text color="muted" truncate>
+                {customer.email}
               </Text>
             )}
           </Box>

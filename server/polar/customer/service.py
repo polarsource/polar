@@ -21,7 +21,6 @@ from polar.authz.service import (
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.config import settings
 from polar.customer_meter.repository import CustomerMeterRepository
-from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_session.service import customer_session as customer_session_service
 from polar.exceptions import PolarRequestValidationError, ValidationError
 from polar.kit.address import Address
@@ -30,7 +29,7 @@ from polar.kit.anonymization import (
     anonymize_email_for_deletion,
     anonymize_for_deletion,
 )
-from polar.kit.email import EmailNotValidError, unalias_email
+from polar.kit.email import EmailNotValidError, normalize_email
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -61,6 +60,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import InvalidTaxID, TaxID, validate_tax_id
 from polar.user_organization.service import (
@@ -814,8 +814,8 @@ class CustomerService:
         For team customers: customer.email (if any) + owner/billing_manager emails.
         For individual customers: customer.email.
 
-        In Sandbox, only recipients matching a member of the customer's
-        organization are kept (using alias scrubbing on the local part).
+        In Sandbox, keep only recipients whose mailbox matches that of a
+        member of the customer's organization.
         """
         emails: list[str] = []
 
@@ -849,8 +849,8 @@ class CustomerService:
 
         In Sandbox we never want a customer-facing email to leave the platform
         unless it lands in the inbox of someone working on the organization.
-        Aliases (like `pieter+123@polar.sh`) are accepted as long as the
-        unaliased address matches an organization member.
+        Normalize both addresses for comparison and keep the original recipient
+        address for delivery.
         """
         user_orgs = await user_organization_service.list_by_org(
             session, customer.organization_id
@@ -858,14 +858,14 @@ class CustomerService:
         allowed: set[str] = set()
         for user_org in user_orgs:
             try:
-                allowed.add(unalias_email(user_org.user.email).lower())
+                allowed.add(normalize_email(user_org.user.email))
             except EmailNotValidError:
                 continue
 
         filtered: list[str] = []
         for email in emails:
             try:
-                normalized = unalias_email(email).lower()
+                normalized = normalize_email(email)
             except EmailNotValidError:
                 continue
             if normalized in allowed:
@@ -1098,8 +1098,12 @@ class CustomerService:
         )
 
         state = _CustomerStateAdapter.validate_python(customer, from_attributes=True)
+        for meter in state.active_meters:
+            meter.consumed_units = 0.0
+            meter.credited_units = 0.0
+            meter.balance = 0.0
 
-        # Cached with the stored units: live reducer units are applied on every read.
+        # Cached with zeroed units: live reducer units are applied on every read.
         # Every API version reads this cache, so it keeps the fields of all of them.
         with all_api_versions():
             cached_state = state.model_dump_json()
@@ -1121,20 +1125,11 @@ class CustomerService:
     ) -> None:
         if not state.active_meters:
             return
-        units = await customer_meter_service.get_reducer_units(
-            session,
-            redis,
-            [(customer, meter.meter_id) for meter in state.active_meters],
-        )
-        if units is None:
-            return
+        pairs = [(customer, meter.meter_id) for meter in state.active_meters]
+        units = await reducer_service.get_customer_meter_units(session, redis, pairs)
         for meter, (consumed, credited) in zip(state.active_meters, units, strict=True):
-            consumed_units = (
-                Decimal(str(meter.consumed_units)) if consumed is None else consumed
-            )
-            credited_units = (
-                Decimal(str(meter.credited_units)) if credited is None else credited
-            )
+            consumed_units = Decimal(0) if consumed is None else consumed
+            credited_units = Decimal(0) if credited is None else credited
             meter.consumed_units = float(consumed_units)
             meter.credited_units = float(credited_units)
             meter.balance = float(credited_units - consumed_units)

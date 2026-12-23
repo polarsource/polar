@@ -290,6 +290,10 @@ Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redi
 supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
 or a full Redis does not drop events Polar hasn't received.
 
+After a failover, the SDK reconnects at the same address. Redis replicates asynchronously: an event
+tracked just before the primary fails can be lost if the replica had not copied it and Polar had not
+received it.
+
 Call `await actor.warmup()` inside the client context to warm the customer's state
 across all configured Outpost reducers before reading a meter.
 
@@ -300,13 +304,13 @@ async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as pol
     usage = await actor.meter(meter_id="meter_uuid")
 ```
 
-Check webhook requests with `polar.validate_event()`. A `customer.state_changed` then
+Check webhook requests with `polar.validate_webhook()`. A `customer.state_changed` then
 updates the customer's benefits and meter credits in Outpost at once, rather than at the
 next pull, up to 30 seconds later. The webhook endpoint and the `polar` client must use API
 version 2027-01 or later. While Redis is out of reach, the pull catches up.
 
 ```python
-event = await polar.validate_event(body, headers, webhook_secret)
+event = await polar.validate_webhook(body, headers, webhook_secret)
 ```
 
 Pass a `RedisEventQueue` as `event_queue` with Outpost: an event Outpost counted must

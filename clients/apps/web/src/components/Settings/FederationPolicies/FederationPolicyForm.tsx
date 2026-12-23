@@ -191,7 +191,7 @@ export const FederationPolicyForm = ({
             title="Workload"
             question={
               isCLI
-                ? 'Whose CLI login should Polar trust?'
+                ? 'Which CLI user should Polar trust?'
                 : 'Which workload should Polar trust?'
             }
             hint="The identity your provider assigns to your workload"

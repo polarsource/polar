@@ -2,11 +2,18 @@ from abc import abstractmethod
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 import pycountry
 from polar_currency import format_currency
-from pydantic import UUID4, BaseModel, Discriminator, computed_field, model_validator
+from pydantic import (
+    UUID4,
+    BaseModel,
+    Discriminator,
+    Field,
+    computed_field,
+    model_validator,
+)
 
 from polar.auth.permission import OrganizationPermission
 from polar.config import settings
@@ -42,10 +49,28 @@ class NotificationCategory(StrEnum):
     security = "security"
 
 
+class NotificationTargetKind(StrEnum):
+    order = "order"
+    subscription = "subscription"
+
+
+class NotificationTarget(Schema):
+    kind: NotificationTargetKind = Field(description="The type of the resource.")
+    id: str = Field(description="The ID of the resource.")
+
+    @classmethod
+    def from_id(cls, kind: NotificationTargetKind, id: str | None) -> Self | None:
+        return cls(kind=kind, id=id) if id else None
+
+
 class NotificationPayloadBase(BaseModel):
     @abstractmethod
     def subject(self) -> str:
         pass
+
+    def target(self) -> NotificationTarget | None:
+        """The resource the dashboard opens from this notification."""
+        return None
 
     @classmethod
     @abstractmethod
@@ -104,6 +129,11 @@ class MaintainerNewPaidSubscriptionNotificationPayload(NotificationPayloadBase):
     def subject(self) -> str:
         return f"You have a new subscriber on {self.tier_name} ({self.formatted_price_with_interval})!"
 
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.subscription, self.subscription_id
+        )
+
     @classmethod
     def template_name(cls) -> str:
         return "notification_new_subscription"
@@ -125,6 +155,11 @@ class MaintainerNewTrialNotificationPayload(NotificationPayloadBase):
 
     def subject(self) -> str:
         return f"{self.subscriber_name} started a {self.product_name} trial"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.subscription, self.subscription_id
+        )
 
     @classmethod
     def template_name(cls) -> str:
@@ -162,6 +197,11 @@ class MaintainerSubscriptionCancellationNotificationPayload(NotificationPayloadB
 
     def subject(self) -> str:
         return f"{self.subscriber_name} canceled their {self.product_name} subscription"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.subscription, self.subscription_id
+        )
 
     @classmethod
     def template_name(cls) -> str:
@@ -237,6 +277,9 @@ class MaintainerNewProductSaleNotificationPayload(NotificationPayloadBase):
     def subject(self) -> str:
         return f"You've made a new sale ({self.formatted_price_amount})!"
 
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(NotificationTargetKind.order, self.order_id)
+
     @classmethod
     def template_name(cls) -> str:
         return "notification_new_sale"
@@ -271,6 +314,11 @@ class MaintainerSubscriptionRenewalNotificationPayload(NotificationPayloadBase):
 
     def subject(self) -> str:
         return f"You've been paid {self.formatted_price_amount} for a renewal!"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.subscription, self.subscription_id
+        )
 
     @classmethod
     def template_name(cls) -> str:

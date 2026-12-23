@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Literal
 from uuid import UUID
 
@@ -26,6 +26,7 @@ from .notification import (
     ALL_CHANNELS,
     NOTIFICATIONS,
     NOTIFICATIONS_BY_PAYLOAD,
+    NotificationCategory,
     NotificationChannel,
     NotificationDefinition,
     NotificationPayload,
@@ -36,6 +37,8 @@ from .notification import Notification as NotificationSchema
 from .repository import NotificationEventRepository, NotificationRepository
 
 log: Logger = structlog.get_logger()
+
+INBOX_UNREAD_COUNT_MAX = 100
 
 _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
     NotificationSchema
@@ -105,6 +108,41 @@ class NotificationsService:
         repository = NotificationRepository.from_session(session)
         return await repository.list_readable(
             auth_subject, types=_legacy_types(), limit=100
+        )
+
+    async def list_inbox(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User],
+        *,
+        organization_id: Collection[UUID] | None,
+        category: Collection[NotificationCategory] | None,
+        unread: bool | None,
+        cursor: UUID | None,
+        limit: int,
+    ) -> tuple[Sequence[Notification], bool]:
+        repository = NotificationRepository.from_session(session)
+        return await repository.list_inbox(
+            auth_subject,
+            organization_id=organization_id,
+            category=category,
+            unread=unread,
+            cursor=cursor,
+            limit=limit,
+        )
+
+    async def count_inbox_unread(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User],
+        *,
+        organization_id: Collection[UUID] | None,
+    ) -> int:
+        repository = NotificationRepository.from_session(session)
+        return await repository.count_inbox_unread(
+            auth_subject,
+            organization_id=organization_id,
+            limit=INBOX_UNREAD_COUNT_MAX,
         )
 
     async def send_to_user(

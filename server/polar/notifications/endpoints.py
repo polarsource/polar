@@ -3,7 +3,11 @@ from typing import Annotated
 from fastapi import Depends, Path, Query
 from pydantic import UUID4
 
-from polar.kit.pagination import ListResource, PaginationParamsQuery
+from polar.kit.pagination import (
+    ListResource,
+    ListResourceWithCursorPagination,
+    PaginationParamsQuery,
+)
 from polar.notification_recipient import (
     auth as notification_recipient_auth,
 )
@@ -18,10 +22,23 @@ from polar.notifications import (
     auth as notifications_auth,
 )
 from polar.openapi import APITag
-from polar.postgres import AsyncSession, get_db_session
+from polar.postgres import (
+    AsyncReadSession,
+    AsyncSession,
+    get_db_read_session,
+    get_db_session,
+)
 from polar.routing import APIRouter
 
-from .schemas import NotificationsList, NotificationsListParams, NotificationsMarkRead
+from .schemas import (
+    InboxListParams,
+    InboxNotification,
+    InboxUnreadCount,
+    InboxUnreadCountParams,
+    NotificationsList,
+    NotificationsListParams,
+    NotificationsMarkRead,
+)
 from .service import notifications
 
 NotificationRecipientID = Annotated[
@@ -56,6 +73,54 @@ async def mark_read(
     await notifications.set_user_last_read(
         session, auth_subject.subject.id, read.notification_id
     )
+
+
+@router.get(
+    "/notifications/inbox",
+    summary="List Inbox Notifications",
+    response_model=ListResourceWithCursorPagination[InboxNotification],
+)
+async def list_inbox(
+    filters: Annotated[InboxListParams, Query()],
+    auth_subject: notifications_auth.NotificationsRead,
+    cursor: Annotated[
+        UUID4 | None,
+        Query(description="The ID of the last notification of the previous page."),
+    ] = None,
+    limit: Annotated[int, Query(description="Size of a page.", ge=1, le=100)] = 20,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResourceWithCursorPagination[InboxNotification]:
+    """List the notifications of the authenticated user, newest first."""
+    results, has_next_page = await notifications.list_inbox(
+        session,
+        auth_subject,
+        organization_id=filters.organization_id,
+        category=filters.category,
+        unread=filters.unread,
+        cursor=cursor,
+        limit=limit,
+    )
+    return ListResourceWithCursorPagination.from_results(
+        [InboxNotification.from_notification(result) for result in results],
+        has_next_page,
+    )
+
+
+@router.get(
+    "/notifications/inbox/unread-count",
+    summary="Get Inbox Unread Count",
+    response_model=InboxUnreadCount,
+)
+async def get_inbox_unread_count(
+    filters: Annotated[InboxUnreadCountParams, Query()],
+    auth_subject: notifications_auth.NotificationsRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> InboxUnreadCount:
+    """Count the unread notifications of the authenticated user, up to 100."""
+    count = await notifications.count_inbox_unread(
+        session, auth_subject, organization_id=filters.organization_id
+    )
+    return InboxUnreadCount(count=count)
 
 
 @router.post(

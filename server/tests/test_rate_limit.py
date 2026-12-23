@@ -378,7 +378,7 @@ class TestEndpointRules:
                 (
                     ["/v1/feedbacks/"],
                     "POST",
-                    [RateLimitGroup.default, RateLimitGroup.web],
+                    [RateLimitGroup.web],
                     "feedback-submit",
                 ),
                 (

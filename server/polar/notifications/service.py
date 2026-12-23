@@ -224,11 +224,17 @@ class NotificationsService:
                 recipients[member.user_id] = (member, channels)
 
         repository = NotificationRepository.from_session(session)
-        inserted = await repository.insert_for_event(event, recipients.keys())
+        rows = await repository.insert_for_event(event, recipients.keys())
 
+        # Jobs leave after the commit. Redis queues are written in the order each
+        # was first used: emails go first and `notifications.dispatched` last, so
+        # the event is marked dispatched only if every delivery reached its queue.
+        # Until then a replay delivers again. Jobs routed to SQS leave after every
+        # Redis job: if `email.send` or `notifications.push` is routed to SQS,
+        # `notifications.dispatched` must be too.
         payload = definition.payload.model_validate(event.payload)
         emails = pushes = 0
-        for user_id, notification_id in inserted.items():
+        for user_id in rows:
             member, channels = recipients[user_id]
             if NotificationChannel.email in channels:
                 enqueue_email_template(
@@ -238,19 +244,26 @@ class NotificationsService:
                     deduplication_key=event.dedup_key,
                 )
                 emails += 1
-            if NotificationChannel.push in channels:
+        for user_id, notification_id in rows.items():
+            if NotificationChannel.push in recipients[user_id][1]:
                 enqueue_job("notifications.push", notification_id=notification_id)
                 pushes += 1
+        enqueue_job("notifications.dispatched", event_id=event.id)
 
-        await event_repository.update(event, update_dict={"dispatched_at": utc_now()})
         log.info(
-            "notifications.dispatched",
+            "notifications.dispatch",
             event_id=event.id,
             type=event.type,
-            recipients=len(inserted),
+            recipients=len(rows),
             emails=emails,
             pushes=pushes,
         )
+
+    async def mark_dispatched(self, session: AsyncSession, event_id: UUID) -> None:
+        repository = NotificationEventRepository.from_session(session)
+        event = await repository.get_by_id(event_id)
+        if event is not None and event.dispatched_at is None:
+            await repository.update(event, update_dict={"dispatched_at": utc_now()})
 
     def parse_payload(self, n: Notification) -> NotificationPayload:
         notification = _notification_type_adapter.validate_python(n)

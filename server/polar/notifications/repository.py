@@ -68,21 +68,16 @@ class NotificationRepository(RepositoryBase[Notification]):
         self, event: NotificationEvent, user_ids: Collection[UUID]
     ) -> dict[UUID, UUID]:
         """
-        Returns the inserted ids by user id. A user who already has a row for the
-        event is left out.
+        Returns the notification id of each user for the event, after inserting
+        the missing ones.
         """
         if not user_ids:
             return {}
-        statement = (
-            insert(Notification)
-            .on_conflict_do_nothing(
+        await self.session.execute(
+            insert(Notification).on_conflict_do_nothing(
                 index_elements=["event_id", "user_id"],
                 index_where=Notification.event_id.is_not(None),
-            )
-            .returning(Notification.user_id, Notification.id)
-        )
-        result = await self.session.execute(
-            statement,
+            ),
             [
                 {
                     "user_id": user_id,
@@ -93,6 +88,12 @@ class NotificationRepository(RepositoryBase[Notification]):
                 }
                 for user_id in user_ids
             ],
+        )
+        result = await self.session.execute(
+            select(Notification.user_id, Notification.id).where(
+                Notification.event_id == event.id,
+                Notification.user_id.in_(user_ids),
+            )
         )
         return {user_id: id for user_id, id in result}
 

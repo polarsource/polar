@@ -14,11 +14,14 @@ from polar.kit.versioning import api_version_context
 from polar.models import (
     Organization,
     Subscription,
+    User,
     UserOrganization,
     WebhookEndpoint,
     WebhookEvent,
 )
+from polar.models.user_organization import OrganizationRole
 from polar.models.webhook_endpoint import WebhookEventType
+from polar.organization.schemas import Organization as OrganizationSchema
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.subscription.schemas import Subscription as SubscriptionSchema
@@ -34,6 +37,7 @@ from polar.webhook.tasks import (
     get_cached_signing_secret,
 )
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails, assert_default_sender_emails
 
 
 @pytest.fixture
@@ -452,6 +456,23 @@ class TestWebhookEventSend:
         assert await delivery_repository.count_by_event(event.id) == 1
 
 
+async def _exhaust_endpoint(
+    save_fixture: SaveFixture, endpoint: WebhookEndpoint
+) -> WebhookEvent:
+    """Fails as many events as it takes to disable the endpoint, returns the last."""
+    for _ in range(settings.WEBHOOK_FAILURE_THRESHOLD):
+        event = WebhookEvent(
+            organization_id=endpoint.organization_id,
+            webhook_endpoint_id=endpoint.id,
+            type=WebhookEventType.customer_created,
+            api_version=CURRENT_API_VERSION,
+            payload='{"foo":"bar"}',
+            succeeded=False,
+        )
+        await save_fixture(event)
+    return event
+
+
 @pytest.mark.anyio
 class TestOnEventFailed:
     async def test_disables_endpoint_after_threshold_failures(
@@ -673,17 +694,44 @@ class TestOnEventFailed:
             await session.refresh(pending_event)
             assert pending_event.skipped is True
 
+    async def test_emails_every_member(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        member_by_role_settings_off: dict[OrganizationRole, User],
+        webhook_endpoint_organization: WebhookEndpoint,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        event = await _exhaust_endpoint(save_fixture, webhook_endpoint_organization)
+
+        await webhook_service.on_event_failed(session, event.id)
+
+        assert_default_sender_emails(
+            await deliver_emails(),
+            member_by_role_settings_off.values(),
+            template="webhook_endpoint_disabled",
+            subject=f"Webhook endpoint disabled for {organization.name}",
+            props={
+                "organization": OrganizationSchema.model_validate(
+                    organization
+                ).model_dump(mode="json"),
+                "webhook_endpoint_url": "https://example.com/foo",
+                "dashboard_url": (
+                    f"{settings.FRONTEND_BASE_URL}/dashboard/{organization.slug}"
+                    "/settings/webhooks"
+                ),
+            },
+        )
+
     async def test_soft_deletes_mcp_endpoint_without_email(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         user_organization: UserOrganization,
         webhook_endpoint_mcp: WebhookEndpoint,
+        deliver_emails: DeliverEmails,
     ) -> None:
-        enqueue_email_mock = mocker.patch(
-            "polar.webhook.service.enqueue_email_template"
-        )
         for _ in range(settings.WEBHOOK_FAILURE_THRESHOLD):
             event = WebhookEvent(
                 organization_id=webhook_endpoint_mcp.organization_id,
@@ -699,7 +747,7 @@ class TestOnEventFailed:
 
         assert webhook_endpoint_mcp.deleted_at is not None
         assert webhook_endpoint_mcp.enabled is True
-        enqueue_email_mock.assert_not_called()
+        assert await deliver_emails() == []
 
 
 class TestWebhookEventFailedDebounceKey:

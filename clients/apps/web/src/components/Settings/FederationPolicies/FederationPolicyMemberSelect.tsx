@@ -18,22 +18,7 @@ import {
   FederationPolicyPreset,
   POLAR_CLI_FLAG,
 } from './federationPolicyPresets'
-import { LabeledInput } from './FederationPolicySubjectFields'
-
-export const useFederationPolicySubjectLabel = (
-  organizationId: string,
-  preset: FederationPolicyPreset,
-  subject: string,
-) => {
-  const { data: members, isLoading } =
-    useListOrganizationMembers(organizationId)
-  if (preset.value !== 'cli') return subject
-  if (isLoading) return '…'
-  return (
-    members?.items.find((member) => member.user_id === subject)?.email ??
-    subject
-  )
-}
+import { LabeledInput, SubjectError } from './FederationPolicySubjectFields'
 
 const MemberLabel = ({
   member,
@@ -59,11 +44,13 @@ export const FederationPolicyMemberSelect = ({
   organizationId,
   preset,
   value,
+  error,
   onChange,
 }: {
   organizationId: string
   preset: FederationPolicyPreset
   value: string
+  error?: string
   onChange: (userId: string) => void
 }) => {
   const { currentUser } = useAuth()
@@ -130,6 +117,7 @@ export const FederationPolicyMemberSelect = ({
           </Select>
         </Box>
         <Text color="muted">{preset.subjectDescription}</Text>
+        {!isOtherUser && <SubjectError>{error}</SubjectError>}
       </Box>
       {isOtherUser && (
         <LabeledInput
@@ -137,6 +125,7 @@ export const FederationPolicyMemberSelect = ({
           label="User ID"
           value={value}
           placeholder="12345678-abcd-…"
+          error={error}
           description={
             <Text color="muted">
               The subject shown when they run polar auth identity{' '}

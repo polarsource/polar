@@ -26,15 +26,13 @@ export interface FederationPolicyPreset {
   explainer: string
   issuer?: string
   issuerPrefix?: string
-  issuerPattern?: RegExp
-  issuerPatternMessage?: string
+  issuerPattern?: { value: RegExp; message: string }
   issuerPlaceholder?: string
   issuerDescription?: string
   subjectLabel: string
   subjectPlaceholder: string
   subjectDescription?: string
-  subjectPattern?: RegExp
-  subjectPatternMessage?: string
+  subjectPattern?: { value: RegExp; message: string }
 }
 
 export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
@@ -50,8 +48,10 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectDescription:
       'repo:OWNER@ID/REPO@ID:environment:NAME for a deployment environment, or repo:OWNER@ID/REPO@ID:ref:refs/heads/BRANCH for a branch. Repositories created before July 2026 use OWNER/REPO.',
     // Subjects customized on GitHub may not start with repo:, so those pass.
-    subjectPattern: /^(?!repo:)|^repo:[^\s/:@]+(@\d+)?\/[^\s/:@]+(@\d+)?(:|$)/,
-    subjectPatternMessage: 'Use OWNER@ID/REPO@ID or OWNER/REPO, not a URL',
+    subjectPattern: {
+      value: /^(?!repo:)|^repo:[^\s/:@]+(@\d+)?\/[^\s/:@]+(@\d+)?(:|$)/,
+      message: 'Use OWNER@ID/REPO@ID or OWNER/REPO, not a URL',
+    },
   },
   {
     value: 'vercel',
@@ -60,8 +60,10 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     explainer:
       'Each Vercel team has its own issuer. Set OIDC federation to Team in your project’s security settings.',
     issuerPrefix: VERCEL_ISSUER_PREFIX,
-    issuerPattern: /^https:\/\/oidc\.vercel\.com\/[a-z0-9-]+$/,
-    issuerPatternMessage: 'The team slug is missing or invalid',
+    issuerPattern: {
+      value: /^https:\/\/oidc\.vercel\.com\/[a-z0-9-]+$/,
+      message: 'The team slug is missing or invalid',
+    },
     issuerPlaceholder: 'https://oidc.vercel.com/acme',
     issuerDescription: 'Add your Vercel team slug at the end.',
     subjectLabel: 'Subject',
@@ -75,16 +77,20 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     runs: 'EC2, Lambda, ECS',
     explainer:
       'Each AWS account has its own issuer. Turn on outbound identity federation under IAM → Account settings, then paste the issuer URL it shows.',
-    issuerPattern: /^https:\/\/[0-9a-f-]+\.tokens\.sts\.global\.api\.aws$/,
-    issuerPatternMessage: 'Enter the issuer URL from IAM → Account settings',
+    issuerPattern: {
+      value: /^https:\/\/[0-9a-f-]+\.tokens\.sts\.global\.api\.aws$/,
+      message: 'Enter the issuer URL from IAM → Account settings',
+    },
     issuerPlaceholder: 'https://abc12345-….tokens.sts.global.api.aws',
     issuerDescription:
       'In IAM → Account settings, under outbound identity federation.',
     subjectLabel: 'IAM role ARN',
     subjectPlaceholder: 'arn:aws:iam::123456789012:role/billing-worker',
-    subjectPattern: /^\s*arn:aws[a-z-]*:iam::\d{12}:role\/\S+\s*$/,
-    subjectPatternMessage:
-      'Enter a role ARN, like arn:aws:iam::123456789012:role/billing-worker',
+    subjectPattern: {
+      value: /^\s*arn:aws[a-z-]*:iam::\d{12}:role\/\S+\s*$/,
+      message:
+        'Enter a role ARN, like arn:aws:iam::123456789012:role/billing-worker',
+    },
   },
   {
     value: 'google',
@@ -97,8 +103,10 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: '112233445566778899000',
     subjectDescription:
       'The numeric unique ID of the service account your workload runs as, not its email.',
-    subjectPattern: /^\s*\d+\s*$/,
-    subjectPatternMessage: 'Enter the numeric unique ID, not the email',
+    subjectPattern: {
+      value: /^\s*\d+\s*$/,
+      message: 'Enter the numeric unique ID, not the email',
+    },
   },
   {
     value: 'cli',
@@ -111,8 +119,10 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: 'Select a user',
     subjectDescription:
       'Apps they run locally can call Polar using their CLI login.',
-    subjectPattern: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
-    subjectPatternMessage: 'Enter a valid user ID',
+    subjectPattern: {
+      value: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+      message: 'Enter a valid user ID',
+    },
   },
   {
     value: 'custom',
@@ -132,5 +142,6 @@ export const getFederationPolicyPreset = (
   issuer: string,
 ): FederationPolicyPreset =>
   FEDERATION_POLICY_PRESETS.find(
-    (preset) => preset.issuer === issuer || preset.issuerPattern?.test(issuer),
+    (preset) =>
+      preset.issuer === issuer || preset.issuerPattern?.value.test(issuer),
   ) ?? FEDERATION_POLICY_PRESETS[FEDERATION_POLICY_PRESETS.length - 1]

@@ -33,13 +33,7 @@ export const FederationPolicyVercelSubject = ({
   const update = (next: Partial<typeof fields>) => {
     const merged = { ...fields, ...next }
     setFields(merged)
-    onChange(
-      buildVercelSubject({
-        team,
-        project: merged.project.trim(),
-        environment: merged.environment.trim(),
-      }),
-    )
+    onChange(buildVercelSubject({ ...merged, team }))
   }
 
   const projectError =

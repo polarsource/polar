@@ -179,16 +179,10 @@ export const FederationPolicyProviderFields = ({
           name="issuer"
           rules={{
             required: 'Enter the issuer URL',
-            pattern: preset.issuerPattern
-              ? {
-                  value: preset.issuerPattern,
-                  message:
-                    preset.issuerPatternMessage ?? 'Enter the issuer URL',
-                }
-              : {
-                  value: /^https:\/\/\S+$/,
-                  message: 'Enter a URL that starts with https://',
-                },
+            pattern: preset.issuerPattern ?? {
+              value: /^https:\/\/\S+$/,
+              message: 'Enter a URL that starts with https://',
+            },
           }}
           render={({ field }) => (
             <FormItem>

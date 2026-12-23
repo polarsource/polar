@@ -147,7 +147,7 @@ it('trusts a user ID entered by hand', async () => {
   })
   fireEvent.click(screen.getByText('Continue'))
   expect(await screen.findByText('What can it access?')).toBeVisible()
-  expect(screen.getByText(OUTSIDER)).toBeVisible()
+  expect(screen.getByText(`User ${OUTSIDER}`)).toBeVisible()
 })
 
 it('builds the Vercel subject and keeps its team in sync with the issuer', async () => {

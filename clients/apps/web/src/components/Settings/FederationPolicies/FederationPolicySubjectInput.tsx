@@ -78,6 +78,7 @@ export const FederationPolicySubjectInput = ({
   )
 
   const vercelTeam = getVercelTeam(issuer)
+  // Decided once, so the inputs don't switch while someone types.
   const [showVercelFields] = useState(
     () =>
       preset.value === 'vercel' &&
@@ -123,9 +124,9 @@ export const FederationPolicySubjectInput = ({
   const path = parts.path.trim()
   const pathError = !path
     ? 'Enter the repository'
-    : preset.subjectPattern?.test(`repo:${path}`)
+    : preset.subjectPattern?.value.test(`repo:${path}`)
       ? undefined
-      : preset.subjectPatternMessage
+      : preset.subjectPattern?.message
   const repositoryError = error ? pathError : undefined
   const nameError =
     error && !parts.name.trim() ? `Enter the ${parts.kind}` : undefined

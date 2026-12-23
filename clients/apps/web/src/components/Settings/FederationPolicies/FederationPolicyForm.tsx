@@ -3,6 +3,7 @@
 import { toast } from '@/components/Toast/use-toast'
 import {
   useCreateFederationPolicy,
+  useListOrganizationMembers,
   useUpdateFederationPolicy,
 } from '@/hooks/queries'
 import {
@@ -27,10 +28,7 @@ import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyCreated } from './FederationPolicyCreated'
-import {
-  FederationPolicyMemberSelect,
-  useFederationPolicySubjectLabel,
-} from './FederationPolicyMemberSelect'
+import { FederationPolicyMemberSelect } from './FederationPolicyMemberSelect'
 import { FederationPolicyProviderFields } from './FederationPolicyProviders'
 import { FederationPolicyScopePicker } from './FederationPolicyScopePicker'
 import { ALL_SCOPES } from './federationPolicyScopes'
@@ -40,6 +38,7 @@ import {
   FederationPolicyStepState,
 } from './FederationPolicyStep'
 import { FederationPolicySubjectInput } from './FederationPolicySubjectInput'
+import { describePolicy } from './federationPolicySubjects'
 
 type FederationPolicyFormValues = schemas['FederationPolicyCreate']
 
@@ -84,11 +83,10 @@ export const FederationPolicyForm = ({
     name: ['issuer', 'subject', 'scopes'],
   })
 
-  const subjectLabel = useFederationPolicySubjectLabel(
-    organization.id,
-    preset,
-    subject,
-  )
+  const { data: members } = useListOrganizationMembers(organization.id)
+  const subjectLabel = isCLI
+    ? describePolicy(preset, { issuer, subject }, members?.items).title
+    : subject
 
   const createPolicy = useCreateFederationPolicy(organization.id)
   const updatePolicy = useUpdateFederationPolicy(
@@ -117,11 +115,8 @@ export const FederationPolicyForm = ({
         return
       }
       if (Array.isArray(error.detail)) {
-        if (
-          error.detail.some(
-            ({ loc }) => loc[1] === 'scopes' && loc[2] !== undefined,
-          )
-        ) {
+        // Only an error on a single scope is located deeper than its field.
+        if (error.detail.some(({ loc }) => loc.length > 2)) {
           setError('scopes', {
             message:
               "Some of these scopes aren't available. Reload the page and try again.",
@@ -212,43 +207,31 @@ export const FederationPolicyForm = ({
                   required: isCLI
                     ? 'Select a user or enter a user ID'
                     : 'Enter the workload to trust',
-                  pattern: preset.subjectPattern && {
-                    value: preset.subjectPattern,
-                    message:
-                      preset.subjectPatternMessage ??
-                      'Enter the workload to trust',
-                  },
+                  pattern: preset.subjectPattern,
                 }}
-                render={({ field, fieldState }) => (
-                  <FormItem>
-                    {isCLI ? (
-                      <>
-                        <FederationPolicyMemberSelect
-                          organizationId={organization.id}
-                          preset={preset}
-                          value={field.value}
-                          onChange={(userId) => {
-                            field.onChange(userId)
-                            clearErrors('subject')
-                          }}
-                        />
-                        <FormMessage />
-                      </>
-                    ) : (
-                      <FederationPolicySubjectInput
-                        key={preset.value}
-                        preset={preset}
-                        issuer={issuer}
-                        value={field.value}
-                        error={fieldState.error?.message}
-                        onChange={(value) => {
-                          field.onChange(value)
-                          clearErrors('subject')
-                        }}
-                      />
-                    )}
-                  </FormItem>
-                )}
+                render={({ field, fieldState }) => {
+                  const inputProps = {
+                    preset,
+                    value: field.value,
+                    error: fieldState.error?.message,
+                    onChange: (value: string) => {
+                      field.onChange(value)
+                      clearErrors('subject')
+                    },
+                  }
+                  return isCLI ? (
+                    <FederationPolicyMemberSelect
+                      {...inputProps}
+                      organizationId={organization.id}
+                    />
+                  ) : (
+                    <FederationPolicySubjectInput
+                      {...inputProps}
+                      key={preset.value}
+                      issuer={issuer}
+                    />
+                  )
+                }}
               />
               <FormField
                 control={control}

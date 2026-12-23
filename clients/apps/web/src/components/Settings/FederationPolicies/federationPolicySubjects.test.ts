@@ -72,5 +72,5 @@ it.each([
   ['google', 'worker@acme.iam.gserviceaccount.com', false],
 ] as const)('checks the format of the %s subject %s', (value, subject, ok) => {
   const preset = FEDERATION_POLICY_PRESETS.find((p) => p.value === value)
-  expect(preset?.subjectPattern?.test(subject)).toBe(ok)
+  expect(preset?.subjectPattern?.value.test(subject)).toBe(ok)
 })

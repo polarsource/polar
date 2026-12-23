@@ -31,7 +31,7 @@ export const parseSubject = (subject: string): SubjectParts | null => {
   return branch ? { path: branch[1], kind: 'branch', name: branch[2] } : null
 }
 
-export interface VercelSubjectParts {
+interface VercelSubjectParts {
   team: string
   project: string
   environment: string
@@ -47,8 +47,8 @@ export const buildVercelSubject = ({
   project,
   environment,
 }: VercelSubjectParts) =>
-  project && environment
-    ? `owner:${team}:project:${project}:environment:${environment}`
+  project.trim() && environment.trim()
+    ? `owner:${team}:project:${project.trim()}:environment:${environment.trim()}`
     : ''
 
 export const parseVercelSubject = (
@@ -63,7 +63,7 @@ export const parseVercelSubject = (
 export const describePolicy = (
   preset: FederationPolicyPreset,
   { issuer, subject }: Pick<schemas['FederationPolicy'], 'issuer' | 'subject'>,
-  members?: Pick<schemas['OrganizationMember'], 'user_id' | 'email'>[],
+  members?: schemas['OrganizationMember'][],
 ): { title: string; details: string[] } => {
   const { label } = preset
   switch (preset.value) {

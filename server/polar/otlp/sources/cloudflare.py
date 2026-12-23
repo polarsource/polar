@@ -12,7 +12,6 @@ def map_span(span: Span) -> GatewayRequest | None:
             # The caller can reuse a trace ID across requests.
             "id": f"{span.trace_id}:{span.id}" if span.id else None,
             "timestamp": span.ended_at,
-            "external_customer_id": None,
             "cost": attributes.get("gen_ai.usage.cost"),
             "vendor": attributes.get("gen_ai.provider.name")
             or attributes.get("gen_ai.model.provider"),

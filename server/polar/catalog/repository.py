@@ -205,11 +205,7 @@ class CatalogProductRepository(
         statement = (
             self.get_base_statement()
             .where(CatalogProduct.catalog_id == catalog_id)
-            .options(
-                joinedload(CatalogProduct.product).selectinload(
-                    Product.attached_custom_fields
-                )
-            )
+            .options(joinedload(CatalogProduct.product))
         )
         return await self.get_all(statement)
 

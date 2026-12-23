@@ -1343,6 +1343,13 @@ class CatalogService:
             live.custom_fields, before.custom_fields, after.custom_fields
         )
 
+        repository = ProductRepository.from_session(session)
+        # Loads the custom fields onto the products already in `after`.
+        await repository.get_all(
+            repository.get_base_statement()
+            .where(Product.id.in_([product.id for product in after.products.values()]))
+            .options(selectinload(Product.attached_custom_fields))
+        )
         outdated = {
             product.id: key
             for key, product in after.products.items()
@@ -1356,7 +1363,6 @@ class CatalogService:
             return []
 
         live_ids = {product.id for product in live.products.values()}
-        repository = ProductRepository.from_session(session)
         copies: builtins.list[Product] = []
         for product in await repository.get_all(
             repository.get_base_statement()

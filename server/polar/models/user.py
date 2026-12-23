@@ -177,6 +177,12 @@ class User(RecordModel):
         Index(
             "ix_users_email_case_insensitive", func.lower(Column("email")), unique=True
         ),
+        Index(
+            "ix_users_email_trgm",
+            "email",
+            postgresql_using="gin",
+            postgresql_ops={"email": "gin_trgm_ops"},
+        ),
     )
 
     email: Mapped[str] = mapped_column(String(320), nullable=False)

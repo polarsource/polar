@@ -37,6 +37,7 @@ from polar.notifications.service import (
     preferences_from_legacy,
 )
 from polar.notifications.service import notifications as notifications_service
+from polar.organization.service import organization as organization_service
 from polar.postgres import AsyncSession
 from polar.user_organization.schemas import (
     UserOrganizationNotificationPreferencesUpdate,
@@ -723,6 +724,39 @@ class TestUnsetPreferences:
         channels = {type.type: type.channels for type in preferences.types}
         assert channels[NotificationType.maintainer_new_product_sale] == []
         assert channels[trial] == ["inbox"]
+
+
+@pytest.mark.anyio
+class TestNewMember:
+    async def test_preferences_deliver_what_the_default_settings_deliver(
+        self, session: AsyncSession, organization: Organization, user: User
+    ) -> None:
+        await organization_service.add_user(session, organization, user)
+
+        member = await session.get_one(UserOrganization, (user.id, organization.id))
+        assert member.notification_preferences == {
+            "types": {},
+            "exclude_free_products": False,
+        }
+        assert member.notification_preferences == preferences_from_legacy(
+            member.notification_settings
+        )
+
+    @pytest.mark.parametrize("type", NEWER_TYPES)
+    async def test_newer_type_sends_no_push(
+        self,
+        type: NotificationType,
+        session: AsyncSession,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        await organization_service.add_user(session, organization, user)
+
+        member = await session.get_one(UserOrganization, (user.id, organization.id))
+        channels = effective_channels(
+            member, NOTIFICATIONS[type], is_free_product=False
+        )
+        assert channels == {NotificationChannel.inbox, NotificationChannel.email}
 
 
 class TestUpdateLegacySettings:

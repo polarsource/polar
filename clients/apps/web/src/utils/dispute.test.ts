@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getDisputeResponseDeadline } from './dispute'
+import { getDisputeResponseDeadline, getDisputeResponseIds } from './dispute'
 
 const now = new Date('2026-12-21T12:00:00Z')
 
@@ -51,5 +51,36 @@ describe('getDisputeResponseDeadline', () => {
       daysLeft: null,
       overdue: false,
     })
+  })
+})
+
+describe('getDisputeResponseIds', () => {
+  it('finds one response for each time the case was opened', () => {
+    const message = (
+      id: string,
+      author_kind: 'merchant' | 'platform' | 'system',
+      type: 'chat' | 'opened' | 'closed' = 'chat',
+    ) => ({
+      id,
+      type,
+      author_kind,
+      body: null,
+      created_at: '2026-12-21T12:00:00Z',
+      modified_at: null,
+    })
+
+    expect(
+      getDisputeResponseIds({
+        messages: [
+          message('opened', 'system', 'opened'),
+          message('response', 'merchant'),
+          message('question', 'platform'),
+          message('answer', 'merchant'),
+          message('closed', 'system', 'closed'),
+          message('reopened', 'system', 'opened'),
+          message('second-response', 'merchant'),
+        ],
+      }),
+    ).toEqual(['response', 'second-response'])
   })
 })

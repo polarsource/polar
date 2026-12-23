@@ -2,10 +2,7 @@ import { MessageAttachments } from '@/components/Chat/MessageAttachments'
 import { type ChatAttachment } from '@/components/Chat/types'
 import { ContextCard } from '@/components/Shared/ContextCard'
 import { toChatAttachments } from '@/components/SupportCase/chatAdapter'
-import {
-  DisputeEvidenceCopy,
-  getDisputeCounterMessageId,
-} from '@/utils/dispute'
+import { DisputeEvidenceCopy, getDisputeResponseIds } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -47,7 +44,7 @@ export const DisputeSubmittedEvidence = ({
   const fieldAttachmentIds = new Set(
     evidence.map(({ attachment_id }) => attachment_id),
   )
-  const counterMessageId = getDisputeCounterMessageId(thread)
+  const counterMessageId = getDisputeResponseIds(thread).at(-1)
   const otherFiles = attachments.filter(
     ({ id, messageId }) =>
       !fieldAttachmentIds.has(id) && messageId === counterMessageId,

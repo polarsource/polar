@@ -5,7 +5,7 @@ import { Chat } from '@/components/Chat/Chat'
 import { type ChatMessage } from '@/components/Chat/types'
 import { useSupportCaseChat } from '@/components/SupportCase/useSupportCaseChat'
 import { useReplyToSupportCase, useSupportCase } from '@/hooks/queries/org'
-import { getDisputeCounterMessageId } from '@/utils/dispute'
+import { getDisputeResponseIds } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { Avatar, Text } from '@polar-sh/orbit'
 import { MessageCircle } from '@polar-sh/orbit/icons'
@@ -53,9 +53,9 @@ export const DisputeConversation = ({
   const { messageById, chatMessages, chatAttachments, uploader } =
     useSupportCaseChat({ caseId, organization, thread })
 
-  const counterMessageId = getDisputeCounterMessageId(thread)
+  const responseIds = getDisputeResponseIds(thread)
   const laterAttachments = chatAttachments.filter(
-    ({ messageId }) => messageId !== counterMessageId,
+    ({ messageId }) => !messageId || !responseIds.includes(messageId),
   )
 
   const renderMessage = useCallback(
@@ -63,7 +63,7 @@ export const DisputeConversation = ({
       const message = messageById.get(chatMessage.id)
       if (!message) return undefined
       if (
-        message.id === counterMessageId ||
+        responseIds.includes(message.id) ||
         message.type === 'opened' ||
         message.type === 'closed' ||
         message.type === 'dispute_chat_closed'
@@ -79,7 +79,7 @@ export const DisputeConversation = ({
       }
       return undefined
     },
-    [messageById, counterMessageId],
+    [messageById, responseIds],
   )
 
   return (

@@ -215,19 +215,31 @@ export const DisputePolarEvidenceLabel: Partial<
   product_description: 'product description',
 }
 
-export const getDisputeCounterMessageId = (
-  thread: schemas['SupportCaseThread'] | undefined,
-): string | undefined =>
-  thread?.messages.find(({ author_kind }) => author_kind === 'merchant')?.id
+// The merchant responds once each time the case is opened.
+export const getDisputeResponseIds = (
+  thread: Pick<schemas['SupportCaseThread'], 'messages'> | undefined,
+): string[] => {
+  const ids: string[] = []
+  let responded = false
+  for (const { id, type, author_kind } of thread?.messages ?? []) {
+    if (type === 'opened') {
+      responded = false
+    } else if (author_kind === 'merchant' && !responded) {
+      responded = true
+      ids.push(id)
+    }
+  }
+  return ids
+}
 
 // What was said after the merchant's response, which has its own place.
 export const getDisputeChatMessages = (
   thread: schemas['SupportCaseThread'] | undefined,
 ) => {
-  const counterMessageId = getDisputeCounterMessageId(thread)
+  const responseIds = getDisputeResponseIds(thread)
   return (thread?.messages ?? []).filter(
     ({ id, type, author_kind }) =>
-      type === 'chat' && author_kind !== 'system' && id !== counterMessageId,
+      type === 'chat' && author_kind !== 'system' && !responseIds.includes(id),
   )
 }
 

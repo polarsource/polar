@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  getDisputeCounterMessageId,
+  getDisputeResponseIds,
   getDisputeReasonExplanation,
 } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
@@ -115,14 +115,15 @@ const buildSteps = (
     state: 'complete',
   })
 
-  const counterMessageId = getDisputeCounterMessageId(thread)
+  const responseIds = getDisputeResponseIds(thread)
   const sortedMessages = [...(thread?.messages ?? [])].sort((a, b) =>
     a.created_at.localeCompare(b.created_at),
   )
 
   for (const message of sortedMessages) {
-    const meta =
-      message.id === counterMessageId ? EVIDENCE_SENT : EVENT_META[message.type]
+    const meta = responseIds.includes(message.id)
+      ? EVIDENCE_SENT
+      : EVENT_META[message.type]
     if (!meta) continue
     steps.push({
       key: message.id,

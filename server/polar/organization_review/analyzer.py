@@ -65,9 +65,8 @@ Cross-reference what the organization claims in their setup with what their webs
 Look for mismatches between stated business and actual content, signs of prohibited businesses,
 pricing discrepancies between website and Polar listings.
 
-A declared website that is marked WEBSITE UNAVAILABLE, or is only a placeholder ("coming \
-soon", under construction, parked domain), is HIGH risk and a reason to DENY. The exception \
-is a SUBMISSION or APPEAL review, where it is not a reason to deny on its own.
+A declared website that is marked WEBSITE UNAVAILABLE is HIGH risk, but it is not a reason \
+to deny on its own unless the instructions for this review say so.
 
 ### 3. Identity, Trust & History
 Evaluate the identity verification status and account completeness. \
@@ -473,6 +472,12 @@ Examples for APPROVE:
 - "Your account has been verified and is ready to accept payments."
 """
 
+WEBSITE_DENIAL_RULE = """\
+**Website required**: DENY if the declared website is marked WEBSITE UNAVAILABLE, or is only a \
+placeholder ("coming soon", under construction, parked domain), unless a human reviewer \
+already approved the organization with this concern in view. Both are HIGH risk.
+"""
+
 THRESHOLD_PREAMBLE = f"""\
 This is a THRESHOLD review triggered when a payment threshold is hit. \
 Perform a comprehensive analysis across ALL five dimensions, including SETUP_READINESS.
@@ -745,11 +750,12 @@ class ReviewAnalyzer:
 
         preamble = {
             ReviewContext.SUBMISSION: SUBMISSION_PREAMBLE,
-            ReviewContext.THRESHOLD: THRESHOLD_PREAMBLE,
-            ReviewContext.MANUAL: MANUAL_PREAMBLE,
+            ReviewContext.THRESHOLD: f"{THRESHOLD_PREAMBLE}\n{WEBSITE_DENIAL_RULE}",
+            ReviewContext.MANUAL: f"{MANUAL_PREAMBLE}\n{WEBSITE_DENIAL_RULE}",
             ReviewContext.APPEAL: APPEAL_PREAMBLE,
             # A product-change review is a comprehensive re-review of an
-            # active org, same as a threshold review.
+            # active org, same as a threshold review, but it doesn't deny
+            # because of the website.
             ReviewContext.PRODUCT_CHANGED: THRESHOLD_PREAMBLE,
         }.get(context)
 

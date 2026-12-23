@@ -29,7 +29,7 @@ from polar.kit.anonymization import (
     anonymize_email_for_deletion,
     anonymize_for_deletion,
 )
-from polar.kit.email import EmailNotValidError, unalias_email
+from polar.kit.email import EmailNotValidError, normalize_email
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -814,8 +814,8 @@ class CustomerService:
         For team customers: customer.email (if any) + owner/billing_manager emails.
         For individual customers: customer.email.
 
-        In Sandbox, only recipients matching a member of the customer's
-        organization are kept (using alias scrubbing on the local part).
+        In Sandbox, keep only recipients whose mailbox matches that of a
+        member of the customer's organization.
         """
         emails: list[str] = []
 
@@ -849,8 +849,8 @@ class CustomerService:
 
         In Sandbox we never want a customer-facing email to leave the platform
         unless it lands in the inbox of someone working on the organization.
-        Aliases (like `pieter+123@polar.sh`) are accepted as long as the
-        unaliased address matches an organization member.
+        Normalize both addresses for comparison and keep the original recipient
+        address for delivery.
         """
         user_orgs = await user_organization_service.list_by_org(
             session, customer.organization_id
@@ -858,14 +858,14 @@ class CustomerService:
         allowed: set[str] = set()
         for user_org in user_orgs:
             try:
-                allowed.add(unalias_email(user_org.user.email).lower())
+                allowed.add(normalize_email(user_org.user.email))
             except EmailNotValidError:
                 continue
 
         filtered: list[str] = []
         for email in emails:
             try:
-                normalized = unalias_email(email).lower()
+                normalized = normalize_email(email)
             except EmailNotValidError:
                 continue
             if normalized in allowed:

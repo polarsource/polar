@@ -11,10 +11,13 @@ import pytest
 from fpdf import FPDF
 from pypdf import PdfReader
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.config import settings
 from polar.models import (
     Customer,
+    Notification,
+    NotificationEvent,
     Organization,
     Product,
     User,
@@ -148,6 +151,40 @@ class TestNotifyOrganization:
             case_label="dispute",
             path=f"/sales/disputes/{case.dispute_id}",
         )
+
+    async def test_redelivered_job_notifies_once(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        case = await create_appeal_case(save_fixture, organization)
+        messages = [
+            await _message(
+                save_fixture,
+                case,
+                author_kind=SupportCaseMessageAuthorKind.platform,
+                audience=[SupportCaseAudience.merchant],
+            )
+            for _ in range(2)
+        ]
+
+        sent = []
+        for message in (messages[0], messages[0], messages[1]):
+            await notify_organization_of_new_message(message.id)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("support_case_organization_new_message", str(message.id))
+            for message in messages
+        }
+        assert {event.organization_id for event in events} == {organization.id}
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert inbox == [user_organization.user_id] * 2
 
     async def test_skips_non_staff_message(
         self,

@@ -176,7 +176,7 @@ Credits and benefits granted in Polar reach your Redis at the next sync, up to 3
 <CodeGroup>
 ```typescript TypeScript
 export async function POST(request: Request) {
-  await polar.validateEvent(
+  await polar.validateWebhook(
     await request.text(),
     Object.fromEntries(request.headers),
     process.env.POLAR_WEBHOOK_SECRET!,
@@ -193,7 +193,7 @@ app = FastAPI()
 
 @app.post("/api/webhooks", status_code=202)
 async def webhook(request: Request) -> None:
-    await polar.validate_event(
+    await polar.validate_webhook(
         await request.body(),
         dict(request.headers),
         os.environ["POLAR_WEBHOOK_SECRET"],
@@ -201,7 +201,7 @@ async def webhook(request: Request) -> None:
 ```
 </CodeGroup>
 
-`validateEvent()` (`validate_event()` in Python) checks the signature, updates your Redis and returns the event. If you already use `webhooks.validateEvent()` (the imported `validate_event()` in Python), switch to this one. Both the client and the [endpoint's API version](/integrate/webhooks/endpoints#api-version) must be `2027-01`. See [Validate and parse webhooks](/integrate/webhooks/delivery#validate-and-parse-webhooks) for the errors to handle.
+`validateWebhook()` (`validate_webhook()` in Python) checks the signature, updates your Redis and returns the event. If you already use `webhooks.validateEvent()` (the imported `validate_event()` in Python), switch to this one. Both the client and the [endpoint's API version](/integrate/webhooks/endpoints#api-version) must be `2027-01`. See [Validate and parse webhooks](/integrate/webhooks/delivery#validate-and-parse-webhooks) for the errors to handle.
 
 If a webhook is late or lost, the next sync catches up.
 

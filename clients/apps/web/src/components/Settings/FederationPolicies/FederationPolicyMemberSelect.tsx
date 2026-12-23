@@ -44,7 +44,7 @@ const MemberLabel = ({
 }) => (
   <Box alignItems="center" gap="s" minWidth={0}>
     <Avatar avatar_url={member.avatar_url} name={member.email} />
-    <Text as="span" truncate>
+    <Text as="span" color="inherit" truncate>
       {member.email}
       {isCurrentUser && ' (you)'}
     </Text>

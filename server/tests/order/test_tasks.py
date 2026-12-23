@@ -177,6 +177,80 @@ class TestCreateSubscriptionOrder:
         expected = settings.SUBSCRIPTION_ORDER_GRACE_PERIOD - timedelta(minutes=5)
         assert 0 < delay <= expected.total_seconds() * 1000
 
+    @pytest.mark.parametrize(
+        "order_reason",
+        [
+            OrderBillingReasonInternal.subscription_cycle,
+            OrderBillingReasonInternal.subscription_cycle_after_trial,
+            OrderBillingReasonInternal.subscription_update,
+        ],
+    )
+    async def test_skips_ended_subscription(
+        self,
+        order_reason: OrderBillingReasonInternal,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+        mocker: MockerFixture,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        cutoff = utc_now() - timedelta(minutes=5)
+        create_order_mock = mocker.patch.object(
+            order_service, "create_subscription_order", new=AsyncMock()
+        )
+        enqueue_job_mock = mocker.patch("polar.order.tasks.enqueue_job")
+
+        await create_subscription_order(
+            subscription.id, order_reason, cutoff.isoformat()
+        )
+
+        create_order_mock.assert_not_awaited()
+        enqueue_job_mock.assert_not_called()
+
+    async def test_cancel_still_settles_ended_subscription(
+        self,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+        mocker: MockerFixture,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        cutoff = (
+            utc_now() - settings.SUBSCRIPTION_ORDER_GRACE_PERIOD - timedelta(minutes=1)
+        )
+        create_order_mock = mocker.patch.object(
+            order_service, "create_subscription_order", new=AsyncMock()
+        )
+
+        await create_subscription_order(
+            subscription.id,
+            OrderBillingReasonInternal.subscription_cancel,
+            cutoff.isoformat(),
+        )
+
+        create_order_mock.assert_awaited_once_with(
+            ANY,
+            ANY,
+            OrderBillingReasonInternal.subscription_cancel,
+            cutoff=None,
+            reducer_cutoff=cutoff,
+            period_start=None,
+        )
+
 
 @pytest.mark.anyio
 class TestCreateMeterCycleOrder:
@@ -984,6 +1058,40 @@ class TestTriggerPayment:
         mock_create_payment_intent.assert_called_once()
         call_kwargs = mock_create_payment_intent.call_args[1]
         assert "payment_trigger" not in call_kwargs["metadata"]
+
+    async def test_trigger_payment_skips_ended_subscription_renewal(
+        self,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+        mocker: MockerFixture,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle,
+        )
+
+        mock_create_payment_intent = mocker.patch(
+            "polar.order.service.stripe_service.create_payment_intent"
+        )
+
+        await trigger_payment(order.id, payment_method.id)
+
+        mock_create_payment_intent.assert_not_called()
 
 
 async def _add_member(

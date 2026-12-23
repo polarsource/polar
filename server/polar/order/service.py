@@ -388,6 +388,13 @@ class SubscriptionNotTrialing(OrderError):
         super().__init__(message)
 
 
+class SubscriptionEnded(OrderError):
+    def __init__(self, subscription: Subscription) -> None:
+        self.subscription = subscription
+        message = f"Subscription {subscription.id} has already ended."
+        super().__init__(message, 409)
+
+
 def _parse_uuid(value: str) -> uuid.UUID | None:
     try:
         return uuid.UUID(value)
@@ -1745,6 +1752,15 @@ class OrderService:
         Returns:
             The created Order object.
         """
+        if billing_reason != OrderBillingReasonInternal.subscription_cancel:
+            await session.refresh(
+                subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if subscription.ended_at is not None:
+                raise SubscriptionEnded(subscription)
+
         include_metered = (
             billing_reason != OrderBillingReasonInternal.subscription_update
         )
@@ -2084,6 +2100,28 @@ class OrderService:
                 ),
             )
             return None
+
+        if (
+            order.billing_reason
+            in {
+                OrderBillingReasonInternal.subscription_cycle,
+                OrderBillingReasonInternal.subscription_cycle_after_trial,
+            }
+            and order.subscription is not None
+        ):
+            await session.refresh(
+                order.subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if order.subscription.ended_at is not None:
+                log.info(
+                    "Subscription has ended, skipping payment",
+                    order_id=order.id,
+                    subscription_id=order.subscription.id,
+                    ended_at=order.subscription.ended_at,
+                )
+                return None
 
         if order.payment_lock_acquired_at is not None:
             log.warning("Payment already in progress", order_id=order.id)

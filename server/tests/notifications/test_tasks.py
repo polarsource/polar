@@ -167,3 +167,43 @@ class TestNotificationsDispatch:
         assert email_log.email_template == PAYLOADS[type].template_name()
         assert email_log.subject == PAYLOADS[type].subject()
         assert email_log.deduplication_key == event.dedup_key
+
+    async def test_replay_enqueues_nothing_twice(
+        self,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+        user_second: User,
+    ) -> None:
+        await save_fixture(UserOrganization(user=user, organization=organization))
+        event = await notify(
+            session, organization, NotificationType.maintainer_file_flagged_malicious
+        )
+        await notifications_dispatch(event_id=event.id)
+        enqueue_job_mock.reset_mock()
+
+        await notifications_dispatch(event_id=event.id)
+        enqueue_job_mock.assert_not_called()
+
+        # Two deliveries of the job can both read the event before either commits:
+        # only a member without a row yet is notified
+        event.dispatched_at = None
+        await save_fixture(event)
+        await save_fixture(
+            UserOrganization(user=user_second, organization=organization)
+        )
+        await notifications_dispatch(event_id=event.id)
+
+        rows = (await session.scalars(select(Notification))).all()
+        assert len(rows) == 2
+        late_row = next(row for row in rows if row.user_id == user_second.id)
+        assert enqueued_jobs(enqueue_job_mock, "notifications.push") == [
+            {"notification_id": late_row.id}
+        ]
+        assert [
+            email["to_email_addr"]
+            for email in enqueued_jobs(enqueue_job_mock, "email.send")
+        ] == [user_second.email]
+        assert event.dispatched_at is not None

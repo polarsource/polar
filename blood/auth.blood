@@ -1,0 +1,77 @@
+namespace polar_ingest
+
+/// Authenticated subject kinds mirroring Polar's `AuthSubject`.
+@derive(Eq, Show)
+pub enum Subject {
+    Organization { id: str, usage_routing_metadata_key: Option<str> = .None }
+    User { id: str, accessible_org_ids: Vec<str>, is_single_org_credential: bool = false }
+    Agent { id: str, organization_id: str }
+    Platform { id: str, scoped_organization_id: Option<str>, accessible_org_ids: Vec<str> }
+}
+
+/// Authenticated credential with its granted scopes.
+@derive(Eq, Show)
+pub struct AuthContext {
+    pub subject: Subject
+    pub scopes: Vec<str>
+}
+
+pub fn AuthContext.has_scope(ctx: AuthContext, want: str) -> bool {
+    for i in 0..ctx.scopes.len() {
+        if ctx.scopes[i] == want { return true }
+    }
+    false
+}
+
+@derive(Eq, Show)
+pub enum AuthError {
+    Unauthorized(str)
+    NotPermitted(str)
+}
+
+/// Authentication seam replacing Polar's DB/Redis token lookup.
+pub shareable service Auth {
+    fn authenticate(token: str) -> Option<AuthContext>;
+}
+
+/// In-memory token store layer for tests and the demo server.
+pub layer Auth.Static(move tokens: Map<str, AuthContext>): Auth {
+    fn authenticate(token: str) -> Option<AuthContext> {
+        tokens.get_cloned(token)
+    }
+}
+
+/// Replicates Polar's `EventWrite` and `EventWriteSingleOrganization` dependencies.
+pub fn authorize_ingest(
+    bearer: Option<str>,
+    version: ApiVersion,
+) -> AuthContext needs { Auth } fails { AuthError } {
+    let .Some(token) = bearer else {
+        fail AuthError.Unauthorized("Not authenticated")
+    }
+    let .Some(ctx) = Auth.authenticate(token) else {
+        fail AuthError.Unauthorized("Invalid token")
+    }
+    if !ctx.has_scope("events:write") {
+        fail AuthError.Unauthorized("Insufficient scope")
+    }
+    if version is .V2027_01 {
+        match ctx.subject {
+            .Platform { scoped_organization_id, .. } => {
+                if scoped_organization_id is .None {
+                    fail AuthError.NotPermitted("Ingesting events requires a single organization.")
+                }
+            }
+            .Organization { .. } => {}
+            .Agent { .. } => {}
+            .User { is_single_org_credential, .. } => {
+                if !is_single_org_credential {
+                    fail AuthError.NotPermitted(
+                        "Ingesting events requires an organization access token, or an OAuth token scoped to a single organization."
+                    )
+                }
+            }
+        }
+    }
+    ctx
+}

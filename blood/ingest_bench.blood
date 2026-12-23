@@ -1,0 +1,85 @@
+namespace polar_ingest
+
+const BENCH_NOW_NS: i64 = 1_780_315_200_000_000_000
+
+priv fn build_rich_batch(count: u64, prefix: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(count * 240 + 32)
+    out.push_str("{\"events\":[")
+    for i in 0..count {
+        if i > 0 { out.push_byte(',') }
+        out.push_str("{\"name\":\"llm_call\",\"timestamp\":\"2026-06-01T12:00:00Z\",\"external_customer_id\":\"bench_cust\",\"external_id\":\"")
+        out.push_str(prefix)
+        out.push_byte('_')
+        out.push_u64(i)
+        out.push_str("\",\"metadata\":{\"_cost\":{\"amount\":12.5,\"currency\":\"usd\"},\"_llm\":{\"vendor\":\"openai\",\"model\":\"gpt-4o\",\"input_tokens\":100,\"output_tokens\":25,\"total_tokens\":125},\"region\":\"us-east-1\",\"cached\":false}}")
+    }
+    out.push_str("]}")
+    out.to_str() ?? "{\"events\":[]}"
+}
+
+priv fn build_simple_batch(count: u64, prefix: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(count * 128 + 32)
+    out.push_str("{\"events\":[")
+    for i in 0..count {
+        if i > 0 { out.push_byte(',') }
+        out.push_str("{\"name\":\"api_call\",\"external_customer_id\":\"bench_cust\",\"external_id\":\"")
+        out.push_str(prefix)
+        out.push_byte('_')
+        out.push_u64(i)
+        out.push_str("\",\"metadata\":{\"tokens\":42,\"model\":\"gpt-4o\",\"latency_ms\":123.45}}")
+    }
+    out.push_str("]}")
+    out.to_str() ?? "{\"events\":[]}"
+}
+
+pub fn bench_parse_1_rich(mut b: std.perf.Bencher) -> u64 {
+    let body: str = build_rich_batch(1, "p1")
+    let acc: u64 = 0
+    while b.step() {
+        let count: u64 = match parse_ingest_body(body, .V2027_01, BENCH_NOW_NS) {
+            .Ok(events) => events.len()
+            .Err(_) => 0
+        }
+        acc = acc.wrapping_add(count)
+    }
+    acc.black_box()
+}
+
+pub fn bench_parse_100_simple(mut b: std.perf.Bencher) -> u64 {
+    let body: str = build_simple_batch(100, "s100")
+    let acc: u64 = 0
+    while b.step() {
+        let count: u64 = match parse_ingest_body(body, .V2027_01, BENCH_NOW_NS) {
+            .Ok(events) => events.len()
+            .Err(_) => 0
+        }
+        acc = acc.wrapping_add(count)
+    }
+    acc.black_box()
+}
+
+pub fn bench_parse_100_rich(mut b: std.perf.Bencher) -> u64 {
+    let body: str = build_rich_batch(100, "p100")
+    let acc: u64 = 0
+    while b.step() {
+        let count: u64 = match parse_ingest_body(body, .V2027_01, BENCH_NOW_NS) {
+            .Ok(events) => events.len()
+            .Err(_) => 0
+        }
+        acc = acc.wrapping_add(count)
+    }
+    acc.black_box()
+}
+
+pub fn bench_parse_500_rich(mut b: std.perf.Bencher) -> u64 {
+    let body: str = build_rich_batch(500, "p500")
+    let acc: u64 = 0
+    while b.step() {
+        let count: u64 = match parse_ingest_body(body, .V2027_01, BENCH_NOW_NS) {
+            .Ok(events) => events.len()
+            .Err(_) => 0
+        }
+        acc = acc.wrapping_add(count)
+    }
+    acc.black_box()
+}

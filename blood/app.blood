@@ -1,0 +1,73 @@
+namespace polar_ingest
+
+priv fn json_response(status: u16, move body: str) -> http.Response {
+    http.Response.text(status, move body).with_content_type("application/json")
+}
+
+/// HTTP application serving `POST /v1/events/ingest` and `GET /health`.
+pub layer EventsApp: http.App needs { Auth, sql.Db, std.sys.Clock, std.sys.Random, Reducer, EventTypeCache } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Post, "/v1/events/ingest", 0)?
+        b.add(.Get, "/health", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(res) {
+            return res
+        }
+        match req.route_id() {
+            0 => handle_ingest(req)
+            1 => json_response(200, "{\"status\":\"ok\"}")
+            _ => http.Response.status(404)
+        }
+    }
+}
+
+priv fn handle_ingest(req: http.Request) -> http.Response needs { Auth, sql.Db, std.sys.Clock, std.sys.Random, Reducer, EventTypeCache } {
+    let version: ApiVersion = parse_api_version(req.header("polar-api-version"))
+    let auth: AuthContext = try {
+        authorize_ingest(req.bearer(), version)?
+    } catch {
+        AuthError.Unauthorized(msg) => return json_response(401, format_detail_error(msg))
+        AuthError.NotPermitted(msg) => return json_response(403, format_detail_error(msg))
+    }
+
+    let now_ns: i64 = std.time.wall_ns()
+    let parsed_res: Result<Vec<ParsedEvent>, Vec<ValidationError>> = parse_ingest_body(
+        req.body_bytes(),
+        version,
+        now_ns,
+    )
+    let parsed: Vec<ParsedEvent> = match move parsed_res {
+        .Ok(p) => p
+        .Err(errs) => return json_response(422, format_validation_errors(errs))
+    }
+
+    let resp: EventsIngestResponse = try {
+        ingest(auth, move parsed)?
+    } catch {
+        IngestError.Validation(errs) => return json_response(422, format_validation_errors(errs))
+        IngestError.Database(err) => return json_response(500, format_detail_error("Database error: ${std.text.show(err)}"))
+        IngestError.Internal(msg) => return json_response(500, format_detail_error(msg))
+    }
+    http.Response.json(200, resp)
+}
+
+/// Exchange routing `POST /v1/events/ingest` onto `BodyPlan.Worker` (for `CoalescerLane`)
+/// while serving `GET /health` inline on the reactor.
+pub layer EventsExchange: http.Exchange {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add_with_plan(.Post, "/v1/events/ingest", 0, http.BodyPlan.Worker { max_bytes: .Some(1_048_576) })?
+        b.add_with_plan(.Get, "/health", 1, http.BodyPlan.Discard)?
+    }
+
+    fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if http.unmatched_response(req) is .Some(res) {
+            return http.Outcome.Reply(res)
+        }
+        match req.route_id() {
+            1 => http.Outcome.Reply(json_response(200, "{\"status\":\"ok\"}"))
+            _ => http.Outcome.Reply(http.Response.status(404))
+        }
+    }
+}

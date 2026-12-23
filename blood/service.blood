@@ -1,0 +1,750 @@
+namespace polar_ingest
+
+/// Hook replacing Polar's Redis `reducer_service.rollup` call on newly inserted events.
+pub shareable service Reducer default Reducer.Noop {
+    fn rollup(org_id: str, events: [StagedEventRow]);
+}
+
+pub layer Reducer.Noop: Reducer {
+    fn rollup(_org_id: str, _events: [StagedEventRow]) {}
+}
+
+pub layer Reducer.Recorder(move log: std.sync.Shared<std.sync.Mutex<Vec<str>>>): Reducer {
+    fn rollup(org_id: str, events: [StagedEventRow]) {
+        std.sync.Shared.with_mutex(log) { mut items =>
+            for e in events {
+                items.push("${org_id}:${e.name}:${e.external_id ?? e.id}")
+            }
+        }
+    }
+}
+
+/// Cross-request cache of `(organization_id, name) -> event_type_id`, mirroring
+/// Polar's `EventService._event_type_ids`.
+pub shareable service EventTypeCache default EventTypeCache.None {
+    fn get(key: str) -> Option<str>;
+    fn put(key: str, id: str);
+}
+
+pub layer EventTypeCache.None: EventTypeCache {
+    fn get(_key: str) -> Option<str> { .None }
+    fn put(_key: str, _id: str) {}
+}
+
+pub layer EventTypeCache.Memory: EventTypeCache {
+    let entries: std.sync.Shared<std.sync.Mutex<Map<str, str>>> = std.sync.Shared.new_mutex<Map<str, str>>(Map.new())
+
+    fn get(key: str) -> Option<str> {
+        std.sync.Shared.with_mutex(entries) { m =>
+            m.get_cloned(key)
+        }
+    }
+
+    fn put(key: str, id: str) {
+        std.sync.Shared.with_mutex(entries) { mut m =>
+            if m.len() < 100_000 {
+                m.insert(key.clone(), id.clone())
+            }
+        }
+    }
+}
+
+@derive(Eq, Show)
+pub enum IngestError {
+    Validation(Vec<ValidationError>)
+    Database(sql.Error)
+    Internal(str)
+}
+
+priv const HEX_DIGITS: [u8; 16] = b"0123456789abcdef"
+
+/// Generates a canonical RFC 4122 v4 UUID string from `std.sys.Random`.
+pub fn generate_uuid_v4() -> str needs { std.sys.Random } fails { std.os.Errno } {
+    let raw: Vec<u8> = std.sys.Random.bytes(16)?
+    raw[6] = (raw[6] & 0x0f) | 0x40
+    raw[8] = (raw[8] & 0x3f) | 0x80
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(36)
+    for i in 0..16u64 {
+        if i == 4 || i == 6 || i == 8 || i == 10 {
+            out.push_byte('-')
+        }
+        let b: u8 = raw[i]
+        out.push_byte(HEX_DIGITS[(b >> 4).to_u64()])
+        out.push_byte(HEX_DIGITS[(b & 0x0f).to_u64()])
+    }
+    out.to_str() ?? "00000000-0000-4000-8000-000000000000"
+}
+
+priv fn contains_str(xs: [str], want: str) -> bool {
+    for i in 0..xs.len() {
+        if xs[i] == want { return true }
+    }
+    false
+}
+
+priv fn accessible_orgs_for_subject(subject: Subject) -> Vec<str> {
+    match subject {
+        .Organization { id, .. } => [id.clone()]
+        .Agent { organization_id, .. } => [organization_id.clone()]
+        .User { accessible_org_ids, .. } => accessible_org_ids.clone()
+        .Platform { accessible_org_ids, scoped_organization_id, .. } => {
+            if scoped_organization_id is .Some(s) {
+                [s.clone()]
+            } else {
+                accessible_org_ids.clone()
+            }
+        }
+    }
+}
+
+priv fn resolve_event_org(
+    subject: Subject,
+    index: u64,
+    explicit_org: Option<str>,
+    allowed_orgs: [str],
+) -> Result<str, ValidationError> {
+    match subject {
+        .Organization { id, .. } => {
+            if explicit_org is .Some(org_id) {
+                return .Err(ValidationError {
+                    err_type: "organization_token"
+                    loc: loc_event_field(index, "organization_id")
+                    msg: "Setting organization_id is disallowed when using an organization token."
+                    input_json: json_str_literal(org_id)
+                })
+            }
+            .Ok(id.clone())
+        }
+        .Agent { organization_id, .. } => {
+            let chosen: str = match explicit_org {
+                .Some(v) => v.clone()
+                .None => organization_id.clone()
+            }
+            if !contains_str(allowed_orgs, chosen) {
+                return .Err(ValidationError {
+                    err_type: "organization_id"
+                    loc: loc_event_field(index, "organization_id")
+                    msg: "Organization not found."
+                    input_json: json_str_literal(chosen)
+                })
+            }
+            .Ok(chosen)
+        }
+        .Platform { scoped_organization_id, .. } => {
+            let chosen_opt: Option<str> = match explicit_org {
+                .Some(v) => .Some(v.clone())
+                .None => scoped_organization_id.clone()
+            }
+            let .Some(chosen) = chosen_opt else {
+                return .Err(ValidationError {
+                    err_type: "missing"
+                    loc: loc_event_field(index, "organization_id")
+                    msg: "organization_id is required."
+                    input_json: "null"
+                })
+            }
+            if !contains_str(allowed_orgs, chosen) {
+                return .Err(ValidationError {
+                    err_type: "organization_id"
+                    loc: loc_event_field(index, "organization_id")
+                    msg: "Organization not found."
+                    input_json: json_str_literal(chosen)
+                })
+            }
+            .Ok(chosen)
+        }
+        .User { .. } => {
+            let .Some(chosen) = explicit_org else {
+                return .Err(ValidationError {
+                    err_type: "missing"
+                    loc: loc_event_field(index, "organization_id")
+                    msg: "organization_id is required."
+                    input_json: "null"
+                })
+            }
+            if !contains_str(allowed_orgs, chosen) {
+                return .Err(ValidationError {
+                    err_type: "organization_id"
+                    loc: loc_event_field(index, "organization_id")
+                    msg: "Organization not found."
+                    input_json: json_str_literal(chosen)
+                })
+            }
+            .Ok(chosen.clone())
+        }
+    }
+}
+
+priv struct ValidatedItem {
+    parsed: ParsedEvent
+    organization_id: str
+}
+
+/// Replicates `EventService.ingest`: batch org/customer/member validation, event type creation,
+/// metadata-key usage routing, staged batch insert with dedup, and reducer rollup hook.
+pub fn ingest(
+    auth: AuthContext,
+    move parsed: Vec<ParsedEvent>,
+) -> EventsIngestResponse needs { sql.Db, std.sys.Clock, std.sys.Random, Reducer, EventTypeCache } fails { IngestError } {
+    if parsed.len() == 0 {
+        return EventsIngestResponse { inserted: 0, duplicates: 0 }
+    }
+    let allowed_orgs: Vec<str> = accessible_orgs_for_subject(auth.subject)
+
+    let customer_ids: Vec<str> = []
+    let member_ids: Vec<str> = []
+    for e in parsed {
+        if e.customer_id is .Some(cid) && !contains_str(customer_ids, cid) {
+            customer_ids.push(cid.clone())
+        }
+        if e.member_id is .Some(mid) && !contains_str(member_ids, mid) {
+            member_ids.push(mid.clone())
+        }
+    }
+
+    let allowed_customers: Map<str, str> = try {
+        load_customers_by_ids(allowed_orgs, customer_ids)?
+    } catch {
+        err => fail IngestError.Database(err)
+    }
+    let allowed_members: Map<str, str> = try {
+        load_members_by_ids(allowed_orgs, member_ids)?
+    } catch {
+        err => fail IngestError.Database(err)
+    }
+
+    let valid: Vec<ValidatedItem> = []
+    let errs: Vec<ValidationError> = []
+    for e in move parsed {
+        let idx: u64 = e.index
+        let org_res: Result<str, ValidationError> = resolve_event_org(
+            auth.subject,
+            idx,
+            e.organization_id,
+            allowed_orgs,
+        )
+        let org_id: str = match move org_res {
+            .Ok(o) => o
+            .Err(verr) => {
+                errs.push(verr)
+                continue
+            }
+        }
+        let ok: bool = true
+        if e.customer_id is .Some(cid) {
+            let owner_opt: Option<str> = allowed_customers.get_cloned(cid)
+            if owner_opt is .Some(owner_org) {
+                if owner_org != org_id {
+                    errs.push(ValidationError {
+                        err_type: "customer_id"
+                        loc: loc_event_field(idx, "customer_id")
+                        msg: "Customer not found."
+                        input_json: json_str_literal(cid)
+                    })
+                    ok = false
+                }
+            } else {
+                errs.push(ValidationError {
+                    err_type: "customer_id"
+                    loc: loc_event_field(idx, "customer_id")
+                    msg: "Customer not found."
+                    input_json: json_str_literal(cid)
+                })
+                ok = false
+            }
+        }
+        if e.member_id is .Some(mid) {
+            let owner_opt: Option<str> = allowed_members.get_cloned(mid)
+            if owner_opt is .Some(owner_org) {
+                if owner_org != org_id {
+                    errs.push(ValidationError {
+                        err_type: "member_id"
+                        loc: loc_event_field(idx, "member_id")
+                        msg: "Member not found."
+                        input_json: json_str_literal(mid)
+                    })
+                    ok = false
+                }
+            } else {
+                errs.push(ValidationError {
+                    err_type: "member_id"
+                    loc: loc_event_field(idx, "member_id")
+                    msg: "Member not found."
+                    input_json: json_str_literal(mid)
+                })
+                ok = false
+            }
+        }
+        if ok {
+            valid.push(ValidatedItem { parsed: move e, organization_id: org_id })
+        }
+    }
+
+    if errs.len() > 0 {
+        fail IngestError.Validation(move errs)
+    }
+
+    let event_type_cache: Map<str, str> = Map.new()
+    for item in valid {
+        let key: str = "${item.organization_id}\u{0000}${item.parsed.name}"
+        if !event_type_cache.contains(key) {
+            if EventTypeCache.get(key) is .Some(cached_id) {
+                event_type_cache.insert(key, cached_id)
+            } else {
+                let new_et_id: str = try { generate_uuid_v4()? } catch {
+                    err => fail IngestError.Internal("random failure: ${std.text.show(err)}")
+                }
+                let et_id: str = try {
+                    get_or_create_event_type_id(item.organization_id, item.parsed.name, new_et_id)?
+                } catch {
+                    err => fail IngestError.Database(err)
+                }
+                EventTypeCache.put(key, et_id)
+                event_type_cache.insert(key, et_id)
+            }
+        }
+    }
+
+    // Usage routing by metadata key (Organization subject only, matching Polar).
+    let routing_key_opt: Option<str> = match auth.subject {
+        .Organization { usage_routing_metadata_key, .. } => usage_routing_metadata_key
+        _ => .None
+    }
+    let routed_targets: Set<str> = Set.new()
+    if routing_key_opt is .Some(routing_key) {
+        let targets: Vec<str> = []
+        for item in valid {
+            if item.parsed.str_metadata.get_cloned(routing_key) is .Some(t) {
+                if !contains_str(targets, t) { targets.push(t) }
+            }
+        }
+        if targets.len() > 0 {
+            if auth.subject is .Organization { id, .. } {
+                routed_targets = try {
+                    find_routed_external_ids(id, targets)?
+                } catch {
+                    err => fail IngestError.Database(err)
+                }
+            }
+        }
+    }
+
+    let now_ns: i64 = std.time.wall_ns()
+    let rows: Vec<StagedEventRow> = []
+    for item in valid {
+        let id: str = try { generate_uuid_v4()? } catch {
+            err => fail IngestError.Internal("random failure: ${std.text.show(err)}")
+        }
+        let key: str = "${item.organization_id}\u{0000}${item.parsed.name}"
+        let event_type_id: str = event_type_cache.get_cloned(key) ?? ""
+        let cust_id: Option<str> = item.parsed.customer_id.clone()
+        let ext_cust_id: Option<str> = item.parsed.external_customer_id.clone()
+        if routing_key_opt is .Some(routing_key) {
+            if item.parsed.str_metadata.get_cloned(routing_key) is .Some(target) {
+                if routed_targets.contains(target) {
+                    cust_id = .None
+                    ext_cust_id = .Some(target)
+                }
+            }
+        }
+        rows.push(StagedEventRow {
+            id
+            ingested_at: now_ns
+            timestamp: item.parsed.timestamp_ns
+            name: item.parsed.name.clone()
+            source: "user"
+            organization_id: item.organization_id.clone()
+            customer_id: cust_id
+            external_customer_id: ext_cust_id
+            member_id: item.parsed.member_id.clone()
+            external_member_id: item.parsed.external_member_id.clone()
+            external_id: item.parsed.external_id.clone()
+            pending_parent_external_id: item.parsed.parent_id.clone()
+            event_type_id
+            user_metadata: item.parsed.user_metadata_json.clone()
+        })
+    }
+
+    let (inserted_ids, duplicates): (Vec<str>, u64) = try {
+        insert_staged_batch(rows)?
+    } catch {
+        err => fail IngestError.Database(err)
+    }
+
+    if inserted_ids.len() > 0 {
+        let inserted_set: Set<str> = Set.new()
+        for iid in inserted_ids {
+            let _ = inserted_set.insert(iid.clone())
+        }
+        let by_org: Map<str, Vec<StagedEventRow>> = Map.new()
+        let org_order: Vec<str> = []
+        for row in rows {
+            if inserted_set.contains(row.id) {
+                if !by_org.contains(row.organization_id) {
+                    org_order.push(row.organization_id.clone())
+                    by_org.insert(row.organization_id.clone(), [row.clone()])
+                } else {
+                    let existing: Vec<StagedEventRow> = by_org.remove(row.organization_id) ?? []
+                    existing.push(row.clone())
+                    by_org.insert(row.organization_id.clone(), move existing)
+                }
+            }
+        }
+        for oid in org_order {
+            if by_org.get_view(oid) is .Some(org_events) {
+                Reducer.rollup(oid, org_events.view_of())
+            }
+        }
+    }
+
+    EventsIngestResponse {
+        inserted: inserted_ids.len()
+        duplicates
+    }
+}
+
+pub struct CoalescedInput {
+    pub auth: AuthContext
+    pub parsed: Vec<ParsedEvent>
+}
+
+@derive(Eq, Show)
+pub enum CoalescedOutcome {
+    Ok(EventsIngestResponse)
+    Validation(Vec<ValidationError>)
+    Database(sql.Error)
+    Internal(str)
+}
+
+@derive(Copy)
+priv struct PendingSlice {
+    req_idx: u64
+    start: u64
+    count: u64
+}
+
+/// Validates and ingests a coalesced batch of concurrent requests using one DB transaction
+/// for `staged_events` insertion and step-2 dedup against `events`.
+pub fn ingest_coalesced_batch(
+    move inputs: Vec<CoalescedInput>,
+) -> Vec<CoalescedOutcome> needs { sql.Db, std.sys.Clock, std.sys.Random, Reducer, EventTypeCache } {
+    let n_inputs: u64 = inputs.len()
+    let outcomes: Vec<CoalescedOutcome> = Vec.with_capacity<CoalescedOutcome>(n_inputs)
+    for _i in 0..n_inputs {
+        outcomes.push(CoalescedOutcome.Ok(EventsIngestResponse { inserted: 0, duplicates: 0 }))
+    }
+    if n_inputs == 0 {
+        return move outcomes
+    }
+
+    let all_allowed_orgs: Vec<str> = []
+    let all_customer_ids: Vec<str> = []
+    let all_member_ids: Vec<str> = []
+    let total_events: u64 = 0
+    for inp in inputs {
+        if inp.parsed.len() == 0 {
+            continue
+        }
+        total_events += inp.parsed.len()
+        let allowed_orgs: Vec<str> = accessible_orgs_for_subject(inp.auth.subject)
+        for o in allowed_orgs {
+            if !contains_str(all_allowed_orgs, o) {
+                all_allowed_orgs.push(o.clone())
+            }
+        }
+        for e in inp.parsed {
+            if e.customer_id is .Some(cid) && !contains_str(all_customer_ids, cid) {
+                all_customer_ids.push(cid.clone())
+            }
+            if e.member_id is .Some(mid) && !contains_str(all_member_ids, mid) {
+                all_member_ids.push(mid.clone())
+            }
+        }
+    }
+    if total_events == 0 {
+        return move outcomes
+    }
+
+    let allowed_customers: Map<str, str> = try {
+        load_customers_by_ids(all_allowed_orgs, all_customer_ids)?
+    } catch {
+        err => {
+            for i in 0..n_inputs {
+                if inputs[i].parsed.len() > 0 {
+                    outcomes[i] = CoalescedOutcome.Database(err)
+                }
+            }
+            return move outcomes
+        }
+    }
+    let allowed_members: Map<str, str> = try {
+        load_members_by_ids(all_allowed_orgs, all_member_ids)?
+    } catch {
+        err => {
+            for i in 0..n_inputs {
+                if inputs[i].parsed.len() > 0 {
+                    outcomes[i] = CoalescedOutcome.Database(err)
+                }
+            }
+            return move outcomes
+        }
+    }
+
+    let event_type_cache: Map<str, str> = Map.new()
+    let rows: Vec<StagedEventRow> = Vec.with_capacity<StagedEventRow>(total_events)
+    let slices: Vec<PendingSlice> = Vec.with_capacity<PendingSlice>(n_inputs)
+    let now_ns: i64 = std.time.wall_ns()
+
+    let req_idx: u64 = 0
+    for inp in move inputs {
+        let cur_idx: u64 = req_idx
+        req_idx += 1
+        if inp.parsed.len() == 0 {
+            continue
+        }
+        let allowed_orgs: Vec<str> = accessible_orgs_for_subject(inp.auth.subject)
+        let valid: Vec<ValidatedItem> = Vec.with_capacity<ValidatedItem>(inp.parsed.len())
+        let errs: Vec<ValidationError> = []
+
+        for e in move inp.parsed {
+            let idx: u64 = e.index
+            let org_res: Result<str, ValidationError> = resolve_event_org(
+                inp.auth.subject,
+                idx,
+                e.organization_id,
+                allowed_orgs,
+            )
+            let org_id: str = match move org_res {
+                .Ok(o) => o
+                .Err(verr) => {
+                    errs.push(verr)
+                    continue
+                }
+            }
+            let ok: bool = true
+            if e.customer_id is .Some(cid) {
+                let owner_opt: Option<str> = allowed_customers.get_cloned(cid)
+                if owner_opt is .Some(owner_org) {
+                    if owner_org != org_id {
+                        errs.push(ValidationError {
+                            err_type: "customer_id"
+                            loc: loc_event_field(idx, "customer_id")
+                            msg: "Customer not found."
+                            input_json: json_str_literal(cid)
+                        })
+                        ok = false
+                    }
+                } else {
+                    errs.push(ValidationError {
+                        err_type: "customer_id"
+                        loc: loc_event_field(idx, "customer_id")
+                        msg: "Customer not found."
+                        input_json: json_str_literal(cid)
+                    })
+                    ok = false
+                }
+            }
+            if e.member_id is .Some(mid) {
+                let owner_opt: Option<str> = allowed_members.get_cloned(mid)
+                if owner_opt is .Some(owner_org) {
+                    if owner_org != org_id {
+                        errs.push(ValidationError {
+                            err_type: "member_id"
+                            loc: loc_event_field(idx, "member_id")
+                            msg: "Member not found."
+                            input_json: json_str_literal(mid)
+                        })
+                        ok = false
+                    }
+                } else {
+                    errs.push(ValidationError {
+                        err_type: "member_id"
+                        loc: loc_event_field(idx, "member_id")
+                        msg: "Member not found."
+                        input_json: json_str_literal(mid)
+                    })
+                    ok = false
+                }
+            }
+            if ok {
+                valid.push(ValidatedItem { parsed: move e, organization_id: org_id })
+            }
+        }
+
+        if errs.len() > 0 {
+            outcomes[cur_idx] = CoalescedOutcome.Validation(move errs)
+            continue
+        }
+
+        let et_failed: bool = for item in valid {
+            let key: str = "${item.organization_id}\u{0000}${item.parsed.name}"
+            if !event_type_cache.contains(key) {
+                if EventTypeCache.get(key) is .Some(cached_id) {
+                    event_type_cache.insert(key, cached_id)
+                } else {
+                    let new_et_id: str = try { generate_uuid_v4()? } catch {
+                        err => {
+                            outcomes[cur_idx] = CoalescedOutcome.Internal("random failure: ${std.text.show(err)}")
+                            break true
+                        }
+                    }
+                    let et_id: str = try {
+                        get_or_create_event_type_id(item.organization_id, item.parsed.name, new_et_id)?
+                    } catch {
+                        err => {
+                            outcomes[cur_idx] = CoalescedOutcome.Database(err)
+                            break true
+                        }
+                    }
+                    EventTypeCache.put(key, et_id)
+                    event_type_cache.insert(key, et_id)
+                }
+            }
+        } else {
+            false
+        }
+        if et_failed {
+            continue
+        }
+
+        let routing_key_opt: Option<str> = match inp.auth.subject {
+            .Organization { usage_routing_metadata_key, .. } => usage_routing_metadata_key.clone()
+            _ => .None
+        }
+        let routing_org_id_opt: Option<str> = match inp.auth.subject {
+            .Organization { id, .. } => .Some(id.clone())
+            _ => .None
+        }
+        let routed_targets: Set<str> = Set.new()
+        let route_failed: bool = false
+        if routing_key_opt is .Some(routing_key) {
+            let targets: Vec<str> = []
+            for item in valid {
+                if item.parsed.str_metadata.get_cloned(routing_key) is .Some(t) {
+                    if !contains_str(targets, t) { targets.push(t) }
+                }
+            }
+            if targets.len() > 0 {
+                if routing_org_id_opt is .Some(id) {
+                    routed_targets = try {
+                        find_routed_external_ids(id, targets)?
+                    } catch {
+                        err => {
+                            outcomes[cur_idx] = CoalescedOutcome.Database(err)
+                            route_failed = true
+                            Set.new()
+                        }
+                    }
+                }
+            }
+        }
+        if route_failed {
+            continue
+        }
+
+        let start: u64 = rows.len()
+        let count: u64 = valid.len()
+        let row_failed: bool = for item in valid {
+            let id: str = try { generate_uuid_v4()? } catch {
+                err => {
+                    outcomes[cur_idx] = CoalescedOutcome.Internal("random failure: ${std.text.show(err)}")
+                    break true
+                }
+            }
+            let key: str = "${item.organization_id}\u{0000}${item.parsed.name}"
+            let event_type_id: str = event_type_cache.get_cloned(key) ?? ""
+            let cust_id: Option<str> = item.parsed.customer_id.clone()
+            let ext_cust_id: Option<str> = item.parsed.external_customer_id.clone()
+            if routing_key_opt is .Some(routing_key) {
+                if item.parsed.str_metadata.get_cloned(routing_key) is .Some(target) {
+                    if routed_targets.contains(target) {
+                        cust_id = .None
+                        ext_cust_id = .Some(target)
+                    }
+                }
+            }
+            rows.push(StagedEventRow {
+                id
+                ingested_at: now_ns
+                timestamp: item.parsed.timestamp_ns
+                name: item.parsed.name.clone()
+                source: "user"
+                organization_id: item.organization_id.clone()
+                customer_id: cust_id
+                external_customer_id: ext_cust_id
+                member_id: item.parsed.member_id.clone()
+                external_member_id: item.parsed.external_member_id.clone()
+                external_id: item.parsed.external_id.clone()
+                pending_parent_external_id: item.parsed.parent_id.clone()
+                event_type_id
+                user_metadata: item.parsed.user_metadata_json.clone()
+            })
+        } else {
+            false
+        }
+        if row_failed {
+            while rows.len() > start {
+                let _ = try { rows.pop()? } catch { std.NotFound { .. } => break }
+            }
+            continue
+        }
+        slices.push(PendingSlice { req_idx: cur_idx, start, count })
+    }
+
+    if slices.len() == 0 {
+        return move outcomes
+    }
+
+    let (inserted_ids, _duplicates): (Vec<str>, u64) = try {
+        insert_staged_batch(rows)?
+    } catch {
+        err => {
+            for sl in slices {
+                outcomes[sl.req_idx] = CoalescedOutcome.Database(err)
+            }
+            return move outcomes
+        }
+    }
+
+    let inserted_set: Set<str> = Set.new()
+    for iid in inserted_ids {
+        let _ = inserted_set.insert(iid.clone())
+    }
+
+    for sl in slices {
+        let ins: u64 = 0
+        for i in 0..sl.count {
+            if inserted_set.contains(rows[sl.start + i].id) {
+                ins += 1
+            }
+        }
+        outcomes[sl.req_idx] = CoalescedOutcome.Ok(EventsIngestResponse {
+            inserted: ins
+            duplicates: sl.count - ins
+        })
+    }
+
+    if inserted_ids.len() > 0 {
+        let by_org: Map<str, Vec<StagedEventRow>> = Map.new()
+        let org_order: Vec<str> = []
+        for row in rows {
+            if inserted_set.contains(row.id) {
+                if !by_org.contains(row.organization_id) {
+                    org_order.push(row.organization_id.clone())
+                    by_org.insert(row.organization_id.clone(), [row.clone()])
+                } else {
+                    let existing: Vec<StagedEventRow> = by_org.remove(row.organization_id) ?? []
+                    existing.push(row.clone())
+                    by_org.insert(row.organization_id.clone(), move existing)
+                }
+            }
+        }
+        for oid in org_order {
+            if by_org.get_view(oid) is .Some(org_events) {
+                Reducer.rollup(oid, org_events.view_of())
+            }
+        }
+    }
+
+    move outcomes
+}

@@ -1,0 +1,212 @@
+namespace polar_ingest
+
+priv fn seed_demo_data() -> Map<str, AuthContext> needs { sql.Db } fails { sql.Error } {
+    let org_id: str = "11111111-1111-4111-8111-111111111111"
+    let cust_id: str = "22222222-2222-4222-8222-222222222222"
+    let _ = sql.exec(
+        "INSERT INTO organizations(id, usage_routing_metadata_key) VALUES(?, ?) ON CONFLICT(id) DO NOTHING",
+        [sql.text(org_id), sql.null()],
+    )?
+    let _ = sql.exec(
+        "INSERT INTO customers(id, organization_id, external_id, is_deleted) VALUES(?, ?, ?, 0) ON CONFLICT(id) DO NOTHING",
+        [sql.text(cust_id), sql.text(org_id), sql.text("demo_customer")],
+    )?
+    let tokens: Map<str, AuthContext> = Map.new()
+    tokens.insert(
+        "polar_oat_demo",
+        AuthContext {
+            subject: Subject.Organization { id: org_id }
+            scopes: ["events:write"]
+        },
+    )
+    move tokens
+}
+
+priv fn load_pg_tokens(token_str: str, org_override: Option<str>) -> Map<str, AuthContext> needs { sql.Db } fails { sql.Error } {
+    let org_id: str = match org_override {
+        .Some(id) => id.clone()
+        .None => {
+            let from_oat: Option<str> = sql.scalar_opt<str>(
+                "SELECT organization_id FROM organization_access_tokens WHERE deleted_at IS NULL LIMIT 1",
+                [],
+            )?
+            match from_oat {
+                .Some(id) => id
+                .None => {
+                    sql.scalar_opt<str>(
+                        "SELECT id FROM organizations WHERE deleted_at IS NULL LIMIT 1",
+                        [],
+                    )? ?? ""
+                }
+            }
+        }
+    }
+    let tokens: Map<str, AuthContext> = Map.new()
+    if !org_id.is_empty() {
+        tokens.insert(
+            token_str.clone(),
+            AuthContext {
+                subject: Subject.Organization { id: org_id }
+                scopes: ["events:write"]
+            },
+        )
+    }
+    move tokens
+}
+
+priv fn run_pg_writers(
+    rem: u64,
+    c: Coalescer,
+) needs { sql.Db, std.sys.Clock, std.sys.Random, Reducer, EventTypeCache, std.tasks.Tasks } {
+    if rem <= 1 {
+        let mine: Coalescer = c.share()
+        run_coalescer_writer(move mine)
+        return
+    }
+    let _ = scope {
+        let t = fork { run_coalescer_writer(c.share()) }
+        run_pg_writers(rem - 1, c)
+        let _ = std.tasks.Task.join(move t)
+    }
+}
+
+priv fn run_pg_server(
+    url: str,
+    port: u16,
+    pool_size: u64,
+    writers: u64,
+    token_str: str,
+    org_override: Option<str>,
+) needs { std.sys.Host, std.tasks.Tasks } fails { std.sys.IoError, sql.Error, http.RouteConflict, pg.Error } {
+    let pg_cfg: pg.Config = pg.Config.from_url(url)?
+    let pool_cfg: sql.pg.PoolConfig = sql.pg.PoolConfig {
+        pg: pg_cfg
+        max_size: pool_size
+        min_idle: pool_size
+        stmt_cache: .Lru { cap: 128 }
+    }
+    let pool: sql.pg.Pool = sql.pg.Pool.open(pool_cfg)?
+    defer sql.pg.Pool.close(move pool)
+    let warmed: u64 = pool.warmup()?
+    let tokens: Map<str, AuthContext> = provide { sql.pg.Pooled(pool) } {
+        load_pg_tokens(token_str, org_override)?
+    }
+    let eff_writers: u64 = if writers < 1 { 1 } else if writers > 16 { 16 } else { writers }
+    let (srv, srv_handle): (http.BoundServer, http.ServerHandle) = http.BoundServer.bind(http.ServerConfig {
+        port
+        max_conns: 10_000
+    })?
+    defer srv_handle.release()
+    let coalescer: Coalescer = Coalescer.new()
+    defer coalescer.release()
+    let io_err: Option<std.sys.IoError> = .None
+    let route_err: Option<http.RouteConflict> = .None
+    std.sys.Stdio.eprintln("polar_ingest (postgres, coalesced) listening on http://127.0.0.1:${srv_handle.port()} (writers=${eff_writers}, pool=${pool_size}, warmed=${warmed})")
+    provide { sql.pg.Pooled(pool), Auth.Static(move tokens), Reducer.Noop, EventTypeCache.Memory } {
+        let _ = scope {
+            let wt = fork { run_pg_writers(eff_writers, coalescer) }
+            provide { http.Ticker.None, http.SseHub.None, http.PipeLane.None, CoalescerLane(coalescer), EventsExchange } {
+                try {
+                    srv.run()?
+                } catch {
+                    std.sys.IoError { path, kind } => io_err = .Some(std.sys.IoError { path, kind })
+                    e => route_err = .Some(e)
+                }
+            }
+            coalescer.close()
+            let _ = std.tasks.Task.join(move wt)
+        }
+    }
+    if io_err is .Some(e) { fail e }
+    if route_err is .Some(e) { fail e }
+}
+
+priv fn run_server() needs { std.sys.Host, std.tasks.Tasks } fails { std.sys.IoError, sql.Error, http.RouteConflict, pg.Error } {
+    let port: u16 = match std.sys.Env.var("PORT") {
+        .Some(s) => (std.num.parse_u64(s) ?? 8080).to_u16()
+        .None => 8080
+    }
+    if std.sys.Env.var("POLAR_POSTGRES_URL") is .Some(pg_url) {
+        let pool_size: u64 = match std.sys.Env.var("POLAR_DATABASE_POOL_SIZE") {
+            .Some(s) => {
+                let v: u64 = std.num.parse_u64(s) ?? 16
+                if v == 0 { 16 } else { v }
+            }
+            .None => 16
+        }
+        let writers: u64 = match std.sys.Env.var("BLOOD_WRITERS") {
+            .Some(s) => {
+                let v: u64 = std.num.parse_u64(s) ?? pool_size
+                if v == 0 { 1 } else { v }
+            }
+            .None => pool_size
+        }
+        let token_str: str = std.sys.Env.var("POLAR_BENCH_TOKEN") ?? "polar_oat_benchmark"
+        let org_override: Option<str> = std.sys.Env.var("POLAR_BENCH_ORG_ID")
+        run_pg_server(pg_url, port, pool_size, writers, token_str, org_override)?
+        return
+    }
+    let db_path: Option<str> = std.sys.Env.var("BLOOD_INGEST_DB")
+    std.sys.Stdio.write_out("polar_ingest listening on http://127.0.0.1:${port}\n")?
+    std.sys.Stdio.write_out("Try: curl -s -X POST http://127.0.0.1:${port}/v1/events/ingest -H 'Authorization: Bearer polar_oat_demo' -H 'Content-Type: application/json' -d '{\"events\":[{\"name\":\"api_call\",\"external_customer_id\":\"demo_customer\",\"metadata\":{\"tokens\":42}}]}'\n")?
+    if db_path is .Some(path) {
+        provide { sql.sqlite.Open(path, .{}) } {
+            init_schema()?
+            let tokens = seed_demo_data()?
+            provide { Auth.Static(move tokens), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+                http.serve(port)?
+            }
+        }
+    } else {
+        provide { sql.sqlite.Memory } {
+            init_schema()?
+            let tokens = seed_demo_data()?
+            provide { Auth.Static(move tokens), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+                http.serve(port)?
+            }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.Tasks = std.tasks.PoolTasks } {
+        try {
+            run_server()?
+            0
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("polar_ingest io error: ${std.text.show(kind)} (${path})")
+                1
+            }
+            http.RouteConflict.Duplicate { .. }
+            | http.RouteConflict.AmbiguousParam { .. }
+            | http.RouteConflict.AmbiguousAffix { .. }
+            | http.RouteConflict.DuplicateRouteId { .. }
+            | http.RouteConflict.InvalidPattern { .. }
+            | http.RouteConflict.BacktrackLimitExceeded { .. } => {
+                std.sys.Stdio.eprintln("polar_ingest route conflict")
+                1
+            }
+            sql.Error.Connection
+            | sql.Error.Busy
+            | sql.Error.Timeout
+            | sql.Error.UniqueViolation
+            | sql.Error.ForeignKeyViolation
+            | sql.Error.Constraint
+            | sql.Error.Syntax { .. }
+            | sql.Error.NotFound
+            | sql.Error.Decode
+            | sql.Error.Transaction
+            | sql.Error.MigrationMismatch { .. }
+            | sql.Error.Usage
+            | sql.Error.Internal => {
+                std.sys.Stdio.eprintln("polar_ingest db error")
+                1
+            }
+            pg_err => {
+                std.sys.Stdio.eprintln("polar_ingest pg error: ${std.text.show(pg_err)}")
+                1
+            }
+        }
+    }
+}

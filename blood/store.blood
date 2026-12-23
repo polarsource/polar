@@ -1,0 +1,595 @@
+namespace polar_ingest
+
+/// Forward-only schema mirroring Polar's event ingestion tables (SQLite).
+pub const MIGRATIONS: [sql.Migration; 1] = [
+    sql.Migration {
+        version: 1
+        name: "init_event_ingestion"
+        up: """
+            CREATE TABLE organizations (
+                id TEXT PRIMARY KEY,
+                usage_routing_metadata_key TEXT
+            );
+            CREATE TABLE customers (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL,
+                external_id TEXT,
+                is_deleted INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE members (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL,
+                customer_id TEXT NOT NULL,
+                is_deleted INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE event_types (
+                id TEXT PRIMARY KEY,
+                organization_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                label TEXT NOT NULL,
+                UNIQUE(organization_id, name)
+            );
+            CREATE TABLE staged_events (
+                id TEXT PRIMARY KEY,
+                ingested_at INTEGER NOT NULL,
+                timestamp INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                source TEXT NOT NULL,
+                organization_id TEXT NOT NULL,
+                customer_id TEXT,
+                external_customer_id TEXT,
+                member_id TEXT,
+                external_member_id TEXT,
+                external_id TEXT,
+                pending_parent_external_id TEXT,
+                event_type_id TEXT NOT NULL,
+                user_metadata TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX ix_staged_events_org_external_id
+                ON staged_events(organization_id, external_id)
+                WHERE external_id IS NOT NULL;
+            CREATE TABLE events (
+                id TEXT PRIMARY KEY,
+                ingested_at INTEGER NOT NULL,
+                timestamp INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                source TEXT NOT NULL,
+                organization_id TEXT NOT NULL,
+                customer_id TEXT,
+                external_customer_id TEXT,
+                member_id TEXT,
+                external_member_id TEXT,
+                external_id TEXT,
+                pending_parent_external_id TEXT,
+                root_id TEXT,
+                event_type_id TEXT NOT NULL,
+                user_metadata TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX ix_events_org_external_id
+                ON events(organization_id, external_id)
+                WHERE external_id IS NOT NULL;
+            """
+    }
+]
+
+pub fn init_schema() needs { sql.Db } fails { sql.Error } {
+    let _ = sql.migrate(MIGRATIONS)?
+}
+
+@derive(sql.Row)
+pub struct OrgIdPair {
+    pub id: str
+    pub organization_id: str
+}
+
+@derive(sql.Row)
+pub struct TextIdRow {
+    pub id: str
+}
+
+@derive(sql.Row)
+pub struct ExternalIdRow {
+    pub external_id: str
+}
+
+@derive(sql.Row, Eq, Show)
+pub struct StagedEventRow {
+    pub id: str
+    pub ingested_at: i64
+    pub timestamp: i64
+    pub name: str
+    pub source: str
+    pub organization_id: str
+    pub customer_id: Option<str>
+    pub external_customer_id: Option<str>
+    pub member_id: Option<str>
+    pub external_member_id: Option<str>
+    pub external_id: Option<str>
+    pub pending_parent_external_id: Option<str>
+    pub event_type_id: str
+    pub user_metadata: str
+}
+
+@derive(sql.Row, Eq, Show)
+pub struct EventRow {
+    pub id: str
+    pub ingested_at: i64
+    pub timestamp: i64
+    pub name: str
+    pub source: str
+    pub organization_id: str
+    pub customer_id: Option<str>
+    pub external_customer_id: Option<str>
+    pub member_id: Option<str>
+    pub external_member_id: Option<str>
+    pub external_id: Option<str>
+    pub pending_parent_external_id: Option<str>
+    pub root_id: Option<str>
+    pub event_type_id: str
+    pub user_metadata: str
+}
+
+// 14 columns per row * 2000 rows = 28,000 bind params (below SQLite's 32,766 and Postgres's 32,767).
+const INSERT_CHUNK_SIZE: u64 = 2000
+const INSERT_COLS: u64 = 14
+
+const PG_UNNEST_INSERT_SQL: str = "INSERT INTO staged_events(id, ingested_at, timestamp, name, source, organization_id, customer_id, external_customer_id, member_id, external_member_id, external_id, pending_parent_external_id, event_type_id, user_metadata) SELECT * FROM UNNEST($1::uuid[], $2::timestamptz[], $3::timestamptz[], $4::text[], $5::text[], $6::uuid[], $7::uuid[], $8::text[], $9::uuid[], $10::text[], $11::text[], $12::text[], $13::uuid[], $14::jsonb[]) ON CONFLICT (organization_id, external_id) WHERE external_id IS NOT NULL DO NOTHING RETURNING id"
+
+const PG_DELETE_MOVED_SQL: str = "DELETE FROM staged_events USING events WHERE staged_events.id = ANY($1::uuid[]) AND events.organization_id = staged_events.organization_id AND events.external_id = staged_events.external_id RETURNING staged_events.id"
+
+priv fn push_pg_quoted(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte('"')
+    let n: u64 = s.len()
+    for i in 0..n {
+        let b: u8 = s.byte(i)
+        if b == '\\' || b == '"' {
+            out.push_byte('\\')
+        }
+        out.push_byte(b)
+    }
+    out.push_byte('"')
+}
+
+pub fn pg_str_array_literal(items: [str]) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(items.len() * 16 + 2)
+    out.push_byte('{')
+    for i in 0..items.len() {
+        if i > 0 { out.push_byte(',') }
+        push_pg_quoted(mut out, items[i])
+    }
+    out.push_byte('}')
+    out.to_str() ?? "{}"
+}
+
+pub fn pg_text_array_literal(items: [Option<str>]) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(items.len() * 16 + 2)
+    out.push_byte('{')
+    for i in 0..items.len() {
+        if i > 0 { out.push_byte(',') }
+        match items[i] {
+            .Some(s) => push_pg_quoted(mut out, s)
+            .None => out.push_str("NULL")
+        }
+    }
+    out.push_byte('}')
+    out.to_str() ?? "{}"
+}
+
+priv fn is_postgres() -> bool needs { sql.Db } {
+    sql.Db.dialect() is .Postgres
+}
+
+priv fn stmt_cache_id(s: str) -> u64 {
+    let h: u64 = std.hash.wyhash(s, 0)
+    if h == 0 { 1 } else { h }
+}
+
+priv fn opt_text_val(v: Option<str>) -> sql.Val {
+    match v {
+        .Some(s) => sql.text(s)
+        .None => sql.null()
+    }
+}
+
+priv fn ts_val(ns: i64, is_pg: bool) -> sql.Val {
+    if is_pg {
+        sql.text(std.time.format_rfc3339(std.time.Timestamp { ns }))
+    } else {
+        sql.int(ns)
+    }
+}
+
+priv fn build_multi_insert_sql(count: u64, is_pg: bool) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(280 + count * 64)
+    out.push_str("INSERT INTO staged_events(id, ingested_at, timestamp, name, source, organization_id, customer_id, external_customer_id, member_id, external_member_id, external_id, pending_parent_external_id, event_type_id, user_metadata) VALUES ")
+    let p: u64 = 1
+    for i in 0..count {
+        if i > 0 { out.push_byte(',') }
+        out.push_byte('(')
+        for col in 0..INSERT_COLS {
+            if col > 0 { out.push_byte(',') }
+            if is_pg {
+                out.push_byte('$')
+                out.push_u64(p)
+                p += 1
+            } else {
+                out.push_byte('?')
+            }
+        }
+        out.push_byte(')')
+    }
+    out.push_str(" ON CONFLICT(organization_id, external_id) WHERE external_id IS NOT NULL DO NOTHING RETURNING id")
+    out.to_str() ?? ""
+}
+
+priv fn build_in_clause_sql(prefix: str, suffix: str, count: u64, is_pg: bool) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(prefix.len() + suffix.len() + count * 6 + 8)
+    out.push_str(prefix)
+    out.push_byte('(')
+    for i in 0..count {
+        if i > 0 { out.push_byte(',') }
+        if is_pg {
+            out.push_byte('$')
+            out.push_u64(i + 1)
+        } else {
+            out.push_byte('?')
+        }
+    }
+    out.push_byte(')')
+    out.push_str(suffix)
+    out.to_str() ?? ""
+}
+
+priv fn run_returning_ids(
+    scope: sql.TxScope,
+    stmt: str,
+    params: [sql.Val],
+    stmt_id: u64,
+) -> Vec<str> needs { sql.Db } fails { sql.Error } {
+    let out: sql.BatchOut = sql.Db.run(scope, .Returning, stmt, params, stmt_id)?
+    let rows: sql.Rows = match move out {
+        .Rows(r) => r
+        .Exec(_) => fail sql.Error.Internal
+    }
+    let ids: Vec<str> = Vec.with_capacity<str>(rows.items.len())
+    for rec in rows.items {
+        if rec.vals.len() == 0 { fail sql.Error.Decode }
+        match rec.vals[0] {
+            .Text(s) => ids.push(s.clone())
+            _ => fail sql.Error.Decode
+        }
+    }
+    move ids
+}
+
+priv fn run_exec_cached(
+    scope: sql.TxScope,
+    stmt: str,
+    params: [sql.Val],
+    stmt_id: u64,
+) needs { sql.Db } fails { sql.Error } {
+    let _ = sql.Db.run(scope, .Exec, stmt, params, stmt_id)?
+}
+
+pub fn load_customers_by_ids(
+    org_ids: [str],
+    customer_ids: [str],
+) -> Map<str, str> needs { sql.Db } fails { sql.Error } {
+    let result: Map<str, str> = Map.new()
+    if org_ids.len() == 0 || customer_ids.len() == 0 {
+        return move result
+    }
+    let q: sql.Query = if is_postgres() {
+        sql"SELECT id, organization_id FROM customers WHERE deleted_at IS NULL AND id IN ${sql.list(customer_ids)} AND organization_id IN ${sql.list(org_ids)}"
+    } else {
+        sql"SELECT id, organization_id FROM customers WHERE is_deleted = 0 AND id IN ${sql.list(customer_ids)} AND organization_id IN ${sql.list(org_ids)}"
+    }
+    let rows: Vec<OrgIdPair> = q.query_as<OrgIdPair>()?
+    for row in rows {
+        result.insert(row.id.clone(), row.organization_id.clone())
+    }
+    move result
+}
+
+pub fn load_members_by_ids(
+    org_ids: [str],
+    member_ids: [str],
+) -> Map<str, str> needs { sql.Db } fails { sql.Error } {
+    let result: Map<str, str> = Map.new()
+    if org_ids.len() == 0 || member_ids.len() == 0 {
+        return move result
+    }
+    let q: sql.Query = if is_postgres() {
+        sql"SELECT id, organization_id FROM members WHERE deleted_at IS NULL AND id IN ${sql.list(member_ids)} AND organization_id IN ${sql.list(org_ids)}"
+    } else {
+        sql"SELECT id, organization_id FROM members WHERE is_deleted = 0 AND id IN ${sql.list(member_ids)} AND organization_id IN ${sql.list(org_ids)}"
+    }
+    let rows: Vec<OrgIdPair> = q.query_as<OrgIdPair>()?
+    for row in rows {
+        result.insert(row.id.clone(), row.organization_id.clone())
+    }
+    move result
+}
+
+pub fn find_routed_external_ids(
+    org_id: str,
+    targets: [str],
+) -> Set<str> needs { sql.Db } fails { sql.Error } {
+    let result: Set<str> = Set.new()
+    if targets.len() == 0 {
+        return move result
+    }
+    let q: sql.Query = if is_postgres() {
+        sql"SELECT external_id FROM customers WHERE deleted_at IS NULL AND organization_id = $org_id AND external_id IN ${sql.list(targets)}"
+    } else {
+        sql"SELECT external_id FROM customers WHERE is_deleted = 0 AND organization_id = $org_id AND external_id IN ${sql.list(targets)}"
+    }
+    let rows: Vec<ExternalIdRow> = q.query_as<ExternalIdRow>()?
+    for row in rows {
+        let _ = result.insert(row.external_id.clone())
+    }
+    move result
+}
+
+pub fn get_or_create_event_type_id(
+    org_id: str,
+    name: str,
+    new_id: str,
+) -> str needs { sql.Db } fails { sql.Error } {
+    let existing: Option<str> = sql.scalar_opt<str>(
+        "SELECT id FROM event_types WHERE organization_id = ? AND name = ?",
+        [sql.text(org_id), sql.text(name)],
+    )?
+    if existing is .Some(id) {
+        return id
+    }
+    if is_postgres() {
+        let _ = sql.exec(
+            "INSERT INTO event_types(id, organization_id, name, label, created_at) VALUES(?, ?, ?, ?, NOW()) ON CONFLICT(name, organization_id) DO NOTHING",
+            [sql.text(new_id), sql.text(org_id), sql.text(name), sql.text(name)],
+        )?
+    } else {
+        let _ = sql.exec(
+            "INSERT INTO event_types(id, organization_id, name, label) VALUES(?, ?, ?, ?) ON CONFLICT(organization_id, name) DO NOTHING",
+            [sql.text(new_id), sql.text(org_id), sql.text(name), sql.text(name)],
+        )?
+    }
+    sql.scalar_opt<str>(
+        "SELECT id FROM event_types WHERE organization_id = ? AND name = ?",
+        [sql.text(org_id), sql.text(name)],
+    )? ?? new_id
+}
+
+/// Inserts user events into `staged_events` using multi-row batched `INSERT ... ON CONFLICT DO NOTHING
+/// RETURNING id` with prepared-statement caching, followed by Polar's step-2 dedup against `events`.
+pub fn insert_staged_batch(
+    rows: [StagedEventRow],
+) -> (Vec<str>, u64) needs { sql.Db } fails { sql.Error } {
+    let total: u64 = rows.len()
+    if total == 0 {
+        return ([], 0)
+    }
+    let is_pg: bool = is_postgres()
+    let inserted_ids: Vec<str> = sql.tx_write { mut tx =>
+        let scope: sql.TxScope = .In(tx.id())
+        let candidate_ids: Vec<str> = Vec.with_capacity<str>(total)
+        let ext_by_id: Set<str> = Set.new()
+        let has_any_ext: bool = false
+        for r in rows {
+            if r.external_id is .Some(_) {
+                let _ = ext_by_id.insert(r.id.clone())
+                has_any_ext = true
+            }
+        }
+
+        let start: u64 = 0
+        while start < total {
+            let rem: u64 = total - start
+            let count: u64 = if rem < INSERT_CHUNK_SIZE { rem } else { INSERT_CHUNK_SIZE }
+            if is_pg {
+                let ids_col: Vec<str> = Vec.with_capacity<str>(count)
+                let ing_col: Vec<str> = Vec.with_capacity<str>(count)
+                let ts_col: Vec<str> = Vec.with_capacity<str>(count)
+                let name_col: Vec<str> = Vec.with_capacity<str>(count)
+                let src_col: Vec<str> = Vec.with_capacity<str>(count)
+                let org_col: Vec<str> = Vec.with_capacity<str>(count)
+                let cust_col: Vec<Option<str>> = Vec.with_capacity<Option<str>>(count)
+                let ext_cust_col: Vec<Option<str>> = Vec.with_capacity<Option<str>>(count)
+                let mem_col: Vec<Option<str>> = Vec.with_capacity<Option<str>>(count)
+                let ext_mem_col: Vec<Option<str>> = Vec.with_capacity<Option<str>>(count)
+                let ext_col: Vec<Option<str>> = Vec.with_capacity<Option<str>>(count)
+                let parent_col: Vec<Option<str>> = Vec.with_capacity<Option<str>>(count)
+                let et_col: Vec<str> = Vec.with_capacity<str>(count)
+                let meta_col: Vec<str> = Vec.with_capacity<str>(count)
+                for i in 0..count {
+                    let row = rows[start + i]
+                    ids_col.push(row.id.clone())
+                    ing_col.push(std.time.format_rfc3339(std.time.Timestamp { ns: row.ingested_at }))
+                    ts_col.push(std.time.format_rfc3339(std.time.Timestamp { ns: row.timestamp }))
+                    name_col.push(row.name.clone())
+                    src_col.push(row.source.clone())
+                    org_col.push(row.organization_id.clone())
+                    cust_col.push(row.customer_id.clone())
+                    ext_cust_col.push(row.external_customer_id.clone())
+                    mem_col.push(row.member_id.clone())
+                    ext_mem_col.push(row.external_member_id.clone())
+                    ext_col.push(row.external_id.clone())
+                    parent_col.push(row.pending_parent_external_id.clone())
+                    et_col.push(row.event_type_id.clone())
+                    meta_col.push(row.user_metadata.clone())
+                }
+                let params: [sql.Val; 14] = [
+                    sql.text(pg_str_array_literal(ids_col)),
+                    sql.text(pg_str_array_literal(ing_col)),
+                    sql.text(pg_str_array_literal(ts_col)),
+                    sql.text(pg_str_array_literal(name_col)),
+                    sql.text(pg_str_array_literal(src_col)),
+                    sql.text(pg_str_array_literal(org_col)),
+                    sql.text(pg_text_array_literal(cust_col)),
+                    sql.text(pg_text_array_literal(ext_cust_col)),
+                    sql.text(pg_text_array_literal(mem_col)),
+                    sql.text(pg_text_array_literal(ext_mem_col)),
+                    sql.text(pg_text_array_literal(ext_col)),
+                    sql.text(pg_text_array_literal(parent_col)),
+                    sql.text(pg_str_array_literal(et_col)),
+                    sql.text(pg_str_array_literal(meta_col)),
+                ]
+                let chunk_ids: Vec<str> = run_returning_ids(
+                    scope,
+                    PG_UNNEST_INSERT_SQL,
+                    params,
+                    stmt_cache_id(PG_UNNEST_INSERT_SQL),
+                )?
+                for cid in chunk_ids {
+                    candidate_ids.push(cid.clone())
+                }
+            } else {
+                let params: Vec<sql.Val> = Vec.with_capacity<sql.Val>(count * INSERT_COLS)
+                for i in 0..count {
+                    let row = rows[start + i]
+                    params.push(sql.text(row.id.clone()))
+                    params.push(ts_val(row.ingested_at, false))
+                    params.push(ts_val(row.timestamp, false))
+                    params.push(sql.text(row.name.clone()))
+                    params.push(sql.text(row.source.clone()))
+                    params.push(sql.text(row.organization_id.clone()))
+                    params.push(opt_text_val(row.customer_id))
+                    params.push(opt_text_val(row.external_customer_id))
+                    params.push(opt_text_val(row.member_id))
+                    params.push(opt_text_val(row.external_member_id))
+                    params.push(opt_text_val(row.external_id))
+                    params.push(opt_text_val(row.pending_parent_external_id))
+                    params.push(sql.text(row.event_type_id.clone()))
+                    params.push(sql.text(row.user_metadata.clone()))
+                }
+                let stmt: str = build_multi_insert_sql(count, false)
+                let chunk_ids: Vec<str> = run_returning_ids(scope, stmt, params.view_of(), stmt_cache_id(stmt))?
+                for cid in chunk_ids {
+                    candidate_ids.push(cid.clone())
+                }
+            }
+            start += count
+        }
+
+        if !has_any_ext || candidate_ids.len() == 0 {
+            return move candidate_ids
+        }
+        let candidate_ext_ids: Vec<str> = []
+        for cid in candidate_ids {
+            if ext_by_id.contains(cid) {
+                candidate_ext_ids.push(cid.clone())
+            }
+        }
+        if candidate_ext_ids.len() == 0 {
+            return move candidate_ids
+        }
+
+        let dropped: Set<str> = Set.new()
+        let d_start: u64 = 0
+        while d_start < candidate_ext_ids.len() {
+            let d_rem: u64 = candidate_ext_ids.len() - d_start
+            let d_count: u64 = if d_rem < INSERT_CHUNK_SIZE { d_rem } else { INSERT_CHUNK_SIZE }
+            if is_pg {
+                let d_slice: Vec<str> = Vec.with_capacity<str>(d_count)
+                for i in 0..d_count {
+                    d_slice.push(candidate_ext_ids[d_start + i].clone())
+                }
+                let del_ids: Vec<str> = run_returning_ids(
+                    scope,
+                    PG_DELETE_MOVED_SQL,
+                    [sql.text(pg_str_array_literal(d_slice))],
+                    stmt_cache_id(PG_DELETE_MOVED_SQL),
+                )?
+                for did in del_ids {
+                    let _ = dropped.insert(did.clone())
+                }
+            } else {
+                let d_params: Vec<sql.Val> = Vec.with_capacity<sql.Val>(d_count)
+                for i in 0..d_count {
+                    d_params.push(sql.text(candidate_ext_ids[d_start + i].clone()))
+                }
+                let sel_sql: str = build_in_clause_sql(
+                    "SELECT s.id FROM staged_events s JOIN events e ON e.organization_id = s.organization_id AND e.external_id = s.external_id WHERE s.id IN ",
+                    "",
+                    d_count,
+                    false,
+                )
+                let dup_ids: Vec<str> = run_returning_ids(scope, sel_sql, d_params.view_of(), stmt_cache_id(sel_sql))?
+                if dup_ids.len() > 0 {
+                    let del_params: Vec<sql.Val> = Vec.with_capacity<sql.Val>(dup_ids.len())
+                    for did in dup_ids {
+                        let _ = dropped.insert(did.clone())
+                        del_params.push(sql.text(did))
+                    }
+                    let del_sql: str = build_in_clause_sql(
+                        "DELETE FROM staged_events WHERE id IN ",
+                        "",
+                        dup_ids.len(),
+                        false,
+                    )
+                    run_exec_cached(scope, del_sql, del_params.view_of(), stmt_cache_id(del_sql))?
+                }
+            }
+            d_start += d_count
+        }
+
+        if dropped.len() == 0 {
+            return move candidate_ids
+        }
+        let final_ids: Vec<str> = Vec.with_capacity<str>(candidate_ids.len())
+        for cid in candidate_ids {
+            if !dropped.contains(cid) {
+                final_ids.push(cid.clone())
+            }
+        }
+        move final_ids
+    }?
+    let duplicates: u64 = total - inserted_ids.len()
+    (move inserted_ids, duplicates)
+}
+
+/// Moves up to `limit` rows from `staged_events` into `events`, setting `root_id = id`
+/// when `pending_parent_external_id IS NULL` (SQLite helper).
+priv fn move_staged_events(limit: u64) -> (u64, Vec<str>) needs { sql.Db } fails { sql.Error } {
+    sql.tx_write { mut tx =>
+        let rows: Vec<StagedEventRow> = tx.query_as<StagedEventRow>(
+            sql"SELECT id, ingested_at, timestamp, name, source, organization_id, customer_id, external_customer_id, member_id, external_member_id, external_id, pending_parent_external_id, event_type_id, user_metadata FROM staged_events LIMIT ${limit.to_i64()}"
+        )?
+        if rows.len() == 0 {
+            return (0, [])
+        }
+        let del_ids: Vec<str> = []
+        let moved_ids: Vec<str> = []
+        for row in rows {
+            del_ids.push(row.id.clone())
+            let root_id: Option<str> = if row.pending_parent_external_id is .None {
+                .Some(row.id.clone())
+            } else {
+                .None
+            }
+            let ret: Option<TextIdRow> = tx.returning_opt<TextIdRow>(
+                sql"INSERT INTO events(id, ingested_at, timestamp, name, source, organization_id, customer_id, external_customer_id, member_id, external_member_id, external_id, pending_parent_external_id, root_id, event_type_id, user_metadata) VALUES(${row.id}, ${row.ingested_at}, ${row.timestamp}, ${row.name}, ${row.source}, ${row.organization_id}, ${row.customer_id}, ${row.external_customer_id}, ${row.member_id}, ${row.external_member_id}, ${row.external_id}, ${row.pending_parent_external_id}, ${root_id}, ${row.event_type_id}, ${row.user_metadata}) ON CONFLICT(organization_id, external_id) WHERE external_id IS NOT NULL DO NOTHING RETURNING id"
+            )?
+            if ret is .Some(r) {
+                moved_ids.push(r.id)
+            }
+        }
+        let del_q: sql.Query = sql"DELETE FROM staged_events WHERE id IN ${sql.list(del_ids)}"
+        let _ = tx.exec(del_q)?
+        (rows.len(), move moved_ids)
+    }?
+}
+
+priv fn list_staged_events() -> Vec<StagedEventRow> needs { sql.Db } fails { sql.Error } {
+    sql.query_as<StagedEventRow>(
+        "SELECT id, ingested_at, timestamp, name, source, organization_id, customer_id, external_customer_id, member_id, external_member_id, external_id, pending_parent_external_id, event_type_id, user_metadata FROM staged_events ORDER BY id",
+        [],
+    )?
+}
+
+priv fn list_events() -> Vec<EventRow> needs { sql.Db } fails { sql.Error } {
+    sql.query_as<EventRow>(
+        "SELECT id, ingested_at, timestamp, name, source, organization_id, customer_id, external_customer_id, member_id, external_member_id, external_id, pending_parent_external_id, root_id, event_type_id, user_metadata FROM events ORDER BY id",
+        [],
+    )?
+}

@@ -1,0 +1,427 @@
+namespace polar_ingest
+
+pub const COALESCE_QUEUE_CAP: u64 = 10_000
+pub const COALESCE_MAX_BATCH_EVENTS: u64 = 1_000
+pub const COALESCE_MAX_QUEUE_WAIT_NS: i64 = 1_000_000_000
+
+priv struct QueuedIngest {
+    conn: http.ConnId
+    enqueued_ns: i64
+    auth: AuthContext
+    parsed: Vec<ParsedEvent>
+}
+
+priv struct WakeSlot {
+    reactor_id: Option<u64>
+    wake: Option<http.OffloadWake>
+}
+
+priv struct CoalescerInner {
+    work_ch: std.sync.Channel<QueuedIngest>
+    done_ch: std.sync.Channel<http.OffloadResult<http.Outcome>>
+    wake_slot: std.sync.Mutex<WakeSlot>
+    in_flight: std.sync.Atomic<u64>
+    closed: std.sync.Atomic<u8>
+}
+
+pub struct Coalescer {
+    priv inner: std.sync.Shared<CoalescerInner>
+}
+
+priv fn release_opt_wake(move opt: Option<http.OffloadWake>) {
+    match move opt {
+        .Some(w) => w.release()
+        .None => ()
+    }
+}
+
+pub fn Coalescer.new() -> Coalescer {
+    let inner: CoalescerInner = CoalescerInner {
+        work_ch: std.sync.Channel.new<QueuedIngest>(COALESCE_QUEUE_CAP)
+        done_ch: std.sync.Channel.new<http.OffloadResult<http.Outcome>>(COALESCE_QUEUE_CAP)
+        wake_slot: std.sync.Mutex.new<WakeSlot>(WakeSlot {
+            reactor_id: .None
+            wake: .None
+        })
+        in_flight: std.sync.Atomic.new<u64>(0)
+        closed: std.sync.Atomic.new<u8>(0)
+    }
+    Coalescer { inner: std.sync.Shared.new<CoalescerInner>(move inner) }
+}
+
+pub fn Coalescer.share(c: Coalescer) -> Coalescer {
+    Coalescer { inner: std.sync.Shared.share<CoalescerInner>(c.inner) }
+}
+
+pub fn Coalescer.is_closed(c: Coalescer) -> bool {
+    std.sync.Shared.with<CoalescerInner, bool>(c.inner, |inn: CoalescerInner| -> bool {
+        inn.closed.load(std.sync.Ordering.Acquire) != 0
+    })
+}
+
+pub fn Coalescer.in_flight(c: Coalescer) -> u64 {
+    std.sync.Shared.with<CoalescerInner, u64>(c.inner, |inn: CoalescerInner| -> u64 {
+        inn.in_flight.load(std.sync.Ordering.Acquire)
+    })
+}
+
+priv fn wake_slot_share(slot: std.sync.Mutex<WakeSlot>) -> Option<http.OffloadWake> {
+    std.sync.Mutex.with<WakeSlot, Option<http.OffloadWake>>(slot, |mut st: WakeSlot| -> Option<http.OffloadWake> {
+        match st.wake {
+            .Some(w) => .Some(w.share())
+            .None => .None
+        }
+    })
+}
+
+priv fn wake_slot_take_all(slot: std.sync.Mutex<WakeSlot>) -> Option<http.OffloadWake> {
+    std.sync.Mutex.with<WakeSlot, Option<http.OffloadWake>>(slot, |mut st: WakeSlot| -> Option<http.OffloadWake> {
+        st.reactor_id = .None
+        std.mem.replace<Option<http.OffloadWake>>(mut st.wake, .None)
+    })
+}
+
+priv fn wake_slot_take_for(slot: std.sync.Mutex<WakeSlot>, reactor_id: u64) -> Option<http.OffloadWake> {
+    std.sync.Mutex.with<WakeSlot, Option<http.OffloadWake>>(slot, |mut st: WakeSlot| -> Option<http.OffloadWake> {
+        if st.reactor_id == .Some(reactor_id) {
+            st.reactor_id = .None
+            std.mem.replace<Option<http.OffloadWake>>(mut st.wake, .None)
+        } else {
+            .None
+        }
+    })
+}
+
+priv fn wake_slot_replace(
+    slot: std.sync.Mutex<WakeSlot>,
+    reactor_id: u64,
+    mut pending: Option<http.OffloadWake>,
+) -> Option<http.OffloadWake> {
+    std.sync.Mutex.with<WakeSlot, Option<http.OffloadWake>>(slot, |mut st: WakeSlot| -> Option<http.OffloadWake> {
+        let next: Option<http.OffloadWake> = std.mem.replace<Option<http.OffloadWake>>(mut pending, .None)
+        st.reactor_id = .Some(reactor_id)
+        std.mem.replace<Option<http.OffloadWake>>(mut st.wake, move next)
+    })
+}
+
+pub fn Coalescer.close(c: Coalescer) {
+    let old_wake: Option<http.OffloadWake> = std.sync.Shared.with<CoalescerInner, Option<http.OffloadWake>>(
+        c.inner,
+        |inn: CoalescerInner| -> Option<http.OffloadWake> {
+            inn.closed.store(1, std.sync.Ordering.Release)
+            inn.work_ch.close()
+            wake_slot_take_all(inn.wake_slot)
+        },
+    )
+    match move old_wake {
+        .Some(w) => {
+            w.signal()
+            w.release()
+        }
+        .None => ()
+    }
+}
+
+pub fn Coalescer.release(move c: Coalescer) {
+    let Coalescer { inner } = move c
+    std.sync.Shared.release_with<CoalescerInner>(move inner, |move inn: CoalescerInner| {
+        let CoalescerInner { work_ch, done_ch, wake_slot, in_flight: _, closed: _ } = move inn
+        let st: WakeSlot = std.sync.Mutex.into_inner<WakeSlot>(move wake_slot)
+        let WakeSlot { reactor_id: _, wake } = move st
+        release_opt_wake(move wake)
+        work_ch.close_drain(|move _q: QueuedIngest| {})
+        done_ch.close_drain(|move _r: http.OffloadResult<http.Outcome>| {})
+    })
+}
+
+priv fn coalescer_signal_wake(c: Coalescer) {
+    let wake_opt: Option<http.OffloadWake> = std.sync.Shared.with<CoalescerInner, Option<http.OffloadWake>>(
+        c.inner,
+        |inn: CoalescerInner| -> Option<http.OffloadWake> {
+            wake_slot_share(inn.wake_slot)
+        },
+    )
+    match move wake_opt {
+        .Some(w) => {
+            w.signal()
+            w.release()
+        }
+        .None => ()
+    }
+}
+
+priv fn coalescer_claim_reactor(c: Coalescer, reactor_id: u64, move wake: http.OffloadWake) -> bool {
+    let pending: Option<http.OffloadWake> = .Some(move wake)
+    let prev_opt: Option<http.OffloadWake> = std.sync.Shared.with<CoalescerInner, Option<http.OffloadWake>>(
+        c.inner,
+        |inn: CoalescerInner| -> Option<http.OffloadWake> {
+            wake_slot_replace(inn.wake_slot, reactor_id, mut pending)
+        },
+    )
+    release_opt_wake(move pending)
+    release_opt_wake(move prev_opt)
+    true
+}
+
+priv fn coalescer_release_reactor(c: Coalescer, reactor_id: u64) {
+    let old_wake: Option<http.OffloadWake> = std.sync.Shared.with<CoalescerInner, Option<http.OffloadWake>>(
+        c.inner,
+        |inn: CoalescerInner| -> Option<http.OffloadWake> {
+            inn.closed.store(1, std.sync.Ordering.Release)
+            inn.work_ch.close()
+            wake_slot_take_for(inn.wake_slot, reactor_id)
+        },
+    )
+    release_opt_wake(move old_wake)
+}
+
+priv fn coalescer_push_reply(c: Coalescer, conn: http.ConnId, move resp: http.Response) -> bool {
+    let pending: Option<http.Response> = .Some(move resp)
+    let ok: bool = std.sync.Shared.with<CoalescerInner, bool>(c.inner, |inn: CoalescerInner| -> bool {
+        let .Some(r) = std.mem.replace<Option<http.Response>>(mut pending, .None) else {
+            return false
+        }
+        let item: http.OffloadResult<http.Outcome> = http.OffloadResult {
+            conn
+            value: http.Outcome.Reply(move r)
+        }
+        match inn.done_ch.try_send(move item) {
+            .Ok(_) => true
+            .Err(_) => {
+                let _ = inn.in_flight.fetch_sub(1, std.sync.Ordering.AcqRel)
+                false
+            }
+        }
+    })
+    ok
+}
+
+priv fn coalescer_try_admit(c: Coalescer) -> Option<u64> {
+    std.sync.Shared.with<CoalescerInner, Option<u64>>(c.inner, |inn: CoalescerInner| -> Option<u64> {
+        if inn.closed.load(std.sync.Ordering.Acquire) != 0 {
+            return .None
+        }
+        let prev: u64 = inn.in_flight.fetch_add(1, std.sync.Ordering.AcqRel)
+        if prev >= COALESCE_QUEUE_CAP {
+            let _ = inn.in_flight.fetch_sub(1, std.sync.Ordering.AcqRel)
+            return .None
+        }
+        .Some(prev + 1)
+    })
+}
+
+priv fn coalescer_submit_work(c: Coalescer, move work: QueuedIngest) -> bool {
+    let pending: Option<QueuedIngest> = .Some(move work)
+    std.sync.Shared.with<CoalescerInner, bool>(c.inner, |inn: CoalescerInner| -> bool {
+        let .Some(w) = std.mem.replace<Option<QueuedIngest>>(mut pending, .None) else {
+            return false
+        }
+        match inn.work_ch.try_send(move w) {
+            .Ok(_) => true
+            .Err(_) => {
+                let _ = inn.in_flight.fetch_sub(1, std.sync.Ordering.AcqRel)
+                false
+            }
+        }
+    })
+}
+
+priv fn coalescer_drain_into(c: Coalescer, mut out: Vec<http.OffloadResult<http.Outcome>>) -> u64 {
+    std.sync.Shared.with<CoalescerInner, u64>(c.inner, |inn: CoalescerInner| -> u64 {
+        let n: u64 = inn.done_ch.drain(mut out)
+        if n > 0 {
+            let _ = inn.in_flight.fetch_sub(n, std.sync.Ordering.AcqRel)
+        }
+        n
+    })
+}
+
+priv fn overloaded_err(c: Coalescer) -> http.Overloaded {
+    http.Overloaded {
+        in_flight: c.in_flight()
+        max_in_flight: COALESCE_QUEUE_CAP
+        retry_after_secs: .Some(1)
+    }
+}
+
+priv fn coalescer_try_submit(
+    c: Coalescer,
+    _reactor_id: u64,
+    conn: http.ConnId,
+    _meta: http.RequestMeta,
+    move req: http.Request,
+    move _body: http.CompletedBody,
+) -> Result<(), (http.Overloaded, http.Request)> needs { Auth, std.sys.Clock } {
+    if coalescer_try_admit(c) is .None {
+        return .Err((overloaded_err(c), move req))
+    }
+
+    let version: ApiVersion = parse_api_version(req.header("polar-api-version"))
+    let auth: AuthContext = try {
+        authorize_ingest(req.bearer(), version)?
+    } catch {
+        AuthError.Unauthorized(msg) => {
+            if coalescer_push_reply(c, conn, json_response(401, format_detail_error(msg))) {
+                coalescer_signal_wake(c)
+            }
+            return .Ok(())
+        }
+        AuthError.NotPermitted(msg) => {
+            if coalescer_push_reply(c, conn, json_response(403, format_detail_error(msg))) {
+                coalescer_signal_wake(c)
+            }
+            return .Ok(())
+        }
+    }
+
+    let now_ns: i64 = std.time.wall_ns()
+    let parsed_res: Result<Vec<ParsedEvent>, Vec<ValidationError>> = parse_ingest_body(
+        req.body_bytes(),
+        version,
+        now_ns,
+    )
+    let parsed: Vec<ParsedEvent> = match move parsed_res {
+        .Ok(p) => p
+        .Err(errs) => {
+            if coalescer_push_reply(c, conn, json_response(422, format_validation_errors(errs))) {
+                coalescer_signal_wake(c)
+            }
+            return .Ok(())
+        }
+    }
+
+    if parsed.len() == 0 {
+        let empty: EventsIngestResponse = EventsIngestResponse { inserted: 0, duplicates: 0 }
+        if coalescer_push_reply(c, conn, http.Response.json(200, empty)) {
+            coalescer_signal_wake(c)
+        }
+        return .Ok(())
+    }
+
+    let work: QueuedIngest = QueuedIngest { conn, enqueued_ns: now_ns, auth, parsed }
+    if !coalescer_submit_work(c, move work) {
+        return .Err((overloaded_err(c), move req))
+    }
+    .Ok(())
+}
+
+/// [[http.WorkerLane]] that runs auth and JSON parsing on the reactor thread and coalesces
+/// valid non-empty batches onto background writer tasks.
+pub layer CoalescerLane(c: Coalescer): http.WorkerLane needs { Auth, std.sys.Clock } {
+    fn is_active() -> bool { true }
+    fn is_closed() -> bool { c.is_closed() }
+    fn max_response_bytes() -> u64 { http.DEFAULT_WORKER_MAX_RESPONSE_BYTES }
+    fn claim_reactor(reactor_id: u64, move wake: http.OffloadWake) -> bool {
+        coalescer_claim_reactor(c, reactor_id, move wake)
+    }
+    fn release_reactor(reactor_id: u64) {
+        coalescer_release_reactor(c, reactor_id)
+    }
+    fn try_submit(
+        reactor_id: u64,
+        conn: http.ConnId,
+        meta: http.RequestMeta,
+        move req: http.Request,
+        move body: http.CompletedBody,
+    ) -> Result<(), (http.Overloaded, http.Request)> {
+        coalescer_try_submit(c, reactor_id, conn, meta, move req, move body)
+    }
+    fn drain_into(_reactor_id: u64, mut out: Vec<http.OffloadResult<http.Outcome>>) -> u64 {
+        coalescer_drain_into(c, mut out)
+    }
+    fn in_flight() -> u64 { c.in_flight() }
+}
+
+priv fn coalescer_recv_first(c: Coalescer) -> Option<QueuedIngest> {
+    std.sync.Shared.with<CoalescerInner, Option<QueuedIngest>>(c.inner, |inn: CoalescerInner| -> Option<QueuedIngest> {
+        try {
+            .Some(inn.work_ch.recv()?)
+        } catch {
+            std.sync.ChannelClosed { .. } => .None
+        }
+    })
+}
+
+priv fn coalescer_try_recv_next(c: Coalescer) -> Option<QueuedIngest> {
+    std.sync.Shared.with<CoalescerInner, Option<QueuedIngest>>(c.inner, |inn: CoalescerInner| -> Option<QueuedIngest> {
+        match inn.work_ch.try_recv() {
+            .Ok(item) => .Some(item)
+            .Err(_) => .None
+        }
+    })
+}
+
+priv fn outcome_to_response(move out: CoalescedOutcome) -> http.Response {
+    match move out {
+        .Ok(resp) => http.Response.json(200, resp)
+        .Validation(errs) => json_response(422, format_validation_errors(errs))
+        .Database(err) => json_response(500, format_detail_error("Database error: ${std.text.show(err)}"))
+        .Internal(msg) => json_response(500, format_detail_error(msg))
+    }
+}
+
+/// Background writer loop that greedily coalesces queued requests up to
+/// `COALESCE_MAX_BATCH_EVENTS`, runs one `ingest_coalesced_batch` transaction,
+/// publishes all outcomes, and wakes the reactor once.
+pub fn run_coalescer_writer(move c: Coalescer) needs { sql.Db, std.sys.Clock, std.sys.Random, Reducer, EventTypeCache } {
+    defer c.release()
+    let carry: Option<QueuedIngest> = .None
+    loop {
+        let first_opt: Option<QueuedIngest> = match move carry {
+            .Some(item) => .Some(move item)
+            .None => coalescer_recv_first(c)
+        }
+        carry = .None
+        let .Some(first) = move first_opt else { break }
+
+        let now_ns: i64 = std.time.wall_ns()
+        let conns: Vec<http.ConnId> = []
+        let inputs: Vec<CoalescedInput> = []
+        let any_replied: bool = false
+        let batch_events: u64 = 0
+
+        if now_ns - first.enqueued_ns > COALESCE_MAX_QUEUE_WAIT_NS {
+            let _ = coalescer_push_reply(c, first.conn, json_response(503, format_detail_error("Request expired in ingest queue")))
+            any_replied = true
+        } else {
+            batch_events += first.parsed.len()
+            conns.push(first.conn)
+            inputs.push(CoalescedInput { auth: first.auth, parsed: move first.parsed })
+        }
+
+        while batch_events < COALESCE_MAX_BATCH_EVENTS {
+            let .Some(next) = coalescer_try_recv_next(c) else { break }
+            if now_ns - next.enqueued_ns > COALESCE_MAX_QUEUE_WAIT_NS {
+                let _ = coalescer_push_reply(c, next.conn, json_response(503, format_detail_error("Request expired in ingest queue")))
+                any_replied = true
+                continue
+            }
+            let next_len: u64 = next.parsed.len()
+            if inputs.len() > 0 && batch_events + next_len > COALESCE_MAX_BATCH_EVENTS {
+                carry = .Some(move next)
+                break
+            }
+            batch_events += next_len
+            conns.push(next.conn)
+            inputs.push(CoalescedInput { auth: next.auth, parsed: move next.parsed })
+        }
+
+        if inputs.len() > 0 {
+            let results: Vec<CoalescedOutcome> = ingest_coalesced_batch(move inputs)
+            let n: u64 = conns.len()
+            let i: u64 = 0
+            for out in move results {
+                if i < n {
+                    if coalescer_push_reply(c, conns[i], outcome_to_response(move out)) {
+                        any_replied = true
+                    }
+                }
+                i += 1
+            }
+        }
+
+        if any_replied {
+            coalescer_signal_wake(c)
+        }
+    }
+}

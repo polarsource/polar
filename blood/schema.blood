@@ -1,0 +1,764 @@
+namespace polar_ingest
+
+/// Polar API version negotiated via `Polar-API-Version`.
+@derive(Copy, Eq, Show)
+pub enum ApiVersion {
+    V2026_10
+    V2027_01
+}
+
+/// Parses the `Polar-API-Version` header; defaults to `V2027_01`.
+pub fn parse_api_version(header: Option<str>) -> ApiVersion {
+    match header {
+        .Some(v) => {
+            if v.trim() == "2026-10" { ApiVersion.V2026_10 } else { ApiVersion.V2027_01 }
+        }
+        .None => ApiVersion.V2027_01
+    }
+}
+
+/// One FastAPI/Pydantic-compatible validation error entry.
+@derive(Eq, Show)
+pub struct ValidationError {
+    pub err_type: str
+    pub loc: Vec<str>
+    pub msg: str
+    pub input_json: str = "null"
+}
+
+/// Response payload for `POST /v1/events/ingest`.
+@derive(std.Json, Eq, Show, Copy)
+pub struct EventsIngestResponse {
+    pub inserted: u64
+    pub duplicates: u64
+}
+
+/// Validated event ready for service-level org/customer/member checks and staging.
+pub struct ParsedEvent {
+    pub index: u64
+    pub name: str
+    pub timestamp_ns: i64
+    pub organization_id: Option<str>
+    pub external_id: Option<str>
+    pub parent_id: Option<str>
+    pub customer_id: Option<str>
+    pub member_id: Option<str>
+    pub external_customer_id: Option<str>
+    pub external_member_id: Option<str>
+    pub user_metadata_json: str
+    pub str_metadata: Map<str, str>
+}
+
+pub const MAX_EVENT_NAME_LEN: u64 = 128
+pub const MAX_METADATA_KEYS: u64 = 50
+pub const MAX_METADATA_KEY_LEN: u64 = 40
+pub const MAX_METADATA_VALUE_LEN: u64 = 500
+pub const MAX_EVENT_NUMERIC_VALUE: i64 = 9_007_199_254_740_991
+pub const MIN_EVENT_NUMERIC_VALUE: i64 = -9_007_199_254_740_991
+pub const TIMESTAMP_AHEAD_TOLERANCE_NS: i64 = 5_000_000_000
+
+priv fn push_json_str(mut out: std.bytes.Bytes, s: str) {
+    std.json.push_str(mut out, s)
+}
+
+pub fn json_str_literal(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_json_str(mut out, s)
+    out.to_str() ?? "\"\""
+}
+
+pub fn format_detail_error(detail: str) -> str {
+    let quoted: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_json_str(mut quoted, detail)
+    let buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    buf.push_str("{\"detail\":")
+    buf.push_bytes(quoted.view_of())
+    buf.push_byte('}')
+    buf.to_str() ?? "{\"detail\":\"error\"}"
+}
+
+pub fn format_validation_errors(errors: [ValidationError]) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_str("{\"detail\":[")
+    for i in 0..errors.len() {
+        if i > 0 { out.push_byte(',') }
+        let e = errors[i]
+        out.push_str("{\"type\":")
+        push_json_str(mut out, e.err_type)
+        out.push_str(",\"loc\":[")
+        for j in 0..e.loc.len() {
+            if j > 0 { out.push_byte(',') }
+            let seg = e.loc[j]
+            if is_all_ascii_digits(seg) {
+                out.push_str(seg)
+            } else {
+                push_json_str(mut out, seg)
+            }
+        }
+        out.push_str("],\"msg\":")
+        push_json_str(mut out, e.msg)
+        out.push_str(",\"input\":")
+        out.push_str(e.input_json)
+        out.push_byte('}')
+    }
+    out.push_str("]}")
+    out.to_str() ?? "{\"detail\":[]}"
+}
+
+priv fn is_all_ascii_digits(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        let b: u8 = s.byte(i)
+        if b < '0' || b > '9' { return false }
+    }
+    true
+}
+
+priv fn is_hex_digit(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+/// Validates canonical hyphenated UUID format (`8-4-4-4-12` hex digits).
+pub fn is_valid_uuid(s: str) -> bool {
+    if s.len() != 36 { return false }
+    for i in 0..36u64 {
+        let b: u8 = s.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b != '-' { return false }
+        } else {
+            if !is_hex_digit(b) { return false }
+        }
+    }
+    true
+}
+
+priv fn char_count(s: str) -> u64 {
+    let count: u64 = 0
+    for _c in s.chars() {
+        count += 1
+    }
+    count
+}
+
+priv fn loc_event(index: u64) -> Vec<str> {
+    ["body", "events", std.text.show(index)]
+}
+
+pub fn loc_event_field(index: u64, field: str) -> Vec<str> {
+    ["body", "events", std.text.show(index), field.clone()]
+}
+
+priv fn loc_meta(index: u64, key: str) -> Vec<str> {
+    ["body", "events", std.text.show(index), "metadata", key.clone()]
+}
+
+priv fn loc_meta_nested(index: u64, parent: str, field: str) -> Vec<str> {
+    ["body", "events", std.text.show(index), "metadata", parent.clone(), field.clone()]
+}
+
+priv fn push_err(
+    mut errs: Vec<ValidationError>,
+    err_type: str,
+    move loc: Vec<str>,
+    msg: str,
+    input_json: str = "null",
+) {
+    errs.push(ValidationError {
+        err_type: err_type.clone()
+        loc
+        msg: msg.clone()
+        input_json: input_json.clone()
+    })
+}
+
+priv fn raw_to_str(raw: [u8]) -> str {
+    std.text.from_utf8_slice(raw) ?? "null"
+}
+
+priv fn is_finite_in_event_range(v: f64) -> bool {
+    if v.is_nan() || v.is_infinite() { return false }
+    let lim: f64 = MAX_EVENT_NUMERIC_VALUE.to_f64()
+    v >= -lim && v <= lim
+}
+
+/// Checks whether a JSON number raw token represents an integer (no `.`, `e`, or `E`).
+priv fn raw_is_json_int(raw: [u8]) -> bool {
+    if raw.len() == 0 { return false }
+    for i in 0..raw.len() {
+        let b: u8 = raw[i]
+        if b == '.' || b == 'e' || b == 'E' { return false }
+    }
+    true
+}
+
+/// Validates Decimal(max_digits: 17, decimal_places: 12) from a number or decimal string.
+priv fn validate_cost_amount(raw_text: str) -> bool {
+    let s: str = raw_text.trim()
+    if s.is_empty() { return false }
+    let start: u64 = if s.byte(0) == '-' || s.byte(0) == '+' { 1 } else { 0 }
+    if start >= s.len() { return false }
+    let seen_dot: bool = false
+    let int_digits: u64 = 0
+    let frac_digits: u64 = 0
+    for i in start..s.len() {
+        let b: u8 = s.byte(i)
+        if b == '.' {
+            if seen_dot { return false }
+            seen_dot = true
+        } else if b >= '0' && b <= '9' {
+            if seen_dot { frac_digits += 1 } else { int_digits += 1 }
+        } else {
+            return false
+        }
+    }
+    let total_digits: u64 = int_digits + frac_digits
+    total_digits > 0 && frac_digits <= 12 && int_digits <= 5 && total_digits <= 17
+}
+
+priv fn validate_cost_object(
+    index: u64,
+    cursor: std.json.Cursor,
+    mut errs: Vec<ValidationError>,
+    mut out: std.bytes.Bytes,
+) -> bool {
+    let kind: std.json.Kind = cursor.kind() ?? .Null
+    if !(kind is .Object) {
+        push_err(mut errs, "dict_type", loc_meta(index, "_cost"), "Input should be a valid dictionary", raw_to_str(cursor.raw() ?? b"null"))
+        return false
+    }
+    let has_amount: bool = false
+    let has_currency: bool = false
+    let amount_raw: str = ""
+    let currency_val: str = ""
+    let c: std.json.Cursor = cursor
+    let start_errs: u64 = errs.len()
+    loop {
+        let next = try { c.next_field()? } catch {
+            std.json.Bad { .. } => {
+                push_err(mut errs, "json_invalid", loc_meta(index, "_cost"), "Invalid JSON in _cost metadata")
+                return false
+            }
+        }
+        let .Some(field) = next else { break }
+        let key: str = field.key_str() ?? ""
+        if key == "amount" {
+            has_amount = true
+            let vk: std.json.Kind = field.value.kind() ?? .Null
+            let ok_raw: str = match vk {
+                .Number => raw_to_str(field.value.raw() ?? b""),
+                .Str => field.value.as_str() ?? "",
+                _ => {
+                    push_err(mut errs, "decimal_parsing", loc_meta_nested(index, "_cost", "amount"), "Input should be a valid decimal", raw_to_str(field.value.raw() ?? b"null"))
+                    ""
+                }
+            }
+            if !ok_raw.is_empty() {
+                if !validate_cost_amount(ok_raw) {
+                    push_err(mut errs, "decimal_max_digits", loc_meta_nested(index, "_cost", "amount"), "Invalid cost amount (max 17 digits, 12 decimal places).", raw_to_str(field.value.raw() ?? b"null"))
+                } else {
+                    amount_raw = ok_raw
+                }
+            }
+        } else if key == "currency" {
+            has_currency = true
+            let vk: std.json.Kind = field.value.kind() ?? .Null
+            if !(vk is .Str) {
+                push_err(mut errs, "string_type", loc_meta_nested(index, "_cost", "currency"), "Input should be a valid string", raw_to_str(field.value.raw() ?? b"null"))
+            } else {
+                let cv: str = field.value.as_str() ?? ""
+                if cv != "usd" {
+                    push_err(mut errs, "string_pattern_mismatch", loc_meta_nested(index, "_cost", "currency"), "String should match pattern 'usd'", json_str_literal(cv))
+                } else {
+                    currency_val = cv
+                }
+            }
+        }
+    }
+    if !has_amount {
+        push_err(mut errs, "missing", loc_meta_nested(index, "_cost", "amount"), "Field required")
+    }
+    if !has_currency {
+        push_err(mut errs, "missing", loc_meta_nested(index, "_cost", "currency"), "Field required")
+    }
+    if errs.len() != start_errs { return false }
+    out.push_str("{\"amount\":")
+    push_json_str(mut out, amount_raw)
+    out.push_str(",\"currency\":")
+    push_json_str(mut out, currency_val)
+    out.push_byte('}')
+    true
+}
+
+priv fn is_llm_token_field(key: str) -> bool {
+    key == "input_tokens"
+        || key == "uncached_input_tokens"
+        || key == "cache_read_input_tokens"
+        || key == "cache_write_input_tokens"
+        || key == "cache_write_1h_input_tokens"
+        || key == "cached_input_tokens"
+        || key == "output_tokens"
+        || key == "reasoning_output_tokens"
+        || key == "total_tokens"
+}
+
+priv fn validate_llm_object(
+    index: u64,
+    cursor: std.json.Cursor,
+    mut errs: Vec<ValidationError>,
+    mut out: std.bytes.Bytes,
+) -> bool {
+    let kind: std.json.Kind = cursor.kind() ?? .Null
+    if !(kind is .Object) {
+        push_err(mut errs, "dict_type", loc_meta(index, "_llm"), "Input should be a valid dictionary", raw_to_str(cursor.raw() ?? b"null"))
+        return false
+    }
+    let has_vendor: bool = false
+    let has_model: bool = false
+    let has_input: bool = false
+    let has_output: bool = false
+    let has_total: bool = false
+    let start_errs: u64 = errs.len()
+    let body: std.bytes.Bytes = std.bytes.Bytes.new()
+    body.push_byte('{')
+    let first: bool = true
+    let c: std.json.Cursor = cursor
+    loop {
+        let next = try { c.next_field()? } catch {
+            std.json.Bad { .. } => {
+                push_err(mut errs, "json_invalid", loc_meta(index, "_llm"), "Invalid JSON in _llm metadata")
+                return false
+            }
+        }
+        let .Some(field) = next else { break }
+        let key: str = field.key_str() ?? ""
+        if key == "vendor" || key == "model" {
+            if key == "vendor" { has_vendor = true } else { has_model = true }
+            let vk: std.json.Kind = field.value.kind() ?? .Null
+            if !(vk is .Str) {
+                push_err(mut errs, "string_type", loc_meta_nested(index, "_llm", key), "Input should be a valid string", raw_to_str(field.value.raw() ?? b"null"))
+            } else {
+                if !first { body.push_byte(',') }
+                first = false
+                push_json_str(mut body, key)
+                body.push_byte(':')
+                push_json_str(mut body, field.value.as_str() ?? "")
+            }
+        } else if key == "prompt" || key == "response" {
+            let vk: std.json.Kind = field.value.kind() ?? .Null
+            if vk is .Null {
+                if !first { body.push_byte(',') }
+                first = false
+                push_json_str(mut body, key)
+                body.push_str(":null")
+            } else if vk is .Str {
+                if !first { body.push_byte(',') }
+                first = false
+                push_json_str(mut body, key)
+                body.push_byte(':')
+                push_json_str(mut body, field.value.as_str() ?? "")
+            } else {
+                push_err(mut errs, "string_type", loc_meta_nested(index, "_llm", key), "Input should be a valid string", raw_to_str(field.value.raw() ?? b"null"))
+            }
+        } else if is_llm_token_field(key) {
+            if key == "input_tokens" { has_input = true }
+            else if key == "output_tokens" { has_output = true }
+            else if key == "total_tokens" { has_total = true }
+            let raw: [u8] = field.value.raw() ?? b"null"
+            let vk: std.json.Kind = field.value.kind() ?? .Null
+            if !(vk is .Number) || !raw_is_json_int(raw) {
+                push_err(mut errs, "int_type", loc_meta_nested(index, "_llm", key), "Input should be a valid integer", raw_to_str(raw))
+            } else {
+                let parsed: Result<i64, std.json.Bad> = try { field.value.as_i64()? }
+                match parsed {
+                    .Ok(n) => {
+                        if n < MIN_EVENT_NUMERIC_VALUE || n > MAX_EVENT_NUMERIC_VALUE {
+                            push_err(mut errs, "int_range", loc_meta_nested(index, "_llm", key), "Input should be within allowed numeric range.", raw_to_str(raw))
+                        } else {
+                            if !first { body.push_byte(',') }
+                            first = false
+                            push_json_str(mut body, key)
+                            body.push_byte(':')
+                            body.push_i64(n)
+                        }
+                    }
+                    .Err(_) => {
+                        push_err(mut errs, "int_range", loc_meta_nested(index, "_llm", key), "Input should be within allowed numeric range.", raw_to_str(raw))
+                    }
+                }
+            }
+        }
+    }
+    if !has_vendor { push_err(mut errs, "missing", loc_meta_nested(index, "_llm", "vendor"), "Field required") }
+    if !has_model { push_err(mut errs, "missing", loc_meta_nested(index, "_llm", "model"), "Field required") }
+    if !has_input { push_err(mut errs, "missing", loc_meta_nested(index, "_llm", "input_tokens"), "Field required") }
+    if !has_output { push_err(mut errs, "missing", loc_meta_nested(index, "_llm", "output_tokens"), "Field required") }
+    if !has_total { push_err(mut errs, "missing", loc_meta_nested(index, "_llm", "total_tokens"), "Field required") }
+    if errs.len() != start_errs { return false }
+    body.push_byte('}')
+    out.push_bytes(body.view_of())
+    true
+}
+
+priv fn validate_metadata_object(
+    index: u64,
+    cursor: std.json.Cursor,
+    mut errs: Vec<ValidationError>,
+    mut str_meta: Map<str, str>,
+) -> str {
+    let kind: std.json.Kind = cursor.kind() ?? .Null
+    if !(kind is .Object) {
+        push_err(mut errs, "dict_type", loc_event_field(index, "metadata"), "Input should be a valid dictionary", raw_to_str(cursor.raw() ?? b"null"))
+        return "{}"
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_byte('{')
+    let first: bool = true
+    let count: u64 = 0
+    let c: std.json.Cursor = cursor
+    loop {
+        let next = try { c.next_field()? } catch {
+            std.json.Bad { .. } => {
+                push_err(mut errs, "json_invalid", loc_event_field(index, "metadata"), "Invalid JSON in metadata")
+                return "{}"
+            }
+        }
+        let .Some(field) = next else { break }
+        count += 1
+        let key: str = field.key_str() ?? ""
+        if key == "_cost" {
+            let cost_buf: std.bytes.Bytes = std.bytes.Bytes.new()
+            if validate_cost_object(index, field.value, mut errs, mut cost_buf) {
+                if !first { out.push_byte(',') }
+                first = false
+                out.push_str("\"_cost\":")
+                out.push_bytes(cost_buf.view_of())
+            }
+            continue
+        }
+        if key == "_llm" {
+            let llm_buf: std.bytes.Bytes = std.bytes.Bytes.new()
+            if validate_llm_object(index, field.value, mut errs, mut llm_buf) {
+                if !first { out.push_byte(',') }
+                first = false
+                out.push_str("\"_llm\":")
+                out.push_bytes(llm_buf.view_of())
+            }
+            continue
+        }
+        let klen: u64 = char_count(key)
+        if klen < 1 || klen > MAX_METADATA_KEY_LEN {
+            push_err(mut errs, "string_too_long", loc_meta(index, key), "Metadata key length must be between 1 and 40 characters.", json_str_literal(key))
+            continue
+        }
+        let vk: std.json.Kind = field.value.kind() ?? .Null
+        match vk {
+            .Str => {
+                let s: str = field.value.as_str() ?? ""
+                let slen: u64 = char_count(s)
+                if slen < 1 || slen > MAX_METADATA_VALUE_LEN {
+                    push_err(mut errs, "string_too_long", loc_meta(index, key), "String length must be between 1 and 500 characters.", json_str_literal(s))
+                } else {
+                    if !first { out.push_byte(',') }
+                    first = false
+                    push_json_str(mut out, key)
+                    out.push_byte(':')
+                    push_json_str(mut out, s)
+                    str_meta.insert(key, s)
+                }
+            }
+            .Bool => {
+                let b: bool = field.value.as_bool() ?? false
+                if !first { out.push_byte(',') }
+                first = false
+                push_json_str(mut out, key)
+                out.push_str(if b { ":true" } else { ":false" })
+            }
+            .Number => {
+                let raw: [u8] = field.value.raw() ?? b"null"
+                if raw_is_json_int(raw) {
+                    let parsed: Result<i64, std.json.Bad> = try { field.value.as_i64()? }
+                    match parsed {
+                        .Ok(n) => {
+                            if n < MIN_EVENT_NUMERIC_VALUE || n > MAX_EVENT_NUMERIC_VALUE {
+                                push_err(mut errs, "less_than_equal", loc_meta(index, key), "Input should be between -9007199254740991 and 9007199254740991.", raw_to_str(raw))
+                            } else {
+                                if !first { out.push_byte(',') }
+                                first = false
+                                push_json_str(mut out, key)
+                                out.push_byte(':')
+                                out.push_i64(n)
+                            }
+                        }
+                        .Err(_) => {
+                            push_err(mut errs, "less_than_equal", loc_meta(index, key), "Input should be between -9007199254740991 and 9007199254740991.", raw_to_str(raw))
+                        }
+                    }
+                } else {
+                    let parsed_f: Result<f64, std.json.Bad> = try { field.value.as_f64()? }
+                    match parsed_f {
+                        .Ok(f) => {
+                            if !is_finite_in_event_range(f) {
+                                push_err(mut errs, "less_than_equal", loc_meta(index, key), "Input should be between -9007199254740991 and 9007199254740991.", raw_to_str(raw))
+                            } else {
+                                if !first { out.push_byte(',') }
+                                first = false
+                                push_json_str(mut out, key)
+                                out.push_byte(':')
+                                out.push_bytes(raw)
+                            }
+                        }
+                        .Err(_) => {
+                            push_err(mut errs, "float_parsing", loc_meta(index, key), "Input should be a valid number.", raw_to_str(raw))
+                        }
+                    }
+                }
+            }
+            _ => {
+                push_err(mut errs, "value_error", loc_meta(index, key), "Metadata value must be a string, number, or boolean.", raw_to_str(field.value.raw() ?? b"null"))
+            }
+        }
+    }
+    if count > MAX_METADATA_KEYS {
+        push_err(mut errs, "too_long", loc_event_field(index, "metadata"), "Dictionary should have at most 50 items after validation.")
+    }
+    out.push_byte('}')
+    out.to_str() ?? "{}"
+}
+
+priv fn read_opt_str_field(
+    index: u64,
+    field_name: str,
+    cursor: std.json.Cursor,
+    mut errs: Vec<ValidationError>,
+) -> Option<str> {
+    let vk: std.json.Kind = cursor.kind() ?? .Null
+    if vk is .Null { return .None }
+    if !(vk is .Str) {
+        push_err(mut errs, "string_type", loc_event_field(index, field_name), "Input should be a valid string", raw_to_str(cursor.raw() ?? b"null"))
+        return .None
+    }
+    .Some(cursor.as_str() ?? "")
+}
+
+priv fn read_opt_uuid_field(
+    index: u64,
+    field_name: str,
+    cursor: std.json.Cursor,
+    mut errs: Vec<ValidationError>,
+) -> Option<str> {
+    let s_opt: Option<str> = read_opt_str_field(index, field_name, cursor, mut errs)
+    let .Some(s) = s_opt else { return .None }
+    if !is_valid_uuid(s) {
+        push_err(mut errs, "uuid_parsing", loc_event_field(index, field_name), "Input should be a valid UUID.", json_str_literal(s))
+        return .None
+    }
+    .Some(s)
+}
+
+/// Parses and validates an `EventsIngest` JSON body according to Polar's schema rules.
+pub fn parse_ingest_body(
+    bytes: [u8],
+    version: ApiVersion,
+    now_ns: i64,
+) -> Result<Vec<ParsedEvent>, Vec<ValidationError>> {
+    let errs: Vec<ValidationError> = []
+    if bytes.len() == 0 {
+        push_err(mut errs, "missing", ["body"], "Field required")
+        return .Err(move errs)
+    }
+    let root: std.json.Cursor = std.json.Cursor.new(bytes)
+    let root_kind: Result<std.json.Kind, std.json.Bad> = try { root.kind()? }
+    match root_kind {
+        .Ok(k) => {
+            if !(k is .Object) {
+                push_err(mut errs, "model_type", ["body"], "Input should be a valid dictionary or object.")
+                return .Err(move errs)
+            }
+        }
+        .Err(b) => {
+            push_err(mut errs, "json_invalid", ["body"], b.format_in(bytes))
+            return .Err(move errs)
+        }
+    }
+
+    let events_cursor_opt: Option<std.json.Cursor> = try {
+        root.get_field("events")?
+    } catch {
+        std.json.Bad { .. } => {
+            push_err(mut errs, "json_invalid", ["body"], "Invalid JSON.")
+            return .Err(move errs)
+        }
+    }
+    let .Some(events_cursor) = events_cursor_opt else {
+        push_err(mut errs, "missing", ["body", "events"], "Field required")
+        return .Err(move errs)
+    }
+    let ek: std.json.Kind = events_cursor.kind() ?? .Null
+    if !(ek is .Array) {
+        push_err(mut errs, "list_type", ["body", "events"], "Input should be a valid list.")
+        return .Err(move errs)
+    }
+
+    let parsed: Vec<ParsedEvent> = []
+    let arr: std.json.Cursor = events_cursor
+    let index: u64 = 0
+    loop {
+        let next = try { arr.next_elem()? } catch {
+            std.json.Bad { .. } => {
+                push_err(mut errs, "json_invalid", ["body", "events"], "Invalid JSON in events array.")
+                return .Err(move errs)
+            }
+        }
+        let .Some(elem) = next else { break }
+        let start_errs: u64 = errs.len()
+        let elem_kind: std.json.Kind = elem.kind() ?? .Null
+        if !(elem_kind is .Object) {
+            push_err(mut errs, "model_type", loc_event(index), "Input should be a valid dictionary or object.")
+            index += 1
+            continue
+        }
+
+        let name_opt: Option<str> = .None
+        let has_name_key: bool = false
+        let ts_opt: Option<i64> = .None
+        let org_id: Option<str> = .None
+        let external_id: Option<str> = .None
+        let parent_id: Option<str> = .None
+        let customer_id: Option<str> = .None
+        let has_customer_key: bool = false
+        let member_id: Option<str> = .None
+        let external_customer_id: Option<str> = .None
+        let has_external_customer_key: bool = false
+        let external_member_id: Option<str> = .None
+        let user_metadata_json: str = "{}"
+        let str_meta: Map<str, str> = Map.new()
+
+        let obj: std.json.Cursor = elem
+        loop {
+            let fn_res = try { obj.next_field()? } catch {
+                std.json.Bad { .. } => {
+                    push_err(mut errs, "json_invalid", loc_event(index), "Invalid JSON in event object.")
+                    break
+                }
+            }
+            let .Some(field) = fn_res else { break }
+            let key: str = field.key_str() ?? ""
+            if key == "name" {
+                has_name_key = true
+                let vk: std.json.Kind = field.value.kind() ?? .Null
+                if !(vk is .Str) {
+                    push_err(mut errs, "string_type", loc_event_field(index, "name"), "Input should be a valid string", raw_to_str(field.value.raw() ?? b"null"))
+                } else {
+                    let s: str = field.value.as_str() ?? ""
+                    let slen: u64 = char_count(s)
+                    if slen == 0 || slen > MAX_EVENT_NAME_LEN {
+                        push_err(mut errs, "string_too_long", loc_event_field(index, "name"), "String should have between 1 and 128 characters.", json_str_literal(s))
+                    } else {
+                        name_opt = .Some(s)
+                    }
+                }
+            } else if key == "timestamp" {
+                let vk: std.json.Kind = field.value.kind() ?? .Null
+                if vk is .Null {
+                    // Treat explicit null as omitted (matches default behavior when validated as error in Pydantic? keep None)
+                    ts_opt = .None
+                } else if !(vk is .Str) {
+                    push_err(mut errs, "datetime_type", loc_event_field(index, "timestamp"), "Input should be a valid datetime", raw_to_str(field.value.raw() ?? b"null"))
+                } else {
+                    let s: str = field.value.as_str() ?? ""
+                    let parsed_ts = try { std.time.parse_rfc3339(s)? }
+                    match parsed_ts {
+                        .Ok(ts) => {
+                            let max_ns: i64 = now_ns + TIMESTAMP_AHEAD_TOLERANCE_NS
+                            if ts.ns > max_ns {
+                                push_err(mut errs, "value_error", loc_event_field(index, "timestamp"), "Timestamp must be in the past.", json_str_literal(s))
+                            } else {
+                                ts_opt = .Some(ts.ns)
+                            }
+                        }
+                        .Err(_) => {
+                            push_err(mut errs, "datetime_from_date_parsing", loc_event_field(index, "timestamp"), "Input should be a valid RFC 3339 datetime with timezone.", json_str_literal(s))
+                        }
+                    }
+                }
+            } else if key == "organization_id" {
+                org_id = read_opt_uuid_field(index, "organization_id", field.value, mut errs)
+            } else if key == "external_id" {
+                external_id = read_opt_str_field(index, "external_id", field.value, mut errs)
+            } else if key == "parent_id" {
+                parent_id = read_opt_str_field(index, "parent_id", field.value, mut errs)
+            } else if key == "customer_id" {
+                has_customer_key = true
+                customer_id = read_opt_uuid_field(index, "customer_id", field.value, mut errs)
+            } else if key == "member_id" {
+                member_id = read_opt_uuid_field(index, "member_id", field.value, mut errs)
+            } else if key == "external_customer_id" {
+                has_external_customer_key = true
+                external_customer_id = read_opt_str_field(index, "external_customer_id", field.value, mut errs)
+            } else if key == "external_member_id" {
+                external_member_id = read_opt_str_field(index, "external_member_id", field.value, mut errs)
+            } else if key == "metadata" {
+                user_metadata_json = validate_metadata_object(index, field.value, mut errs, mut str_meta)
+            }
+        }
+
+        if !has_name_key {
+            push_err(mut errs, "missing", loc_event_field(index, "name"), "Field required")
+        }
+
+        if version is .V2027_01 {
+            // Check mutual exclusion between (customer_id, member_id) and (external_customer_id, external_member_id).
+            let conflict: Option<str> = if customer_id is .Some(_) && external_customer_id is .Some(_) {
+                .Some("customer_id and external_customer_id can't be set together.")
+            } else if customer_id is .Some(_) && external_member_id is .Some(_) {
+                .Some("customer_id and external_member_id can't be set together.")
+            } else if member_id is .Some(_) && external_customer_id is .Some(_) {
+                .Some("member_id and external_customer_id can't be set together.")
+            } else if member_id is .Some(_) && external_member_id is .Some(_) {
+                .Some("member_id and external_member_id can't be set together.")
+            } else {
+                .None
+            }
+            if conflict is .Some(msg) {
+                push_err(mut errs, "value_error", loc_event(index), msg)
+            }
+        } else {
+            // Mirror Polar's V2026_10 `EventCreateCustomer | EventCreateExternalCustomer` union precedence.
+            if customer_id is .Some(_) {
+                external_customer_id = .None
+                external_member_id = .None
+            } else if external_customer_id is .Some(_) {
+                member_id = .None
+            }
+        }
+
+        if !has_customer_key && !has_external_customer_key {
+            push_err(mut errs, "missing", loc_event_field(index, "customer_id"), "Either customer_id or external_customer_id is required.")
+        }
+
+        if errs.len() == start_errs {
+            if name_opt is .Some(name) {
+                parsed.push(ParsedEvent {
+                    index,
+                    name,
+                    timestamp_ns: ts_opt ?? now_ns,
+                    organization_id: org_id,
+                    external_id,
+                    parent_id,
+                    customer_id,
+                    member_id,
+                    external_customer_id,
+                    external_member_id,
+                    user_metadata_json,
+                    str_metadata: move str_meta,
+                })
+            }
+        }
+        index += 1
+    }
+
+    if errs.len() > 0 {
+        return .Err(move errs)
+    }
+    .Ok(move parsed)
+}

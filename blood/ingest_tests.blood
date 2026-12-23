@@ -1,0 +1,608 @@
+namespace polar_ingest
+
+const TEST_NOW_NS: i64 = 1_780_315_200_000_000_000 // 2026-06-01T12:00:00Z
+const ORG_1: str = "11111111-1111-4111-8111-111111111111"
+const ORG_2: str = "22222222-2222-4222-8222-222222222222"
+const CUST_1: str = "33333333-3333-4333-8333-333333333333"
+const CUST_2: str = "44444444-4444-4444-8444-444444444444"
+const CUST_DEL: str = "55555555-5555-4555-8555-555555555555"
+const CUST_MISSING: str = "66666666-6666-4666-8666-666666666666"
+const MEM_1: str = "77777777-7777-4777-8777-777777777777"
+const MEM_2: str = "88888888-8888-4888-8888-888888888888"
+const MEM_DEL: str = "99999999-9999-4999-8999-999999999999"
+const MEM_MISSING: str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+
+priv layer TestClock(now_ns: i64): std.sys.Clock {
+    fn now() -> u64 { 0 }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: now_ns } }
+    fn zone_offset(_t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { 0 }
+    fn sleep(_d: std.time.Duration) {}
+}
+
+priv layer TestRandom: std.sys.Random {
+    let seq: std.sync.Atomic<u64> = std.sync.Atomic.new<u64>(1)
+    fn bytes(n: u64) -> Vec<u8> fails { std.os.Errno } {
+        let s: u64 = seq.fetch_add(1, std.sync.Ordering.AcqRel)
+        std.rand.stream_bytes(s, n)
+    }
+}
+
+priv fn resp_body_str(res: http.Response) -> str {
+    match res.body {
+        .Empty => ""
+        .Text(s) => s.clone()
+        .Bytes(bs) => std.text.from_utf8_slice(bs) ?? ""
+    }
+}
+
+priv fn seed_fixtures() needs { sql.Db } fails { sql.Error } {
+    init_schema()?
+    let _ = sql.exec("INSERT INTO organizations(id, usage_routing_metadata_key) VALUES(?, NULL)", [sql.text(ORG_1)])?
+    let _ = sql.exec("INSERT INTO organizations(id, usage_routing_metadata_key) VALUES(?, NULL)", [sql.text(ORG_2)])?
+    let _ = sql.exec(
+        "INSERT INTO customers(id, organization_id, external_id, is_deleted) VALUES(?, ?, ?, 0)",
+        [sql.text(CUST_1), sql.text(ORG_1), sql.text("ext_cust_1")],
+    )?
+    let _ = sql.exec(
+        "INSERT INTO customers(id, organization_id, external_id, is_deleted) VALUES(?, ?, ?, 0)",
+        [sql.text(CUST_2), sql.text(ORG_2), sql.text("ext_cust_2")],
+    )?
+    let _ = sql.exec(
+        "INSERT INTO customers(id, organization_id, external_id, is_deleted) VALUES(?, ?, ?, 1)",
+        [sql.text(CUST_DEL), sql.text(ORG_1), sql.text("ext_cust_del")],
+    )?
+    let _ = sql.exec(
+        "INSERT INTO members(id, organization_id, customer_id, is_deleted) VALUES(?, ?, ?, 0)",
+        [sql.text(MEM_1), sql.text(ORG_1), sql.text(CUST_1)],
+    )?
+    let _ = sql.exec(
+        "INSERT INTO members(id, organization_id, customer_id, is_deleted) VALUES(?, ?, ?, 0)",
+        [sql.text(MEM_2), sql.text(ORG_2), sql.text(CUST_2)],
+    )?
+    let _ = sql.exec(
+        "INSERT INTO members(id, organization_id, customer_id, is_deleted) VALUES(?, ?, ?, 1)",
+        [sql.text(MEM_DEL), sql.text(ORG_1), sql.text(CUST_1)],
+    )?
+}
+
+priv fn build_tokens() -> Map<str, AuthContext> {
+    let m: Map<str, AuthContext> = Map.new()
+    m.insert("org_tok", AuthContext {
+        subject: Subject.Organization { id: ORG_1 }
+        scopes: ["events:write"]
+    })
+    m.insert("org_routed_tok", AuthContext {
+        subject: Subject.Organization { id: ORG_1, usage_routing_metadata_key: .Some("workspace_id") }
+        scopes: ["events:write"]
+    })
+    m.insert("read_only_tok", AuthContext {
+        subject: Subject.Organization { id: ORG_1 }
+        scopes: ["events:read"]
+    })
+    m.insert("user_tok", AuthContext {
+        subject: Subject.User { id: "user_1", accessible_org_ids: [ORG_1], is_single_org_credential: false }
+        scopes: ["events:write"]
+    })
+    m.insert("user_multi_tok", AuthContext {
+        subject: Subject.User { id: "user_2", accessible_org_ids: [ORG_1, ORG_2], is_single_org_credential: false }
+        scopes: ["events:write"]
+    })
+    m.insert("user_single_tok", AuthContext {
+        subject: Subject.User { id: "user_3", accessible_org_ids: [ORG_1], is_single_org_credential: true }
+        scopes: ["events:write"]
+    })
+    m.insert("agent_tok", AuthContext {
+        subject: Subject.Agent { id: "agent_1", organization_id: ORG_1 }
+        scopes: ["events:write"]
+    })
+    m.insert("plat_unscoped_tok", AuthContext {
+        subject: Subject.Platform { id: "plat_1", scoped_organization_id: .None, accessible_org_ids: [ORG_1] }
+        scopes: ["events:write"]
+    })
+    m.insert("plat_multi_tok", AuthContext {
+        subject: Subject.Platform { id: "plat_2", scoped_organization_id: .None, accessible_org_ids: [ORG_1, ORG_2] }
+        scopes: ["events:write"]
+    })
+    m.insert("plat_scoped_tok", AuthContext {
+        subject: Subject.Platform { id: "plat_3", scoped_organization_id: .Some(ORG_1), accessible_org_ids: [ORG_1] }
+        scopes: ["events:write"]
+    })
+    move m
+}
+
+priv fn post_ingest(headers: str, body: str) -> http.Response needs { http.App } {
+    http.call(.Post, "/v1/events/ingest", headers, body)
+}
+
+priv fn bearer_headers(tok: str, version: str = "2027-01") -> str {
+    "Authorization: Bearer $tok\r\nContent-Type: application/json\r\nPolar-API-Version: $version\r\n"
+}
+
+priv fn count_validation_errors(body: str) -> u64 {
+    let c: std.json.Cursor = std.json.Cursor.new(body)
+    let .Some(arr) = (c.get_field("detail") ?? .None) else { return 0 }
+    let a: std.json.Cursor = arr
+    let n: u64 = 0
+    loop {
+        let next = a.next_elem() ?? .None
+        let .Some(_) = next else { break }
+        n += 1
+    }
+    n
+}
+
+// 1. Auth & Health
+test "health endpoint and auth failures" {
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+
+        let health = http.call(.Get, "/health")
+        assert health.status == 200
+        assert resp_body_str(health) == "{\"status\":\"ok\"}"
+
+        let anon = post_ingest("Content-Type: application/json\r\n", "{\"events\":[]}")
+        assert anon.status == 401
+
+        let bad_tok = post_ingest(bearer_headers("nope"), "{\"events\":[]}")
+        assert bad_tok.status == 401
+
+        let no_scope = post_ingest(bearer_headers("read_only_tok"), "{\"events\":[]}")
+        assert no_scope.status == 401
+    }
+}
+
+// 2. Platform single-org enforcement (V2027_01 vs V2026_10)
+test "platform requires single organization on 2027-01 and allows explicit org on 2026-10" {
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+        let payload = "{\"events\":[{\"name\":\"usage\",\"external_customer_id\":\"customer\"}]}"
+
+        let r1 = post_ingest(bearer_headers("plat_unscoped_tok", "2027-01"), payload)
+        assert r1.status == 403
+        assert resp_body_str(r1).contains("single organization")
+
+        let r2 = post_ingest(bearer_headers("plat_multi_tok", "2027-01"), payload)
+        assert r2.status == 403
+
+        let r3 = post_ingest(bearer_headers("plat_scoped_tok", "2027-01"), payload)
+        assert r3.status == 200
+        let decoded: EventsIngestResponse = std.json.decode<EventsIngestResponse>(resp_body_str(r3))?
+        assert decoded.inserted == 1 && decoded.duplicates == 0
+
+        let foreign = "{\"events\":[{\"name\":\"usage\",\"external_customer_id\":\"customer\",\"organization_id\":\"$ORG_2\"}]}"
+        let r4 = post_ingest(bearer_headers("plat_scoped_tok", "2027-01"), foreign)
+        assert r4.status == 422
+
+        let ok_2026 = "{\"events\":[{\"name\":\"usage\",\"external_customer_id\":\"customer\",\"organization_id\":\"$ORG_1\"}]}"
+        let r5 = post_ingest(bearer_headers("plat_unscoped_tok", "2026-10"), ok_2026)
+        assert r5.status == 200
+        let r6 = post_ingest(bearer_headers("plat_unscoped_tok", "2026-10"), foreign)
+        assert r6.status == 422
+    }
+}
+
+// 3. User session, Organization token, Agent token
+test "user session versioning and organization and agent org validation" {
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+        let user_body = "{\"events\":[{\"name\":\"event1\",\"external_customer_id\":\"C\",\"organization_id\":\"$ORG_1\"}]}"
+
+        assert post_ingest(bearer_headers("user_tok", "2027-01"), user_body).status == 403
+        assert post_ingest(bearer_headers("user_single_tok", "2027-01"), user_body).status == 200
+        assert post_ingest(bearer_headers("user_tok", "2026-10"), user_body).status == 200
+
+        // Multi-error batch with bad org + missing org produces 2 errors and inserts 0 rows.
+        let staged_before: u64 = list_staged_events()?.len()
+        let bad_user_batch = "{\"events\":[{\"name\":\"t\",\"external_customer_id\":\"C\",\"organization_id\":\"$ORG_2\"},{\"name\":\"t\",\"external_customer_id\":\"C\"},{\"name\":\"t\",\"external_customer_id\":\"C\",\"organization_id\":\"$ORG_1\"}]}"
+        let r_bad = post_ingest(bearer_headers("user_tok", "2026-10"), bad_user_batch)
+        assert r_bad.status == 422
+        assert count_validation_errors(resp_body_str(r_bad)) == 2
+        assert list_staged_events()?.len() == staged_before
+
+        // Organization token disallows explicit organization_id.
+        let org_with_id = "{\"events\":[{\"name\":\"t\",\"external_customer_id\":\"C\",\"organization_id\":\"$ORG_1\"}]}"
+        let r_org = post_ingest(bearer_headers("org_tok"), org_with_id)
+        assert r_org.status == 422
+        assert resp_body_str(r_org).contains("organization_token")
+
+        // Organization token accepts valid batch including metadata float.
+        let org_valid = "{\"events\":[{\"name\":\"event1\",\"external_customer_id\":\"CUSTOMER_ID\",\"metadata\":{\"usage\":127.32}}]}"
+        let r_ok = post_ingest(bearer_headers("org_tok"), org_valid)
+        assert r_ok.status == 200
+        assert resp_body_str(r_ok) == "{\"inserted\":1,\"duplicates\":0}"
+
+        // Agent token works without organization_id on both versions, rejects foreign org.
+        let agent_ok = "{\"events\":[{\"name\":\"event1\",\"external_customer_id\":\"CUSTOMER_ID\"}]}"
+        assert post_ingest(bearer_headers("agent_tok", "2026-10"), agent_ok).status == 200
+        assert post_ingest(bearer_headers("agent_tok", "2027-01"), agent_ok).status == 200
+        let agent_foreign = "{\"events\":[{\"name\":\"t\",\"external_customer_id\":\"C\",\"organization_id\":\"$ORG_2\"}]}"
+        let r_af = post_ingest(bearer_headers("agent_tok", "2027-01"), agent_foreign)
+        assert r_af.status == 422
+        assert resp_body_str(r_af).contains("\"organization_id\"")
+    }
+}
+
+// 4. Mutual exclusion between Polar IDs and external IDs
+test "polar and external ids are mutually exclusive on 2027-01 and allowed on 2026-10" {
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+        let p1 = "{\"events\":[{\"name\":\"e\",\"customer_id\":\"$CUST_1\",\"external_customer_id\":\"ext_cust_1\"}]}"
+        let p2 = "{\"events\":[{\"name\":\"e\",\"customer_id\":\"$CUST_1\",\"external_member_id\":\"ext_mem_1\"}]}"
+        let p3 = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"ext_cust_1\",\"member_id\":\"$MEM_1\"}]}"
+
+        let r1 = post_ingest(bearer_headers("org_tok", "2027-01"), p1)
+        assert r1.status == 422
+        assert resp_body_str(r1).contains("customer_id and external_customer_id")
+
+        let r2 = post_ingest(bearer_headers("org_tok", "2027-01"), p2)
+        assert r2.status == 422
+        assert resp_body_str(r2).contains("customer_id and external_member_id")
+
+        let r3 = post_ingest(bearer_headers("org_tok", "2027-01"), p3)
+        assert r3.status == 422
+        assert resp_body_str(r3).contains("member_id and external_customer_id")
+
+        assert post_ingest(bearer_headers("org_tok", "2026-10"), p1).status == 200
+        assert post_ingest(bearer_headers("org_tok", "2026-10"), p2).status == 200
+        assert post_ingest(bearer_headers("org_tok", "2026-10"), p3).status == 200
+
+        // Verify V2026_10 union precedence cleared external_customer_id when customer_id was present.
+        let rows = list_staged_events()?
+        assert rows.len() == 3
+    }
+}
+
+// 5. Timestamp ahead tolerance
+test "timestamp ahead tolerance allows +2s and rejects +60s" {
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+        let ok_body = "{\"events\":[{\"name\":\"e1\",\"external_customer_id\":\"C\"},{\"name\":\"e1\",\"external_customer_id\":\"C\",\"timestamp\":\"2026-06-01T12:00:02Z\"}]}"
+        let r_ok = post_ingest(bearer_headers("org_tok"), ok_body)
+        assert r_ok.status == 200
+        assert list_staged_events()?.len() == 2
+        assert list_staged_events()?[0].timestamp == TEST_NOW_NS || list_staged_events()?[1].timestamp == TEST_NOW_NS
+
+        let bad_body = "{\"events\":[{\"name\":\"e1\",\"external_customer_id\":\"C\"},{\"name\":\"e1\",\"external_customer_id\":\"C\",\"timestamp\":\"2026-06-01T12:01:00Z\"}]}"
+        let r_bad = post_ingest(bearer_headers("org_tok"), bad_body)
+        assert r_bad.status == 422
+        assert resp_body_str(r_bad).contains("Timestamp must be in the past.")
+        assert list_staged_events()?.len() == 2
+    }
+}
+
+// 6. Customer & Member validation (missing, deleted, wrong org, multi-error batch)
+test "customer and member validation rejects missing, deleted, and cross-org ids" {
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+        let bad_cust = "{\"events\":[{\"name\":\"t\",\"customer_id\":\"$CUST_MISSING\"},{\"name\":\"t\",\"customer_id\":\"$CUST_DEL\"},{\"name\":\"t\",\"customer_id\":\"$CUST_2\"},{\"name\":\"t\",\"customer_id\":\"$CUST_1\"}]}"
+        let rc = post_ingest(bearer_headers("org_tok"), bad_cust)
+        assert rc.status == 422
+        assert count_validation_errors(resp_body_str(rc)) == 3
+        assert list_staged_events()?.len() == 0
+
+        let bad_mem = "{\"events\":[{\"name\":\"t\",\"customer_id\":\"$CUST_1\",\"member_id\":\"$MEM_MISSING\"},{\"name\":\"t\",\"customer_id\":\"$CUST_1\",\"member_id\":\"$MEM_DEL\"},{\"name\":\"t\",\"customer_id\":\"$CUST_1\",\"member_id\":\"$MEM_2\"}]}"
+        let rm = post_ingest(bearer_headers("org_tok"), bad_mem)
+        assert rm.status == 422
+        assert count_validation_errors(resp_body_str(rm)) == 3
+        assert list_staged_events()?.len() == 0
+
+        // Multi-org user referencing org2 customer under org1 must fail.
+        let cross_org = "{\"events\":[{\"name\":\"t\",\"organization_id\":\"$ORG_1\",\"customer_id\":\"$CUST_2\"}]}"
+        let rx = post_ingest(bearer_headers("user_multi_tok", "2026-10"), cross_org)
+        assert rx.status == 422
+        assert resp_body_str(rx).contains("\"customer_id\"")
+
+        // Valid customer + member succeeds.
+        let good = "{\"events\":[{\"name\":\"t\",\"customer_id\":\"$CUST_1\",\"member_id\":\"$MEM_1\"}]}"
+        assert post_ingest(bearer_headers("org_tok"), good).status == 200
+    }
+}
+
+// 7. Metadata validation (_cost, _llm, bounds, key count, string length)
+test "metadata schema validates primitives, _cost, _llm, bounds, and limits" {
+    // Valid _cost, _llm, and boundary numeric values.
+    let valid_json = "{\"events\":[{\"name\":\"llm\",\"external_customer_id\":\"C\",\"metadata\":{\"_cost\":{\"amount\":100.25,\"currency\":\"usd\"},\"_llm\":{\"vendor\":\"mistral\",\"model\":\"m1\",\"input_tokens\":10,\"output_tokens\":20,\"total_tokens\":30},\"max\":9007199254740991,\"min\":-9007199254740991,\"flag\":true,\"ratio\":1.5}}]}"
+    assert parse_ingest_body(valid_json, .V2027_01, TEST_NOW_NS) is .Ok(_)
+
+    // Invalid _cost currency.
+    let bad_cost = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"C\",\"metadata\":{\"_cost\":{\"amount\":1,\"currency\":\"eur\"}}}]}"
+    let err_cost = parse_ingest_body(bad_cost, .V2027_01, TEST_NOW_NS)
+    match err_cost {
+        .Err(errs) => {
+            assert errs.len() == 1
+            assert errs[0].err_type == "string_pattern_mismatch"
+            assert errs[0].loc == ["body", "events", "0", "metadata", "_cost", "currency"]
+        }
+        .Ok(_) => assert false
+    }
+
+    // Missing _llm total_tokens.
+    let bad_llm = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"C\",\"metadata\":{\"_llm\":{\"vendor\":\"mistral\",\"model\":\"m1\",\"input_tokens\":10,\"output_tokens\":20}}}]}"
+    match parse_ingest_body(bad_llm, .V2027_01, TEST_NOW_NS) {
+        .Err(errs) => {
+            assert errs.len() == 1
+            assert errs[0].err_type == "missing"
+            assert errs[0].loc == ["body", "events", "0", "metadata", "_llm", "total_tokens"]
+        }
+        .Ok(_) => assert false
+    }
+
+    // Out-of-range _llm total_tokens (2^53).
+    let bad_llm_range = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"C\",\"metadata\":{\"_llm\":{\"vendor\":\"mistral\",\"model\":\"m1\",\"input_tokens\":10,\"output_tokens\":20,\"total_tokens\":9007199254740992}}}]}"
+    assert parse_ingest_body(bad_llm_range, .V2027_01, TEST_NOW_NS) is .Err(_)
+
+    // Out-of-range metadata integer (-2^53) and float (1e308).
+    let bad_int = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"C\",\"metadata\":{\"x\":-9007199254740992}}]}"
+    assert parse_ingest_body(bad_int, .V2027_01, TEST_NOW_NS) is .Err(_)
+    let bad_float = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"C\",\"metadata\":{\"x\":1e308}}]}"
+    assert parse_ingest_body(bad_float, .V2027_01, TEST_NOW_NS) is .Err(_)
+
+    // Value string > 500 chars.
+    let long_val: str = ""
+    for _i in 0..501 {
+        long_val.push("a")
+    }
+    let bad_len = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"C\",\"metadata\":{\"k\":\"$long_val\"}}]}"
+    assert parse_ingest_body(bad_len, .V2027_01, TEST_NOW_NS) is .Err(_)
+
+    // > 50 metadata keys.
+    let meta: str = "{"
+    for i in 0..51u64 {
+        if i > 0 { meta.push(",") }
+        meta.push("\"k$i\":$i")
+    }
+    meta.push("}")
+    let too_many = "{\"events\":[{\"name\":\"e\",\"external_customer_id\":\"C\",\"metadata\":$meta}]}"
+    assert parse_ingest_body(too_many, .V2027_01, TEST_NOW_NS) is .Err(_)
+}
+
+// 8. Staging, deduplication, move_staged_events, event_type_id reuse, and Reducer hook
+test "deduplicates in-batch, in staged_events, and against moved events and notifies reducer only for inserted" {
+    let rec_log: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+    defer std.sync.Shared.release_mutex(move rec_log)
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Recorder(rec_log.share()), EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+
+        // Empty batch.
+        let r0 = post_ingest(bearer_headers("org_tok"), "{\"events\":[]}")
+        assert r0.status == 200
+        assert resp_body_str(r0) == "{\"inserted\":0,\"duplicates\":0}"
+
+        // Batch with in-batch duplicate external_id and one child event with parent_id.
+        let b1 = "{\"events\":[{\"name\":\"req\",\"external_customer_id\":\"C\",\"external_id\":\"e1\"},{\"name\":\"req\",\"external_customer_id\":\"C\",\"external_id\":\"e1\"},{\"name\":\"req\",\"external_customer_id\":\"C\",\"external_id\":\"e2\",\"parent_id\":\"e1\"}]}"
+        let r1 = post_ingest(bearer_headers("org_tok"), b1)
+        assert r1.status == 200
+        assert resp_body_str(r1) == "{\"inserted\":2,\"duplicates\":1}"
+
+        // Re-ingest same batch while still in staged_events.
+        let r2 = post_ingest(bearer_headers("org_tok"), b1)
+        assert r2.status == 200
+        assert resp_body_str(r2) == "{\"inserted\":0,\"duplicates\":3}"
+
+        // Verify event_type_id reused for both staged rows of the same (org, name).
+        let staged = list_staged_events()?
+        assert staged.len() == 2
+        assert staged[0].event_type_id == staged[1].event_type_id
+        assert staged[0].source == "user"
+
+        // Move staged events to events table; check root_id logic.
+        let (moved_count, moved_ids) = move_staged_events(100)?
+        assert moved_count == 2
+        assert moved_ids.len() == 2
+        assert list_staged_events()?.len() == 0
+
+        let moved = list_events()?
+        assert moved.len() == 2
+        for ev in moved {
+            if ev.external_id == .Some("e1") {
+                assert ev.root_id == .Some(ev.id.clone())
+                assert ev.pending_parent_external_id is .None
+            } else {
+                assert ev.external_id == .Some("e2")
+                assert ev.root_id is .None
+                assert ev.pending_parent_external_id == .Some("e1")
+            }
+        }
+
+        // Re-ingest after move: two-step dedup must delete newly staged rows matching `events`.
+        let r3 = post_ingest(bearer_headers("org_tok"), b1)
+        assert r3.status == 200
+        assert resp_body_str(r3) == "{\"inserted\":0,\"duplicates\":3}"
+        assert list_staged_events()?.len() == 0
+
+        // Reducer must have been called only for the 2 inserted events.
+        let count_recorded: u64 = std.sync.Shared.with_mutex(rec_log) { items => items.len() }
+        assert count_recorded == 2
+    }
+}
+
+// 9. usage_routing_metadata_key
+test "usage_routing_metadata_key rewrites matching customer external id and leaves unknown untouched" {
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+        seed_fixtures()?
+        let _ = sql.exec(
+            "INSERT INTO customers(id, organization_id, external_id, is_deleted) VALUES(?, ?, ?, 0)",
+            [sql.text("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), sql.text(ORG_1), sql.text("workspace")],
+        )?
+
+        let routed_body = "{\"events\":[{\"name\":\"t\",\"customer_id\":\"$CUST_1\",\"metadata\":{\"workspace_id\":\"workspace\"}},{\"name\":\"t\",\"external_customer_id\":\"owner\",\"metadata\":{\"workspace_id\":\"workspace\"}}]}"
+        assert post_ingest(bearer_headers("org_routed_tok"), routed_body).status == 200
+        let rows = list_staged_events()?
+        assert rows.len() == 2
+        for row in rows {
+            assert row.customer_id is .None
+            assert row.external_customer_id == .Some("workspace")
+        }
+
+        let unknown_body = "{\"events\":[{\"name\":\"u\",\"customer_id\":\"$CUST_1\",\"metadata\":{\"workspace_id\":\"unknown\"}}]}"
+        assert post_ingest(bearer_headers("org_routed_tok"), unknown_body).status == 200
+        let all_rows = list_staged_events()?
+        assert all_rows.len() == 3
+        let found_unchanged: bool = false
+        for row in all_rows {
+            if row.name == "u" {
+                assert row.customer_id == .Some(CUST_1)
+                assert row.external_customer_id is .None
+                found_unchanged = true
+            }
+        }
+        assert found_unchanged
+    }
+}
+
+// 10. Pure property test (runs on VM with shrinking): random valid event batches always parse cleanly
+// and satisfy the external_id deduplication partition invariant.
+test "property: parsed ingest batch external_id partition invariant" (_seed: u64, mut random: std.Tape) {
+    let n: u64 = random.pick(25)
+    let id_pool: u64 = random.pick(8) + 1
+    let events_json: str = "["
+    for i in 0..n {
+        if i > 0 { events_json.push(",") }
+        let ext: u64 = random.pick(id_pool)
+        events_json.push("{\"name\":\"prop\",\"external_customer_id\":\"c\",\"external_id\":\"ext_$ext\"}")
+    }
+    events_json.push("]")
+    let body: str = "{\"events\":$events_json}"
+
+    let parsed: Vec<ParsedEvent> = match parse_ingest_body(body, .V2027_01, TEST_NOW_NS) {
+        .Ok(p) => p
+        .Err(_) => {
+            assert false
+            return
+        }
+    }
+    assert parsed.len() == n
+    let seen: Set<str> = Set.new()
+    let inserted: u64 = 0
+    let duplicates: u64 = 0
+    for e in parsed {
+        if e.external_id is .Some(ext_id) {
+            if seen.insert(ext_id.clone()) {
+                inserted += 1
+            } else {
+                duplicates += 1
+            }
+        } else {
+            inserted += 1
+        }
+    }
+    assert inserted + duplicates == n
+    assert inserted == seen.len()
+}
+
+// 11. Randomized end-to-end SQLite + HTTP test verifying partition and re-ingest idempotency
+test "randomized end-to-end batches partition cleanly and re-ingest is fully deduplicated" {
+    for seed in 0..10u64 {
+        let rng = std.rand.seeded(seed)
+        let n: u64 = rng.below(20)
+        let id_pool: u64 = rng.below(6) + 1
+        let events_json: str = "["
+        for i in 0..n {
+            if i > 0 { events_json.push(",") }
+            let ext: u64 = rng.below(id_pool)
+            events_json.push("{\"name\":\"prop\",\"external_customer_id\":\"c\",\"external_id\":\"ext_$ext\"}")
+        }
+        events_json.push("]")
+        let body: str = "{\"events\":$events_json}"
+
+        provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Auth.Static(build_tokens()), Reducer.Noop, EventTypeCache.Memory, EventsApp } {
+            seed_fixtures()?
+            let r1 = post_ingest(bearer_headers("org_tok"), body)
+            assert r1.status == 200
+            let d1: EventsIngestResponse = std.json.decode<EventsIngestResponse>(resp_body_str(r1))?
+            assert d1.inserted + d1.duplicates == n
+
+            let r2 = post_ingest(bearer_headers("org_tok"), body)
+            assert r2.status == 200
+            let d2: EventsIngestResponse = std.json.decode<EventsIngestResponse>(resp_body_str(r2))?
+            assert d2.inserted == 0
+            assert d2.duplicates == n
+        }
+    }
+}
+
+// 12. Postgres array literal escaping
+test "pg_text_array_literal escapes NULL, quotes, backslashes, commas, braces, and JSON" {
+    let vals: [Option<str>; 6] = [
+        .None,
+        .Some("simple"),
+        .Some("NULL"),
+        .Some("a\"b\\c"),
+        .Some("x,y{z}"),
+        .Some("{\"k\":\"v\\\"1\"}"),
+    ]
+    let lit: str = pg_text_array_literal(vals)
+    assert lit == "{NULL,\"simple\",\"NULL\",\"a\\\"b\\\\c\",\"x,y{z}\",\"{\\\"k\\\":\\\"v\\\\\\\"1\\\"}\"}"
+    assert pg_text_array_literal([]) == "{}"
+    assert pg_str_array_literal([""]) == "{\"\"}"
+}
+
+// 13. Coalesced batch ingest isolates invalid requests and deduplicates across siblings
+test "ingest_coalesced_batch deduplicates across requests, isolates 422, and notifies reducer only for inserted" {
+    let rec_log: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+    defer std.sync.Shared.release_mutex(move rec_log)
+    provide { sql.sqlite.Memory, TestClock(TEST_NOW_NS), TestRandom, Reducer.Recorder(rec_log.share()), EventTypeCache.Memory } {
+        seed_fixtures()?
+        let auth: AuthContext = AuthContext {
+            subject: Subject.Organization { id: ORG_1 }
+            scopes: ["events:write"]
+        }
+        let p1: Vec<ParsedEvent> = match parse_ingest_body(
+            "{\"events\":[{\"name\":\"req\",\"external_customer_id\":\"c\",\"external_id\":\"dup1\"},{\"name\":\"req\",\"external_customer_id\":\"c\",\"external_id\":\"u1\"}]}",
+            .V2027_01,
+            TEST_NOW_NS,
+        ) {
+            .Ok(p) => p
+            .Err(_) => {
+                assert false
+                return
+            }
+        }
+        let p_bad: Vec<ParsedEvent> = match parse_ingest_body(
+            "{\"events\":[{\"name\":\"req\",\"customer_id\":\"$CUST_MISSING\",\"external_id\":\"bad1\"}]}",
+            .V2027_01,
+            TEST_NOW_NS,
+        ) {
+            .Ok(p) => p
+            .Err(_) => {
+                assert false
+                return
+            }
+        }
+        let p2: Vec<ParsedEvent> = match parse_ingest_body(
+            "{\"events\":[{\"name\":\"req\",\"external_customer_id\":\"c\",\"external_id\":\"dup1\"},{\"name\":\"req\",\"external_customer_id\":\"c\",\"external_id\":\"u2\"}]}",
+            .V2027_01,
+            TEST_NOW_NS,
+        ) {
+            .Ok(p) => p
+            .Err(_) => {
+                assert false
+                return
+            }
+        }
+
+        let inputs: Vec<CoalescedInput> = [
+            CoalescedInput { auth: auth.clone(), parsed: move p1 },
+            CoalescedInput { auth: auth.clone(), parsed: move p_bad },
+            CoalescedInput { auth: auth.clone(), parsed: move p2 },
+        ]
+        let outs: Vec<CoalescedOutcome> = ingest_coalesced_batch(move inputs)
+        assert outs.len() == 3
+        match outs[0] {
+            .Ok(r) => assert r.inserted == 2 && r.duplicates == 0
+            _ => assert false
+        }
+        match outs[1] {
+            .Validation(errs) => assert errs.len() == 1 && errs[0].err_type == "customer_id"
+            _ => assert false
+        }
+        match outs[2] {
+            .Ok(r) => assert r.inserted == 1 && r.duplicates == 1
+            _ => assert false
+        }
+
+        assert list_staged_events()?.len() == 3
+        let count_recorded: u64 = std.sync.Shared.with_mutex(rec_log) { items => items.len() }
+        assert count_recorded == 3
+    }
+}

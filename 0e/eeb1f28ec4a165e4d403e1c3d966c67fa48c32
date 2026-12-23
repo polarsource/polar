@@ -1,0 +1,20 @@
+server/specs/README.md
+  h_6aa6f5c50f181e 5,11,21,27,31-32
+server/specs/reducer_billing/ReducerBilling.tla
+  h_6aa6f5c50f181e 121-133,204-205,209-212,216,218,220,300-303,325,327-335
+server/specs/reducer_billing/ReducerBillingClosedSlot.cfg
+  h_6aa6f5c50f181e 1-3,11,13,17-18
+server/specs/run.sh
+  h_6aa6f5c50f181e 90-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0eeeb1f28ec4a165e4d403e1c3d966c67fa48c32",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+server/tests/license_key/test_service.py
+  h_6aa6f5c50f181e 153,159-160,244,248-250
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de43f5efef2a7c64f75b8904e96f8db7c407a0c3",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

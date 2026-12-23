@@ -1,0 +1,52 @@
+.github/workflows/specs.yaml
+  h_6aa6f5c50f181e 1-60,62-65,67-180
+  h_6aa6f5c50f181e 61,66
+adr/README.md
+  h_6aa6f5c50f181e 113
+server/specs/reducer_billing/scenarios/PaidOnCreation.cfg
+  h_6aa6f5c50f181e 1-27
+server/tests/reducer/test_state_machine.py
+  h_6aa6f5c50f181e 1-821
+server/AGENTS.md
+  h_6aa6f5c50f181e 19-20,510-517
+server/specs/reducer_billing/ReducerBillingClosedSlotLast.cfg
+  h_6aa6f5c50f181e 1-26
+server/specs/run.sh
+  h_6aa6f5c50f181e 1-168,170-171,176,178,180,184,189-191,193-256
+  h_6aa6f5c50f181e 169,172-175,177,179,181-183,185-188,192
+server/specs/reducer_billing/ReducerBillingClosedSlot.cfg
+  h_6aa6f5c50f181e 1-25
+server/specs/reducer_billing/trace/TraceReducerBilling.tla
+  h_6aa6f5c50f181e 1-68
+server/specs/reducer_billing/ReducerBilling.cfg
+  h_6aa6f5c50f181e 1-22
+server/specs/reducer_billing/trace/unique.cfg
+  h_6aa6f5c50f181e 1-21
+server/specs/reducer_billing/ReducerBillingClosedSlotUnique.cfg
+  h_6aa6f5c50f181e 1-25
+server/specs/README.md
+  h_6aa6f5c50f181e 1-67
+server/specs/reducer_billing/trace/numeric.cfg
+  h_6aa6f5c50f181e 1-21
+server/justfile
+  h_6aa6f5c50f181e 25-30
+server/specs/reducer_billing/ReducerBilling.tla
+  h_6aa6f5c50f181e 1-694
+server/specs/reducer_billing/trace/last.cfg
+  h_6aa6f5c50f181e 1-21
+adr/0017-formal-specs-with-trace-validation.md
+  h_6aa6f5c50f181e 1-57
+server/specs/reducer_billing/trace/run.sh
+  h_6aa6f5c50f181e 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e57c20b6bfd43584f7e5f8f7ae17259decda45d3",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

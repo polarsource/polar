@@ -1,0 +1,16 @@
+sdk/generator/python/template/tests/outpost/test_client.py
+  h_6aa6f5c50f181e 116,882,1807-1812,1817,3795,3807,3809,3818,3842-3844
+sdk/python/tests/outpost/test_client.py
+  h_6aa6f5c50f181e 115,883,1832-1837,1842,3859,3871,3873,3882,3906-3908
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a2c45306142b38413a54679991b93778a632267",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

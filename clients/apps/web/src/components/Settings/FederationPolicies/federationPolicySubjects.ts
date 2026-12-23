@@ -1,3 +1,4 @@
+import { schemas } from '@polar-sh/client'
 import {
   FederationPolicyPreset,
   VERCEL_ISSUER_PREFIX,
@@ -59,33 +60,61 @@ export const parseVercelSubject = (
   return match && { team: match[1], project: match[2], environment: match[3] }
 }
 
-export const describeSubject = (
-  preset: FederationPolicyPreset['value'],
-  subject: string,
-): { title: string; details: string[] } | null => {
-  if (preset === 'github') {
-    const parts = parseSubject(subject)
-    return (
-      parts && {
-        title: parts.path.replace(/@\d+/g, ''),
-        details: [`${parts.name} ${parts.kind}`],
+export const describePolicy = (
+  preset: FederationPolicyPreset,
+  { issuer, subject }: Pick<schemas['FederationPolicy'], 'issuer' | 'subject'>,
+  members?: Pick<schemas['OrganizationMember'], 'user_id' | 'email'>[],
+): { title: string; details: string[] } => {
+  const { label } = preset
+  switch (preset.value) {
+    case 'github': {
+      const pullRequest = /^repo:([^:]+):pull_request$/.exec(subject)
+      const parts = parseSubject(subject)
+      const path = pullRequest?.[1] ?? parts?.path
+      if (!path) break
+      return {
+        title: path.replace(/@\d+/g, ''),
+        details: [
+          label,
+          parts ? `${parts.name} ${parts.kind}` : 'pull requests',
+        ],
       }
-    )
-  }
-  if (preset === 'vercel') {
-    const parts = parseVercelSubject(subject)
-    return (
-      parts && {
-        title: parts.project,
-        details: [parts.team, parts.environment],
+    }
+    case 'vercel': {
+      const parts = parseVercelSubject(subject)
+      if (!parts) break
+      return {
+        title: `${parts.team}/${parts.project}`,
+        details: [label, `${parts.environment} environment`],
       }
-    )
+    }
+    case 'aws': {
+      const match = /^arn:aws[a-z-]*:iam::(\d+):role\/(?:.+\/)?([^/]+)$/.exec(
+        subject,
+      )
+      if (!match) break
+      return { title: match[2], details: [label, `account ${match[1]}`] }
+    }
+    case 'google':
+      return { title: `Service account ${subject}`, details: [label] }
+    case 'cli': {
+      const member = members?.find(({ user_id }) => user_id === subject)
+      if (member) return { title: member.email, details: [label] }
+      return {
+        title: `User ${subject}`,
+        details: members ? [label, 'not in this organization'] : [label],
+      }
+    }
+    case 'custom': {
+      const host = issuer.replace(/^https?:\/\//, '')
+      const account = /^system:serviceaccount:([^:]+):([^:]+)$/.exec(subject)
+      return account
+        ? {
+            title: `${account[1]}/${account[2]}`,
+            details: ['Kubernetes', host],
+          }
+        : { title: subject, details: [host] }
+    }
   }
-  if (preset === 'aws') {
-    const match = /^arn:aws[a-z-]*:iam::(\d+):role\/(?:.+\/)?([^/]+)$/.exec(
-      subject,
-    )
-    return match && { title: match[2], details: [`account ${match[1]}`] }
-  }
-  return null
+  return { title: subject, details: [label] }
 }

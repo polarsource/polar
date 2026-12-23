@@ -89,8 +89,19 @@ export const ALL_SCOPES = RESOURCES.flatMap((resource) =>
   [resource.read, resource.write].filter((scope): scope is Scope => !!scope),
 )
 
-export const formatScopeCount = (count: number) =>
-  `${count} ${count === 1 ? 'scope' : 'scopes'}`
+const isRead = (scope: string) => scope.endsWith(':read')
+
+export const formatScopes = (scopes: string[]) => {
+  if (ALL_SCOPES.every((scope) => scopes.includes(scope))) return 'All scopes'
+  const readOnly = scopes.every(isRead)
+  if (
+    readOnly &&
+    ALL_SCOPES.filter(isRead).every((scope) => scopes.includes(scope))
+  ) {
+    return 'All read scopes'
+  }
+  return `${scopes.length} ${readOnly ? 'read ' : ''}${scopes.length === 1 ? 'scope' : 'scopes'}`
+}
 
 const scopesOf = (resources: ScopeResource[], access: 'read' | 'write') =>
   resources.flatMap((resource) => resource[access] ?? [])

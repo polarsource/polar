@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ScopeResource, toggleAccess } from './federationPolicyScopes'
+import {
+  ALL_SCOPES,
+  formatScopes,
+  ScopeResource,
+  toggleAccess,
+} from './federationPolicyScopes'
 
 const orders: ScopeResource = {
   key: 'orders',
@@ -47,4 +52,13 @@ describe('toggleAccess', () => {
       'orders:read',
     ])
   })
+})
+
+it.each([
+  ['All scopes', ALL_SCOPES],
+  ['All read scopes', ALL_SCOPES.filter((scope) => scope.endsWith(':read'))],
+  ['1 read scope', ['orders:read']],
+  ['2 scopes', ['orders:read', 'orders:write']],
+])('summarizes scopes as %s', (label, scopes) => {
+  expect(formatScopes(scopes)).toBe(label)
 })

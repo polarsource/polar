@@ -1,15 +1,18 @@
 'use client'
 
-import { ClickToCopy, copyable } from '@/components/Shared/ClickToCopy'
+import { toast } from '@/components/Toast/use-toast'
+import { useSafeCopy } from '@/hooks/clipboard'
 import { useWallets } from '@/hooks/queries'
 import { formatCountry } from '@/utils/formatters'
 import { formatCurrency } from '@polar-sh/currency'
 import { schemas } from '@polar-sh/client'
 import { Grid, Status, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import { Check, Copy } from '@polar-sh/orbit/icons'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { formatState } from '@polar-sh/ui/lib/states'
-import { PropsWithChildren, ReactNode } from 'react'
+import { PropsWithChildren, ReactNode, useEffect, useState } from 'react'
+import { twMerge } from 'tailwind-merge'
 
 interface CustomerDetailsSectionProps {
   organization: schemas['Organization']
@@ -24,29 +27,91 @@ const Section = ({ title, children }: PropsWithChildren<{ title: string }>) => (
 )
 
 const Row = ({ label, value }: { label: string; value: ReactNode }) => (
-  <Box
-    alignItems="baseline"
-    justifyContent="between"
-    columnGap="m"
-    paddingVertical="s"
-    borderTopWidth={1}
-    borderStyle="solid"
-    borderColor="border-secondary"
-  >
-    <Box flexShrink={0}>
-      <Text color="muted">{label}</Text>
+  <div className="group/row">
+    <Box
+      alignItems="baseline"
+      justifyContent="between"
+      columnGap="xl"
+      paddingVertical="s"
+      borderTopWidth={1}
+      borderStyle="solid"
+      borderColor="border-secondary"
+    >
+      <Box flexShrink={0}>
+        <Text color="muted">{label}</Text>
+      </Box>
+      <Box display="block" minWidth={0} textAlign="right">
+        {value ? <Text as="div">{value}</Text> : <Text color="muted">—</Text>}
+      </Box>
     </Box>
-    <Box minWidth={0} justifyContent="end" textAlign="right">
-      {value ? (
-        <Text as="div" truncate>
+  </div>
+)
+
+const COPIED_DURATION_MS = 1500
+
+const COPY_ICON_CLASS =
+  'dark:text-polar-500 absolute top-1/2 right-full mr-1.5 size-3 -translate-y-1/2 text-gray-400'
+
+const CopyValue = ({
+  value,
+  children,
+}: {
+  value: string
+  children?: ReactNode
+}) => {
+  const [copied, setCopied] = useState(false)
+  const safeCopy = useSafeCopy(toast)
+
+  useEffect(() => {
+    if (!copied) return
+    const timeout = setTimeout(() => setCopied(false), COPIED_DURATION_MS)
+    return () => clearTimeout(timeout)
+  }, [copied])
+
+  const copy = async () => {
+    if (window.getSelection()?.toString()) return
+    await safeCopy(value)
+    setCopied(true)
+  }
+
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      className="group/copy relative inline-flex max-w-full min-w-0 cursor-pointer rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+      onClick={copy}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          copy()
+        }
+      }}
+    >
+      {copied ? (
+        <Check className={COPY_ICON_CLASS} aria-hidden />
+      ) : (
+        <Copy
+          className={twMerge(
+            COPY_ICON_CLASS,
+            'opacity-0 group-hover/row:opacity-100 group-focus-visible/copy:opacity-100',
+          )}
+          aria-hidden
+        />
+      )}
+      {children ?? (
+        <Text as="span" truncate title={value}>
           {value}
         </Text>
-      ) : (
-        <Text color="muted">—</Text>
       )}
-    </Box>
-  </Box>
-)
+      <span role="status" className="sr-only">
+        {copied && 'Copied'}
+      </span>
+    </span>
+  )
+}
+
+const copyable = (value: string | null | undefined) =>
+  value ? <CopyValue value={value} /> : null
 
 const getAddressLines = (address: schemas['Customer']['billing_address']) =>
   [
@@ -57,7 +122,7 @@ const getAddressLines = (address: schemas['Customer']['billing_address']) =>
   ].filter((line): line is string => !!line)
 
 const AddressValue = ({ lines }: { lines: string[] }) => (
-  <ClickToCopy value={lines.join('\n')}>
+  <CopyValue value={lines.join('\n')}>
     <Box as="span" display="flex" flexDirection="column" maxWidth="100%">
       {lines.map((line) => (
         <Text key={line} as="span" truncate>
@@ -65,7 +130,7 @@ const AddressValue = ({ lines }: { lines: string[] }) => (
         </Text>
       ))}
     </Box>
-  </ClickToCopy>
+  </CopyValue>
 )
 
 // Titled sections of hairline label/value rows, side by side from md, with long values
@@ -126,7 +191,7 @@ export const CustomerDetailsSection = ({
           value={
             customer.tax_id ? (
               <Box alignItems="center" justifyContent="end" columnGap="s">
-                <ClickToCopy>{customer.tax_id[0]}</ClickToCopy>
+                <CopyValue value={customer.tax_id[0]} />
                 <Status
                   color="gray"
                   size="small"

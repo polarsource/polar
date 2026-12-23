@@ -19,6 +19,7 @@ export const LIMIT = 10
 export const STATUS = { width: 168 }
 export const DATE = { width: 128 }
 export const END = { width: 152, align: 'end' as const }
+export const AMOUNT = { width: 104, align: 'end' as const }
 
 export const SectionTabs = <T extends string>({
   label,

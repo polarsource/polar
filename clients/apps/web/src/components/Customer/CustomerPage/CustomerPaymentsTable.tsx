@@ -1,91 +1,127 @@
 'use client'
 
+import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import PaymentMethod from '@/components/PaymentMethod/PaymentMethod'
 import PaymentStatus from '@/components/PaymentStatus/PaymentStatus'
-import { paymentDeclineReasonColumns } from '@/components/PaymentStatus/paymentDeclineReasonColumns'
+import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
+import {
+  AMOUNT,
+  DATE,
+  LIMIT,
+  SectionTable,
+  STATUS,
+} from '@/components/Shared/SectionTable'
 import { usePayments } from '@/hooks/queries/payments'
+import { getPaymentDeclineMessage } from '@/utils/payment'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Button, DataTable, Text } from '@polar-sh/orbit'
+import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
-import Link from 'next/link'
+import { CreditCard } from '@polar-sh/orbit/icons'
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 
 interface CustomerPaymentsTableProps {
   organization: schemas['Organization']
   customer: schemas['Customer']
 }
 
+const MethodCell = ({ payment }: { payment: schemas['Payment'] }) => {
+  const declineReason = getPaymentDeclineMessage(payment)
+  return (
+    <>
+      <Box flexShrink={0}>
+        <PaymentMethod payment={payment} />
+      </Box>
+      {declineReason && (
+        <Text color="muted" truncate title={declineReason}>
+          {declineReason}
+        </Text>
+      )}
+    </>
+  )
+}
+
 export const CustomerPaymentsTable = ({
   organization,
   customer,
 }: CustomerPaymentsTableProps) => {
-  const { data: payments, isLoading } = usePayments(customer.organization_id, {
+  const router = useRouter()
+  const [page, setPage] = useState(1)
+  const { data, isLoading, isError } = usePayments(customer.organization_id, {
     customer_id: customer.id,
-    limit: 10,
+    page,
+    limit: LIMIT,
     sorting: ['-created_at'],
   })
+  const rows = data?.items ?? []
 
   return (
-    <Box flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
-        Recent Payments
-      </Text>
-      <DataTable
-        data={payments?.items ?? []}
-        columns={[
-          {
-            header: 'Created At',
-            accessorKey: 'created_at',
-            cell: ({ row: { original } }) => (
-              <FormattedDateTime
-                dateStyle="medium"
-                resolution="time"
-                datetime={original.created_at}
-              />
-            ),
-          },
-          {
-            header: 'Amount',
-            accessorKey: 'amount',
-            cell: ({ row: { original } }) =>
-              formatCurrency('compact')(original.amount, original.currency),
-          },
-          {
-            header: 'Method',
-            accessorKey: 'method',
-            cell: ({ row: { original } }) => (
-              <PaymentMethod payment={original} />
-            ),
-          },
-          {
-            header: 'Status',
-            accessorKey: 'status',
-            cell: ({ row: { original } }) => (
-              <PaymentStatus payment={original} />
-            ),
-          },
-          ...paymentDeclineReasonColumns(payments?.items ?? []),
-          {
-            header: '',
-            accessorKey: 'action',
-            cell: ({ row: { original } }) =>
-              original.order_id ? (
-                <Box justifyContent="end">
-                  <Link
-                    href={`/dashboard/${organization.slug}/sales/${original.order_id}`}
-                  >
-                    <Button variant="secondary" size="sm">
-                      View Order
-                    </Button>
-                  </Link>
-                </Box>
-              ) : null,
-          },
-        ]}
-        isLoading={isLoading}
-        className="text-sm"
-      />
-    </Box>
+    <SectionTable
+      title="Payments"
+      rows={rows}
+      getRowId={(payment) => payment.id}
+      isLoading={isLoading}
+      onSelect={(id) => {
+        const orderId = rows.find((payment) => payment.id === id)?.order_id
+        if (orderId) {
+          router.push(`/dashboard/${organization.slug}/sales/${orderId}`)
+        }
+      }}
+      pagination={{
+        page,
+        totalPages: data?.pagination.max_page ?? page,
+        onPageChange: setPage,
+      }}
+      empty={
+        isError ? (
+          <CondensedTableEmpty
+            icon={CreditCard}
+            title="Payments failed to load"
+          />
+        ) : (
+          <CondensedTableEmpty
+            icon={CreditCard}
+            title="No payments yet"
+            description="Every attempt to charge this customer shows up here."
+          />
+        )
+      }
+      columns={[
+        {
+          id: 'method',
+          header: 'Method',
+          meta: { grow: 1, minWidth: 186, skeleton: [110, 90] },
+          cell: ({ row }) => <MethodCell payment={row.original} />,
+        },
+        {
+          id: 'status',
+          header: 'Status',
+          meta: { ...STATUS, width: 156, skeleton: [72] },
+          cell: ({ row }) => <PaymentStatus payment={row.original} />,
+        },
+        {
+          id: 'date',
+          header: 'Date',
+          meta: { ...DATE, skeleton: [88] },
+          cell: ({ row }) => (
+            <EventTimestamp
+              timestamp={row.original.created_at}
+              focusable={false}
+            />
+          ),
+        },
+        {
+          id: 'amount',
+          header: 'Amount',
+          meta: { ...AMOUNT, skeleton: [48] },
+          cell: ({ row: { original } }) => (
+            <Text tabularNums>
+              {formatCurrency('compact')(original.amount, original.currency)}
+            </Text>
+          ),
+        },
+      ]}
+    />
   )
 }

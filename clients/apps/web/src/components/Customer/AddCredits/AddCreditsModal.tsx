@@ -87,6 +87,11 @@ export const AddCreditsModal = ({
         external_id: externalId,
       })
 
+    // The option is our guess at the version the customer is on, made from
+    // their balances. Only the API knows for sure: when it rejects the guess it
+    // names the right version in the error message, and we retry on that one.
+    // Reading an ID out of a message is a hack; drop it once the API returns
+    // the customer's version up front.
     let { error } = await credit(option.meter.id)
     const customerVersion =
       error &&

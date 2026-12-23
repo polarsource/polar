@@ -3,6 +3,7 @@ from collections import namedtuple
 from collections.abc import Generator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from unittest.mock import ANY, AsyncMock, MagicMock, call
 
 import pytest
@@ -9628,6 +9629,61 @@ async def test_send_renewal_reminder_email_disabled_skips_charge_preview(
 
     enqueue_email_mock.assert_not_called()
     get_upcoming_charge_mock.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("amount", [0, -87000])
+@pytest.mark.parametrize(
+    ("template_name", "extra_context", "sent"),
+    [
+        ("subscription_renewal_reminder", {"renewal_date": "May 1, 2026"}, False),
+        (
+            "subscription_trial_conversion_reminder",
+            {"conversion_date": "May 1, 2026"},
+            False,
+        ),
+        (
+            "subscription_trial_payment_method_required",
+            {
+                "trial_end_date": "May 1, 2026",
+                "payment_method_required": True,
+                "billing_address_required": False,
+            },
+            True,
+        ),
+    ],
+)
+async def test_send_customer_email_without_positive_upcoming_charge(
+    amount: int,
+    template_name: Any,
+    extra_context: dict[str, Any],
+    sent: bool,
+    mocker: MockerFixture,
+    enqueue_email_mock: MagicMock,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    product: Product,
+    customer: Customer,
+) -> None:
+    subscription = await create_active_subscription(
+        save_fixture, product=product, customer=customer
+    )
+    mocker.patch.object(
+        subscription_service, "_get_upcoming_charge", return_value={"amount": amount}
+    )
+
+    await subscription_service._send_customer_email(
+        session,
+        subscription,
+        subject_template="Subject",
+        template_name=template_name,
+        extra_context=extra_context,
+        include_upcoming_charge=True,
+    )
+
+    assert enqueue_email_mock.called is sent
+    if sent:
+        assert enqueue_email_mock.call_args.args[0].props.upcoming_charge is None
 
 
 @pytest.mark.anyio

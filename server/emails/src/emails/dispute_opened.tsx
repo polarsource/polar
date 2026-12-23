@@ -57,7 +57,7 @@ export function DisputeOpened({
           <Text noMargin>
             It is below the amount you set for small disputes, so it is accepted
             for you on {formatDate(auto_accept_at)}. To handle it yourself,
-            counter it on the dispute page before then.
+            reply on the dispute page before then.
           </Text>
         </InfoBox>
       )}

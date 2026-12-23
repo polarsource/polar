@@ -15,8 +15,8 @@ type Props = schemas['DisputeStatusChangedProps']
 
 const COPY: Record<Props['update'], { headline: string; outcome: string }> = {
   under_review: {
-    headline: 'Your dispute is under review',
-    outcome: 'is now under review after evidence was submitted',
+    headline: 'Your evidence was submitted to the bank',
+    outcome: 'is now with the bank',
   },
   won: {
     headline: 'Your dispute was won',
@@ -60,7 +60,7 @@ export function DisputeStatusChanged({
       </Intro>
       {update === 'under_review' && (
         <Text>
-          See what happens next{' '}
+          We'll let you know when they've decided. See what happens next{' '}
           <EmailLink href={AFTER_YOU_RESPOND_DOCS_URL}>here</EmailLink>.
         </Text>
       )}

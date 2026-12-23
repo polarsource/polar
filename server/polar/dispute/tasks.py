@@ -243,11 +243,11 @@ async def send_response_reminder(
 
 
 _STATUS_UPDATE_SUBJECTS: dict[DisputeStatusUpdate, str] = {
-    "under_review": "is under review",
-    "won": "was won",
-    "lost": "was lost",
-    "accepted": "was accepted",
-    "accepted_automatically": "was accepted automatically",
+    "under_review": "Evidence submitted to the bank for a {amount} dispute",
+    "won": "A {amount} dispute was won",
+    "lost": "A {amount} dispute was lost",
+    "accepted": "A {amount} dispute was accepted",
+    "accepted_automatically": "A {amount} dispute was accepted automatically",
 }
 
 
@@ -278,7 +278,7 @@ async def notify_status_changed(
         session,
         organization,
         subject=(
-            f"A {amount} dispute {_STATUS_UPDATE_SUBJECTS[update]} · "
+            f"{_STATUS_UPDATE_SUBJECTS[update].format(amount=amount)} · "
             f"{organization.display_name}"
         ),
         build_email=lambda email: DisputeStatusChangedEmail(

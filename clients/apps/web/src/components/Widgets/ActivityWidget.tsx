@@ -4,6 +4,7 @@ import { resolveTimelineEntry } from '@/components/Timeline/renderers'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
 import { useEvents, useEventTypeStats } from '@/hooks/queries/events'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
+import { useHasPermission } from '@/hooks/permissions'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { addDays, startOfDay } from 'date-fns'
@@ -35,6 +36,10 @@ export const ActivityWidget = ({ className }: ActivityWidgetProps) => (
 
 const ActivityWidgetContent = ({ className }: ActivityWidgetProps) => {
   const organization = useDashboardOrganization()
+  const canViewDisputes = useHasPermission(
+    organization.id,
+    'organization:manage',
+  )
   const [today, setToday] = useState(() => startOfDay(new Date()))
   // Roll the count over at local midnight while the dashboard stays open.
   useEffect(() => {
@@ -108,7 +113,11 @@ const ActivityWidgetContent = ({ className }: ActivityWidgetProps) => {
           {rows.map(({ event, entry }) => (
             <ListRow
               key={event.id}
-              href={resolveTimelineEventHref(event, organization.slug)}
+              href={resolveTimelineEventHref(
+                event,
+                organization.slug,
+                canViewDisputes,
+              )}
               trailing={
                 <EventTimestamp
                   timestamp={event.timestamp}

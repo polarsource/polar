@@ -31,6 +31,8 @@ import { useForm, useWatch } from 'react-hook-form'
 import { AddCreditsSummary } from './AddCreditsSummary'
 import {
   formatCredits,
+  getCustomerVersion,
+  meterKey,
   parseCreditUnits,
   validateCreditUnits,
 } from './creditPreview'
@@ -54,10 +56,11 @@ export const AddCreditsModal = ({
   onClose: () => void
 }) => {
   const [externalId] = useState(() => crypto.randomUUID())
-  const { options, isLoading } = useMeterCreditOptions(
+  const [customerVersionId, setCustomerVersionId] = useState<string>()
+  const { options, versions, isLoading } = useMeterCreditOptions(
     organization.id,
     customer,
-    meterId,
+    customerVersionId,
   )
   const creditCustomerMeter = useCreditCustomerMeter()
   const form = useForm<AddCreditsForm>({
@@ -66,7 +69,10 @@ export const AddCreditsModal = ({
   })
 
   const values = useWatch({ control: form.control })
-  const option = options.find((o) => o.meter.id === values.meter_id)
+  const selected = versions.find((v) => v.meter.id === values.meter_id)
+  const option =
+    selected &&
+    options.find((o) => meterKey(o.meter) === meterKey(selected.meter))
   const units = parseCreditUnits(values.units ?? '')
   const customerLabel = customer.name || customer.email || 'this customer'
 
@@ -84,6 +90,19 @@ export const AddCreditsModal = ({
 
     if (error) {
       if (isValidationError(error.detail)) {
+        const customerVersion = getCustomerVersion(
+          error.detail,
+          versions,
+          option.meter.id,
+        )
+        if (customerVersion) {
+          setCustomerVersionId(customerVersion.meter.id)
+          form.setError('meter_id', {
+            message:
+              'This customer is on this version of the meter. Check the summary and add the credits again.',
+          })
+          return
+        }
         setValidationErrors(error.detail, form.setError)
         return
       }
@@ -130,7 +149,7 @@ export const AddCreditsModal = ({
               <FormItem>
                 <FormLabel>Meter</FormLabel>
                 <Select
-                  value={field.value}
+                  value={option?.meter.id ?? field.value}
                   onValueChange={field.onChange}
                   disabled={isLoading}
                 >

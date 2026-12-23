@@ -5,6 +5,8 @@ import {
   getMeterCreditOptions,
   formatCredits,
   getCreditPreview,
+  getCustomerVersion,
+  getMeterCreditVersions,
   MeterCreditOption,
   parseCreditUnits,
   validateCreditUnits,
@@ -17,6 +19,9 @@ const meter = (overrides: Partial<schemas['Meter']> = {}) =>
     unit: 'scalar',
     custom_label: null,
     custom_multiplier: null,
+    external_id: null,
+    is_current: true,
+    created_at: '2026-01-01',
     ...overrides,
   }) as schemas['Meter']
 
@@ -33,6 +38,7 @@ const option = (
 ): MeterCreditOption => ({
   meter: meter(),
   balance: 0,
+  credited: 0,
   unitPrice,
   productName: 'Pro',
   ...overrides,
@@ -106,8 +112,12 @@ describe('formatCredits', () => {
   })
 })
 
-describe('getMeterCreditOptions', () => {
-  const live = meter({ id: 'tokens_v2', name: 'AI tokens' })
+describe('getMeterCreditVersions', () => {
+  const live = meter({
+    id: 'tokens_v2',
+    name: 'AI tokens',
+    created_at: '2026-02-01',
+  })
   const billed = meter({ id: 'calls_v1', name: 'API calls' })
   const stale = meter({ id: 'exports_v1', name: 'Exports' })
   const selected = meter({ id: 'tokens_v1', name: 'AI tokens' })
@@ -124,18 +134,18 @@ describe('getMeterCreditOptions', () => {
     { meter_id: stale.id, meter: stale, balance: 0 },
   ] as schemas['CustomerMeter'][]
 
-  it('lists live meters, the versions current prices bill, and the selected meter', () => {
-    const options = getMeterCreditOptions(
+  it('lists live meters, the versions current prices bill, and the versions the customer has', () => {
+    const options = getMeterCreditVersions(
       [live],
       [subscription],
       customerMeters,
-      selected.id,
     )
 
     expect(options.map((o) => o.meter.id)).toEqual([
       'tokens_v2',
       'tokens_v1',
       'calls_v1',
+      'exports_v1',
     ])
     expect(options[1]).toMatchObject({ balance: -60, productName: null })
     expect(options[2]).toMatchObject({
@@ -146,6 +156,69 @@ describe('getMeterCreditOptions', () => {
 
   it('leaves out archived meters', () => {
     const archived = meter({ archived_at: '2026-01-01' })
-    expect(getMeterCreditOptions([archived], [], [])).toEqual([])
+    expect(getMeterCreditVersions([archived], [], [])).toEqual([])
+  })
+})
+
+describe('getMeterCreditOptions', () => {
+  const version = (
+    id: string,
+    is_current: boolean,
+    overrides: Partial<MeterCreditOption> = {},
+  ) =>
+    option({
+      meter: meter({ id, is_current, external_id: id.split('_')[0] }),
+      unitPrice: null,
+      ...overrides,
+    })
+  const versions = [
+    version('tokens_v2', true),
+    version('tokens_v1', false, { credited: 500 }),
+    version('calls_v2', true),
+    version('calls_v1', false, { unitPrice }),
+    version('exports_v2', true),
+    version('exports_v1', false),
+  ]
+
+  it('keeps the version the customer is on for each meter', () => {
+    expect(getMeterCreditOptions(versions).map((o) => o.meter.id)).toEqual([
+      'tokens_v1',
+      'calls_v1',
+      'exports_v2',
+    ])
+  })
+
+  it('takes the version the API named', () => {
+    expect(
+      getMeterCreditOptions(versions, 'tokens_v2').map((o) => o.meter.id),
+    ).toEqual(['tokens_v2', 'calls_v1', 'exports_v2'])
+  })
+})
+
+describe('getCustomerVersion', () => {
+  const live = option({ meter: meter({ id: 'tokens_v2' }) })
+  const previous = option({ meter: meter({ id: 'tokens_v1' }) })
+  const error = (loc: string, msg: string) =>
+    ({
+      loc: ['body', loc],
+      msg,
+      type: 'value_error',
+    }) as schemas['ValidationError']
+
+  it('finds the version the API says the customer is on', () => {
+    const errors = [error('meter_id', 'Credit meter tokens_v1 instead.')]
+    expect(getCustomerVersion(errors, [live, previous], live.meter.id)).toBe(
+      previous,
+    )
+  })
+
+  it('ignores other validation errors', () => {
+    const errors = [
+      error('meter_id', 'Meter not found'),
+      error('units', 'Not tokens_v1'),
+    ]
+    expect(
+      getCustomerVersion(errors, [live, previous], live.meter.id),
+    ).toBeUndefined()
   })
 })

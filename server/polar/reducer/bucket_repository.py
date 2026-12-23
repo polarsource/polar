@@ -1719,31 +1719,19 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             cold_clauses.append(_is_any_customer(identities))
 
         base_cold_cols = (
-            ReducerBucket.bucket_start.label("bucket_start"),
-            ReducerBucket.customer_id.label("customer_id"),
-            ReducerBucket.external_customer_id.label("external_customer_id"),
-        )
-        base_hot_spec: tuple[tuple[str, Any], ...] = (
-            ("bucket_start", TIMESTAMP(timezone=True)),
-            ("customer_id", Uuid),
-            ("external_customer_id", String),
+            ReducerBucket.bucket_start,
+            ReducerBucket.customer_id,
+            ReducerBucket.external_customer_id,
         )
 
         match mode:
             case AggregationMode.numeric:
                 cold_cols: tuple[Any, ...] = (
                     *base_cold_cols,
-                    ReducerBucket.count.label("count"),
-                    ReducerBucket.sum.label("sum"),
-                    ReducerBucket.min.label("min"),
-                    ReducerBucket.max.label("max"),
-                )
-                hot_spec: tuple[tuple[str, Any], ...] = (
-                    *base_hot_spec,
-                    ("count", BigInteger),
-                    ("sum", Numeric),
-                    ("min", Numeric),
-                    ("max", Numeric),
+                    ReducerBucket.count,
+                    ReducerBucket.sum,
+                    ReducerBucket.min,
+                    ReducerBucket.max,
                 )
                 hot_rows: list[tuple[Any, ...]] = [
                     (
@@ -1760,11 +1748,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
             case AggregationMode.unique:
                 cold_cols = (
                     *base_cold_cols,
-                    ReducerBucket.hashes.label("hashes"),
-                )
-                hot_spec = (
-                    *base_hot_spec,
-                    ("hashes", ARRAY(Uuid)),
+                    ReducerBucket.hashes,
                 )
                 hot_rows = [
                     (bucket_start, cid, ext_id, list(summary.unique_hashes))
@@ -1782,12 +1766,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 cold_cols = (
                     *base_cold_cols,
                     last_value,
-                    ReducerBucket.last_at.label("last_at"),
-                )
-                hot_spec = (
-                    *base_hot_spec,
-                    ("last", Numeric),
-                    ("last_at", TIMESTAMP(timezone=True)),
+                    ReducerBucket.last_at,
                 )
                 hot_rows = [
                     (
@@ -1807,6 +1786,7 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
         if not hot_rows:
             return cold_select.cte("buckets")
 
+        hot_spec = [(col.name, col.type) for col in cold_cols]
         hot_values = values(
             *(column(name, col_type) for name, col_type in hot_spec),
             name="hot_buckets",
@@ -1933,22 +1913,16 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
 def _numeric_quantity_column(
     aggregation: CountAggregation | PropertyAggregation, buckets: CTE
 ) -> ColumnElement[Any]:
-    match aggregation:
-        case CountAggregation():
+    match aggregation.func:
+        case AggregationFunction.cnt:
             return func.sum(buckets.c.count)
-        case PropertyAggregation():
-            match aggregation.func:
-                case AggregationFunction.sum:
-                    return func.sum(buckets.c.sum)
-                case AggregationFunction.min:
-                    return func.min(buckets.c.min)
-                case AggregationFunction.max:
-                    return func.max(buckets.c.max)
-                case AggregationFunction.avg:
-                    return func.sum(buckets.c.sum) / func.nullif(
-                        func.sum(buckets.c.count), 0
-                    )
-                case _:
-                    assert_never(aggregation.func)
+        case AggregationFunction.sum:
+            return func.sum(buckets.c.sum)
+        case AggregationFunction.min:
+            return func.min(buckets.c.min)
+        case AggregationFunction.max:
+            return func.max(buckets.c.max)
+        case AggregationFunction.avg:
+            return func.sum(buckets.c.sum) / func.nullif(func.sum(buckets.c.count), 0)
         case _:
-            assert_never(aggregation)
+            assert_never(aggregation.func)

@@ -172,6 +172,20 @@ async def add_to_buckets(
             )
 
 
+async def get_bucket_totals(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    func: AggregationFunction,
+    bucket_starts: Sequence[datetime],
+    identities: Sequence[tuple[uuid.UUID | None, str | None]],
+) -> list[UsageSummary]:
+    """Usage summary of each of the identities' buckets."""
+    [totals] = await get_many_bucket_totals(
+        redis, [(reducer_id, func, bucket_starts, identities)]
+    )
+    return totals
+
+
 async def _fetch_many_bucket_totals(
     redis: Redis,
     requests: Sequence[
@@ -216,20 +230,6 @@ async def _fetch_many_bucket_totals(
         ]
         for _, func, bucket_starts, identities in requests
     ]
-
-
-async def get_bucket_totals(
-    redis: Redis,
-    reducer_id: uuid.UUID,
-    func: AggregationFunction,
-    bucket_starts: Sequence[datetime],
-    identities: Sequence[tuple[uuid.UUID | None, str | None]],
-) -> list[UsageSummary]:
-    """Usage summary of each of the identities' buckets."""
-    [totals] = await get_many_bucket_totals(
-        redis, [(reducer_id, func, bucket_starts, identities)]
-    )
-    return totals
 
 
 async def get_existing_bucket_totals(

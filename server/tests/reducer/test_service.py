@@ -3988,14 +3988,7 @@ class TestGetMeterQuantities:
             save_fixture, organization=customer.organization, meters=[meter]
         )
 
-        hash_a = hash_unique_value("a")
-        hash_b = hash_unique_value("b")
-        hash_c = hash_unique_value("c")
-        hash_d = hash_unique_value("d")
-        assert hash_a is not None
-        assert hash_b is not None
-        assert hash_c is not None
-        assert hash_d is not None
+        hash_a, hash_b, hash_c, hash_d = (uuid.uuid4() for _ in range(4))
 
         day1 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
         day2 = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
@@ -4207,10 +4200,7 @@ class TestGetMeterQuantities:
             meters=[meter],
         )
 
-        hash_a = hash_unique_value("a")
-        hash_b = hash_unique_value("b")
-        assert hash_a is not None
-        assert hash_b is not None
+        hash_a, hash_b = uuid.uuid4(), uuid.uuid4()
         day1 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
         day2 = datetime(2026, 1, 2, 10, 0, tzinfo=UTC)
 
@@ -4397,12 +4387,7 @@ class TestGetMeterQuantities:
             save_fixture, organization=customer.organization, meters=[meter]
         )
 
-        hash_a = hash_unique_value("a")
-        hash_b = hash_unique_value("b")
-        hash_c = hash_unique_value("c")
-        assert hash_a is not None
-        assert hash_b is not None
-        assert hash_c is not None
+        hash_a, hash_b, hash_c = (uuid.uuid4() for _ in range(3))
 
         current_start = get_reducer_bucket_start(utc_now())
         cold_start = current_start - timedelta(days=1)

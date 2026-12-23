@@ -681,7 +681,7 @@ class CheckoutService:
         )
 
         if checkout.customer is not None:
-            checkout.authorized_customer_id = checkout.customer.id
+            checkout.authorized_customer = checkout.customer
             prefill_attributes: tuple[str, ...] = (
                 "email",
                 "billing_name",
@@ -3643,7 +3643,7 @@ class CheckoutService:
                 await member_service.create_owner_member(
                     session, customer, checkout.organization
                 )
-                checkout.authorized_customer_id = customer.id
+                checkout.authorized_customer = customer
                 yield customer
         else:
             customer = await repository.update(customer, flush=True)

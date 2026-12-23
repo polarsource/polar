@@ -789,8 +789,21 @@ class TestProcessStalePaymentLock:
 
         create_payment_intent.assert_not_called()
 
-    async def test_releases_payment_lock(
+    @pytest.mark.parametrize(
+        ("intent_status", "same_order", "keeps_lock"),
+        [
+            ("processing", True, True),
+            ("succeeded", True, True),
+            ("canceled", True, False),
+            ("processing", False, False),
+        ],
+    )
+    async def test_payment_intent(
         self,
+        intent_status: str,
+        same_order: bool,
+        keeps_lock: bool,
+        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         product: Product,
@@ -806,13 +819,39 @@ class TestProcessStalePaymentLock:
             - settings.PAYMENT_LOCK_STALE_THRESHOLD
             - timedelta(minutes=1),
         )
+        list_payment_intents = mocker.patch(
+            "stripe.PaymentIntent.list_async",
+            return_value=stripe_lib.ListObject.construct_from(
+                {
+                    "object": "list",
+                    "url": "/v1/payment_intents",
+                    "has_more": False,
+                    "data": [
+                        {
+                            "id": "pi_123",
+                            "object": "payment_intent",
+                            "status": intent_status,
+                            "metadata": {
+                                "order_id": str(
+                                    order.id if same_order else uuid.uuid4()
+                                )
+                            },
+                        }
+                    ],
+                },
+                None,
+            ),
+        )
 
         await process_stale_payment_lock(order.id)
 
-        repository = OrderRepository.from_session(session)
-        updated_order = await repository.get_by_id(order.id)
+        list_payment_intents.assert_called_once_with(
+            customer=customer.stripe_customer_id, limit=100
+        )
+        updated_order = await OrderRepository.from_session(session).get_by_id(order.id)
         assert updated_order is not None
-        assert updated_order.payment_lock_acquired_at is None
+        assert updated_order.status == OrderStatus.pending
+        assert (updated_order.payment_lock_acquired_at is not None) is keeps_lock
 
 
 @pytest.mark.anyio

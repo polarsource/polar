@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from polar.config import settings
 from polar.exceptions import PolarTaskError
+from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import Order, Product
@@ -525,6 +526,19 @@ async def process_stale_payment_lock(
 
     if await payment_repository.has_pending_sepa_debit_for_order(order.id):
         log.info("SEPA debit still pending, keeping payment lock", order_id=order.id)
+        return
+
+    stripe_customer_id = order.customer.stripe_customer_id
+    if (
+        stripe_customer_id is not None
+        and await stripe_service.has_outstanding_payment_intent_for_order(
+            stripe_customer_id, order.id
+        )
+    ):
+        log.info(
+            "Payment intent still outstanding, keeping payment lock",
+            order_id=order.id,
+        )
         return
 
     log.warning(

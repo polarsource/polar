@@ -404,6 +404,21 @@ class StripeService:
     async def get_payment_intent(self, id: str) -> stripe_lib.PaymentIntent:
         return await stripe_lib.PaymentIntent.retrieve_async(id)
 
+    async def has_outstanding_payment_intent_for_order(
+        self, customer: str, order_id: uuid.UUID
+    ) -> bool:
+        payment_intents = await stripe_lib.PaymentIntent.list_async(
+            customer=customer, limit=100
+        )
+        async for payment_intent in payment_intents.auto_paging_iter():
+            if (
+                payment_intent.status in {"processing", "succeeded"}
+                and payment_intent.metadata is not None
+                and getattr(payment_intent.metadata, "order_id", None) == str(order_id)
+            ):
+                return True
+        return False
+
     async def cancel_payment_intent(self, id: str) -> stripe_lib.PaymentIntent:
         log.info("stripe.payment_intent.cancel", payment_intent_id=id)
         return await stripe_lib.PaymentIntent.cancel_async(id)

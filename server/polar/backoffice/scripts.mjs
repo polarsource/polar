@@ -154,43 +154,60 @@ let commandPaletteSearch;
 const updateCommandPalette = (palette) => {
   const query = palette.querySelector("header input").value.trim();
   const menu = palette.querySelector("[role=menu]");
-  const results = palette.querySelector("[data-results-url]");
-  if (results.dataset.query !== query) {
-    results.dataset.query = query;
-    results.replaceChildren();
+  if (menu.dataset.query !== query) {
+    menu.dataset.query = query;
+    const groups = [...menu.querySelectorAll("[data-results-url]")];
     clearTimeout(commandPaletteSearch);
-    htmx.trigger(results, "htmx:abort");
+    for (const group of groups) {
+      group.replaceChildren();
+      htmx.trigger(group, "htmx:abort");
+    }
     const searching = query.length >= 3;
     menu.dataset.empty = searching ? "Searching…" : "Nothing found";
     if (searching) {
-      const url = `${results.dataset.resultsUrl}?q=${encodeURIComponent(query)}`;
-      commandPaletteSearch = setTimeout(
-        () =>
-          htmx
-            .ajax("GET", url, {
-              source: results,
-              target: results,
-              swap: "innerHTML",
-            })
-            .finally(() => {
-              if (results.dataset.query === query) {
-                menu.dataset.empty = "Nothing found";
-                refreshCommandPalette(palette);
-              }
-            }),
-        250,
-      );
+      commandPaletteSearch = setTimeout(async () => {
+        await Promise.allSettled(
+          groups.map((group) => searchCommandPaletteGroup(palette, group, query)),
+        );
+        if (menu.dataset.query === query) {
+          menu.dataset.empty = "Nothing found";
+        }
+      }, 250);
     }
   }
   refreshCommandPalette(palette);
 };
 
-const refreshCommandPalette = (palette) => {
+const searchCommandPaletteGroup = async (palette, group, query) => {
+  await htmx.ajax(
+    "GET",
+    `${group.dataset.resultsUrl}?q=${encodeURIComponent(query)}`,
+    { source: group, target: group, swap: "innerHTML" },
+  );
+  if (
+    group.closest("[role=menu]").dataset.query === query &&
+    group.childElementCount > 0
+  ) {
+    refreshCommandPalette(palette, { keepSelection: true });
+  }
+};
+
+const refreshCommandPalette = (palette, { keepSelection = false } = {}) => {
+  const selected = palette.querySelector("[role=menuitem].active");
+  // Basecoat marks visible items with aria-hidden="false"; new ones lack it.
+  const movedSelection =
+    keepSelection &&
+    selected !== palette.querySelector('[role=menuitem][aria-hidden="false"]');
   palette.querySelectorAll("[role=menuitem]").forEach((item, index) => {
     item.id = `command-palette-item-${index}`;
     item.classList.remove("active");
   });
   palette.querySelector(".command").refresh?.();
+  if (movedSelection && selected) {
+    // Basecoat always selects the first item and only exposes selection by hover.
+    selected.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    selected.scrollIntoView({ block: "nearest" });
+  }
 };
 
 const toggleCommandPalette = () => {

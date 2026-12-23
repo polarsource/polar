@@ -5,6 +5,7 @@ import httpx2
 import pytest
 
 from polar.backoffice.app import app as backoffice_app
+from polar.backoffice.components._command_palette import CommandPaletteSearchKind
 from polar.backoffice.dependencies import get_admin
 from polar.models import BackofficeUserSession, Organization, Product, User
 from polar.models.organization import OrganizationStatus
@@ -34,6 +35,14 @@ async def backoffice_client(
         backoffice_app.dependency_overrides.pop(get_admin, None)
 
 
+async def _search(
+    client: httpx2.AsyncClient, kind: CommandPaletteSearchKind, query: str
+) -> str:
+    response = await client.get(f"/command-palette/search/{kind}", params={"q": query})
+    assert response.status_code == 200
+    return response.text
+
+
 @pytest.mark.anyio
 class TestSearch:
     async def test_id_finds_the_record_it_belongs_to(
@@ -46,18 +55,15 @@ class TestSearch:
         organization.status = OrganizationStatus.BLOCKED
         await save_fixture(organization)
 
-        response = await backoffice_client.get(
-            "/command-palette/search", params={"q": str(organization.id)}
-        )
-        assert f'href="http://test/organizations/{organization.id}"' in response.text
-        assert response.text.count("menuitem") == 1
+        kind = CommandPaletteSearchKind.record
+        html = await _search(backoffice_client, kind, str(organization.id))
+        assert f'href="http://test/organizations/{organization.id}"' in html
+        assert html.count("menuitem") == 1
 
-        response = await backoffice_client.get(
-            "/command-palette/search", params={"q": str(user.id)}
-        )
-        assert f'href="http://test/users/{user.id}"' in response.text
+        html = await _search(backoffice_client, kind, str(user.id))
+        assert f'href="http://test/users/{user.id}"' in html
 
-    async def test_text_finds_organizations_users_customers_and_orders(
+    async def test_text_finds_only_the_requested_kind(
         self,
         save_fixture: SaveFixture,
         backoffice_client: httpx2.AsyncClient,
@@ -70,22 +76,19 @@ class TestSearch:
         )
         order = await create_order(save_fixture, product=product, customer=customer)
 
-        response = await backoffice_client.get(
-            "/command-palette/search", params={"q": "SEBBE"}
-        )
-        assert f"/customers/{customer.id}" in response.text
-        assert f"/orders/{order.id}" in response.text
-        assert "/users/" not in response.text
-
-        response = await backoffice_client.get(
-            "/command-palette/search", params={"q": user.email[:6]}
-        )
-        assert f"/users/{user.id}" in response.text
-
-        response = await backoffice_client.get(
-            "/command-palette/search", params={"q": organization.slug}
-        )
-        assert f"/organizations/{organization.id}" in response.text
+        expected = {
+            CommandPaletteSearchKind.organizations: (
+                str(organization.slug),
+                f"/organizations/{organization.id}",
+            ),
+            CommandPaletteSearchKind.users: (user.email[:6], f"/users/{user.id}"),
+            CommandPaletteSearchKind.customers: ("SEBBE", f"/customers/{customer.id}"),
+            CommandPaletteSearchKind.orders: ("SEBBE", f"/orders/{order.id}"),
+        }
+        for kind, (query, link) in expected.items():
+            html = await _search(backoffice_client, kind, query)
+            assert link in html, kind
+            assert html.count('role="heading"') == 1, kind
 
     async def test_finds_payout_accounts_by_id_stripe_id_and_email(
         self,
@@ -102,24 +105,24 @@ class TestSearch:
         link = f'href="http://test/payout-accounts/{payout_account.id}"'
 
         for query in (str(payout_account.id), "acct_1abcdef", "payouts@acme"):
-            response = await backoffice_client.get(
-                "/command-palette/search", params={"q": query}
+            kind = (
+                CommandPaletteSearchKind.record
+                if query == str(payout_account.id)
+                else CommandPaletteSearchKind.payout_accounts
             )
-            assert link in response.text, query
-            assert organization.display_name in response.text, query
-            assert ">Ready<" in response.text, query
+            html = await _search(backoffice_client, kind, query)
+            assert link in html, query
+            assert organization.display_name in html, query
+            assert ">Ready<" in html, query
 
         payout_account.is_payouts_enabled = False
         await save_fixture(payout_account)
-        response = await backoffice_client.get(
-            "/command-palette/search", params={"q": "acct_1abcdef"}
+        html = await _search(
+            backoffice_client, CommandPaletteSearchKind.payout_accounts, "acct_1abcdef"
         )
-        assert ">Under review<" in response.text
+        assert ">Under review<" in html
 
     async def test_no_match(self, backoffice_client: httpx2.AsyncClient) -> None:
-        for query in (str(uuid.uuid4()), "zz", "nothing-is-called-this"):
-            response = await backoffice_client.get(
-                "/command-palette/search", params={"q": query}
-            )
-            assert response.status_code == 200
-            assert "menuitem" not in response.text
+        for kind in CommandPaletteSearchKind:
+            for query in (str(uuid.uuid4()), "zz", "nothing-is-called-this"):
+                assert "menuitem" not in await _search(backoffice_client, kind, query)

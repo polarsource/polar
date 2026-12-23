@@ -103,7 +103,7 @@ class TestCatalogVersioning:
 
         response = await client.patch(
             f"/v1/custom-fields/{custom_field.id}",
-            json={"type": "text", "name": "Company"},
+            json={"type": "text", "slug": "employer"},
         )
 
         assert response.status_code == 409

@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import Integer, NotNullable, Numeric, cast, func, select, update
+from sqlalchemy import BigInteger, NotNullable, Numeric, cast, func, select, update
 from sqlalchemy.orm import joinedload, selectinload
 
 from polar.kit.repository.base import (
@@ -261,7 +261,7 @@ class OrganizationReviewRepository(
                             0,
                         )
                     ),
-                    Integer,
+                    BigInteger,
                 ),
             )
             .join(Payment, Payment.id == Dispute.payment_id)

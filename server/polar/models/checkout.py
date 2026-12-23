@@ -298,6 +298,7 @@ class Checkout(
     def customer(cls) -> Mapped[Customer | None]:
         return relationship(Customer, lazy="raise")
 
+    authorized_customer_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     is_business_customer: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )

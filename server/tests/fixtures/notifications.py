@@ -1,6 +1,7 @@
 import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from typing import Any
+from itertools import product
+from typing import Any, cast
 from unittest.mock import ANY
 
 import pytest
@@ -8,13 +9,42 @@ from pytest_mock import MockerFixture
 
 from polar.config import settings
 from polar.models import Organization, User, UserOrganization
-from polar.models.user_organization import OrganizationRole
+from polar.models.user_organization import (
+    OrganizationNotificationSettings,
+    OrganizationRole,
+)
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
     notifications_dispatched,
 )
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
+
+OPTIONAL_SETTINGS = ("new_trial", "subscription_cancellation", "exclude_free_products")
+
+EVERY_LEGACY_SETTINGS = [
+    cast(
+        OrganizationNotificationSettings,
+        {
+            "new_order": new_order,
+            "new_subscription": new_subscription,
+            "subscription_renewal": subscription_renewal,
+            "chargeback_prevention": chargeback_prevention,
+            **{
+                key: value
+                for key, value in zip(OPTIONAL_SETTINGS, optional)
+                if value is not None
+            },
+        },
+    )
+    for (
+        new_order,
+        new_subscription,
+        subscription_renewal,
+        chargeback_prevention,
+    ) in product([True, False], repeat=4)
+    for optional in product([None, True, False], repeat=3)
+]
 
 type DeliverEmails = Callable[[], Awaitable[list[Mapping[str, Any]]]]
 

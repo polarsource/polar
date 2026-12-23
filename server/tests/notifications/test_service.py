@@ -1,4 +1,5 @@
 from dataclasses import replace
+from itertools import product
 from typing import cast
 from unittest.mock import call
 from uuid import uuid4
@@ -27,12 +28,21 @@ from polar.notifications.notification import (
     NotificationChannel,
     NotificationType,
 )
-from polar.notifications.service import PartialNotification, effective_channels
+from polar.notifications.service import (
+    PartialNotification,
+    effective_channels,
+    preferences_from_legacy,
+)
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import EVERY_LEGACY_SETTINGS
 from tests.fixtures.random_objects import create_user
 from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
+
+NEWER_TYPES = [
+    type for type, definition in NOTIFICATIONS.items() if not definition.legacy
+]
 
 
 def _new_order_notif() -> PartialNotification:
@@ -608,6 +618,70 @@ class TestEffectiveChannelsWithPreferences:
         )
 
         assert channels == expected
+
+
+class TestPreferencesFromLegacy:
+    @pytest.mark.parametrize("is_free_product", [False, True])
+    @pytest.mark.parametrize("type", NotificationType)
+    def test_delivers_what_the_legacy_settings_deliver(
+        self, type: NotificationType, is_free_product: bool
+    ) -> None:
+        for settings in EVERY_LEGACY_SETTINGS:
+            legacy = UserOrganization(notification_settings=settings)
+            converted = UserOrganization(
+                notification_preferences=preferences_from_legacy(settings)
+            )
+
+            assert effective_channels(
+                converted, NOTIFICATIONS[type], is_free_product=is_free_product
+            ) == effective_channels(
+                legacy, NOTIFICATIONS[type], is_free_product=is_free_product
+            ), settings
+
+    @pytest.mark.parametrize("type", NEWER_TYPES)
+    def test_newer_type_sends_no_push(self, type: NotificationType) -> None:
+        for settings in EVERY_LEGACY_SETTINGS:
+            converted = UserOrganization(
+                notification_preferences=preferences_from_legacy(settings)
+            )
+
+            channels = effective_channels(
+                converted, NOTIFICATIONS[type], is_free_product=False
+            )
+
+            assert NotificationChannel.push not in channels, settings
+
+    def test_writes_the_entries_that_differ_from_the_defaults(self) -> None:
+        preferences = preferences_from_legacy(
+            {
+                "new_order": False,
+                "new_subscription": False,
+                "chargeback_prevention": False,
+                "subscription_renewal": True,
+                "subscription_cancellation": True,
+                "exclude_free_products": True,
+            }
+        )
+
+        assert preferences == {
+            "types": {
+                NotificationType.maintainer_new_product_sale: [],
+                NotificationType.maintainer_new_paid_subscription: [],
+                NotificationType.maintainer_new_trial: [],
+                NotificationType.maintainer_subscription_renewal: [
+                    "email",
+                    "inbox",
+                    "push",
+                ],
+                NotificationType.maintainer_subscription_cancellation: [
+                    "email",
+                    "inbox",
+                    "push",
+                ],
+                NotificationType.chargeback_prevention_refund: [],
+            },
+            "exclude_free_products": True,
+        }
 
 
 @pytest.mark.parametrize("type", NotificationType)

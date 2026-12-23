@@ -1,8 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
-from itertools import product
-from typing import Any, cast
+from typing import Any
 from unittest.mock import MagicMock, call
 from uuid import UUID
 
@@ -24,7 +23,6 @@ from polar.models import (
     UserOrganization,
 )
 from polar.models.user_organization import (
-    OrganizationNotificationSettings,
     OrganizationRole,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
@@ -39,6 +37,7 @@ from polar.notifications.tasks.prune import notifications_prune
 from polar.notifications.tasks.push import notifications_push
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import EVERY_LEGACY_SETTINGS
 from tests.fixtures.random_objects import create_user
 from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
 
@@ -56,27 +55,8 @@ def enqueued_jobs(enqueue_job_mock: MagicMock, actor: str) -> list[Mapping[str, 
     ]
 
 
-OPTIONAL_SETTINGS = ("new_trial", "subscription_cancellation", "exclude_free_products")
-
 LEGACY_SETTINGS = [
-    cast(
-        OrganizationNotificationSettings,
-        {
-            "new_order": new_order,
-            "new_subscription": new_subscription,
-            "subscription_renewal": subscription_renewal,
-            "chargeback_prevention": True,
-            **{
-                key: value
-                for key, value in zip(OPTIONAL_SETTINGS, optional)
-                if value is not None
-            },
-        },
-    )
-    for new_order, new_subscription, subscription_renewal in product(
-        [True, False], repeat=3
-    )
-    for optional in product([None, True, False], repeat=3)
+    settings for settings in EVERY_LEGACY_SETTINGS if settings["chargeback_prevention"]
 ]
 
 

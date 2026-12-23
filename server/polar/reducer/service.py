@@ -846,6 +846,15 @@ class ReducerService:
         identities: Sequence[CustomerIdentity] | None = None,
         customer_aggregation_function: SQLAggregationFunction | None = None,
     ) -> tuple[list[tuple[datetime, Decimal]], Decimal]:
+        """Time-bucketed quantities and overall total for the meter.
+
+        `identities=None` aggregates across all customers from cold Postgres buckets
+        only (Redis hot buckets are keyed per customer identity). Non-empty
+        `identities` merges the two trailing hot slots; an empty sequence returns
+        zero quantities.
+        """
+        if identities is not None:
+            identities = list(dict.fromkeys(identities))
         reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
             meter_id, ReducerKind.usage
         )

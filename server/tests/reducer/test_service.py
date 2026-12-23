@@ -4358,6 +4358,19 @@ class TestGetMeterQuantities:
         assert [float(q) for _, q in filtered_rows] == [10.0, 60.0]
         assert float(filtered_total) == 30.0
 
+        duplicate_rows, duplicate_total = await reducer_service.get_meter_quantities(
+            session,
+            redis,
+            meter.id,
+            start_timestamp=cold_start,
+            end_timestamp=current_start,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            identities=get_customer_identities(customer) * 2,
+        )
+        assert duplicate_rows == filtered_rows
+        assert duplicate_total == filtered_total
+
         unfiltered_rows, unfiltered_total = await reducer_service.get_meter_quantities(
             session,
             redis,

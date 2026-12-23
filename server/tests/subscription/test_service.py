@@ -30,6 +30,7 @@ from polar.enums import (
     SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
     TaxBehavior,
+    TaxBehaviorOption,
     TaxProcessor,
 )
 from polar.event.repository import EventRepository
@@ -9599,6 +9600,104 @@ async def test_send_renewal_reminder_email_upcoming_charge_with_pending_update(
         email.props.upcoming_charge.recurring_interval
         == SubscriptionRecurringInterval.year
     )
+
+
+@pytest.mark.anyio
+async def test_send_renewal_reminder_email_disabled_skips_charge_preview(
+    mocker: MockerFixture,
+    enqueue_email_mock: MagicMock,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    organization: Organization,
+    product: Product,
+    customer: Customer,
+) -> None:
+    organization.customer_email_settings = {
+        **organization.customer_email_settings,
+        "subscription_renewal_reminder": False,
+    }
+    await save_fixture(organization)
+    subscription = await create_active_subscription(
+        save_fixture, product=product, customer=customer
+    )
+    get_upcoming_charge_mock = mocker.patch.object(
+        subscription_service, "_get_upcoming_charge"
+    )
+
+    await subscription_service.send_renewal_reminder_email(session, subscription)
+
+    enqueue_email_mock.assert_not_called()
+    get_upcoming_charge_mock.assert_not_called()
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("tax_mock")
+async def test_send_renewal_reminder_email_upcoming_charge_with_skipped_pending_update(
+    enqueue_email_mock: MagicMock,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    organization: Organization,
+    product: Product,
+    customer: Customer,
+) -> None:
+    subscription = await create_active_subscription(
+        save_fixture, product=product, customer=customer
+    )
+    next_product = await create_product(
+        save_fixture,
+        organization=organization,
+        recurring_interval=SubscriptionRecurringInterval.year,
+        prices=[(10000, "usd")],
+    )
+    subscription_update, _ = generate_subscription_update(
+        subscription,
+        SubscriptionProrationBehavior.next_period,
+        product=next_product,
+    )
+    await save_fixture(subscription_update)
+    subscription.pending_update = subscription_update
+    await save_fixture(subscription)
+    for price in next_product.prices:
+        price.is_archived = True
+        await save_fixture(price)
+    session.expire(next_product, ["prices"])
+    amount = subscription.amount
+
+    await subscription_service.send_renewal_reminder_email(session, subscription)
+
+    enqueue_email_mock.assert_called_once()
+    email = enqueue_email_mock.call_args[0][0]
+    assert isinstance(email, SubscriptionRenewalReminderEmail)
+    assert email.props.upcoming_charge is not None
+    assert email.props.upcoming_charge.amount == amount
+    assert (
+        email.props.upcoming_charge.recurring_interval
+        == SubscriptionRecurringInterval.month
+    )
+
+
+@pytest.mark.anyio
+async def test_send_renewal_reminder_email_upcoming_charge_organization_tax_behavior(
+    enqueue_email_mock: MagicMock,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    organization: Organization,
+    product: Product,
+    customer: Customer,
+) -> None:
+    organization.default_tax_behavior = TaxBehaviorOption.exclusive
+    await save_fixture(organization)
+    subscription = await create_active_subscription(
+        save_fixture, product=product, customer=customer, tax_behavior=None
+    )
+
+    await subscription_service.send_renewal_reminder_email(session, subscription)
+
+    enqueue_email_mock.assert_called_once()
+    email = enqueue_email_mock.call_args[0][0]
+    assert isinstance(email, SubscriptionRenewalReminderEmail)
+    assert email.props.upcoming_charge is not None
+    assert email.props.upcoming_charge.tax_behavior == TaxBehavior.exclusive
 
 
 @pytest.mark.anyio

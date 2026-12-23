@@ -66,7 +66,7 @@ export const formatUpcomingCharge = (
   const tax =
     upcomingCharge.tax_amount > 0
       ? ' including tax'
-      : subscription.tax_behavior === 'exclusive'
+      : upcomingCharge.tax_behavior === 'exclusive'
         ? ' plus applicable taxes'
         : ''
   const usage = upcomingCharge.includes_usage

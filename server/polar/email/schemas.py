@@ -363,6 +363,7 @@ class PaymentMethodExpirationReminderEmail(BaseModel):
 class UpcomingChargeEmail(BaseModel):
     amount: int
     tax_amount: int
+    tax_behavior: TaxBehavior | None
     includes_usage: bool
     recurring_interval: SubscriptionRecurringInterval
     recurring_interval_count: int

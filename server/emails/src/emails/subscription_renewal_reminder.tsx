@@ -83,6 +83,7 @@ SubscriptionRenewalReminder.PreviewProps = {
   upcoming_charge: {
     amount: 24000,
     tax_amount: 4000,
+    tax_behavior: 'exclusive',
     includes_usage: false,
     recurring_interval: 'year',
     recurring_interval_count: 1,

@@ -3762,6 +3762,7 @@ export interface components {
       amount: number
       /** Tax Amount */
       tax_amount: number
+      tax_behavior: components['schemas']['TaxBehavior'] | null
       /** Includes Usage */
       includes_usage: boolean
       recurring_interval: components['schemas']['RecurringInterval']

@@ -52,6 +52,7 @@ from polar.enums import (
     SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
     TaxBehavior,
+    TaxBehaviorOption,
 )
 from polar.event.service import event as event_service
 from polar.event.system import (
@@ -149,6 +150,7 @@ from polar.product.price_set import NoPricesForCurrencies, PriceSet
 from polar.product.repository import ProductRepository
 from polar.product.service import product as product_service
 from polar.redis import Redis
+from polar.tax.calculation import get_tax_behavior_from_option
 from polar.trial_redemption.service import trial_redemption as trial_redemption_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job, make_bulk_job_delay_calculator
@@ -5288,12 +5290,8 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} subscription renews soon",
             template_name="subscription_renewal_reminder",
-            extra_context={
-                "renewal_date": renewal_date,
-                "upcoming_charge": await self._get_upcoming_charge(
-                    session, subscription
-                ),
-            },
+            include_upcoming_charge=True,
+            extra_context={"renewal_date": renewal_date},
             deduplication_key=subscription_renewal_reminder_key(
                 subscription.id, subscription.current_period_end.date()
             ),
@@ -5327,13 +5325,11 @@ class SubscriptionService:
                 subscription,
                 subject_template=subject_template,
                 template_name="subscription_trial_payment_method_required",
+                include_upcoming_charge=True,
                 extra_context={
                     "trial_end_date": format_date(subscription.trial_end),
                     "payment_method_required": payment_method_required,
                     "billing_address_required": billing_address_required,
-                    "upcoming_charge": await self._get_upcoming_charge(
-                        session, subscription
-                    ),
                 },
                 deduplication_key=subscription_trial_conversion_reminder_key(
                     subscription.id, subscription.trial_end.date()
@@ -5345,12 +5341,8 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} trial is ending soon",
             template_name="subscription_trial_conversion_reminder",
-            extra_context={
-                "conversion_date": conversion_date,
-                "upcoming_charge": await self._get_upcoming_charge(
-                    session, subscription
-                ),
-            },
+            include_upcoming_charge=True,
+            extra_context={"conversion_date": conversion_date},
             deduplication_key=subscription_trial_conversion_reminder_key(
                 subscription.id, subscription.trial_end.date()
             ),
@@ -5370,19 +5362,23 @@ class SubscriptionService:
         self, session: AsyncSession, subscription: Subscription
     ) -> dict[str, Any]:
         subscription_id = subscription.id
-        includes_usage = len(subscription.meters) > 0
-        recurring_interval = subscription.recurring_interval
-        recurring_interval_count = subscription.recurring_interval_count
-        pending_update = subscription.pending_update
-        if pending_update is not None and pending_update.product_id is not None:
-            product_repository = ProductRepository.from_session(session)
-            next_product = await product_repository.get_by_id(pending_update.product_id)
-            if next_product is not None and next_product.recurring_interval:
-                recurring_interval = next_product.recurring_interval
-                recurring_interval_count = next_product.recurring_interval_count or 1
-        preview = await self.calculate_charge_preview(session, subscription)
-        # The preview rolls back a savepoint, which expires the subscription
-        # when it applied a pending update: reload it for the email.
+        tax_behavior = self._get_effective_tax_behavior(subscription)
+        # The renewal bills the current product's usage, unless it's settled
+        # on its own meter cycle before the renewal.
+        includes_usage = len(
+            subscription.meters
+        ) > 0 and not self.bills_usage_on_meter_cycle(subscription)
+        nested = await session.begin_nested()
+        try:
+            preview = await self._compute_charge_preview(session, subscription)
+            # Read inside the savepoint: the interval of the pending update,
+            # if the preview applied it.
+            recurring_interval = subscription.recurring_interval
+            recurring_interval_count = subscription.recurring_interval_count
+        finally:
+            await nested.rollback()
+        # The rollback expires the subscription when the preview applied a
+        # pending update: reload it for the email.
         repository = SubscriptionRepository.from_session(session)
         await repository.get_by_id(
             subscription_id, options=repository.get_eager_options()
@@ -5390,10 +5386,24 @@ class SubscriptionService:
         return {
             "amount": preview.total_amount,
             "tax_amount": preview.tax_amount,
+            "tax_behavior": tax_behavior,
             "includes_usage": includes_usage,
             "recurring_interval": recurring_interval,
             "recurring_interval_count": recurring_interval_count,
         }
+
+    def _get_effective_tax_behavior(
+        self, subscription: Subscription
+    ) -> TaxBehavior | None:
+        if subscription.tax_behavior is not None:
+            return subscription.tax_behavior
+        option = subscription.organization.default_tax_behavior
+        if option != TaxBehaviorOption.location:
+            return TaxBehavior(option.value)
+        billing_address = subscription.customer.billing_address
+        if billing_address is None:
+            return None
+        return get_tax_behavior_from_option(option, billing_address)
 
     async def _send_customer_email(
         self,
@@ -5415,6 +5425,7 @@ class SubscriptionService:
         ],
         extra_context: dict[str, Any] | None = None,
         deduplication_key: str | None = None,
+        include_upcoming_charge: bool = False,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(
@@ -5453,6 +5464,10 @@ class SubscriptionService:
         subject = subject_template.format(product=product)
 
         extra_context = dict(extra_context or {})
+        if include_upcoming_charge:
+            extra_context["upcoming_charge"] = await self._get_upcoming_charge(
+                session, subscription
+            )
         extra_context[
             "previous_billing_provider"
         ] = await previous_billing_provider_for_notice(

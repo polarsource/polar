@@ -175,7 +175,7 @@ class TestIngestTraces:
         self, client: AsyncClient, session: AsyncSession, organization: Organization
     ) -> None:
         payload = with_attributes(
-            load("vercel/user_and_tags.request"), {"vercel.ai_gateway.user.id": None}
+            load("vercel/user_and_tags.request"), {"vercel.ai_gateway.tags": None}
         )
 
         response = await export(client, json_body(payload))

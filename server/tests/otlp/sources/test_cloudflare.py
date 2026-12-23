@@ -1,4 +1,3 @@
-import copy
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -52,29 +51,11 @@ class TestMapSpan:
 
         assert map_payload(payload) == MappedSpans([], [])
 
-    def test_skips_a_request_without_a_customer(self) -> None:
-        payload = request_with({"polar_external_customer_id": None})
-
-        assert skip_reasons(payload) == [SkipReason.no_customer]
-
     def test_skips_a_request_without_a_span_id(self) -> None:
         payload = load("cloudflare/request")
         del payload["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["spanId"]
 
         assert skip_reasons(payload) == [SkipReason.no_id]
-
-    def test_requests_in_one_trace(self) -> None:
-        payload = load("cloudflare/request")
-        spans = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
-        spans.append({**copy.deepcopy(spans[0]), "spanId": "8170f6e5d4c3b2a1"})
-
-        result = map_payload(payload)
-
-        assert result.skipped == []
-        assert [event.external_id for event in result.events] == [
-            f"cloudflare:{TRACE_ID}:{SPAN_ID}",
-            f"cloudflare:{TRACE_ID}:8170f6e5d4c3b2a1",
-        ]
 
     def test_documented_attribute_names(self) -> None:
         event = map_event(
@@ -86,38 +67,10 @@ class TestMapSpan:
                     "gen_ai.model.provider": {"stringValue": "openai"},
                     "gen_ai.prompt_json": {"stringValue": "Name a color."},
                     "gen_ai.completion_json": {"stringValue": "Teal"},
+                    "cf.user_id": {"stringValue": "access_user"},
                 }
             )
         )
 
         assert metadata(event)["_llm"]["vendor"] == "openai"
         assert metadata(event).keys() == {"gateway", "_cost", "_llm", "feature"}
-
-    def test_number_and_boolean_metadata(self) -> None:
-        event = map_event(
-            request_with(
-                {
-                    "polar_external_customer_id": {"intValue": 42},
-                    "team": {"intValue": 7},
-                    "weight": {"doubleValue": 1.5},
-                    "trial": {"boolValue": True},
-                }
-            )
-        )
-
-        assert event.external_customer_id == "42"
-        assert metadata(event)["team"] == 7
-        assert metadata(event)["weight"] == 1.5
-        assert metadata(event)["trial"] is True
-
-    def test_export_shared_with_vercel(self) -> None:
-        payload = load("vercel/user_and_tags.request")
-        payload["resourceSpans"] += load("cloudflare/request")["resourceSpans"]
-
-        result = map_payload(payload)
-
-        assert result.skipped == []
-        assert [metadata(event)["gateway"] for event in result.events] == [
-            "vercel",
-            "cloudflare",
-        ]

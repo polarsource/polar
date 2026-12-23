@@ -12,6 +12,7 @@ import {
   DisputeEvidenceUpload,
 } from '@/components/Disputes/DisputeEvidenceUpload'
 import {
+  DisputeFormAccordionItem,
   DisputeFormField,
   DisputeFormSection,
 } from '@/components/Disputes/DisputeFormSection'
@@ -24,6 +25,7 @@ import { schemas } from '@polar-sh/client'
 import { Button, Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Textarea } from '@polar-sh/orbit/ui/textarea'
+import { Accordion } from '@polar-sh/ui/components/ui/accordion'
 import { Label } from '@polar-sh/ui/components/ui/label'
 import {
   RadioGroup,
@@ -180,21 +182,34 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
               title="Evidence"
               description={`Add what you have. Everything here is optional, but each item strengthens your case.${getPolarEvidenceNote(dispute.evidence_requirements)}`}
             >
-              <DisputeEvidenceFields
-                organization={organization}
-                requirements={dispute.evidence_requirements}
-                values={evidenceValues}
-                onChange={setEvidenceValues}
-              />
-              <DisputeFormField
-                label="Other supporting files"
-                description="Emails or messages with the customer, and anything else relevant to your case."
+              <Accordion
+                type="multiple"
+                defaultValue={[
+                  'messages',
+                  'cancellation',
+                  ...(dispute.reason === 'credit_not_processed'
+                    ? ['refund']
+                    : []),
+                ]}
               >
-                <DisputeEvidenceUpload
+                <DisputeEvidenceFields
                   organization={organization}
-                  onChange={setEvidence}
+                  dispute={dispute}
+                  values={evidenceValues}
+                  onChange={setEvidenceValues}
                 />
-              </DisputeFormField>
+                <DisputeFormAccordionItem value="other" title="Other files">
+                  <DisputeFormField
+                    label="Other supporting files"
+                    description="Anything else relevant to your case."
+                  >
+                    <DisputeEvidenceUpload
+                      organization={organization}
+                      onChange={setEvidence}
+                    />
+                  </DisputeFormField>
+                </DisputeFormAccordionItem>
+              </Accordion>
             </DisputeFormSection>
 
             <Box flexDirection="row" justifyContent="end" columnGap="m">

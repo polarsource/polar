@@ -99,7 +99,7 @@ export const AddCreditsModal = ({
           setCustomerVersionId(customerVersion.meter.id)
           form.setError('meter_id', {
             message:
-              'This customer is on this version of the meter. Check the summary and add the credits again.',
+              'Switched to the meter version this customer is on. Add the credits again.',
           })
           return
         }

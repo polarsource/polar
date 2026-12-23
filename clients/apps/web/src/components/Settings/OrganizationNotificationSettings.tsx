@@ -117,7 +117,7 @@ const OrganizationNotificationSettings: React.FC<
       <SettingsGroupItem
         layout="inline"
         title="Exclude Free Products"
-        description="Skip subscription, trial, renewal and cancellation notifications for free products."
+        description="Skip notifications for $0 one-time purchases, and for subscriptions, trials, renewals and cancellations of free products."
       >
         <Switch
           checked={settings.exclude_free_products ?? false}

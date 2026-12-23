@@ -2981,6 +2981,7 @@ class OrderService:
         await notifications_service.send_to_org_members(
             session,
             org_id=organization.id,
+            is_free_product=order.net_amount == 0,
             notif=PartialNotification(
                 type=NotificationType.maintainer_new_product_sale,
                 payload=MaintainerNewProductSaleNotificationPayload(

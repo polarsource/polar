@@ -23,6 +23,7 @@ from polar.notifications.notification import (
     MaintainerNewTrialNotificationPayload,
     MaintainerSubscriptionCancellationNotificationPayload,
     MaintainerSubscriptionRenewalNotificationPayload,
+    MerchantMigrationSwitchReadyNotificationPayload,
     NotificationPayload,
     NotificationPayloadBase,
     NotificationType,
@@ -252,6 +253,14 @@ MANAGER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
             settings_url="https://polar.sh/dashboard/acme/settings#domains",
             record_name="_polar-challenge.example.com",
             record_value="TOKEN",
+        )
+    ),
+    NotificationType.merchant_migration_switch_ready: (
+        MerchantMigrationSwitchReadyNotificationPayload(
+            merchant_migration_id="7f8e9d0c-1b2a-4c3d-9e4f-5a6b7c8d9e0f",
+            organization_name="Acme",
+            source_platform="Stripe",
+            migration_url="https://polar.sh/dashboard/acme/settings/migrations/1",
         )
     ),
 }

@@ -80,6 +80,7 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.support_case_organization_new_message: "support_case",
         NotificationType.organization_offboarded: None,
         NotificationType.domain_verification_lost: "organization_domain",
+        NotificationType.merchant_migration_switch_ready: "merchant_migration",
     }
 
 
@@ -149,6 +150,10 @@ def test_account_and_developers_inbox_title_and_subtitle() -> None:
         NotificationType.domain_verification_lost: (
             "Domain no longer verified",
             "example.com",
+        ),
+        NotificationType.merchant_migration_switch_ready: (
+            "Ready to switch billing to Polar",
+            "Migration from Stripe",
         ),
     }
 

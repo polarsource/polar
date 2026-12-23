@@ -46,6 +46,7 @@ class NotificationType(StrEnum):
     support_case_organization_new_message = "support_case_organization_new_message"
     organization_offboarded = "organization_offboarded"
     domain_verification_lost = "domain_verification_lost"
+    merchant_migration_switch_ready = "merchant_migration_switch_ready"
 
 
 class NotificationChannel(StrEnum):
@@ -69,6 +70,7 @@ class NotificationTargetKind(StrEnum):
     webhook_endpoint = "webhook_endpoint"
     support_case = "support_case"
     organization_domain = "organization_domain"
+    merchant_migration = "merchant_migration"
 
 
 class NotificationTarget(Schema):
@@ -727,6 +729,31 @@ class DomainVerificationLostNotificationPayload(NotificationPayloadBase):
         return "domain_verification_lost"
 
 
+class MerchantMigrationSwitchReadyNotificationPayload(NotificationPayloadBase):
+    merchant_migration_id: str
+    organization_name: str
+    source_platform: str
+    migration_url: str
+
+    def title(self) -> str:
+        return "Ready to switch billing to Polar"
+
+    def subtitle(self) -> str | None:
+        return f"Migration from {self.source_platform}"
+
+    def subject(self) -> str:
+        return f"Ready to switch billing to Polar for {self.organization_name}"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.merchant_migration, self.merchant_migration_id
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "merchant_migration_switch_ready"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -899,6 +926,13 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             type=NotificationType.domain_verification_lost,
             payload=DomainVerificationLostNotificationPayload,
             category=NotificationCategory.developers,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
+        ),
+        NotificationDefinition(
+            type=NotificationType.merchant_migration_switch_ready,
+            payload=MerchantMigrationSwitchReadyNotificationPayload,
+            category=NotificationCategory.account,
             audience=OrganizationPermission.organization_manage,
             default_channels=INBOX_AND_EMAIL,
         ),

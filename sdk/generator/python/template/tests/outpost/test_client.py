@@ -55,6 +55,7 @@ from polar.outpost.client import (
     READ_STATES_SCRIPT,
     WRITE_BUCKET_SCRIPT,
     Outpost,
+    Snapshot,
     _is_transient_error,
     grants_snapshots,
     is_sampled,
@@ -437,6 +438,30 @@ async def polar_client(
                 await anyio.sleep_forever()
             answered = dict(confirmations["snapshot"] or snapshots[identity(body)])
             answered.pop("delay", None)
+            if "buckets" in body:
+                return await respond(
+                    {
+                        "reducer_id": body["reducer_id"],
+                        "customer_id": body.get("customer_id"),
+                        "external_customer_id": body.get("external_customer_id"),
+                        "buckets": [
+                            {
+                                "bucket_start": bucket["bucket_start"],
+                                "ids": [
+                                    external_id
+                                    for external_id in bucket["ids"]
+                                    if external_id in ingested
+                                ],
+                            }
+                            for bucket in body["buckets"]
+                        ],
+                        "snapshot": {
+                            "customer_exists": True,
+                            **answered,
+                            "reducer_id": body["reducer_id"],
+                        },
+                    }
+                )
             return await respond(
                 {
                     "reducer_id": body["reducer_id"],
@@ -2531,6 +2556,97 @@ async def test_retry_after_snapshot_confirm_does_not_double_count(
         assert await _consumed(outpost) == 10
 
 
+@pytest.mark.anyio
+async def test_confirm_advancing_cold_until_does_not_double_count_next_bucket(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    ingested: set[str],
+    confirmations: dict[str, typing.Any],
+) -> None:
+    url, redis = redis_connection
+    key = "outpost:v1:org-1:state:external:alice:tokens"
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        e0 = _usage("b0-event", 10, TIMESTAMP)
+        e1 = _usage("b1-event", 20, "2026-10-12T12:05:00Z")
+        await outpost.track(e0)
+        await outpost.track(e1)
+        ingested.update(["b0-event", "b1-event"])
+        initial = _sealing(1, 10)
+        snapshots["external:alice:tokens"] = initial
+        confirmations["snapshot"] = {
+            **_sealing(2, 30),
+            "cold_until": BUCKET + 2 * BUCKET_SIZE,
+            "version": 1791807000000006,
+        }
+        await _deliver(outpost, changes, initial)
+        assert await _consumed(outpost) == 30
+        assert await redis.hget(key, f"pending:{BUCKET}:count") is None
+        assert await redis.hget(key, f"pending:{BUCKET + BUCKET_SIZE}:count") is None
+
+
+@pytest.mark.anyio
+async def test_exhausted_confirm_retries_marks_state_unconfirmed_and_returns_false(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    ingested: set[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url, redis = redis_connection
+    key = "outpost:v1:org-1:state:external:alice:tokens"
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        for index in range(6):
+            at = (
+                EPOCH + datetime.timedelta(microseconds=BUCKET + index * BUCKET_SIZE)
+            ).isoformat()
+            await outpost.track(_usage(f"evt-{index}", 10, at))
+            ingested.add(f"evt-{index}")
+        initial = _sealing(1, 10)
+        snapshots["external:alice:tokens"] = initial
+        attempts = 0
+        original_request = outpost._request
+
+        async def advancing_confirm(
+            method: str, path: str, **kwargs: typing.Any
+        ) -> typing.Any:
+            nonlocal attempts
+            answer = await original_request(method, path, **kwargs)
+            if path == "/v1/outpost/confirm":
+                attempts += 1
+                answer["snapshot"] = {
+                    **answer["snapshot"],
+                    "cold_until": BUCKET + (attempts + 1) * BUCKET_SIZE,
+                    "version": initial["version"] + attempts,
+                    "count": attempts + 1,
+                    "sum": (attempts + 1) * 10,
+                }
+            return answer
+
+        monkeypatch.setattr(outpost, "_request", advancing_confirm)
+        applied = await outpost._receive_snapshot(
+            typing.cast(
+                Snapshot,
+                {
+                    "customer_exists": True,
+                    **initial,
+                    "reducer_id": "tokens",
+                },
+            ),
+            pulled=True,
+            resets=0,
+        )
+        assert applied is False
+        assert attempts == 5
+        assert await redis.hget(key, "reset") == b"-1"
+        assert await redis.hget(key, "cold_until") == str(BUCKET).encode()
+
+
 async def _queued(redis: Redis) -> list[typing.Any]:
     entries = await redis.xrange("outpost:v1:org-1:queue") or []
     return [json.loads(fields[b"event"]) for _, fields in entries if fields]
@@ -2808,8 +2924,12 @@ async def test_settles_the_pending_events_the_snapshot_counts(
         {
             "reducer_id": "tokens",
             "external_customer_id": "alice",
-            "bucket_start": BUCKET,
-            "ids": [event["external_id"] for event in events],
+            "buckets": [
+                {
+                    "bucket_start": BUCKET,
+                    "ids": [event["external_id"] for event in events],
+                }
+            ],
         }
     ]
 
@@ -3038,7 +3158,7 @@ async def test_asks_for_pending_events_a_thousand_at_a_time(
         snapshots["external:alice:tokens"] = _sealing(0, 0)
         await _deliver(outpost, changes, _sealing(0, 0))
     assert [
-        len(body["ids"])
+        sum(len(bucket["ids"]) for bucket in body["buckets"])
         for body in _requested(polar_requests, "POST /v1/outpost/confirm")
     ] == [1000, 1]
 

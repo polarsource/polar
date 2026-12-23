@@ -70,6 +70,26 @@ class SnapshotServer:
             )
         if route == "POST /v1/outpost/confirm":
             payload = await request.json()
+            if "buckets" in payload:
+                return JSONResponse(
+                    {
+                        "reducer_id": payload["reducer_id"],
+                        "customer_id": payload.get("customer_id"),
+                        "external_customer_id": payload.get("external_customer_id"),
+                        "buckets": [
+                            {
+                                "bucket_start": bucket["bucket_start"],
+                                "ids": [
+                                    external_id
+                                    for external_id in bucket["ids"]
+                                    if external_id in self.ingested
+                                ],
+                            }
+                            for bucket in payload["buckets"]
+                        ],
+                        "snapshot": self.snapshots[customer_key(payload)],
+                    }
+                )
             return JSONResponse(
                 {
                     "reducer_id": payload["reducer_id"],

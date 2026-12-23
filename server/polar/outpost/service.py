@@ -38,14 +38,18 @@ from polar.reducer.types import EMPTY_SUMMARY, UsageSummary
 
 from . import stream
 from .schemas import (
+    AnyConfirmRequest,
     BenefitGrantsIdentity,
+    BucketsConfirmation,
     Changes,
     Configuration,
     Confirmation,
-    ConfirmRequest,
+    ConfirmBucket,
     CustomerBenefitGrantsIdentity,
+    CustomerBucketsConfirmRequest,
     CustomerConfirmRequest,
     CustomerMeterUsageIdentity,
+    ExternalCustomerBucketsConfirmRequest,
     GrantedBenefit,
     GrantsSnapshot,
     MeterUsageIdentity,
@@ -80,12 +84,13 @@ def _estimate_snapshot_bytes(snapshot: Snapshot) -> int:
 
 
 def _get_identity(
-    payload: MeterUsageIdentity | ConfirmRequest | BenefitGrantsIdentity,
+    payload: MeterUsageIdentity | AnyConfirmRequest | BenefitGrantsIdentity,
 ) -> Identity:
     if isinstance(
         payload,
         CustomerMeterUsageIdentity
         | CustomerConfirmRequest
+        | CustomerBucketsConfirmRequest
         | CustomerBenefitGrantsIdentity,
     ):
         return (payload.customer_id, None)
@@ -405,14 +410,22 @@ class OutpostService:
         self,
         session: AsyncReadSession,
         organization: Organization,
-        payload: ConfirmRequest,
-    ) -> Confirmation:
+        payload: AnyConfirmRequest,
+    ) -> Confirmation | BucketsConfirmation:
         """The requested ids stored so far, with the meter's snapshot read from the same
         database snapshot: it counts exactly those."""
+        requested_count = (
+            sum(len(bucket.ids) for bucket in payload.buckets)
+            if isinstance(
+                payload,
+                CustomerBucketsConfirmRequest | ExternalCustomerBucketsConfirmRequest,
+            )
+            else len(payload.ids)
+        )
         with logfire.span(
             "outpost.confirm",
             organization_id=str(organization.id),
-            requested=len(payload.ids),
+            requested=requested_count,
         ) as span:
             # The ids and the totals must come from one database snapshot, or an
             # ingestion between the two reads makes them disagree.
@@ -433,6 +446,50 @@ class OutpostService:
             if reducer is None or reducer.organization_id != organization.id:
                 raise ResourceNotFound()
             identity = _get_identity(payload)
+            if isinstance(
+                payload,
+                CustomerBucketsConfirmRequest | ExternalCustomerBucketsConfirmRequest,
+            ):
+                confirmed_buckets: list[ConfirmBucket] = []
+                total_stored = 0
+                for bucket in payload.buckets:
+                    stored = await reducer_service.get_stored_external_ids(
+                        session,
+                        reducer,
+                        *identity,
+                        bucket_start=bucket.bucket_start,
+                        external_ids=bucket.ids,
+                    )
+                    total_stored += len(stored)
+                    confirmed_buckets.append(
+                        ConfirmBucket(
+                            bucket_start=bucket.bucket_start,
+                            ids=[
+                                external_id
+                                for external_id in bucket.ids
+                                if external_id in stored
+                            ],
+                        )
+                    )
+                span.set_attribute("stored", total_stored)
+                snapshots = await self._get_meter_usage(
+                    session,
+                    organization,
+                    {
+                        reducer: await self._get_customers(
+                            session, organization, [identity]
+                        )
+                    },
+                )
+                if not snapshots:
+                    raise ResourceNotFound()
+                return BucketsConfirmation(
+                    reducer_id=payload.reducer_id,
+                    customer_id=identity[0],
+                    external_customer_id=identity[1],
+                    buckets=confirmed_buckets,
+                    snapshot=snapshots[0],
+                )
             stored = await reducer_service.get_stored_external_ids(
                 session,
                 reducer,

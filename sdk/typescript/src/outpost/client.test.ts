@@ -324,8 +324,25 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
       confirmRequests.push(body);
       // Unanswered: the client gives up after its confirm timeout.
       if (!answerConfirm) return;
-      const { ids, ...payload } = body;
+      const { ids, buckets, ...payload } = body;
       const { delay: _delay, ...override } = reducerSnapshots[payload.reducer_id] ?? {};
+      if (Array.isArray(buckets)) {
+        return respond(response, {
+          customer_id: null,
+          external_customer_id: null,
+          ...payload,
+          buckets: (buckets as { bucket_start: number; ids: string[] }[]).map((item) => ({
+            bucket_start: item.bucket_start,
+            ids: item.ids.filter((id) => ingested.has(id)),
+          })),
+          snapshot: {
+            customer_exists: true,
+            ...(confirmSnapshot ?? snapshot),
+            reducer_id: payload.reducer_id,
+            ...override,
+          },
+        });
+      }
       return respond(response, {
         customer_id: null,
         external_customer_id: null,
@@ -1672,6 +1689,66 @@ it("does not double count when retrying an event confirmed by snapshot", async (
   expect((await outpost.meter(meter))?.consumed_units).toBe(10);
 });
 
+it("does not double count next bucket when confirm advances cold_until", async () => {
+  const outpost = await warm();
+  await outpost.track(usage("b0-event", 10));
+  await outpost.track({ ...usage("b1-event", 20), timestamp: "2026-10-12T12:05:00Z" });
+  ingested = new Set(["b0-event", "b1-event"]);
+  snapshot = sealing(1, 10);
+  confirmSnapshot = {
+    ...sealing(2, 30),
+    cold_until: bucket + 2 * BUCKET_SIZE,
+    version: 1791807000000006,
+  };
+  await deliver(outpost, snapshot);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(30);
+  expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+  expect(await redis.hget(key, `pending:${bucket + BUCKET_SIZE}:count`)).toBeNull();
+});
+
+it("marks state unconfirmed and returns false when confirm retries are exhausted", async () => {
+  const outpost = await warm();
+  for (let index = 0; index < 6; index++) {
+    const at = new Date((bucket + index * BUCKET_SIZE) / 1_000).toISOString();
+    await outpost.track({ ...usage(`evt-${index}`, 10), timestamp: at });
+    ingested.add(`evt-${index}`);
+  }
+  const initial = sealing(1, 10);
+  snapshot = initial;
+  let attempts = 0;
+  const originalRequest = outpost["request"].bind(outpost);
+  (outpost as unknown as { request: unknown }).request = async (
+    method: string,
+    path: string,
+    options: unknown,
+  ) => {
+    const answer = (await originalRequest(method, path, options as never)) as Record<
+      string,
+      unknown
+    >;
+    if (path === "/v1/outpost/confirm") {
+      attempts += 1;
+      answer.snapshot = {
+        ...(answer.snapshot as Record<string, unknown>),
+        cold_until: bucket + (attempts + 1) * BUCKET_SIZE,
+        version: initial.version + attempts,
+        count: attempts + 1,
+        sum: (attempts + 1) * 10,
+      };
+    }
+    return answer;
+  };
+  const applied = await outpost["receiveSnapshot"](
+    { ...initial, customer_exists: true } as never,
+    true,
+    0,
+  );
+  expect(applied).toBe(false);
+  expect(attempts).toBe(5);
+  expect(await redis.hget(key, "reset")).toBe("-1");
+  expect(await redis.hget(key, "cold_until")).toBe(String(bucket));
+});
+
 // The events in the Redis queue, as Polar ingests them.
 const queued = async (): Promise<unknown[]> =>
   (await redis.xrange("outpost:v1:org-1:queue", "-", "+")).map(([, fields]) =>
@@ -2021,8 +2098,12 @@ it("settles the pending events the snapshot counts, and keeps the rest", async (
     {
       reducer_id: "tokens",
       external_customer_id: "alice",
-      bucket_start: bucket,
-      ids: events.map((event) => event.external_id),
+      buckets: [
+        {
+          bucket_start: bucket,
+          ids: events.map((event) => event.external_id),
+        },
+      ],
     },
   ]);
 });
@@ -2167,7 +2248,11 @@ it("asks for a bucket's pending events a thousand at a time", async () => {
   snapshot = sealing(0, 0);
   await deliver(outpost, snapshot!);
   await vi.waitFor(() => expect(confirmRequests).toHaveLength(2));
-  expect(confirmRequests.map((request) => (request.ids as string[]).length)).toEqual([1_000, 1]);
+  expect(
+    confirmRequests.map((request) =>
+      (request.buckets as { ids: string[] }[]).reduce((sum, item) => sum + item.ids.length, 0),
+    ),
+  ).toEqual([1_000, 1]);
 });
 
 it("forgets pending events an hour after Polar sealed their bucket", async () => {

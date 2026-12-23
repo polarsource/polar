@@ -15042,6 +15042,21 @@ export interface components {
        */
       action: 'allow' | 'deny'
     }
+    /** BucketsConfirmation */
+    BucketsConfirmation: {
+      /**
+       * Reducer Id
+       * Format: uuid4
+       */
+      reducer_id: string
+      /** Customer Id */
+      customer_id: string | null
+      /** External Customer Id */
+      external_customer_id: string | null
+      /** Buckets */
+      buckets: components['schemas']['ConfirmBucket'][]
+      snapshot: components['schemas']['Snapshot']
+    }
     /** CLIIdentityToken */
     CLIIdentityToken: {
       /** Id Token */
@@ -20120,6 +20135,21 @@ export interface components {
       /** Meters */
       meters: components['schemas']['ConfigurationMeter'][]
     }
+    /** ConfirmBucket */
+    ConfirmBucket: {
+      bucket_start: components['schemas']['EpochMicroseconds-Output']
+      /** Ids */
+      ids: string[]
+    }
+    /** ConfirmBucketRequest */
+    ConfirmBucketRequest: {
+      bucket_start: components['schemas']['EpochMicroseconds-Input']
+      /** Ids */
+      ids: string[]
+    }
+    ConfirmRequest:
+      | components['schemas']['CustomerConfirmRequest']
+      | components['schemas']['ExternalCustomerConfirmRequest']
     /** Confirmation */
     Confirmation: {
       /**
@@ -22095,6 +22125,21 @@ export interface components {
       | components['schemas']['CustomerBenefitGrantSlackSharedChannelUpdate']
     /** CustomerBenefitGrantsIdentity */
     CustomerBenefitGrantsIdentity: {
+      /**
+       * Customer Id
+       * Format: uuid4
+       */
+      customer_id: string
+    }
+    /** CustomerBucketsConfirmRequest */
+    CustomerBucketsConfirmRequest: {
+      /**
+       * Reducer Id
+       * Format: uuid4
+       */
+      reducer_id: string
+      /** Buckets */
+      buckets: components['schemas']['ConfirmBucketRequest'][]
       /**
        * Customer Id
        * Format: uuid4
@@ -27762,6 +27807,18 @@ export interface components {
     }
     /** ExternalCustomerBenefitGrantsIdentity */
     ExternalCustomerBenefitGrantsIdentity: {
+      /** External Customer Id */
+      external_customer_id: string
+    }
+    /** ExternalCustomerBucketsConfirmRequest */
+    ExternalCustomerBucketsConfirmRequest: {
+      /**
+       * Reducer Id
+       * Format: uuid4
+       */
+      reducer_id: string
+      /** Buckets */
+      buckets: components['schemas']['ConfirmBucketRequest'][]
       /** External Customer Id */
       external_customer_id: string
     }
@@ -73097,8 +73154,9 @@ export interface operations {
     requestBody: {
       content: {
         'application/json':
-          | components['schemas']['CustomerConfirmRequest']
-          | components['schemas']['ExternalCustomerConfirmRequest']
+          | components['schemas']['ConfirmRequest']
+          | components['schemas']['CustomerBucketsConfirmRequest']
+          | components['schemas']['ExternalCustomerBucketsConfirmRequest']
       }
     }
     responses: {
@@ -73108,7 +73166,9 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['Confirmation']
+          'application/json':
+            | components['schemas']['Confirmation']
+            | components['schemas']['BucketsConfirmation']
         }
       }
       /** @description Reducer not found. */

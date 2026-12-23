@@ -7,11 +7,14 @@ import pytest
 from dramatiq import Retry
 from pytest_mock import MockerFixture
 from redis.exceptions import RedisError
+from sqlalchemy import select
 
 from polar.config import settings
 from polar.kit.encryption import EncryptedString
 from polar.kit.versioning import api_version_context
 from polar.models import (
+    Notification,
+    NotificationEvent,
     Organization,
     Subscription,
     User,
@@ -723,6 +726,34 @@ class TestOnEventFailed:
                 ),
             },
         )
+
+    async def test_endpoint_disabled_again_notifies_again(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        webhook_endpoint_organization: WebhookEndpoint,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        endpoint = webhook_endpoint_organization
+        event = await _exhaust_endpoint(save_fixture, endpoint)
+
+        sent = []
+        for enabled in (True, False, True):
+            endpoint.enabled = enabled
+            await save_fixture(endpoint)
+            await webhook_service.on_event_failed(session, event.id)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {event.type for event in events} == {"webhook_endpoint_disabled"}
+        assert {event.organization_id for event in events} == {organization.id}
+        assert len({event.dedup_key for event in events}) == 2
+        assert all(event.dedup_key.startswith(f"{endpoint.id}:") for event in events)
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert inbox == [user_organization.user_id] * 2
 
     async def test_soft_deletes_mcp_endpoint_without_email(
         self,

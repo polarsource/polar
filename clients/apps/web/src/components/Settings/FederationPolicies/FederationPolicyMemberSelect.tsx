@@ -52,6 +52,8 @@ const MemberLabel = ({
 )
 
 const OTHER_USER = 'other-user'
+const ITEM_CLASS_NAME =
+  'focus:bg-gray-100 focus:text-black dark:focus:bg-polar-700 dark:focus:text-white'
 
 export const FederationPolicyMemberSelect = ({
   organizationId,
@@ -112,6 +114,7 @@ export const FederationPolicyMemberSelect = ({
                   key={member.user_id}
                   value={member.user_id}
                   textValue={member.email}
+                  className={ITEM_CLASS_NAME}
                 >
                   <MemberLabel
                     member={member}
@@ -120,7 +123,9 @@ export const FederationPolicyMemberSelect = ({
                 </SelectItem>
               ))}
               <SelectSeparator />
-              <SelectItem value={OTHER_USER}>Enter a user ID</SelectItem>
+              <SelectItem value={OTHER_USER} className={ITEM_CLASS_NAME}>
+                Enter a user ID
+              </SelectItem>
             </SelectContent>
           </Select>
         </Box>

@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from unittest.mock import ANY, AsyncMock, MagicMock
 
@@ -13,6 +14,7 @@ from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
 from polar.models import (
     Notification,
+    NotificationEvent,
     Order,
     OrderItem,
     Organization,
@@ -27,7 +29,12 @@ from polar.models.user_organization import (
     OrganizationNotificationSettings,
     OrganizationRole,
 )
-from polar.notifications.notification import NotificationType
+from polar.notifications.notification import (
+    MaintainerNewProductSaleNotificationPayload,
+    MaintainerSubscriptionRenewalNotificationPayload,
+    NotificationType,
+)
+from polar.notifications.tasks.dispatch import notifications_dispatch
 from polar.order.repository import OrderRepository
 from polar.order.service import order as order_service
 from polar.order.tasks import (
@@ -1112,8 +1119,59 @@ async def _add_member(
     await save_fixture(user_organization)
 
 
+type DispatchNotifications = Callable[[], Awaitable[None]]
+
+
+@pytest.fixture
+def dispatch_notifications(mocker: MockerFixture) -> DispatchNotifications:
+    enqueue_job_mock = mocker.patch("polar.notifications.service.enqueue_job")
+
+    async def dispatch() -> None:
+        for job in list(enqueue_job_mock.call_args_list):
+            if job.args == ("notifications.dispatch",):
+                await notifications_dispatch(**job.kwargs)
+
+    return dispatch
+
+
 @pytest.mark.anyio
 class TestOrderAdminNotification:
+    async def test_replay_sends_one_notification(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product_one_time: Product,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        order = await create_order(
+            save_fixture, product=product_one_time, customer=customer
+        )
+
+        for _ in range(2):
+            await order_admin_notification(order.id)
+
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.organization_id == organization.id
+        assert event.type == NotificationType.maintainer_new_product_sale
+        assert event.dedup_key == str(order.id)
+        assert event.payload == MaintainerNewProductSaleNotificationPayload(
+            customer_email=customer.email,
+            customer_name=customer.display_name,
+            billing_address_country=None,
+            billing_address_city=None,
+            billing_address_line1=None,
+            product_name=product_one_time.name,
+            product_price_amount=order.net_amount,
+            product_image_url=None,
+            order_id=str(order.id),
+            order_date=order.created_at.isoformat(),
+            organization_name=organization.name,
+            organization_slug=organization.slug,
+            billing_reason=order.billing_reason,
+            currency=order.currency,
+        ).model_dump(mode="json")
+
     @pytest.mark.parametrize(
         ("price", "amount", "discount_amount", "exclude_free_products", "expected"),
         [
@@ -1151,6 +1209,7 @@ class TestOrderAdminNotification:
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
+        dispatch_notifications: DispatchNotifications,
     ) -> None:
         member = await create_user(save_fixture)
         await _add_member(
@@ -1190,6 +1249,7 @@ class TestOrderAdminNotification:
 
         session.expunge_all()
         await order_admin_notification(order.id)
+        await dispatch_notifications()
 
         result = await session.execute(
             select(Notification).where(Notification.user_id == member.id)
@@ -1241,6 +1301,7 @@ class TestOrderSubscriptionRenewalNotification:
         save_fixture: SaveFixture,
         product: Product,
         organization: Organization,
+        dispatch_notifications: DispatchNotifications,
     ) -> None:
         member = await create_user(save_fixture)
         await _add_member(
@@ -1257,6 +1318,7 @@ class TestOrderSubscriptionRenewalNotification:
         order = await self._create_renewal_order(save_fixture, product, organization)
 
         await order_subscription_renewal_notification(order.id)
+        await dispatch_notifications()
 
         notifications = await self._notifications_for(session, member)
         assert len(notifications) == 1
@@ -1266,12 +1328,39 @@ class TestOrderSubscriptionRenewalNotification:
         )
         assert notifications[0].payload["subscription_id"] == str(order.subscription_id)
 
+    async def test_replay_sends_one_notification(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+    ) -> None:
+        order = await self._create_renewal_order(save_fixture, product, organization)
+
+        for _ in range(2):
+            await order_subscription_renewal_notification(order.id)
+
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.type == NotificationType.maintainer_subscription_renewal
+        assert event.dedup_key == str(order.id)
+        assert event.payload == MaintainerSubscriptionRenewalNotificationPayload(
+            customer_email=order.customer.email,
+            customer_name=order.customer.display_name,
+            product_name=product.name,
+            product_price_amount=order.net_amount,
+            organization_slug=organization.slug,
+            subscription_id=str(order.subscription_id),
+            recurring_interval="month",
+            currency=order.currency,
+        ).model_dump(mode="json")
+
     async def test_skips_member_who_opted_out(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         product: Product,
         organization: Organization,
+        dispatch_notifications: DispatchNotifications,
     ) -> None:
         member = await create_user(save_fixture)
         await _add_member(
@@ -1288,6 +1377,7 @@ class TestOrderSubscriptionRenewalNotification:
         order = await self._create_renewal_order(save_fixture, product, organization)
 
         await order_subscription_renewal_notification(order.id)
+        await dispatch_notifications()
 
         assert await self._notifications_for(session, member) == []
 
@@ -1297,6 +1387,7 @@ class TestOrderSubscriptionRenewalNotification:
         save_fixture: SaveFixture,
         product_recurring_free_price: Product,
         organization: Organization,
+        dispatch_notifications: DispatchNotifications,
     ) -> None:
         member = await create_user(save_fixture)
         await _add_member(
@@ -1316,6 +1407,7 @@ class TestOrderSubscriptionRenewalNotification:
         )
 
         await order_subscription_renewal_notification(order.id)
+        await dispatch_notifications()
 
         assert await self._notifications_for(session, member) == []
 
@@ -1325,6 +1417,7 @@ class TestOrderSubscriptionRenewalNotification:
         save_fixture: SaveFixture,
         product: Product,
         organization: Organization,
+        dispatch_notifications: DispatchNotifications,
     ) -> None:
         member = await create_user(save_fixture)
         await _add_member(
@@ -1358,6 +1451,7 @@ class TestOrderSubscriptionRenewalNotification:
         assert order.net_amount == 0
 
         await order_subscription_renewal_notification(order.id)
+        await dispatch_notifications()
 
         notifications = await self._notifications_for(session, member)
         assert len(notifications) == 1
@@ -1397,6 +1491,7 @@ class TestOrderSubscriptionRenewalNotification:
         save_fixture: SaveFixture,
         product: Product,
         organization: Organization,
+        dispatch_notifications: DispatchNotifications,
     ) -> None:
         member = await create_user(save_fixture)
         await _add_member(
@@ -1415,6 +1510,7 @@ class TestOrderSubscriptionRenewalNotification:
         )
 
         await order_subscription_renewal_notification(order.id)
+        await dispatch_notifications()
 
         notifications = await self._notifications_for(session, member)
         assert [n.type for n in notifications] == expected
@@ -1425,6 +1521,7 @@ class TestOrderSubscriptionRenewalNotification:
         save_fixture: SaveFixture,
         product: Product,
         organization: Organization,
+        dispatch_notifications: DispatchNotifications,
     ) -> None:
         # The setting is a required key, so a membership always carries it and
         # the notification path can index it directly.
@@ -1433,6 +1530,7 @@ class TestOrderSubscriptionRenewalNotification:
         order = await self._create_renewal_order(save_fixture, product, organization)
 
         await order_subscription_renewal_notification(order.id)
+        await dispatch_notifications()
 
         result = await session.execute(
             select(UserOrganization).where(UserOrganization.user_id == member.id)

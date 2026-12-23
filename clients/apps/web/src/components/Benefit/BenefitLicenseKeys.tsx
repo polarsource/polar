@@ -50,7 +50,9 @@ export const BenefitLicenseKeys = ({
   benefit: schemas['Benefit']
   titleSlot?: ReactNode
 }) => {
-  const { pagination, setPagination, resetPage } = useDataTableQueryState()
+  const { pagination, setPagination, resetPage } = useDataTableQueryState({
+    urlKeyPrefix: 'keys',
+  })
 
   const [{ status, license_key_id: selectedLicenseKeyId }, setFilters] =
     useQueryStates(filterParsers)

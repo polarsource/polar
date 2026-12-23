@@ -16,7 +16,7 @@ terraform {
 # https://linear.app/polarsh/document/rotate-the-token-hashing-secret-d3411952efbf
 #
 # Never an aws_secretsmanager_secret_version here: it would put the value in
-# Terraform Cloud state in plaintext, which is what this replaces.
+# Terraform state in plaintext, which is what this replaces.
 
 variable "environment" {
   description = "Workload environment this runs in."

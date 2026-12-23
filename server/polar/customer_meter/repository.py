@@ -1,22 +1,36 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
+from decimal import Decimal
 from typing import NamedTuple, cast
 from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
     ColumnExpressionArgument,
+    Numeric,
     Select,
+    String,
+    Uuid,
     and_,
+    case,
+    column,
+    distinct,
     exists,
     func,
+    literal,
+    literal_column,
+    or_,
     select,
-    update,
+    true,
 )
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import (
+    cast as sa_cast,
+)
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import aliased, contains_eager
 
 from polar.authz.types import AccessibleOrganizationID
+from polar.event.system import SystemEvent
 from polar.kit.repository import (
     RepositoryBase,
     RepositorySoftDeletionIDMixin,
@@ -25,9 +39,18 @@ from polar.kit.repository import (
     SortingClause,
 )
 from polar.kit.repository.base import Options
-from polar.kit.utils import utc_now
-from polar.meter.repository import MeterRepository
-from polar.models import Customer, CustomerMeter, Meter
+from polar.meter.aggregation import AggregationFunction
+from polar.models import (
+    Customer,
+    CustomerMeter,
+    Event,
+    Meter,
+    MeterReducer,
+    Reducer,
+    ReducerBucket,
+)
+from polar.models.event import EventSource
+from polar.models.reducer import ReducerKind
 from polar.subscription.repository import SubscriptionRepository
 
 from .sorting import CustomerMeterSortProperty
@@ -38,6 +61,168 @@ class RetiredMeterCustomerCount(NamedTuple):
     external_id: str
     name: str
     customers: int
+
+
+def _reducer_id_subquery(kind: ReducerKind) -> ColumnElement[UUID]:
+    return (
+        select(Reducer.id)
+        .join(MeterReducer, MeterReducer.reducer_id == Reducer.id)
+        .where(
+            MeterReducer.meter_id == CustomerMeter.meter_id,
+            Reducer.kind == kind,
+        )
+        .correlate(CustomerMeter)
+        .scalar_subquery()
+    )
+
+
+def _latest_reset_subquery() -> ColumnElement[datetime]:
+    return func.coalesce(
+        select(func.max(Event.timestamp))
+        .where(
+            Event.organization_id == Customer.organization_id,
+            Event.source == EventSource.system,
+            Event.name == SystemEvent.meter_reset,
+            Event.customer_id == CustomerMeter.customer_id,
+            Event.user_metadata["meter_id"].as_string()
+            == sa_cast(CustomerMeter.meter_id, String),
+        )
+        .correlate(CustomerMeter, Customer)
+        .scalar_subquery(),
+        literal_column("'-infinity'::timestamptz"),
+    )
+
+
+def _usage_bucket_clause() -> ColumnElement[bool]:
+    base = (
+        ReducerBucket.organization_id == Customer.organization_id,
+        ReducerBucket.reducer_id == _reducer_id_subquery(ReducerKind.usage),
+        ReducerBucket.bucket_start >= _latest_reset_subquery(),
+    )
+    return or_(
+        and_(
+            *base,
+            ReducerBucket.customer_id == CustomerMeter.customer_id,
+            ReducerBucket.external_customer_id.is_(None),
+        ),
+        and_(
+            *base,
+            Customer.external_id.is_not(None),
+            ReducerBucket.customer_id.is_(None),
+            ReducerBucket.external_customer_id == Customer.external_id,
+        ),
+        and_(
+            *base,
+            Customer.external_id.is_not(None),
+            ReducerBucket.customer_id == CustomerMeter.customer_id,
+            ReducerBucket.external_customer_id == Customer.external_id,
+        ),
+    )
+
+
+def consumed_units_expr() -> ColumnElement[Decimal]:
+    agg_func = Meter.aggregation["func"].astext
+    zero = literal(Decimal(0), Numeric)
+    usage_bucket_clause = _usage_bucket_clause()
+
+    usage_numeric = (
+        select(
+            func.coalesce(
+                case(
+                    (
+                        agg_func == AggregationFunction.cnt.value,
+                        func.sum(ReducerBucket.count),
+                    ),
+                    (
+                        agg_func == AggregationFunction.sum.value,
+                        func.sum(ReducerBucket.sum),
+                    ),
+                    (
+                        agg_func == AggregationFunction.avg.value,
+                        func.sum(ReducerBucket.sum)
+                        / func.nullif(func.sum(ReducerBucket.count), 0),
+                    ),
+                    (
+                        agg_func == AggregationFunction.min.value,
+                        func.min(ReducerBucket.min),
+                    ),
+                    (
+                        agg_func == AggregationFunction.max.value,
+                        func.max(ReducerBucket.max),
+                    ),
+                ),
+                zero,
+            )
+        )
+        .where(usage_bucket_clause)
+        .correlate(CustomerMeter, Customer, Meter)
+        .scalar_subquery()
+    )
+
+    unnested = (
+        func.unnest(ReducerBucket.hashes)
+        .table_valued(column("hash", Uuid))
+        .render_derived("u")
+        .lateral()
+    )
+    usage_unique = (
+        select(sa_cast(func.count(distinct(unnested.c.hash)), Numeric))
+        .select_from(ReducerBucket)
+        .join(unnested, true())
+        .where(usage_bucket_clause)
+        .correlate(CustomerMeter, Customer)
+        .scalar_subquery()
+    )
+
+    usage_last = func.coalesce(
+        select(
+            case(
+                (
+                    func.jsonb_typeof(ReducerBucket.last) == "number",
+                    sa_cast(ReducerBucket.last, Numeric),
+                ),
+            )
+        )
+        .where(
+            usage_bucket_clause,
+            ReducerBucket.last_at.is_not(None),
+        )
+        .order_by(
+            ReducerBucket.last_at.desc(),
+            ReducerBucket.generation.desc(),
+            ReducerBucket.id.desc(),
+        )
+        .limit(1)
+        .correlate(CustomerMeter, Customer)
+        .scalar_subquery(),
+        zero,
+    )
+
+    return case(
+        (agg_func == AggregationFunction.unique.value, usage_unique),
+        (agg_func == AggregationFunction.last.value, usage_last),
+        else_=usage_numeric,
+    )
+
+
+def credited_units_expr() -> ColumnElement[Decimal]:
+    zero = literal(Decimal(0), Numeric)
+    return (
+        select(func.coalesce(func.sum(ReducerBucket.sum), zero))
+        .where(
+            ReducerBucket.organization_id == Customer.organization_id,
+            ReducerBucket.reducer_id == _reducer_id_subquery(ReducerKind.credit),
+            ReducerBucket.customer_id == CustomerMeter.customer_id,
+            ReducerBucket.external_customer_id.is_(None),
+            ReducerBucket.bucket_start >= _latest_reset_subquery(),
+        )
+        .correlate(CustomerMeter, Customer)
+        .scalar_subquery()
+    )
+
+
+def balance_expr() -> ColumnElement[Decimal]:
+    return credited_units_expr() - consumed_units_expr()
 
 
 class CustomerMeterRepository(
@@ -124,94 +309,20 @@ class CustomerMeterRepository(
         )
         return await self.get_one_or_none(statement)
 
-    async def get_by_customer_and_meter_for_update(
-        self,
-        customer_id: UUID,
-        meter_id: UUID,
-        *,
-        nowait: bool = True,
-        options: Options = (),
-    ) -> CustomerMeter | None:
-        """
-        Get CustomerMeter with FOR UPDATE lock.
-
-        This serializes concurrent meter updates and ensures that when the lock
-        is acquired, the transaction sees all previously committed changes.
-
-        Args:
-            nowait: If True (default), raise error instead of waiting for lock.
-                    Worker tasks should use True and retry on lock failure.
-        """
+    async def ensure_exists(self, customer_id: UUID, *meter_ids: UUID) -> None:
+        if not meter_ids:
+            return
         statement = (
-            self.get_base_statement()
-            .where(
-                CustomerMeter.customer_id == customer_id,
-                CustomerMeter.meter_id == meter_id,
+            insert(CustomerMeter)
+            .values(
+                [
+                    {"customer_id": customer_id, "meter_id": meter_id}
+                    for meter_id in sorted(set(meter_ids))
+                ]
             )
-            .options(*options)
-            .with_for_update(nowait=nowait, of=CustomerMeter)
+            .on_conflict_do_nothing(index_elements=["customer_id", "meter_id"])
         )
-        return await self.get_one_or_none(statement)
-
-    async def get_or_create(
-        self,
-        customer: Customer,
-        meter: Meter,
-        *,
-        activated_at: datetime | None = None,
-    ) -> CustomerMeter:
-        customer_meter = await self.get_by_customer_and_meter_for_update(
-            customer.id, meter.id
-        )
-        if customer_meter is not None:
-            return customer_meter
-
-        customer_meter = CustomerMeter(
-            customer=customer, meter=meter, activated_at=activated_at
-        )
-        try:
-            async with self.session.begin_nested():
-                self.session.add(customer_meter)
-                await self.session.flush()
-        except IntegrityError:
-            customer_meter = await self.get_by_customer_and_meter_for_update(
-                customer.id, meter.id
-            )
-            if customer_meter is not None:
-                return customer_meter
-            raise
-        return customer_meter
-
-    async def get_unactivated_meters(
-        self, customer_ids: Collection[UUID]
-    ) -> Sequence[Meter]:
-        unactivated_meter_ids = (
-            self.get_base_statement()
-            .with_only_columns(CustomerMeter.meter_id)
-            .where(
-                CustomerMeter.customer_id.in_(customer_ids),
-                CustomerMeter.activated_at.is_(None),
-            )
-        )
-        result = await self.session.execute(
-            select(Meter).where(
-                Meter.id.in_(unactivated_meter_ids),
-                MeterRepository.get_active_clause(),
-            )
-        )
-        return result.scalars().all()
-
-    async def activate(self, meter_id: UUID, customer_ids: Collection[UUID]) -> None:
-        await self.session.execute(
-            update(CustomerMeter)
-            .where(
-                CustomerMeter.meter_id == meter_id,
-                CustomerMeter.customer_id.in_(customer_ids),
-                CustomerMeter.activated_at.is_(None),
-                CustomerMeter.deleted_at.is_(None),
-            )
-            .values(activated_at=utc_now())
-        )
+        await self.session.execute(statement)
 
     def get_statement_by_org_ids(
         self, org_ids: set[AccessibleOrganizationID]
@@ -232,7 +343,7 @@ class CustomerMeterRepository(
             case CustomerMeterSortProperty.created_at:
                 return self.model.created_at
             case CustomerMeterSortProperty.modified_at:
-                return self.model.modified_at
+                return func.coalesce(self.model.modified_at, self.model.created_at)
             case CustomerMeterSortProperty.customer_id:
                 return self.model.customer_id
             case CustomerMeterSortProperty.customer_name:
@@ -242,11 +353,11 @@ class CustomerMeterRepository(
             case CustomerMeterSortProperty.meter_name:
                 return Meter.name
             case CustomerMeterSortProperty.consumed_units:
-                return self.model.consumed_units
+                return consumed_units_expr()
             case CustomerMeterSortProperty.credited_units:
-                return self.model.credited_units
+                return credited_units_expr()
             case CustomerMeterSortProperty.balance:
-                return self.model.balance
+                return balance_expr()
 
     async def get_retired_meter_customer_ids(
         self,
@@ -275,7 +386,7 @@ class CustomerMeterRepository(
         a positive balance."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
-        ).where(CustomerMeter.balance > 0)
+        ).where(balance_expr() > 0)
         count = await self.session.scalar(
             select(func.count()).select_from(statement.subquery())
         )
@@ -290,7 +401,7 @@ class CustomerMeterRepository(
             self._get_retired_meter_customers_statement(
                 organization_id, customer_ids=customer_ids
             )
-            .where(CustomerMeter.balance > 0)
+            .where(balance_expr() > 0)
             .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
             .with_only_columns(
                 live_meter.id,

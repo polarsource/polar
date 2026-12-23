@@ -39,6 +39,7 @@ from polar.models import (
     UserSession,
 )
 from polar.models.member_session import MEMBER_SESSION_TOKEN_PREFIX
+from polar.models.payment_recovery_session import PAYMENT_RECOVERY_SESSION_TOKEN_PREFIX
 from polar.oauth2.constants import is_access_token_prefix, is_registration_token_prefix
 from polar.oauth2.exception_handlers import OAuth2Error, oauth2_error_exception_handler
 from polar.oauth2.exceptions import InvalidTokenError
@@ -58,6 +59,7 @@ from polar.personal_access_token.service import (
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.sentry import set_sentry_user
+from polar.shared_payment_token.repository import PaymentRecoverySessionRepository
 from polar.worker import JobQueueManager, enqueue_job
 
 from .exceptions import (
@@ -165,6 +167,14 @@ async def get_auth_subject(
     token = get_bearer_token(connection)
     if token is not None and is_registration_token_prefix(token):
         return AuthSubject(Anonymous(), set(), None)
+
+    if token is not None and token.startswith(PAYMENT_RECOVERY_SESSION_TOKEN_PREFIX):
+        recovery = await PaymentRecoverySessionRepository.from_session(
+            session
+        ).get_by_token(token)
+        if recovery is None:
+            raise InvalidTokenError()
+        return AuthSubject(recovery, {Scope.payment_recovery}, None)
 
     if token is not None and token.startswith(MEMBER_SESSION_TOKEN_PREFIX):
         member_session = await get_member_session(session, token)

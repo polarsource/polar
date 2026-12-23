@@ -21,6 +21,7 @@ from polar.reducer.redis_store import (
     UNIQUE_REDUCER_BUCKET_TTL,
     add_to_buckets,
     get_bucket_totals,
+    get_existing_bucket_totals,
     get_reducer_bucket_key,
 )
 from polar.reducer.types import UsageSummary
@@ -274,8 +275,9 @@ class TestLastBuckets:
         )
         assert summary == UsageSummary(count=2, last=20, last_at=t2)
 
-        # Older event ignored; equal timestamp overwrites; zero value preserved.
+        # Older event ignored; equal timestamp keeps the greatest value.
         await add_to_buckets(redis, {bucket_id: [(t1, 99), (t2, 0)]})
+        await add_to_buckets(redis, {bucket_id: [(t2, 100), (t2, 30)]})
         [summary] = await get_bucket_totals(
             redis,
             reducer.id,
@@ -283,7 +285,18 @@ class TestLastBuckets:
             [BUCKET_START],
             [(None, "external")],
         )
-        assert summary == UsageSummary(count=4, last=0, last_at=t2)
+        assert summary == UsageSummary(count=6, last=100, last_at=t2)
+
+        t3 = BUCKET_START + timedelta(seconds=40)
+        await add_to_buckets(redis, {bucket_id: [(t3, 0)]})
+        [summary] = await get_bucket_totals(
+            redis,
+            reducer.id,
+            AggregationFunction.last,
+            [BUCKET_START],
+            [(None, "external")],
+        )
+        assert summary == UsageSummary(count=7, last=0, last_at=t3)
 
     async def test_stores_arbitrary_jsonb_values(self, redis: Redis) -> None:
         reducer = _make_reducer(LastAggregation(property="state"))
@@ -325,3 +338,43 @@ class TestLastBuckets:
             [(None, "external")],
         )
         assert summary == UsageSummary(count=1, last=7, last_at=t2)
+
+
+@pytest.mark.anyio
+class TestGetExistingBucketTotals:
+    async def test_omits_absent_and_preserves_zero_values(self, redis: Redis) -> None:
+        sum_reducer = _make_reducer(
+            PropertyAggregation(func=AggregationFunction.sum, property="tokens")
+        )
+        last_reducer = _make_reducer(LastAggregation(property="seats"))
+        present = (uuid.uuid4(), None)
+        absent = (uuid.uuid4(), None)
+        t1 = BUCKET_START + timedelta(seconds=10)
+
+        await add_to_buckets(
+            redis,
+            {
+                (sum_reducer, BUCKET_START, *present): [(t1, Decimal(0))],
+                (last_reducer, BUCKET_START, *present): [(t1, 0)],
+            },
+        )
+
+        sum_entries = await get_existing_bucket_totals(
+            redis,
+            sum_reducer.id,
+            AggregationFunction.sum,
+            [BUCKET_START],
+            [present, absent],
+        )
+        assert sum_entries == [(BUCKET_START, *present, UsageSummary(total=Decimal(0)))]
+
+        last_entries = await get_existing_bucket_totals(
+            redis,
+            last_reducer.id,
+            AggregationFunction.last,
+            [BUCKET_START],
+            [present, absent],
+        )
+        assert last_entries == [
+            (BUCKET_START, *present, UsageSummary(count=1, last=0, last_at=t1))
+        ]

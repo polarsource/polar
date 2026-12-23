@@ -239,6 +239,8 @@ export const MigrationPreview = Schema.Struct({
   scheduled_subscriptions_count: Schema.Finite,
   canceling_subscriptions_count: Schema.Finite,
   changing_subscriptions_count: Schema.Finite,
+  past_due_subscriptions_count: Schema.Finite,
+  paused_subscriptions_count: Schema.Finite,
   customers_count: Schema.Finite,
 })
 export type MigrationPreview = typeof MigrationPreview.Type

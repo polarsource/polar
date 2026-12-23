@@ -1018,7 +1018,7 @@ export interface paths {
     }
     /**
      * Get Order
-     * @description Get an order by ID for the authenticated customer.
+     * @description Get an order. Payment recovery tokens return only the amount, currency and payment status.
      */
     get: operations['customer_portal:orders:get']
     put?: never
@@ -1048,7 +1048,10 @@ export interface paths {
     head?: never
     /**
      * Pay Order
-     * @description Submit payment for an order for asynchronous settlement.
+     * @description Submit payment for asynchronous settlement.
+     *
+     *     A payment recovery token accepts only a replacement shared_payment_token_id
+     *     and returns the same limited fields as the recovery order lookup.
      */
     patch: operations['customer_portal:orders:pay']
     trace?: never
@@ -14588,7 +14591,7 @@ export interface components {
       slack_integration_id: string
       /**
        * Channel Name Template
-       * @description Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata.
+       * @description The channel name template supports {customer_name}, {customer_email_local}, {customer_email_domain} (acme for admin@acme.com), and {metadata.<key>} for any value stored in customer user metadata.
        */
       channel_name_template: string
       /**
@@ -15526,6 +15529,16 @@ export interface components {
        */
       changing_subscriptions_count: number
       /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
@@ -15607,6 +15620,16 @@ export interface components {
        * @description Subscriptions on an archived product version with another change pending, such as a different product or seat count. They stay on it, and the change applies as scheduled.
        */
       changing_subscriptions_count: number
+      /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
       /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
@@ -35228,11 +35251,6 @@ export interface components {
        */
       catalog_versioning_enabled: boolean
       /**
-       * Reducer Billing Enabled
-       * @default false
-       */
-      reducer_billing_enabled: boolean
-      /**
        * Reducer Unique Meters Enabled
        * @description If this organization can use unique aggregation meters with reducer billing.
        * @default false
@@ -37263,6 +37281,16 @@ export interface components {
        */
       changing_subscriptions_count: number
       /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
@@ -37301,6 +37329,8 @@ export interface components {
       | 'already_switching'
       | 'canceling'
       | 'changing'
+      | 'past_due'
+      | 'paused'
     /** Pagination */
     Pagination: {
       /** Total Count */
@@ -37740,6 +37770,26 @@ export interface components {
      * @enum {string}
      */
     PaymentProcessor: 'stripe'
+    /**
+     * PaymentRecoveryOrder
+     * @description Unpaid order details available with a payment recovery token.
+     */
+    PaymentRecoveryOrder: {
+      /**
+       * Type
+       * @constant
+       */
+      type: 'payment_recovery_order'
+      /** Due Amount */
+      due_amount: number
+      /** Currency */
+      currency: string
+      status: components['schemas']['OrderStatus']
+      /** Payment Processor Metadata */
+      payment_processor_metadata: {
+        [key: string]: string
+      }
+    }
     /**
      * PaymentSortProperty
      * @enum {string}
@@ -41504,6 +41554,9 @@ export interface components {
       max: number | null
       /** Unique Hashes */
       unique_hashes: string | null
+      /** Last */
+      last: number | null
+      last_at: components['schemas']['EpochMicroseconds-Output'] | null
     }
     /** SourceAccountAlreadyMigrated */
     SourceAccountAlreadyMigrated: {
@@ -53299,7 +53352,9 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CustomerOrder']
+          'application/json':
+            | components['schemas']['CustomerOrder']
+            | components['schemas']['PaymentRecoveryOrder']
         }
       }
       /** @description Order not found. */
@@ -53389,7 +53444,9 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CustomerOrder']
+          'application/json':
+            | components['schemas']['CustomerOrder']
+            | components['schemas']['PaymentRecoveryOrder']
         }
       }
       /** @description Payment failed. */
@@ -55777,6 +55834,8 @@ export interface operations {
         visibility?: components['schemas']['ProductVisibility'][] | null
         /** @description Filter products with a metered price on one of these meters. */
         meter_id?: string | string[] | null
+        /** @description Filter products with one of these custom fields attached. */
+        custom_field_slug?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -56889,6 +56948,13 @@ export interface operations {
           | components['schemas']['OrderStatus']
           | components['schemas']['OrderStatus'][]
           | null
+        /** @description Filter by billing reason. */
+        billing_reason?:
+          | components['schemas']['OrderBillingReason']
+          | components['schemas']['OrderBillingReason'][]
+          | null
+        /** @description Only include orders with a value for one of these custom fields. */
+        custom_field_slug?: string | string[] | null
         /** @description Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID. */
         query?: string | null
         /** @description Only include orders created after this date */
@@ -83014,7 +83080,14 @@ export const outdatedCatalogItemResourceValues: ReadonlyArray<
 > = ['product', 'meter']
 export const outdatedSubscriptionOutcomeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OutdatedSubscriptionOutcome']
-> = ['switch_at_renewal', 'already_switching', 'canceling', 'changing']
+> = [
+  'switch_at_renewal',
+  'already_switching',
+  'canceling',
+  'changing',
+  'past_due',
+  'paused',
+]
 export const panStepActorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PanStepActor']
 > = ['merchant', 'ops', 'system']

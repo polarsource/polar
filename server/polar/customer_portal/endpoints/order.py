@@ -8,7 +8,7 @@ from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.sorting import Sorting, SortingGetter
 from polar.kit.versioning import version
-from polar.models import Order
+from polar.models import Order, PaymentRecoverySession
 from polar.openapi import APITag, destructive
 from polar.order.schemas import OrderID
 from polar.order.service import (
@@ -32,6 +32,7 @@ from ..schemas.order import (
     CustomerOrderReceipt,
     CustomerOrderUpdate,
     CustomerPortalOrderListParams,
+    PaymentRecoveryOrder,
 )
 from ..service.order import CustomerOrderSortProperty
 from ..service.order import customer_order as customer_order_service
@@ -144,6 +145,28 @@ async def get(
     return order
 
 
+@router.get(
+    "/{id}",
+    name="get",
+    summary="Get Order",
+    response_model=CustomerOrder | PaymentRecoveryOrder,
+    responses={404: OrderNotFound},
+)
+@version(starting_from=V2027_01)
+async def get_order(
+    id: OrderID,
+    auth_subject: auth.CustomerOrderRead,
+    session: AsyncSession = Depends(get_db_session),
+) -> Order | PaymentRecoveryOrder:
+    """Get an order. Payment recovery tokens return only the amount, currency and payment status."""
+    if isinstance(auth_subject, PaymentRecoverySession):
+        recovery_order = await customer_order_service.recover_payment(
+            session, auth_subject, id
+        )
+        return PaymentRecoveryOrder.from_order(recovery_order)
+    return await get(id, auth_subject, session)
+
+
 @router.patch(
     "/{id}",
     summary="Update Order",
@@ -169,7 +192,7 @@ async def update(
     "/{id}/pay",
     status_code=202,
     summary="Pay Order",
-    response_model=CustomerOrder,
+    response_model=CustomerOrder | PaymentRecoveryOrder,
     responses={
         402: {"description": "Payment failed.", "model": PaymentError.schema()},
         403: {
@@ -193,10 +216,20 @@ async def update(
 async def pay(
     id: OrderID,
     order_pay: CustomerOrderPay,
-    auth_subject: auth.CustomerPortalUnionBillingWrite,
+    auth_subject: auth.CustomerOrderPay,
     session: AsyncSession = Depends(get_db_session),
-) -> Order:
-    """Submit payment for an order for asynchronous settlement."""
+) -> Order | PaymentRecoveryOrder:
+    """Submit payment for asynchronous settlement.
+
+    A payment recovery token accepts only a replacement shared_payment_token_id
+    and returns the same limited fields as the recovery order lookup.
+    """
+    if isinstance(auth_subject, PaymentRecoverySession):
+        recovery_order = await customer_order_service.recover_payment(
+            session, auth_subject, id, order_pay
+        )
+        return PaymentRecoveryOrder.from_order(recovery_order)
+
     order = await customer_order_service.get_by_id(
         session, auth_subject, id, for_update=True
     )

@@ -9409,6 +9409,28 @@ async def test_send_past_due_email(
 
 
 @pytest.mark.anyio
+async def test_renewal_reminder_for_team_contact_without_membership(
+    enqueue_email_mock: MagicMock,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    product: Product,
+    customer: Customer,
+    organization: Organization,
+) -> None:
+    customer.type = CustomerType.team
+    subscription = await create_active_subscription(
+        save_fixture, product=product, customer=customer
+    )
+
+    await subscription_service.send_renewal_reminder_email(session, subscription)
+
+    enqueue_email_mock.assert_called_once()
+    assert enqueue_email_mock.call_args.kwargs["to_email_addr"] == customer.email
+    email = enqueue_email_mock.call_args.args[0]
+    assert email.props.url == organization.hosted_portal_url
+
+
+@pytest.mark.anyio
 async def test_send_renewal_reminder_email_formats_long_date(
     mocker: MockerFixture,
     save_fixture: SaveFixture,

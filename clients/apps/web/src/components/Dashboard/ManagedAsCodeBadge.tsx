@@ -3,7 +3,7 @@ import { Pill, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 
 export const ManagedAsCodeBadge = () => (
-  <Pill color="gray">
+  <Pill color="gray" className="w-fit">
     <LockOutlined fontSize="inherit" />
     <span>Managed in code</span>
   </Pill>

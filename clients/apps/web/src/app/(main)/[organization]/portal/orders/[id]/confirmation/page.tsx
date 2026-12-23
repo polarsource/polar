@@ -4,6 +4,7 @@ import {
   getOrganizationOrNotFound,
   getPortalSignInURL,
 } from '@/utils/customerPortal'
+import { isCustomerOrder } from '@/utils/order'
 import { unwrap } from '@polar-sh/client'
 import { notFound, redirect } from 'next/navigation'
 import ConfirmationPage from './ConfirmationPage'
@@ -80,6 +81,10 @@ export default async function Page(props: {
         redirect(`${getCustomerPortalPath(organization.slug)}?${portalQuery}`),
     },
   )
+
+  if (!isCustomerOrder(order)) {
+    notFound()
+  }
 
   return (
     <ConfirmationPage

@@ -4,8 +4,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from slugify import slugify
+from tld import parse_tld
 
-_FIXED_PLACEHOLDERS = {"customer_name", "customer_email_local"}
+_FIXED_PLACEHOLDERS = {"customer_name", "customer_email_local", "customer_email_domain"}
 _METADATA_PREFIX = "metadata."
 _PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
 _PLACEHOLDER_NAME_RE = re.compile(r"^[\w.]+$")
@@ -16,8 +17,24 @@ _SLACK_CHANNEL_NAME_MAX_LENGTH = 80
 @dataclass(frozen=True)
 class TemplateContext:
     customer_name: str
-    customer_email_local: str
+    customer_email: str
     metadata: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def customer_email_local(self) -> str:
+        return self.customer_email.partition("@")[0] or "customer"
+
+    @property
+    def customer_email_domain(self) -> str:
+        host = self.customer_email.partition("@")[2]
+        if not host:
+            raise InvalidTemplateError(
+                "Customer email is required for {customer_email_domain}."
+            )
+        _, domain, _ = parse_tld(host, fix_protocol=True, fail_silently=True)
+        if domain:
+            return domain
+        return host.rsplit(".", 2)[-2] if "." in host else host
 
 
 class InvalidTemplateError(ValueError):
@@ -32,7 +49,7 @@ def validate_template(template: str) -> None:
             continue
         raise InvalidTemplateError(
             f"Unknown placeholder: {{{name}}}. "
-            f"Allowed: {{customer_name}}, {{customer_email_local}}, "
+            f"Allowed: {{customer_name}}, {{customer_email_local}}, {{customer_email_domain}}, "
             f"or {{metadata.<key>}} for customer metadata."
         )
 
@@ -46,7 +63,6 @@ def render_channel_name(
     template: str,
     context: TemplateContext,
     *,
-    suffix: str | None = None,
     tolerant: bool = False,
 ) -> str:
     _validate_placeholder_syntax(template)
@@ -54,16 +70,6 @@ def render_channel_name(
         lambda match: _resolve(match.group(1), context, tolerant=tolerant),
         template,
     )
-    if suffix:
-        suffix_slug = slugify(suffix)
-        if suffix_slug:
-            if len(suffix_slug) >= _SLACK_CHANNEL_NAME_MAX_LENGTH:
-                return suffix_slug[:_SLACK_CHANNEL_NAME_MAX_LENGTH]
-            max_base_length = _SLACK_CHANNEL_NAME_MAX_LENGTH - len(suffix_slug) - 1
-            rendered = slugify(rendered, max_length=max_base_length)
-            if not rendered:
-                return suffix_slug[:_SLACK_CHANNEL_NAME_MAX_LENGTH]
-            return f"{rendered}-{suffix_slug}"[:_SLACK_CHANNEL_NAME_MAX_LENGTH]
     slug = slugify(rendered, max_length=_SLACK_CHANNEL_NAME_MAX_LENGTH)
     if not slug:
         raise InvalidTemplateError(
@@ -92,7 +98,7 @@ def _resolve(name: str, context: TemplateContext, *, tolerant: bool) -> str:
 def _render_permissive(template: str) -> str:
     sample = TemplateContext(
         customer_name="sample customer",
-        customer_email_local="sample",
+        customer_email="sample@example.com",
     )
 
     def sub(name: str) -> str:
@@ -133,6 +139,6 @@ def _raise_for_malformed_braces(value: str) -> None:
 def _malformed_placeholder(placeholder: str) -> InvalidTemplateError:
     return InvalidTemplateError(
         f"Malformed placeholder: {placeholder}. "
-        f"Allowed: {{customer_name}}, {{customer_email_local}}, "
+        f"Allowed: {{customer_name}}, {{customer_email_local}}, {{customer_email_domain}}, "
         f"or {{metadata.<key>}} for customer metadata."
     )

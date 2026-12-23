@@ -3,6 +3,8 @@ from __future__ import annotations
 import dataclasses
 import typing
 
+import typing_extensions
+
 from polar.base import _Discriminator, deserialize
 from polar.v2027_01.outputs import (
     Benefit,
@@ -1321,6 +1323,9 @@ _KNOWN_EVENT_TYPES = frozenset(
 )
 
 
+@typing_extensions.deprecated(
+    "Call `validate_webhook()` on your `Polar` or `PolarAsync` client instead."
+)
 def validate_event(
     body: str | bytes, headers: dict[str, str], secret: str
 ) -> WebhookPayload:

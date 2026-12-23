@@ -39,6 +39,9 @@ end
 -- hash. They stay out of what goes back to the client: there can be many. Other reducers pay
 -- for none of it.
 local unique_reducer = ARGV[9] == 'u'
+-- A last reducer's snapshot carries its last entry instead, 'l:', its timestamp and its value,
+-- or nothing before any event.
+local last = not unique_reducer and ARGV[9] or nil
 local values, value_count = {}, unique_reducer and #ARGV - 9 or 0
 for i = 10, #ARGV do values['cold:' .. ARGV[i]] = true end
 local stored_values, kept_values = 0, 0
@@ -77,10 +80,17 @@ local function stored(field, value)
     if value == '' then return fields[field] == nil end
     return fields[field] ~= nil and tonumber(fields[field]) == tonumber(value)
 end
+local function stored_last()
+    local previous_last = fields['cold:last']
+    if not last or not previous_last then return not last and not previous_last end
+    local at, value = string.match(last, '^l:(%-?%d+):(.+)$')
+    local previous_at, previous_value = string.match(previous_last, '^l:(%-?%d+):(.+)$')
+    return tonumber(at) == tonumber(previous_at) and tonumber(value) == tonumber(previous_value)
+end
 -- The snapshot another instance applied: nothing to write.
 if not seals and stored('cold_until', ARGV[1]) and stored('cold:count', ARGV[3])
     and stored('cold:sum', ARGV[4]) and stored('cold:min', ARGV[5])
-    and stored('cold:max', ARGV[6])
+    and stored('cold:max', ARGV[6]) and stored_last()
     and stored_values == value_count and kept_values == value_count then
     redis.call('HSET', KEYS[1], 'snapshot_version', ARGV[2])
     redis.call('EXPIRE', KEYS[1], 86400)
@@ -93,6 +103,7 @@ redis.call('HSET', KEYS[1], 'cold_until', ARGV[1], 'snapshot_version', ARGV[2],
     'cold:count', ARGV[3], 'cold:sum', ARGV[4])
 if ARGV[5] ~= '' then redis.call('HSET', KEYS[1], 'cold:min', ARGV[5]) end
 if ARGV[6] ~= '' then redis.call('HSET', KEYS[1], 'cold:max', ARGV[6]) end
+if last then redis.call('HSET', KEYS[1], 'cold:last', last) end
 for i = 10, #ARGV, 1000 do
     local batch = {}
     for j = i, math.min(i + 999, #ARGV) do

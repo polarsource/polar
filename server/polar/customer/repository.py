@@ -25,7 +25,7 @@ from sqlalchemy import (
     values,
 )
 from sqlalchemy import inspect as orm_inspect
-from sqlalchemy.orm import InstanceState, InstrumentedAttribute
+from sqlalchemy.orm import InstanceState, InstrumentedAttribute, contains_eager
 
 from polar.authz.types import AccessibleOrganizationID
 from polar.event.system import CustomerUpdatedFields, SystemEvent
@@ -41,9 +41,11 @@ from polar.kit.utils import utc_now
 from polar.models import (
     Checkout,
     Customer,
+    Member,
     MerchantMigrationRecord,
     MerchantMigrationRecordStatus,
     MerchantMigrationRecordType,
+    Organization,
     PaymentMethod,
     Subscription,
 )
@@ -210,6 +212,24 @@ class CustomerRepository(
         enqueue_job("customer.event", customer.id, SystemEvent.customer_deleted)
 
         return customer
+
+    async def get_for_owner_repair(
+        self, customer_id: UUID, *, for_update: bool
+    ) -> Customer | None:
+        statement = (
+            self.get_base_statement()
+            .join(Customer.organization)
+            .join(Customer.members)
+            .where(Customer.id == customer_id)
+            .options(
+                contains_eager(Customer.organization), contains_eager(Customer.members)
+            )
+        )
+        if for_update:
+            statement = statement.with_for_update(
+                of=(Customer, Organization, Member), nowait=True
+            )
+        return await self.get_one_or_none(statement)
 
     async def get_by_id_and_organization(
         self, id: UUID, organization_id: UUID

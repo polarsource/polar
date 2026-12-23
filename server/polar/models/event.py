@@ -131,12 +131,6 @@ class Event(Model, MetadataMixin):
             literal_column("ingested_at DESC"),
         ),
         Index(
-            "ix_events_organization_id_source_id",
-            "organization_id",
-            "source",
-            "id",
-        ),
-        Index(
             "ix_events_organization_id_external_id",
             "organization_id",
             "external_id",
@@ -191,7 +185,7 @@ class Event(Model, MetadataMixin):
     )
 
     customer_id: Mapped[UUID | None] = mapped_column(
-        Uuid, ForeignKey("customers.id"), nullable=True, index=True
+        Uuid, ForeignKey("customers.id"), nullable=True
     )
 
     external_customer_id: Mapped[str | None] = mapped_column(String, nullable=True)

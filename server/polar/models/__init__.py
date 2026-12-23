@@ -103,6 +103,7 @@ from .organization_risk_signal import OrganizationRiskSignal
 from .organization_sso_connection import OrganizationSSOConnection
 from .payment import Payment
 from .payment_method import PaymentMethod
+from .payment_recovery_session import PaymentRecoverySession
 from .payment_retry_alert_decision import PaymentRetryAlertDecision
 from .payout import Payout
 from .payout_account import PayoutAccount
@@ -261,6 +262,7 @@ __all__ = [
     "OrganizationSSOConnection",
     "Payment",
     "PaymentMethod",
+    "PaymentRecoverySession",
     "PaymentRetryAlertDecision",
     "Payout",
     "PayoutAccount",

@@ -213,6 +213,7 @@ export default {
         activationDeletedDescription: 'アクティベーションを正常に削除しました',
         activationDeactivationFailed:
           'アクティベーションの無効化に失敗しました',
+        copyFailed: 'コピーに失敗しました',
       },
       slackSharedChannel: {
         connected: 'Slackワークスペースに接続済みです。',

@@ -4,8 +4,14 @@ from math import ceil
 
 import structlog
 from fastapi import Depends
-from reauth.authentication_session import AuthenticationSession
-from reauth.factors import FactorBase
+from reauth.authentication_session import (
+    AnyOf,
+    AuthenticationSession,
+    IfEnrolled,
+    InvalidPolicyHistoryException,
+    Policy,
+    Sequence,
+)
 from reauth.factors.email_otp import EmailOTPEnrollment
 from reauth.factors.totp import TOTPEnrollment as TOTPEnrollmentDataclass
 from reauth.factors.totp import TOTPFactor as TOTPFactorBase
@@ -15,13 +21,11 @@ from reauth.integrations.sqlalchemy.backup_codes import (
 from reauth.integrations.sqlalchemy.email_otp import SQLAlchemyEmailOTPFactor
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
-from sqlalchemy.util import OrderedSet
 
 from polar.auth.repository import auth_table
 from polar.config import settings
 from polar.email.schemas import LoginCodeEmail, LoginCodeProps
 from polar.email.sender import enqueue_email_template
-from polar.exceptions import ResourceNotFound
 from polar.kit.auth_tokens import get_verifier
 from polar.kit.utils import utc_now
 from polar.logging import Logger
@@ -37,7 +41,7 @@ from .oauth2.github import GitHubFactor, get_github_factor
 from .oauth2.google import GoogleFactor, get_google_factor
 from .oauth2.state import OAuth2StateService, get_oauth2_state_service
 from .repository import EmailOTPRepository
-from .sso.factor import build_sso_factor
+from .sso.factor import SSOFactorMixin, build_sso_factor
 
 if typing.TYPE_CHECKING:
     from .schemas import EmailOTPRequest
@@ -197,55 +201,60 @@ async def get_backup_codes_factor(
     )
 
 
-async def get_factors(
+def get_standard_policy(
     email_otp_factor: EmailOTPFactor = Depends(get_email_otp_factor),
     totp_factor: TOTPFactor = Depends(get_totp_factor),
     backup_codes_factor: BackupCodesFactor = Depends(get_backup_codes_factor),
     apple_factor: AppleFactor = Depends(get_apple_factor),
     github_factor: GitHubFactor = Depends(get_github_factor),
     google_factor: GoogleFactor = Depends(get_google_factor),
-) -> set[FactorBase[typing.Any]]:
-    # Lock TOTP before backup codes, as in MFA reset and removal.
-    return OrderedSet(
-        [
-            email_otp_factor,
-            totp_factor,
-            backup_codes_factor,
-            apple_factor,
-            github_factor,
-            google_factor,
-        ]
+) -> Sequence:
+    return Sequence(
+        AnyOf(email_otp_factor, apple_factor, github_factor, google_factor),
+        # Lock TOTP before backup codes, as in MFA reset and removal.
+        IfEnrolled(AnyOf(totp_factor, backup_codes_factor)),
     )
 
 
-async def get_org_factors(
-    slug: str,
-    base_factors: set[FactorBase[typing.Any]] = Depends(get_factors),
-    session: AsyncSession = Depends(get_db_session),
-    state_service: OAuth2StateService = Depends(get_oauth2_state_service),
-) -> set[FactorBase[typing.Any]]:
-    organization_repository = OrganizationRepository.from_session(session)
-    organization = await organization_repository.get_by_slug(slug)
-    if organization is None:
-        raise ResourceNotFound()
+class AuthenticationPolicy:
+    def __init__(
+        self,
+        session: AsyncSession = Depends(get_db_session),
+        standard: Sequence = Depends(get_standard_policy),
+        state_service: OAuth2StateService = Depends(get_oauth2_state_service),
+    ) -> None:
+        self.session = session
+        self.standard = standard
+        self.state_service = state_service
+        self.sso_factors: dict[str, SSOFactorMixin] = {}
 
-    sso_repository = OrganizationSSOConnectionRepository.from_session(session)
-    connections = (
-        await sso_repository.get_enabled_by_organization(organization.id)
-        if organization.is_sso_enabled
-        else []
-    )
+    async def __call__(self, authentication_session: AuthenticationSession) -> Policy:
+        self.sso_factors = {}
+        organization_id = authentication_session.context.get("organization_id")
+        if organization_id is None:
+            return self.standard
 
-    sso_factors: set[FactorBase[typing.Any]] = {
-        await build_sso_factor(
-            connection,
-            organization_slug=organization.slug or slug,
-            state_service=state_service,
-        )
-        for connection in connections
-    }
+        organization = await OrganizationRepository.from_session(
+            self.session
+        ).get_by_id(uuid.UUID(organization_id))
+        if organization is None or organization.slug is None:
+            raise InvalidPolicyHistoryException()
 
-    if organization.sso_enforced:
-        return sso_factors
+        if organization.is_sso_enabled:
+            repository = OrganizationSSOConnectionRepository.from_session(self.session)
+            for connection in await repository.get_enabled_by_organization(
+                organization.id
+            ):
+                factor = await build_sso_factor(
+                    connection,
+                    organization_slug=organization.slug,
+                    state_service=self.state_service,
+                )
+                self.sso_factors[factor.identifier] = factor
 
-    return base_factors | sso_factors
+        if not organization.sso_enforced:
+            return AnyOf(self.standard, *self.sso_factors.values())
+        if not self.sso_factors:
+            raise InvalidPolicyHistoryException()
+        first, *others = self.sso_factors.values()
+        return AnyOf(first, *others)

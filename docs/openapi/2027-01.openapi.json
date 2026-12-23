@@ -4054,7 +4054,7 @@
           "public"
         ],
         "summary": "Get Order",
-        "description": "Get an order by ID for the authenticated customer.",
+        "description": "Get an order. Payment recovery tokens return only the amount, currency and payment status.",
         "operationId": "customer_portal:orders:get",
         "security": [
           {
@@ -4067,6 +4067,11 @@
             "member_session": [
               "customer_portal:read",
               "customer_portal:write"
+            ]
+          },
+          {
+            "payment_recovery": [
+              "payment_recovery"
             ]
           }
         ],
@@ -4090,7 +4095,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CustomerOrder"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomerOrder"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentRecoveryOrder"
+                    }
+                  ],
+                  "title": "Response Customer Portal:Orders:Get"
                 }
               }
             }
@@ -4224,7 +4237,7 @@
           "public"
         ],
         "summary": "Pay Order",
-        "description": "Submit payment for an order for asynchronous settlement.",
+        "description": "Submit payment for asynchronous settlement.\n\nA payment recovery token accepts only a replacement shared_payment_token_id\nand returns the same limited fields as the recovery order lookup.",
         "operationId": "customer_portal:orders:pay",
         "security": [
           {
@@ -4235,6 +4248,11 @@
           {
             "member_session": [
               "customer_portal:write"
+            ]
+          },
+          {
+            "payment_recovery": [
+              "payment_recovery"
             ]
           }
         ],
@@ -4268,7 +4286,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CustomerOrder"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomerOrder"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PaymentRecoveryOrder"
+                    }
+                  ],
+                  "title": "Response Customer Portal:Orders:Pay"
                 }
               }
             }
@@ -8924,6 +8950,30 @@
             "description": "Filter products with a metered price on one of these meters."
           },
           {
+            "name": "custom_field_slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CustomFieldSlug Filter",
+              "description": "Filter products with one of these custom fields attached."
+            },
+            "description": "Filter products with one of these custom fields attached."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -10984,6 +11034,54 @@
               "description": "Filter by order status."
             },
             "description": "Filter by order status."
+          },
+          {
+            "name": "billing_reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OrderBillingReason"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderBillingReason"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "BillingReason Filter",
+              "description": "Filter by billing reason."
+            },
+            "description": "Filter by billing reason."
+          },
+          {
+            "name": "custom_field_slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CustomFieldSlug Filter",
+              "description": "Only include orders with a value for one of these custom fields."
+            },
+            "description": "Only include orders with a value for one of these custom fields."
           },
           {
             "name": "query",
@@ -39006,7 +39104,7 @@
             "maxLength": 80,
             "minLength": 1,
             "title": "Channel Name Template",
-            "description": "Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata."
+            "description": "The channel name template supports {customer_name}, {customer_email_local}, {customer_email_domain} (acme for admin@acme.com), and {metadata.<key>} for any value stored in customer user metadata."
           },
           "private": {
             "type": "boolean",
@@ -72523,11 +72621,6 @@
             "description": "If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.",
             "default": false
           },
-          "reducer_billing_enabled": {
-            "type": "boolean",
-            "title": "Reducer Billing Enabled",
-            "default": false
-          },
           "reducer_unique_meters_enabled": {
             "type": "boolean",
             "title": "Reducer Unique Meters Enabled",
@@ -73622,6 +73715,43 @@
           "stripe"
         ],
         "title": "PaymentProcessor"
+      },
+      "PaymentRecoveryOrder": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "payment_recovery_order",
+            "title": "Type"
+          },
+          "due_amount": {
+            "type": "integer",
+            "title": "Due Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          },
+          "payment_processor_metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Payment Processor Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "due_amount",
+          "currency",
+          "status",
+          "payment_processor_metadata"
+        ],
+        "title": "PaymentRecoveryOrder",
+        "description": "Unpaid order details available with a payment recovery token."
       },
       "PaymentSortProperty": {
         "type": "string",
@@ -87472,6 +87602,11 @@
       "member_session": {
         "type": "http",
         "description": "Member session tokens are specific tokens that are used to authenticate members on your organization. You can create those sessions programmatically using the [Create Member Session endpoint](/api-reference/customer-sessions/create-customer-session).",
+        "scheme": "bearer"
+      },
+      "payment_recovery": {
+        "type": "http",
+        "description": "A payment recovery token exchanged for a shared payment token proof.",
         "scheme": "bearer"
       }
     }

@@ -29,7 +29,7 @@ class CountAggregation(typing.TypedDict):
 
 
 class PropertyAggregation(typing.TypedDict):
-    func: typing.Literal["sum", "max", "min", "avg"]
+    func: typing.Literal["sum", "max", "min", "avg", "last"]
     property: str
 
 
@@ -56,7 +56,7 @@ class Reducer(typing.TypedDict):
     meters: typing.NotRequired[list[ReducerMeter]]
 
 
-REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg", "unique"})
+REDUCIBLE = frozenset({"count", "sum", "min", "max", "avg", "unique", "last"})
 
 
 # Polar aggregates in ways Outpost does not reduce: those meters are unknown to it.
@@ -92,6 +92,9 @@ class BucketStatistics:
     sum: int | float = 0
     min: int | float | None = None
     max: int | float | None = None
+    # A last reducer's latest event: its timestamp, in microseconds, and its value. The greatest
+    # value counts on a tie, as on Polar: no order of the events decides it.
+    last: tuple[int, int | float] | None = None
 
     def add(self, other: "BucketStatistics") -> None:
         total = self.sum + other.sum
@@ -103,6 +106,8 @@ class BucketStatistics:
             self.min = min(self.min, other.min) if self.min is not None else other.min
         if other.max is not None:
             self.max = max(self.max, other.max) if self.max is not None else other.max
+        if other.last is not None:
+            self.last = max(self.last, other.last) if self.last is not None else other.last
 
     def add_value(self, value: int | float) -> None:
         total = self.sum + value
@@ -125,6 +130,8 @@ class BucketStatistics:
                 return self.max if self.max is not None else 0
             case "avg":
                 return self.sum / self.count if self.count else 0
+            case "last":
+                return self.last[1] if self.last is not None else 0
             case _:
                 raise ValueError(f"Unsupported aggregation: {func}")
 
@@ -249,11 +256,15 @@ def with_matchers(
     ]
 
 
+def _microseconds(timestamp: datetime.datetime) -> int:
+    delta = timestamp - EPOCH
+    return (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+
+
 def get_bucket_start(timestamp: datetime.datetime) -> int:
     if timestamp.utcoffset() is None:
         raise ValueError("Bucket timestamps must include a timezone")
-    delta = timestamp - EPOCH
-    epoch = (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+    epoch = _microseconds(timestamp)
     return epoch - epoch % BUCKET_SIZE
 
 
@@ -263,11 +274,16 @@ def unique_values(hashes: str | None) -> list[str]:
     return [f"u:{raw[offset : offset + 16].hex()}" for offset in range(0, len(raw), 16)]
 
 
+def last_entry(at: int, value: int | float) -> str:
+    return f"l:{at}:{value}"
+
+
 def match_event(
     reducers: collections.abc.Sequence[ReducerMatcher], event: Event
 ) -> list[tuple[str, int | float | str | None]]:
     """The reducers an event counts for, each with the event's value, or None when it
-    only counts. A unique reducer's value is `u:` and its hash in hex."""
+    only counts. A unique reducer's value is `u:` and its hash in hex, a last reducer's is
+    `l:`, the event's timestamp and its value."""
     matches: list[tuple[str, int | float | str | None]] = []
     for reducer, matcher, read in reducers:
         if not matcher(event):
@@ -282,6 +298,10 @@ def match_event(
             continue
         if isinstance(value, float) and not math.isfinite(value):
             raise ValueError("Aggregation values must be finite")
+        if reducer["aggregation"]["func"] == "last":
+            entry = last_entry(_microseconds(event.timestamp), value)
+            matches.append((reducer["id"], entry))
+            continue
         counts = reducer["aggregation"]["func"] == "count"
         matches.append((reducer["id"], None if counts else value))
     return matches

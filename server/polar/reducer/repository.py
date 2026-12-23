@@ -125,6 +125,26 @@ class ReducerRepository(RepositoryBase[Reducer]):
         )
         return await self.get_all(statement)
 
+    async def get_active_meter_reducers_by_organization(
+        self,
+        organization_id: UUID,
+        kinds: Collection[ReducerKind],
+    ) -> list[tuple[UUID, Reducer]]:
+        statement = (
+            select(MeterReducer.meter_id, Reducer)
+            .join(Reducer, Reducer.id == MeterReducer.reducer_id)
+            .join(Meter, Meter.id == MeterReducer.meter_id)
+            .where(
+                Reducer.organization_id == organization_id,
+                Reducer.kind.in_(kinds),
+                MeterRepository.get_active_clause(),
+            )
+        )
+        return [
+            (meter_id, reducer)
+            for meter_id, reducer in (await self.session.execute(statement)).all()
+        ]
+
     async def get_all_active_versioned_by_organization(
         self, organization_id: UUID
     ) -> Sequence[Reducer]:

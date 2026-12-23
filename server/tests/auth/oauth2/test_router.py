@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from polar.auth.authentication_session import AuthenticationSessionService
 from polar.auth.exceptions import UnverifiedEmailError
+from polar.auth.factors import get_backup_codes_factor
 from polar.auth.oauth2.apple import AppleFactor
 from polar.auth.oauth2.google import GoogleFactor
 from polar.config import settings
@@ -93,6 +94,23 @@ def google_account() -> OAuth2Account:
 
 @pytest.mark.anyio
 class TestLoginCallback:
+    async def test_social_login_requires_second_factor(
+        self,
+        login_client: httpx2.AsyncClient,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        user: User,
+    ) -> None:
+        backup_codes = await get_backup_codes_factor(session)
+        await backup_codes.enroll(user.id)
+        await google_callback(
+            login_client,
+            mocker,
+            OAuth2Enrollment.from_account(user.id, google_account()),
+        )
+        status = await login_client.get("/v1/auth/status")
+        assert status.json()["available_factors"] == [{"type": "backup_codes"}]
+
     async def test_session_replaced_after_authorize(
         self, login_client: httpx2.AsyncClient, mocker: MockerFixture
     ) -> None:

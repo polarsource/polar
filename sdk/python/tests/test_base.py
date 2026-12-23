@@ -8,6 +8,7 @@ import pathlib
 import subprocess
 import sys
 import typing
+import warnings
 from unittest.mock import AsyncMock, MagicMock
 
 import adaptix
@@ -41,6 +42,7 @@ from polar.metering.queue.memory import MemoryEventQueue
 from polar.outpost import Outpost
 from polar.outpost.errors import NotReadyError, UnavailableRedisError
 from polar.v2026_04 import Polar, PolarAsync
+from polar.webhooks import PolarWebhookError
 
 SERVERS = {
     "production": "https://api.polar.sh",
@@ -597,6 +599,7 @@ def test_actor_without_outpost_dependencies() -> None:
 import asyncio
 import sys
 import typing
+import warnings
 import httpx2
 
 sys.modules["polar.outpost"] = None
@@ -801,10 +804,13 @@ async def test_check_from_outpost_and_polar_while_not_ready(
         send.assert_awaited_once()
 
 
-@pytest.fixture
-def signed_state_webhook() -> tuple[str, dict[str, str]]:
+def _state_webhooks() -> dict[str, typing.Any]:
     path = pathlib.Path(__file__).parent / "outpost" / "state_webhooks.json"
-    body = json.dumps(json.loads(path.read_text())["event"])
+    return json.loads(path.read_text())
+
+
+def _sign(event: dict[str, typing.Any]) -> tuple[str, dict[str, str]]:
+    body = json.dumps(event)
     timestamp = datetime.datetime.now(tz=datetime.UTC)
     signature = Webhook(base64.b64encode(b"secret").decode()).sign(
         "webhook-1", timestamp, body
@@ -816,8 +822,13 @@ def signed_state_webhook() -> tuple[str, dict[str, str]]:
     }
 
 
+@pytest.fixture
+def signed_state_webhook() -> tuple[str, dict[str, str]]:
+    return _sign(_state_webhooks()["event"])
+
+
 @pytest.mark.anyio
-async def test_validate_event_applies_it_through_outpost_and_drops_it_while_redis_is_down(
+async def test_validate_webhook_applies_it_through_outpost_and_drops_it_while_redis_is_down(
     monkeypatch: pytest.MonkeyPatch,
     signed_state_webhook: tuple[str, dict[str, str]],
 ) -> None:
@@ -831,13 +842,13 @@ async def test_validate_event_applies_it_through_outpost_and_drops_it_while_redi
     async with JanuaryClient(
         "token", event_queue=None, outpost={"redis": "redis://localhost"}
     ) as polar:
-        event = await polar.validate_event(body, headers, "secret")
+        event = await polar.validate_webhook(body, headers, "secret")
         outpost._apply.assert_awaited_once_with(event)
-        assert await polar.validate_event(body, headers, "secret") == event
+        assert await polar.validate_webhook(body, headers, "secret") == event
 
 
 @pytest.mark.anyio
-async def test_validate_event_without_outpost(
+async def test_validate_webhook_without_outpost(
     monkeypatch: pytest.MonkeyPatch,
     signed_state_webhook: tuple[str, dict[str, str]],
 ) -> None:
@@ -847,9 +858,49 @@ async def test_validate_event_without_outpost(
     create = MagicMock()
     monkeypatch.setattr(Outpost, "create", create)
     async with JanuaryClient("token", event_queue=None) as polar:
-        event = await polar.validate_event(body, headers, "secret")
+        event = await polar.validate_webhook(body, headers, "secret")
     assert event.type == "customer.state_changed"
     create.assert_not_called()
+
+
+def test_validate_webhook_on_the_synchronous_client(
+    signed_state_webhook: tuple[str, dict[str, str]],
+) -> None:
+    from polar.v2027_01 import Polar as JanuaryClient
+
+    body, headers = signed_state_webhook
+    with JanuaryClient("token") as polar, warnings.catch_warnings():
+        warnings.simplefilter("error")
+        event = polar.validate_webhook(body, headers, "secret")
+    assert event.type == "customer.state_changed"
+
+
+def test_validate_webhook_names_the_api_version_it_cannot_parse() -> None:
+    from polar.v2027_01 import Polar as JanuaryClient
+
+    webhooks = _state_webhooks()
+    event, grant = webhooks["event"], webhooks["grant"]
+    for field in ("external_benefit_id", "member_id", "external_member_id"):
+        del grant[field]
+    event["api_version"] = "2026-10"
+    event["data"]["granted_benefits"] = [grant]
+    body, headers = _sign(event)
+
+    with (
+        JanuaryClient("token") as polar,
+        pytest.raises(PolarWebhookError, match="API version 2026-10"),
+    ):
+        polar.validate_webhook(body, headers, "secret")
+
+
+def test_the_imported_validate_event_is_deprecated(
+    signed_state_webhook: tuple[str, dict[str, str]],
+) -> None:
+    from polar.v2027_01.webhooks import validate_event  # ty: ignore[deprecated]
+
+    with pytest.warns(DeprecationWarning, match="client"):
+        event = validate_event(*signed_state_webhook, "secret")  # ty: ignore[deprecated]
+    assert event.type == "customer.state_changed"
 
 
 if typing.TYPE_CHECKING:

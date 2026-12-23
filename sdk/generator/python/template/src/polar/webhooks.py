@@ -59,7 +59,11 @@ def validate_event(
     try:
         return payload_loader(data)
     except Exception as e:
-        raise PolarWebhookError("Failed to parse webhook payload") from e
+        raise PolarWebhookError(
+            "Failed to parse webhook payload sent with API version "
+            f"{data.get('api_version')}. Check that the webhook endpoint uses the same "
+            "version as this client."
+        ) from e
 
 
 def _verify_signature(body: str, headers: dict[str, str], secret: str) -> None:

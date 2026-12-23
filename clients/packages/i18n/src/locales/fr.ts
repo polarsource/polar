@@ -218,6 +218,7 @@ export default {
         activationDeletedDescription: 'Activation supprimée avec succès',
         activationDeactivationFailed:
           "Échec de la désactivation de l'activation",
+        copyFailed: 'Échec de la copie',
       },
       slackSharedChannel: {
         connected: 'Connecté à votre espace de travail Slack.',

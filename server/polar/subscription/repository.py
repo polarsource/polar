@@ -84,6 +84,8 @@ class CatalogMigrationProductCounts(NamedTuple):
     canceling: int
     switching: int
     changing: int
+    past_due: int
+    paused: int
 
 
 class SubscriptionRepository(
@@ -149,6 +151,8 @@ class SubscriptionRepository(
                     outcomes[OutdatedSubscriptionOutcome.already_switching]
                 ),
                 sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.changing]),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.past_due]),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.paused]),
             )
             .group_by(live_product.id)
             .order_by(live_product.name, live_product.id)
@@ -190,19 +194,27 @@ class SubscriptionRepository(
                 *self._get_movable_clauses()
             ),
             OutdatedSubscriptionOutcome.already_switching: sa.and_(
-                ~canceling, switching
+                Subscription.active, ~canceling, switching
             ),
-            OutdatedSubscriptionOutcome.canceling: canceling.is_(True),
+            OutdatedSubscriptionOutcome.canceling: sa.and_(
+                Subscription.active, canceling
+            ),
             OutdatedSubscriptionOutcome.changing: sa.and_(
-                ~canceling, pending, ~switching
+                Subscription.active, ~canceling, pending, ~switching
+            ),
+            OutdatedSubscriptionOutcome.past_due: (
+                Subscription.status == SubscriptionStatus.past_due
+            ),
+            OutdatedSubscriptionOutcome.paused: (
+                Subscription.status == SubscriptionStatus.paused
             ),
         }
 
     def _get_catalog_migration_base_statement(
         self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
     ) -> Select[Subscription]:
-        """Active subscriptions on an archived product version whose `external_id`
-        has a live version."""
+        """Active, past due and paused subscriptions on an archived product
+        version whose `external_id` has a live version."""
         live_product = aliased(Product)
         statement = (
             self.get_base_statement()
@@ -212,7 +224,8 @@ class SubscriptionRepository(
                 Product.external_id.is_not(None),
                 ~Product.is_current,
                 sa.exists().where(*self._get_live_version_clauses(live_product)),
-                Subscription.active,
+                Subscription.status.in_(SubscriptionStatus.cancelable_statuses()),
+                Subscription.ended_at.is_(None),
             )
         )
         if customer_ids is not None:

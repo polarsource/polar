@@ -57,6 +57,8 @@ class OutdatedSubscriptionOutcome(StrEnum):
     already_switching = "already_switching"
     canceling = "canceling"
     changing = "changing"
+    past_due = "past_due"
+    paused = "paused"
 
 
 class CatalogMigration(RecordModel):

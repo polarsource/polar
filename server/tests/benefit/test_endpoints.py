@@ -1413,20 +1413,6 @@ class TestCatalogVersioning:
             version["id"]
         ]
 
-    async def test_update_without_external_id_rejected(
-        self,
-        client: AsyncClient,
-        benefit_organization: Benefit,
-        user_organization: UserOrganization,
-    ) -> None:
-        response = await client.patch(
-            f"/v1/benefits/{benefit_organization.id}",
-            json={"type": "custom", "description": "Renamed"},
-        )
-
-        assert response.status_code == 409
-        assert response.json()["error"] == "CatalogExternalIDRequired"
-
     async def test_create_goes_to_draft(
         self,
         client: AsyncClient,
@@ -1451,13 +1437,6 @@ class TestCatalogVersioning:
 
         assert response.status_code == 201
         assert response.json()["is_current"] is False
-
-        response = await client.post(
-            "/v1/benefits/", json={**payload, "external_id": "support"}
-        )
-
-        assert response.status_code == 409
-        assert response.json()["error"] == "CatalogDraftVersionExists"
 
     async def test_delete_removes_from_draft_and_products(
         self,

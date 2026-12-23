@@ -3,6 +3,7 @@ import { Pagination } from '@/components/Products/Benefits/components/Pagination
 import {
   CondensedTable,
   type CondensedTableColumn,
+  type CondensedTableExpansion,
   CondensedTableHeader,
   CondensedTableSkeleton,
   condensedTableMinWidth,
@@ -59,6 +60,7 @@ export const SectionTable = <T extends RowData>({
   empty,
   onSelect,
   selectedId,
+  expansion,
   pagination,
 }: {
   title: string
@@ -72,6 +74,7 @@ export const SectionTable = <T extends RowData>({
   empty: ReactNode
   onSelect?: (id: string) => void
   selectedId?: string | null
+  expansion?: CondensedTableExpansion<T>
   pagination?: {
     page: number
     totalPages: number
@@ -93,9 +96,19 @@ export const SectionTable = <T extends RowData>({
           flexDirection="column"
           minWidth={hasLines ? condensedTableMinWidth(columns) : undefined}
         >
-          {hasLines && <CondensedTableHeader table={table} inset="m" />}
+          {hasLines && (
+            <CondensedTableHeader
+              table={table}
+              inset="m"
+              expandable={expansion !== undefined}
+            />
+          )}
           {isLoading ? (
-            <CondensedTableSkeleton table={table} inset="m" />
+            <CondensedTableSkeleton
+              table={table}
+              inset="m"
+              expandable={expansion !== undefined}
+            />
           ) : rows.length === 0 ? (
             empty
           ) : (
@@ -105,6 +118,7 @@ export const SectionTable = <T extends RowData>({
               navigable={false}
               onSelect={onSelect}
               selectedId={selectedId}
+              expansion={expansion}
             />
           )}
         </Box>

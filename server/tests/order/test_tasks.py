@@ -1115,16 +1115,25 @@ async def _add_member(
 @pytest.mark.anyio
 class TestOrderAdminNotification:
     @pytest.mark.parametrize(
-        ("price", "discount_amount", "exclude_free_products", "expected"),
+        ("price", "amount", "discount_amount", "exclude_free_products", "expected"),
         [
-            pytest.param((None, "usd"), 0, True, 0, id="free, excluded"),
-            pytest.param((None, "usd"), 0, False, 1, id="free, not excluded"),
-            pytest.param((1000, "usd"), 0, True, 1, id="paid, excluded"),
+            pytest.param((None, "usd"), 0, 0, True, 0, id="free, excluded"),
+            pytest.param((None, "usd"), 0, 0, False, 1, id="free, not excluded"),
             pytest.param(
-                (1000, "usd"), 1000, True, 1, id="paid fully discounted, excluded"
+                (None, "usd"),
+                1000,
+                0,
+                True,
+                1,
+                id="free charged a custom amount, excluded",
+            ),
+            pytest.param((1000, "usd"), 1000, 0, True, 1, id="paid, excluded"),
+            pytest.param(
+                (1000, "usd"), 1000, 1000, True, 1, id="paid fully discounted, excluded"
             ),
             pytest.param(
                 (0, None, None, "usd"),
+                0,
                 0,
                 True,
                 1,
@@ -1135,6 +1144,7 @@ class TestOrderAdminNotification:
     async def test_exclude_free_products(
         self,
         price: PriceFixtureType,
+        amount: int,
         discount_amount: int,
         exclude_free_products: bool,
         expected: int,
@@ -1162,12 +1172,18 @@ class TestOrderAdminNotification:
             recurring_interval=None,
             prices=[price, (1000, "eur")],
         )
-        item = OrderItem.from_price(product.prices[0], tax_amount=0, amount=0)
+        item = OrderItem(
+            label=product.name,
+            amount=amount,
+            net_amount=amount,
+            tax_amount=0,
+            product_price=product.prices[0],
+        )
         order = await create_order(
             save_fixture,
             product=product,
             customer=customer,
-            subtotal_amount=item.amount,
+            subtotal_amount=amount,
             discount_amount=discount_amount,
             order_items=[item],
         )

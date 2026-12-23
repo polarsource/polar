@@ -152,3 +152,33 @@ class TestGet:
         response = await client.get("/v1/notifications")
 
         assert [n["id"] for n in response.json()["notifications"]] == [str(served.id)]
+
+
+@pytest.mark.anyio
+@pytest.mark.auth
+async def test_mark_read_leaves_types_the_installed_app_cannot_see(
+    mocker: MockerFixture,
+    client: AsyncClient,
+    session: AsyncSession,
+    organization: Organization,
+    member: UserOrganization,
+) -> None:
+    hidden_type = NotificationType.maintainer_file_flagged_malicious
+    mocker.patch.dict(
+        NOTIFICATIONS, {hidden_type: replace(NOTIFICATIONS[hidden_type], legacy=False)}
+    )
+    hidden = await _write_with_old_path(session, organization, hidden_type)
+    served = await _write_with_old_path(
+        session, organization, NotificationType.maintainer_account_credits_granted
+    )
+
+    response = await client.post(
+        "/v1/notifications/read", json={"notification_id": str(served.id)}
+    )
+
+    assert response.status_code == 200
+    read = await session.scalars(
+        select(Notification.id).where(Notification.read_at.is_not(None))
+    )
+    assert read.all() == [served.id]
+    assert hidden.id != served.id

@@ -10,8 +10,9 @@ from pytest_mock import MockerFixture
 
 from polar.config import settings
 from polar.kit.db.postgres import AsyncSession
-from polar.models import Organization, User, UserOrganization
+from polar.models import Organization, User
 from polar.models.organization import OrganizationStatus
+from polar.models.user_organization import OrganizationRole
 from polar.organization.tasks import (
     OrganizationDoesNotExist,
     evaluate_website_risk,
@@ -23,6 +24,7 @@ from polar.organization.tasks import (
 )
 from polar.organization_review.repository import OrganizationRiskSignalRepository
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails, assert_default_sender_emails
 from tests.fixtures.random_objects import create_payout_account
 
 
@@ -117,28 +119,37 @@ class TestOrganizationOffboarded:
         with pytest.raises(OrganizationDoesNotExist):
             await organization_offboarded(uuid.uuid4())
 
-    async def test_emails_each_member(
+    @pytest.mark.parametrize(
+        "status", [OrganizationStatus.OFFBOARDED, OrganizationStatus.BLOCKED]
+    )
+    async def test_emails_every_member(
         self,
-        mocker: MockerFixture,
+        status: OrganizationStatus,
         session: AsyncSession,
+        save_fixture: SaveFixture,
         organization: Organization,
-        user: User,
-        user_organization: UserOrganization,
+        member_by_role_settings_off: dict[OrganizationRole, User],
+        deliver_emails: DeliverEmails,
     ) -> None:
+        organization.status = status
+        await save_fixture(organization)
         session.expunge_all()
-
-        enqueue_email_mock = mocker.patch(
-            "polar.organization.tasks.enqueue_email_template"
-        )
 
         await organization_offboarded(organization.id)
 
-        enqueue_email_mock.assert_called_once()
-        args, kwargs = enqueue_email_mock.call_args
-        assert kwargs["to_email_addr"] == user.email
-        assert organization.name in kwargs["subject"]
-        email = args[0]
-        assert email.props.account_url == organization.account_url
+        assert_default_sender_emails(
+            await deliver_emails(),
+            member_by_role_settings_off.values(),
+            template="organization_offboarded",
+            subject=f"{organization.name} has been offboarded from Polar",
+            props={
+                "organization_name": organization.name,
+                "account_url": (
+                    f"{settings.FRONTEND_BASE_URL}/dashboard/{organization.slug}"
+                    "/finance/account"
+                ),
+            },
+        )
 
 
 @pytest.mark.anyio

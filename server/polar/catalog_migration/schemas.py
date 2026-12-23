@@ -91,6 +91,18 @@ class CatalogOutdatedCounts(Schema):
             "and the change applies as scheduled."
         )
     )
+    past_due_subscriptions_count: int = Field(
+        description=(
+            "Subscriptions on an archived product version with a failed renewal "
+            "payment. They stay on it, and can migrate once they are active again."
+        )
+    )
+    paused_subscriptions_count: int = Field(
+        description=(
+            "Paused subscriptions on an archived product version. They stay on "
+            "it, and can migrate once they resume."
+        )
+    )
     customers_count: int = Field(
         description=(
             "Customers whose unused credits would move right away: credits on a "

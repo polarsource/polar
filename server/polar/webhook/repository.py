@@ -1,9 +1,10 @@
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 from uuid import UUID
 
-from sqlalchemy import CursorResult, Select, delete, func, or_, select
+from sqlalchemy import CursorResult, Select, String, delete, desc, func, or_, select
+from sqlalchemy import cast as sql_cast
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.authz.types import AccessibleOrganizationID
@@ -15,6 +16,7 @@ from polar.kit.repository import (
 )
 from polar.kit.utils import utc_now
 from polar.models import (
+    Organization,
     WebhookDelivery,
     WebhookEndpoint,
     WebhookEvent,
@@ -102,6 +104,20 @@ class WebhookEventRepository(
             )
         )
 
+    async def get_by_platform(
+        self, platform_id: UUID, event_id: UUID
+    ) -> WebhookEvent | None:
+        statement = (
+            self.get_base_statement()
+            .join(WebhookEvent.webhook_endpoint)
+            .where(
+                WebhookEvent.id == event_id,
+                WebhookEndpoint.platform_id == platform_id,
+                ~WebhookEndpoint.is_deleted,
+            )
+        )
+        return await self.get_one_or_none(statement)
+
     async def count_earlier_pending(
         self, event: WebhookEvent, *, max_age: timedelta
     ) -> int:
@@ -186,8 +202,85 @@ class WebhookDeliveryRepository(
         self, org_ids: set[AccessibleOrganizationID]
     ) -> Select[WebhookDelivery]:
         return self.get_base_statement().where(
-            WebhookDelivery.organization_id.in_(org_ids)
+            WebhookDelivery.organization_id.in_(org_ids),
+            WebhookDelivery.platform_id.is_(None),
         )
+
+    def get_statement_by_platform(
+        self, platform_id: UUID, endpoint_ids: Sequence[UUID] | None
+    ) -> Select[WebhookDelivery]:
+        statement = self.get_base_statement().where(
+            WebhookDelivery.platform_id == platform_id
+        )
+        if endpoint_ids is not None:
+            statement = statement.where(
+                WebhookDelivery.webhook_endpoint_id.in_(endpoint_ids)
+            )
+        return statement
+
+    def apply_filters(
+        self,
+        statement: Select[WebhookDelivery],
+        *,
+        start_timestamp: datetime | None,
+        end_timestamp: datetime | None,
+        succeeded: bool | None,
+        query: str | None,
+        http_code_class: Literal["2xx", "3xx", "4xx", "5xx"] | None,
+        event_type: Sequence[WebhookEventType] | None,
+    ) -> Select[WebhookDelivery]:
+        statement = statement.options(
+            joinedload(WebhookDelivery.webhook_event)
+        ).order_by(desc(WebhookDelivery.created_at))
+
+        if start_timestamp is not None:
+            statement = statement.where(WebhookDelivery.created_at > start_timestamp)
+
+        if end_timestamp is not None:
+            statement = statement.where(WebhookDelivery.created_at < end_timestamp)
+
+        if succeeded is not None:
+            statement = statement.where(WebhookDelivery.succeeded == succeeded)
+
+        if query is not None:
+            statement = statement.where(
+                or_(
+                    sql_cast(WebhookDelivery.id, String).ilike(f"%{query}%"),
+                    sql_cast(WebhookDelivery.webhook_event_id, String).ilike(
+                        f"%{query}%"
+                    ),
+                    sql_cast(WebhookDelivery.http_code, String).ilike(f"%{query}%"),
+                )
+            )
+
+        if http_code_class is not None:
+            if http_code_class == "2xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 200,
+                    WebhookDelivery.http_code < 300,
+                )
+            elif http_code_class == "3xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 300,
+                    WebhookDelivery.http_code < 400,
+                )
+            elif http_code_class == "4xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 400,
+                    WebhookDelivery.http_code < 500,
+                )
+            elif http_code_class == "5xx":
+                statement = statement.where(
+                    WebhookDelivery.http_code >= 500,
+                    WebhookDelivery.http_code < 600,
+                )
+
+        if event_type is not None:
+            statement = statement.join(
+                WebhookEvent, WebhookDelivery.webhook_event_id == WebhookEvent.id
+            ).where(WebhookEvent.type.in_(event_type))
+
+        return statement
 
 
 class WebhookEndpointRepository(
@@ -207,6 +300,37 @@ class WebhookEndpointRepository(
                 WebhookEndpoint.expires_at > utc_now(),
             ),
         )
+
+    def get_statement_by_platform(self, platform_id: UUID) -> Select[WebhookEndpoint]:
+        return self.get_base_statement().where(
+            WebhookEndpoint.platform_id == platform_id
+        )
+
+    async def get_by_platform(
+        self, platform_id: UUID, endpoint_id: UUID
+    ) -> WebhookEndpoint | None:
+        return await self.get_one_or_none(
+            self.get_statement_by_platform(platform_id).where(
+                WebhookEndpoint.id == endpoint_id
+            )
+        )
+
+    async def get_event_targets(
+        self, organization: Organization, event: WebhookEventType
+    ) -> Sequence[WebhookEndpoint]:
+        owners = [WebhookEndpoint.organization_id == organization.id]
+        if organization.platform_id is not None:
+            owners.append(WebhookEndpoint.platform_id == organization.platform_id)
+        statement = self.get_base_statement().where(
+            or_(*owners),
+            WebhookEndpoint.enabled,
+            or_(
+                WebhookEndpoint.expires_at.is_(None),
+                WebhookEndpoint.expires_at > utc_now(),
+            ),
+            WebhookEndpoint.events.contains([event]),
+        )
+        return await self.get_all(statement)
 
     async def get_mcp_subscription(
         self, organization_id: UUID, url: str, event: WebhookEventType

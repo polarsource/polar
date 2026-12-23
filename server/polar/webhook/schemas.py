@@ -10,6 +10,7 @@ from pydantic import (
     AnyUrl,
     AwareDatetime,
     BeforeValidator,
+    ConfigDict,
     Field,
     GetCoreSchemaHandler,
     GetJsonSchemaHandler,
@@ -36,7 +37,7 @@ from polar.kit.versioning import (
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.openapi import destructive_when_equals
 from polar.organization.schemas import OrganizationID
-from polar.version import CURRENT_API_VERSION, V2027_01, VERSIONS
+from polar.version import CURRENT_API_VERSION, V2026_10, V2027_01, VERSIONS
 from polar.webhook.constants import (
     uses_standard_webhook_signature as secret_uses_standard_webhook_signature,
 )
@@ -163,7 +164,7 @@ class WebhookEndpoint(IDSchema, TimestampedSchema, ExternalIDOutputMixin):
         description="The API version that'll be used in event payloads."
     )
     format: EndpointFormat
-    secret: EndpointSecret
+    secret: Annotated[EndpointSecret, Version(up_to=V2026_10)]
     organization_id: UUID4 = Field(
         description="The organization ID associated with the webhook endpoint."
     )
@@ -184,6 +185,12 @@ class WebhookEndpoint(IDSchema, TimestampedSchema, ExternalIDOutputMixin):
     @property
     def uses_standard_webhook_signature(self) -> bool:
         return secret_uses_standard_webhook_signature(self.secret_generated_at)
+
+
+class WebhookEndpointWithSecret(WebhookEndpoint):
+    """A webhook endpoint with its newly issued signing secret."""
+
+    secret: EndpointSecret
 
 
 class WebhookEndpointCreate(Schema):
@@ -248,6 +255,53 @@ class DeprecatedWebhookEndpointUpdateWithSecret(WebhookEndpointUpdate):
     ] = Field(
         default=MISSING,
         deprecated="The secret should is now generated on the backend.",
+    )
+
+
+PlatformEndpointURL = Annotated[
+    EndpointURL, Field(examples=["https://example.com/webhooks"])
+]
+
+
+class PlatformWebhookEndpoint(IDSchema, TimestampedSchema):
+    platform_id: UUID4 = Field(description="The platform that owns the endpoint.")
+    url: str = Field(
+        description=ENDPOINT_URL_DESCRIPTION, examples=["https://example.com/webhooks"]
+    )
+    name: str | None = Field(description="The name of the endpoint.")
+    api_version: APIVersion = Field(
+        description="The API version used for event payloads."
+    )
+    format: Literal[WebhookFormat.raw]
+    events: EndpointEvents
+    enabled: bool = Field(description="Whether the endpoint receives events.")
+
+
+class PlatformWebhookEndpointWithSecret(PlatformWebhookEndpoint):
+    secret: EndpointSecret
+
+
+class PlatformWebhookEndpointCreate(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    url: PlatformEndpointURL
+    name: str | None = Field(None, description="A name for the endpoint.")
+    format: Literal[WebhookFormat.raw] = WebhookFormat.raw
+    events: EndpointEvents
+
+
+class PlatformWebhookEndpointUpdate(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    url: Omissible[PlatformEndpointURL] = MISSING
+    name: Omissible[str | None] = Field(
+        default=MISSING, description="Set to null to clear the name."
+    )
+    events: Omissible[EndpointEvents] = MISSING
+    enabled: Omissible[bool] = Field(
+        default=MISSING,
+        description="Whether the endpoint receives events.",
+        json_schema_extra=destructive_when_equals(False),
     )
 
 

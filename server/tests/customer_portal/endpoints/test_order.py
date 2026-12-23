@@ -187,6 +187,21 @@ class TestCreateOrder:
 
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
+class TestOrderAccess:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        path = f"/v1/customer-portal/orders/{uuid.uuid4()}"
+        assert (await client.get(path)).status_code == 401
+        assert (await client.patch(f"{path}/pay", json={})).status_code == 401
+
+    @pytest.mark.auth(MEMBER_AUTH_SUBJECT)
+    async def test_non_billing_member(self, client: AsyncClient) -> None:
+        path = f"/v1/customer-portal/orders/{uuid.uuid4()}"
+        assert (await client.get(path)).status_code == 403
+        assert (await client.patch(f"{path}/pay", json={})).status_code == 403
+
+
+@pytest.mark.anyio
 @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
 @pytest.mark.api_version(V2027_01)
 class TestPayOrder:
@@ -329,6 +344,7 @@ class TestPayOrder:
 
         assert response.status_code == 202, response.text
         assert response.json()["id"] == str(order.id)
+        assert "type" not in response.json()
         assert response.json()["status"] == OrderStatus.pending
         assert response.json()["payment_processor_metadata"] == {
             "intent_id": "pi_test",
@@ -960,6 +976,23 @@ class TestListOrders:
 @pytest.mark.anyio
 class TestGetOrder:
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    @pytest.mark.api_version(V2027_01)
+    async def test_customer_order_has_no_type(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        response = await client.get(f"/v1/customer-portal/orders/{order.id}")
+
+        assert response.status_code == 200
+        assert response.json()["id"] == str(order.id)
+        assert "type" not in response.json()
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
     @pytest.mark.api_version(V2026_10)
     async def test_excludes_non_public_benefits(
         self,
@@ -990,6 +1023,7 @@ class TestGetOrder:
         assert response.status_code == 200
 
         json = response.json()
+        assert "type" not in json
         assert "is_payment_required" not in json
         assert "is_payment_setup_required" not in json
         assert "payment_processor_metadata" not in json

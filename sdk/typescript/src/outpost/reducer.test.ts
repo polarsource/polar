@@ -177,6 +177,18 @@ describe("reduction", () => {
     expect(matchEvent(withMatchers([{ ...reducer("sum"), kind: "credit" }]), event)).toEqual([]);
   });
 
+  it("matches an event to a last reducer with its timestamp and value", () => {
+    const matchers = withMatchers([
+      { ...reducer("sum"), aggregation: { func: "last", property: "seats" } },
+    ]);
+    expect(matchEvent(matchers, { ...event, metadata: { seats: 0 } })).toEqual([
+      { reducer: "tokens", value: "l:1791806400000000:0" },
+    ]);
+    for (const seats of [undefined, "3", true])
+      expect(matchEvent(matchers, { ...event, metadata: { seats } })).toEqual([]);
+    expect(() => matchEvent(matchers, { ...event, metadata: { seats: NaN } })).toThrow();
+  });
+
   it("matches an event to a unique reducer with its value's hash", () => {
     const matchers = withMatchers([
       { ...reducer("sum"), aggregation: { func: "unique", property: "user" } },

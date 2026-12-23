@@ -120,7 +120,6 @@ variable "config" {
   type = object({
     next_public_api_url                             = string
     next_public_backoffice_url                      = string
-    next_public_sentry_dsn                          = string
     next_public_posthog_token                       = string
     next_public_apple_domain_association            = string
     next_public_checkout_embed_script_src           = string
@@ -142,7 +141,6 @@ variable "secrets" {
     pydantic_ai_gateway_api_key = string
     mintlify_assistant_api_key  = string
     gram_api_key                = string
-    sentry_auth_token           = string
   })
   sensitive = true
 }

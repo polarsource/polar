@@ -209,6 +209,7 @@ export default {
         activationDeleted: 'Licensnyckelaktivering borttagen',
         activationDeletedDescription: 'Aktivering borttagen',
         activationDeactivationFailed: 'Avaktivering misslyckades',
+        copyFailed: 'Kopieringen misslyckades',
       },
       slackSharedChannel: {
         connected: 'Ansluten till din Slack-arbetsyta.',

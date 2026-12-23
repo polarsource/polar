@@ -14,22 +14,22 @@ class CustomerSessionCreateBase(Schema):
     member_id: Annotated[
         UUID4 | None,
         DescriptionSuffix(
-            "Can't be combined with `external_member_id`.", starting_from=V2027_01
+            "Don't pass `member_id` with `external_member_id`.",
+            starting_from=V2027_01,
         ),
         Field(
             description=(
                 "ID of the member to create a session for. "
-                "When not provided and the organization has `member_model_enabled`, "
-                "the owner member of the customer will be used for individual customers."
+                "When not provided, the owner member of the customer will be used for individual customers."
             ),
         ),
     ] = None
     external_member_id: Annotated[
         str | None,
         DescriptionSuffix(
-            "Can't be combined with it. "
-            "Works with either `customer_id` or `external_customer_id`: "
-            "the member must belong to that customer.",
+            "Don't pass `external_member_id` with `member_id`. "
+            "You can use this field with either `customer_id` or "
+            "`external_customer_id`. The member must belong to that customer.",
             starting_from=V2027_01,
         ),
         Field(

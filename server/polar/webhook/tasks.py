@@ -83,6 +83,8 @@ def sign_webhook(
 
 def _rate_limit_key(endpoint: WebhookEndpoint) -> str:
     host = urlsplit(endpoint.url).hostname
+    if endpoint.platform_id is not None:
+        return f"webhook:rate_limited:platform:{endpoint.platform_id}:{host}"
     return f"webhook:rate_limited:{endpoint.organization_id}:{host}"
 
 
@@ -203,7 +205,8 @@ async def _webhook_event_send(
     delivery = WebhookDelivery(
         webhook_event_id=webhook_event_id,
         webhook_endpoint_id=event.webhook_endpoint_id,
-        organization_id=event.organization_id or event.webhook_endpoint.organization_id,
+        organization_id=event.organization_id,
+        platform_id=event.webhook_endpoint.platform_id,
     )
 
     client = HTTPXMiddleware.get()

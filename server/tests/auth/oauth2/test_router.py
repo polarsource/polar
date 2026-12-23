@@ -7,11 +7,12 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from pytest_mock import MockerFixture
-from reauth.factors.oauth2.base import OAuth2Account, OAuth2Enrollment
+from reauth.factors.oauth2.base import OAuth2Account, OAuth2Email, OAuth2Enrollment
 from sqlalchemy import select
 
 from polar.auth.authentication_session import AuthenticationSessionService
 from polar.auth.exceptions import UnverifiedEmailError
+from polar.auth.factors import get_backup_codes_factor
 from polar.auth.oauth2.apple import AppleFactor
 from polar.auth.oauth2.google import GoogleFactor
 from polar.config import settings
@@ -67,7 +68,11 @@ async def google_callback(
             return_value=callback_result,
         )
         mocker.patch.object(GoogleFactor, "update")
-    mocker.patch.object(GoogleFactor, "get_email", return_value="jane@acme.com")
+    mocker.patch.object(
+        GoogleFactor,
+        "get_email",
+        return_value=OAuth2Email("jane@acme.com", verified=True),
+    )
     mocker.patch.object(GoogleFactor, "enroll", return_value=MagicMock())
 
     return await client.get(
@@ -89,6 +94,23 @@ def google_account() -> OAuth2Account:
 
 @pytest.mark.anyio
 class TestLoginCallback:
+    async def test_social_login_requires_second_factor(
+        self,
+        login_client: httpx2.AsyncClient,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        user: User,
+    ) -> None:
+        backup_codes = await get_backup_codes_factor(session)
+        await backup_codes.enroll(user.id)
+        await google_callback(
+            login_client,
+            mocker,
+            OAuth2Enrollment.from_account(user.id, google_account()),
+        )
+        status = await login_client.get("/v1/auth/status")
+        assert status.json()["available_factors"] == [{"type": "backup_codes"}]
+
     async def test_session_replaced_after_authorize(
         self, login_client: httpx2.AsyncClient, mocker: MockerFixture
     ) -> None:
@@ -126,7 +148,11 @@ class TestLoginCallback:
         mocker.patch.object(
             GoogleFactor, "exchange_code", return_value=google_account()
         )
-        mocker.patch.object(GoogleFactor, "get_email", return_value="jane@acme.com")
+        mocker.patch.object(
+            GoogleFactor,
+            "get_email",
+            return_value=OAuth2Email("jane@acme.com", verified=True),
+        )
         mocker.patch.object(GoogleFactor, "enroll", return_value=MagicMock())
         error = UnverifiedEmailError()
         mocker.patch.object(GoogleFactor, error_stage, side_effect=error)
@@ -283,7 +309,11 @@ class TestAppleLoginCallback:
             mocker.patch.object(
                 AppleFactor, "exchange_code", return_value=google_account()
             )
-            mocker.patch.object(AppleFactor, "get_email", return_value="jane@acme.com")
+            mocker.patch.object(
+                AppleFactor,
+                "get_email",
+                return_value=OAuth2Email("jane@acme.com", verified=True),
+            )
             mocker.patch.object(AppleFactor, "enroll", return_value=MagicMock())
 
             response = await client.post(

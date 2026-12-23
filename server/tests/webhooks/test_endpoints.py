@@ -2,14 +2,17 @@ from datetime import timedelta
 
 import pytest
 from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
 
 from polar.auth.scope import Scope
 from polar.kit.utils import utc_now
-from polar.models import User
+from polar.kit.versioning import APIVersion
+from polar.models import Platform, User
 from polar.models.organization import Organization
 from polar.models.user_organization import UserOrganization
 from polar.models.webhook_delivery import WebhookDelivery
 from polar.models.webhook_endpoint import WebhookEndpoint, WebhookFormat
+from polar.postgres import AsyncSession
 from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -129,6 +132,70 @@ class TestListWebhookEndpoints:
 
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
+class TestWebhookEndpointSecret:
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_read}),
+        AuthSubjectFixture(subject="user", scopes={Scope.webhooks_read}),
+        AuthSubjectFixture(subject="platform", scopes={Scope.webhooks_read}),
+        AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_write}),
+        AuthSubjectFixture(),
+    )
+    @pytest.mark.parametrize("operation", ["list", "get"])
+    async def test_read_never_reveals_secret(
+        self,
+        client: AsyncClient,
+        mocker: MockerFixture,
+        user_organization: UserOrganization,
+        webhook_endpoint_organization: WebhookEndpoint,
+        api_version: APIVersion,
+        operation: str,
+    ) -> None:
+        get_secret = mocker.spy(WebhookEndpoint, "get_secret")
+        url = "/v1/webhooks/endpoints"
+        if operation == "get":
+            url += f"/{webhook_endpoint_organization.id}"
+
+        response = await client.get(url)
+
+        assert response.status_code == 200
+        data = response.json()
+        if operation == "list":
+            [data] = data["items"]
+        assert data["id"] == str(webhook_endpoint_organization.id)
+        if api_version < V2027_01:
+            assert data["secret"] == ""
+        else:
+            assert "secret" not in data
+        get_secret.assert_not_called()
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_write})
+    )
+    async def test_update_never_reveals_secret(
+        self,
+        client: AsyncClient,
+        mocker: MockerFixture,
+        webhook_endpoint_organization: WebhookEndpoint,
+        api_version: APIVersion,
+    ) -> None:
+        get_secret = mocker.spy(WebhookEndpoint, "get_secret")
+        response = await client.patch(
+            f"/v1/webhooks/endpoints/{webhook_endpoint_organization.id}",
+            json={"name": "Renamed"},
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["name"] == "Renamed"
+        if api_version < V2027_01:
+            assert data["secret"] == ""
+        else:
+            assert "secret" not in data
+        get_secret.assert_not_called()
+
+
+@pytest.mark.anyio
 class TestCreateWebhookEndpoint:
     @pytest.mark.auth(AuthSubjectFixture(scopes=set()))
     async def test_user_missing_scope(self, client: AsyncClient) -> None:
@@ -140,6 +207,7 @@ class TestCreateWebhookEndpoint:
     @pytest.mark.auth(
         AuthSubjectFixture(scopes={Scope.webhooks_write}),
     )
+    @pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
     async def test_user_valid(
         self,
         client: AsyncClient,
@@ -155,6 +223,7 @@ class TestCreateWebhookEndpoint:
         response = await client.post("/v1/webhooks/endpoints", json=params)
 
         assert response.status_code == 201
+        assert response.json()["secret"].startswith("whsec_")
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization", scopes=set()))
     async def test_organization_missing_scope(self, client: AsyncClient) -> None:
@@ -272,7 +341,9 @@ class TestUpdateWebhookEndpoint:
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization", scopes=set()))
     async def test_organization_missing_scope(
-        self, client: AsyncClient, webhook_endpoint_organization: WebhookEndpoint
+        self,
+        client: AsyncClient,
+        webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         response = await client.patch(
             f"/v1/webhooks/endpoints/{webhook_endpoint_organization.id}", json={}
@@ -284,7 +355,9 @@ class TestUpdateWebhookEndpoint:
         AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_write})
     )
     async def test_organization_valid_creator_webhooks_write_scope(
-        self, client: AsyncClient, webhook_endpoint_organization: WebhookEndpoint
+        self,
+        client: AsyncClient,
+        webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         response = await client.patch(
             f"/v1/webhooks/endpoints/{webhook_endpoint_organization.id}", json={}
@@ -297,7 +370,10 @@ class TestUpdateWebhookEndpoint:
     )
     @pytest.mark.api_version(V2026_04)
     async def test_2026_04_accepts_deprecated_secret(
-        self, client: AsyncClient, webhook_endpoint_organization: WebhookEndpoint
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         custom_secret = "whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK"
         response = await client.patch(
@@ -306,14 +382,21 @@ class TestUpdateWebhookEndpoint:
         )
 
         assert response.status_code == 200
-        assert response.json()["secret"] == custom_secret
+        assert response.json()["secret"] == ""
+        updated = await session.get_one(
+            WebhookEndpoint, webhook_endpoint_organization.id
+        )
+        assert await updated.get_secret() == custom_secret
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_write})
     )
     @pytest.mark.api_version(V2026_10)
     async def test_2026_10_ignores_deprecated_secret(
-        self, client: AsyncClient, webhook_endpoint_organization: WebhookEndpoint
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        webhook_endpoint_organization: WebhookEndpoint,
     ) -> None:
         old_secret = await webhook_endpoint_organization.get_secret()
         response = await client.patch(
@@ -326,7 +409,11 @@ class TestUpdateWebhookEndpoint:
 
         assert response.status_code == 200
         json = response.json()
-        assert json["secret"] == old_secret
+        assert json["secret"] == ""
+        updated = await session.get_one(
+            WebhookEndpoint, webhook_endpoint_organization.id
+        )
+        assert await updated.get_secret() == old_secret
         assert json["url"] == "https://example.com/hook-updated"
 
     @pytest.mark.auth(
@@ -362,6 +449,7 @@ class TestResetWebhookEndpointSecret:
     @pytest.mark.auth(
         AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_write})
     )
+    @pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
     async def test_valid(
         self, client: AsyncClient, webhook_endpoint_organization: WebhookEndpoint
     ) -> None:
@@ -371,6 +459,7 @@ class TestResetWebhookEndpointSecret:
         )
 
         assert response.status_code == 200
+        assert response.json()["secret"].startswith("whsec_")
         assert response.json()["secret"] != old_secret
 
     @pytest.mark.auth(
@@ -441,6 +530,31 @@ class TestDeleteWebhookEndpoint:
 
 @pytest.mark.anyio
 class TestListWebhookDeliveries:
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization", scopes={Scope.webhooks_read})
+    )
+    @pytest.mark.parametrize("filter_by_endpoint", [False, True])
+    async def test_excludes_platform_deliveries(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        platform: Platform,
+        webhook_delivery: WebhookDelivery,
+        filter_by_endpoint: bool,
+    ) -> None:
+        webhook_delivery.platform = platform
+        await save_fixture(webhook_delivery)
+        params = (
+            {"endpoint_id": str(webhook_delivery.webhook_endpoint_id)}
+            if filter_by_endpoint
+            else {}
+        )
+        response = await client.get("/v1/webhooks/deliveries", params=params)
+
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+        assert response.json()["pagination"]["total_count"] == 0
+
     @pytest.mark.auth
     async def test_user_not_member(
         self,

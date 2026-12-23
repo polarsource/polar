@@ -6,9 +6,9 @@ import pytest
 from fastapi import FastAPI
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
-from reauth.amr import AuthenticationMethodReference
 
 from polar.auth.authentication_session import TOKEN_PREFIX
+from polar.auth.factors import TOTPFactor, get_backup_codes_factor
 from polar.auth.models import AuthSubject
 from polar.auth.repository import UserSessionRepository
 from polar.auth.scope import Scope
@@ -45,10 +45,9 @@ async def create_completable_authentication_session(
         token_identifier=token.identifier,
         token_verifier=token.verifier,
         expires_at=int(utc_now().timestamp()) + 900,
-        step=1,
-        authentication_method_references=[AuthenticationMethodReference.EMAIL],
-        used_factors=["email_otp"],
-        context=None,
+        verified_factors=["email_otp"],
+        pending_factors=None,
+        context={},
         identity_id=user.id,
     )
     await save_fixture(authentication_session)
@@ -245,14 +244,20 @@ async def request_email_otp(
     email: str,
     *,
     sso_discovery: bool = True,
+    organization: Organization | None = None,
 ) -> tuple[httpx2.Response, MagicMock]:
     mocker.patch("polar.auth.endpoints.verify_turnstile")
     enqueue_email_template = mocker.patch("polar.auth.factors.enqueue_email_template")
 
-    start = await client.post(
-        "/v1/auth/start",
-        json={"return_to": "/dashboard", "sso_discovery": sso_discovery},
-    )
+    if organization is None:
+        start = await client.post(
+            "/v1/auth/start",
+            json={"return_to": "/dashboard", "sso_discovery": sso_discovery},
+        )
+    else:
+        start = await client.post(
+            f"/v1/auth/{organization.slug}/start", json={"return_to": "/dashboard"}
+        )
     assert start.status_code == 201
 
     response = await client.post(
@@ -341,6 +346,71 @@ class TestEmailOTPRequest:
 
 @pytest.mark.anyio
 class TestEmailOTPVerify:
+    async def test_optional_sso_email_login_uses_standard_completion(
+        self,
+        login_client: httpx2.AsyncClient,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        await create_sso_domain(save_fixture, organization, sso_enforced=False)
+        _, enqueue = await request_email_otp(
+            login_client, mocker, user.email, organization=organization
+        )
+        verified = await login_client.post(
+            "/v1/auth/email-otp/verify",
+            json={"code": enqueue.call_args.args[0].props.code},
+        )
+        assert verified.json()["available_factors"] == []
+        scoped = await login_client.get(f"/v1/auth/{organization.slug}/complete")
+        assert "error=" in scoped.headers["location"]
+        complete = await login_client.get("/v1/auth/complete")
+        assert complete.headers["location"] == settings.generate_frontend_url(
+            "/dashboard"
+        )
+
+    @pytest.mark.parametrize(
+        "second_factors", [("totp",), ("backup_codes",), ("totp", "backup_codes")]
+    )
+    async def test_requires_an_enrolled_second_factor(
+        self,
+        login_client: httpx2.AsyncClient,
+        mocker: MockerFixture,
+        monkeypatch: pytest.MonkeyPatch,
+        session: AsyncSession,
+        user: User,
+        second_factors: tuple[str, ...],
+    ) -> None:
+        monkeypatch.setattr(settings, "USER_SESSION_COOKIE_DOMAIN", None)
+        if "totp" in second_factors:
+            totp = TOTPFactor(session)
+            enrollment = await totp.enroll(user.id)
+            enrollment.enabled = True
+            await totp.update(enrollment)
+        if "backup_codes" in second_factors:
+            backup_codes = await get_backup_codes_factor(session)
+            codes, _ = await backup_codes.enroll(user.id)
+
+        _, enqueue = await request_email_otp(login_client, mocker, user.email)
+        response = await login_client.post(
+            "/v1/auth/email-otp/verify",
+            json={"code": enqueue.call_args.args[0].props.code},
+        )
+        assert {f["type"] for f in response.json()["available_factors"]} == set(
+            second_factors
+        )
+        incomplete = await login_client.get("/v1/auth/complete")
+        assert "error=" in incomplete.headers["location"]
+
+        if "backup_codes" in second_factors:
+            verified = await login_client.post(
+                "/v1/auth/backup-codes/verify", json={"code": codes[0]}
+            )
+            assert verified.json()["available_factors"] == []
+            complete = await login_client.get("/v1/auth/complete")
+            assert settings.USER_SESSION_COOKIE_KEY in complete.cookies
+
     async def test_resend_invalidates_the_first_code(
         self,
         login_client: httpx2.AsyncClient,

@@ -1,9 +1,11 @@
 import type {
   AlreadyActiveSubscription as AlreadyActiveSubscriptionModel,
   AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
+  AmbiguousExternalBenefitID as AmbiguousExternalBenefitIDModel,
   AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
   AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
   AmbiguousExternalOrganizationID as AmbiguousExternalOrganizationIDModel,
+  AmbiguousExternalProductID as AmbiguousExternalProductIDModel,
   BadRequest as BadRequestModel,
   BenefitGrantAlreadyExists as BenefitGrantAlreadyExistsModel,
   CannotCreateOrganizationError as CannotCreateOrganizationErrorModel,
@@ -828,6 +830,18 @@ export class SubscriptionsUpdate409Error extends PolarClientError<
   }
 }
 /**
+ * The external ID matches products in several accessible organizations.
+ */
+export class AmbiguousExternalProductID extends PolarClientError<AmbiguousExternalProductIDModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: AmbiguousExternalProductIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "AmbiguousExternalProductID";
+  }
+}
+/**
  * Product is in use and cannot be deleted.
  */
 export class ProductNotDeletable extends PolarClientError<ProductNotDeletableModel> {
@@ -1014,6 +1028,18 @@ export class AmbiguousExternalMeterID extends PolarClientError<AmbiguousExternal
   ) {
     super(statusCode, error);
     this.name = "AmbiguousExternalMeterID";
+  }
+}
+/**
+ * The external ID matches benefits in several accessible organizations.
+ */
+export class AmbiguousExternalBenefitID extends PolarClientError<AmbiguousExternalBenefitIDModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: AmbiguousExternalBenefitIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "AmbiguousExternalBenefitID";
   }
 }
 /**

@@ -87,6 +87,7 @@ from polar.transaction.endpoints import router as transaction_router
 from polar.user.endpoints import router as user_router
 from polar.wallet.endpoints import router as wallet_router
 from polar.webhook.endpoints import router as webhook_router
+from polar.webhook.platform_endpoints import router as platform_webhook_router
 
 router = APIRouter(prefix="/v1")
 
@@ -135,6 +136,7 @@ router.include_router(dispute_router)
 router.include_router(refund_router)
 # /webhooks
 router.include_router(webhook_router)
+router.include_router(platform_webhook_router)
 # /mcp/events
 router.include_router(mcp_event_router)
 # /stream

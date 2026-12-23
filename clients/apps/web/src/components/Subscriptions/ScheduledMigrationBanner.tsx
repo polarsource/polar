@@ -110,10 +110,10 @@ export const ScheduledMigrationBanner = ({
         description="This subscription stays on its current version at the next renewal."
         onConfirm={async () => {
           try {
-            await clearPendingUpdate.mutateAsync()
+            await clearPendingUpdate.mutateAsync({ scope: 'migration' })
           } catch (error) {
             toast({
-              title: 'Error',
+              title: "Couldn't cancel the migration",
               description: (error as Error).message,
             })
           }

@@ -168,6 +168,17 @@ class BaseWebhookPayload(Schema):
     )
     type: WebhookEventType
     timestamp: datetime
+    organization_id: Annotated[UUID, Version(starting_from=V2027_01)] = Field(
+        description="The ID of the organization that triggered the event."
+    )
+    external_organization_id: Annotated[str | None, Version(starting_from=V2027_01)] = (
+        Field(
+            description=(
+                "The external ID the platform set when it created the organization. "
+                "It cannot be changed. If the platform omitted it, this field is null."
+            )
+        )
+    )
     api_version: APIVersion
     data: IDSchema
 

@@ -1,5 +1,10 @@
-import { Text } from '@polar-sh/orbit'
+import { Status, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import {
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@polar-sh/ui/components/ui/accordion'
 import type { ReactNode } from 'react'
 
 export const DisputeFormSection = ({
@@ -50,4 +55,33 @@ export const DisputeFormField = ({
     </Box>
     {children}
   </Box>
+)
+
+export const DisputeFormAccordionItem = ({
+  value,
+  title,
+  highImpact = false,
+  children,
+}: {
+  value: string
+  title: string
+  highImpact?: boolean
+  children: ReactNode
+}) => (
+  <AccordionItem value={value} className="group">
+    <AccordionTrigger className="hover:no-underline">
+      <Box alignItems="center" columnGap="s">
+        <Text weight="medium">{title}</Text>
+        {highImpact && (
+          <Status status="High impact" color="blue" size="small" />
+        )}
+      </Box>
+    </AccordionTrigger>
+    {/* Stay mounted when closed, or uploaded files disappear from the form. */}
+    <AccordionContent forceMount className="group-data-[state=closed]:hidden">
+      <Box flexDirection="column" rowGap="xl">
+        {children}
+      </Box>
+    </AccordionContent>
+  </AccordionItem>
 )

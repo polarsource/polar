@@ -513,10 +513,7 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /**
-     * List Seats
-     * @description **Scopes**: `customer_portal:read` `customer_portal:write`
-     */
+    /** List Seats */
     get: operations['customer_portal:seats:list_seats']
     put?: never
     /** Assign Seat */
@@ -1021,7 +1018,7 @@ export interface paths {
     }
     /**
      * Get Order
-     * @description Get an order by ID for the authenticated customer.
+     * @description Get an order. Payment recovery tokens return only the amount, currency and payment status.
      */
     get: operations['customer_portal:orders:get']
     put?: never
@@ -1051,7 +1048,10 @@ export interface paths {
     head?: never
     /**
      * Pay Order
-     * @description Submit payment for an order for asynchronous settlement.
+     * @description Submit payment for asynchronous settlement.
+     *
+     *     A payment recovery token accepts only a replacement shared_payment_token_id
+     *     and returns the same limited fields as the recovery order lookup.
      */
     patch: operations['customer_portal:orders:pay']
     trace?: never
@@ -4427,6 +4427,8 @@ export interface paths {
      * Create Webhook Endpoint
      * @description Create a webhook endpoint.
      *
+     *     Save the signing secret now. You can only retrieve it when creating the endpoint or rotating the secret.
+     *
      *     **Scopes**: `webhooks:write`
      */
     post: operations['webhooks:create_webhook_endpoint']
@@ -4487,6 +4489,8 @@ export interface paths {
      * Reset Webhook Endpoint Secret
      * @description Regenerate a webhook endpoint secret.
      *
+     *     Save the new signing secret now. You cannot retrieve it again.
+     *
      *     **Scopes**: `webhooks:write`
      */
     patch: operations['webhooks:reset_webhook_endpoint_secret']
@@ -4532,6 +4536,136 @@ export interface paths {
      *     **Scopes**: `webhooks:write`
      */
     post: operations['webhooks:redeliver_webhook_event']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/platforms/webhooks/endpoints': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Endpoints
+     * @description List webhook endpoints owned by the platform.
+     *
+     *     **Scopes**: `platform:webhooks:read` `platform:webhooks:write`
+     */
+    get: operations['platform_webhooks:list_endpoints']
+    put?: never
+    /**
+     * Create Endpoint
+     * @description Subscribe to events from all organizations managed by this platform.
+     *
+     *     Save the signing secret. You can only retrieve it when creating the endpoint or rotating the secret.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    post: operations['platform_webhooks:create_endpoint']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/platforms/webhooks/endpoints/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Endpoint
+     * @description Get a platform webhook endpoint by ID.
+     *
+     *     **Scopes**: `platform:webhooks:read` `platform:webhooks:write`
+     */
+    get: operations['platform_webhooks:get_endpoint']
+    put?: never
+    post?: never
+    /**
+     * Delete Endpoint
+     * @description Delete a platform webhook endpoint.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    delete: operations['platform_webhooks:delete_endpoint']
+    options?: never
+    head?: never
+    /**
+     * Update Endpoint
+     * @description Update a platform webhook endpoint.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    patch: operations['platform_webhooks:update_endpoint']
+    trace?: never
+  }
+  '/v1/platforms/webhooks/endpoints/{id}/secret': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Reset Endpoint Secret
+     * @description Rotate the signing secret for a platform webhook endpoint.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    patch: operations['platform_webhooks:reset_endpoint_secret']
+    trace?: never
+  }
+  '/v1/platforms/webhooks/deliveries': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Deliveries
+     * @description List delivery attempts to platform-owned endpoints.
+     *
+     *     **Scopes**: `platform:webhooks:read` `platform:webhooks:write`
+     */
+    get: operations['platform_webhooks:list_deliveries']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/platforms/webhooks/events/{id}/redeliver': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Redeliver Event
+     * @description Schedule a platform webhook event for redelivery.
+     *
+     *     **Scopes**: `platform:webhooks:write`
+     */
+    post: operations['platform_webhooks:redeliver_event']
     delete?: never
     options?: never
     head?: never
@@ -5179,8 +5313,9 @@ export interface paths {
      * Create Customer Session
      * @description Create a customer session.
      *
-     *     For organizations with `member_model_enabled`, this will automatically
-     *     create a member session for the owner member of the customer.
+     *     Pass `member_id` or `external_member_id` to create a member session for a
+     *     specific member of a team customer. If you omit both, Polar creates a member
+     *     session for the customer's owner.
      *
      *     **Scopes**: `customer_sessions:write`
      */
@@ -9555,10 +9690,7 @@ export interface components {
       prices: components['schemas']['ProductPrice'][]
     }
     AggregateField: string
-    /**
-     * AggregationFunction
-     * @enum {string}
-     */
+    /** @enum {string} */
     AggregationFunction: 'count' | 'sum' | 'max' | 'min' | 'avg' | 'unique'
     /** AlreadyActiveSubscription */
     AlreadyActiveSubscription: {
@@ -14439,7 +14571,7 @@ export interface components {
       slack_integration_id: string
       /**
        * Channel Name Template
-       * @description Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata.
+       * @description The channel name template supports {customer_name}, {customer_email_local}, {customer_email_domain} (acme for admin@acme.com), and {metadata.<key>} for any value stored in customer user metadata.
        */
       channel_name_template: string
       /**
@@ -15377,6 +15509,16 @@ export interface components {
        */
       changing_subscriptions_count: number
       /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
@@ -15458,6 +15600,16 @@ export interface components {
        * @description Subscriptions on an archived product version with another change pending, such as a different product or seat count. They stay on it, and the change applies as scheduled.
        */
       changing_subscriptions_count: number
+      /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
       /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
@@ -15965,8 +16117,8 @@ export interface components {
      * @description Confirm a checkout session using a Stripe shared payment token granted by an agent.
      *
      *     Subscriptions require a recurring token matching the product's interval and
-     *     currency, which is then charged on every renewal. Not supported for trials
-     *     or free checkouts.
+     *     currency, which is then charged on every renewal. On a trial, the token is
+     *     first charged when the trial ends. Not supported for free checkouts.
      */
     CheckoutConfirmSharedPaymentToken: {
       /**
@@ -19049,6 +19201,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Deprecated
        * @description Keeps the resource for customers who still use it, but active products and benefits can't reference it. Leaving it empty is the same as `false`.
@@ -19090,6 +19243,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       metadata: components['schemas']['MetadataOutputType']
     }
     /** ConfigMultipleSubscriptionsNotSupported */
@@ -19962,6 +20116,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /** Meters */
       meters: components['schemas']['ConfigurationMeter'][]
     }
@@ -22823,6 +22978,11 @@ export interface components {
         [key: string]: string
       }
       /**
+       * Payment Method Types
+       * @description Payment method types to offer in the payment form.
+       */
+      payment_method_types: string[]
+      /**
        * Refundable Amount
        * @description Amount in cents that can still be refunded (net, before taxes). Accounts for any applied customer balance and previous refunds.
        * @example 9000
@@ -22882,6 +23042,11 @@ export interface components {
       payment_processor: components['schemas']['PaymentProcessor']
       /** Confirmation Token Id */
       confirmation_token_id: string
+      /**
+       * Return Url
+       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal.
+       */
+      return_url?: string | null
     }
     /** CustomerOrderPayPaymentMethod */
     CustomerOrderPayPaymentMethod: {
@@ -22907,6 +23072,11 @@ export interface components {
        * Format: uuid4
        */
       payment_method_id: string
+      /**
+       * Return Url
+       * @description Where to send the customer back after authorizing the payment with their bank. Defaults to the order's payment confirmation page in the customer portal.
+       */
+      return_url?: string | null
     }
     /**
      * CustomerOrderPaySharedPaymentToken
@@ -23779,7 +23949,7 @@ export interface components {
       status: components['schemas']['SeatStatus']
       /**
        * Customer Id
-       * @description The customer ID. When member_model_enabled is true, this is the billing customer (purchaser). When false, this is the seat member customer.
+       * @description The billing customer ID (purchaser).
        */
       customer_id: string | null
       /**
@@ -23791,7 +23961,7 @@ export interface components {
       member: components['schemas']['Member'] | null
       /**
        * Email
-       * @description Email of the seat member (set when member_model_enabled is true)
+       * @description Email of the seat member
        */
       email: string | null
       /**
@@ -24002,12 +24172,12 @@ export interface components {
     CustomerSessionCustomerExternalIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
+       * @description ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Don't pass `external_member_id` with `member_id`. You can use this field with either `customer_id` or `external_customer_id`. The member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -24029,12 +24199,12 @@ export interface components {
     CustomerSessionCustomerIDCreate: {
       /**
        * Member Id
-       * @description ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
+       * @description ID of the member to create a session for. When not provided, the owner member of the customer will be used for individual customers. Don't pass `member_id` with `external_member_id`.
        */
       member_id?: string | null
       /**
        * External Member Id
-       * @description External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
+       * @description External ID of the member to create a session for. Alternative to `member_id`. Don't pass `external_member_id` with `member_id`. You can use this field with either `customer_id` or `external_customer_id`. The member must belong to that customer.
        */
       external_member_id?: string | null
       /**
@@ -28554,6 +28724,16 @@ export interface components {
        */
       total_tokens: number
     }
+    /** LastAggregation */
+    LastAggregation: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      func: 'last'
+      /** Property */
+      property: string
+    }
     /** LastSSOConnectionRequired */
     LastSSOConnectionRequired: {
       /**
@@ -29409,6 +29589,12 @@ export interface components {
     ListResource_PersonalAccessToken_: {
       /** Items */
       items: components['schemas']['PersonalAccessToken'][]
+      pagination: components['schemas']['Pagination']
+    }
+    /** ListResource[PlatformWebhookEndpoint] */
+    ListResource_PlatformWebhookEndpoint_: {
+      /** Items */
+      items: components['schemas']['PlatformWebhookEndpoint'][]
       pagination: components['schemas']['Pagination']
     }
     /** ListResource[Product] */
@@ -30869,6 +31055,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Organization Id
        * Format: uuid4
@@ -30965,6 +31152,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Organization Id
        * @description The ID of the organization owning the meter. **Required unless you use an organization token.**
@@ -31240,6 +31428,7 @@ export interface components {
         | components['schemas']['CountAggregation']
         | components['schemas']['PropertyAggregation']
         | components['schemas']['UniqueAggregation']
+        | components['schemas']['LastAggregation']
       /**
        * Is Archived
        * @description Whether the meter is archived. Archived meters are no longer used for billing.
@@ -35012,12 +35201,6 @@ export interface components {
        */
       catalog_versioning_enabled: boolean
       /**
-       * Reducer Billing Enabled
-       * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
-       * @default false
-       */
-      reducer_billing_enabled: boolean
-      /**
        * Reducer Unique Meters Enabled
        * @description If this organization can use unique aggregation meters with reducer billing.
        * @default false
@@ -37048,6 +37231,16 @@ export interface components {
        */
       changing_subscriptions_count: number
       /**
+       * Past Due Subscriptions Count
+       * @description Subscriptions on an archived product version with a failed renewal payment. They stay on it, and can migrate once they are active again.
+       */
+      past_due_subscriptions_count: number
+      /**
+       * Paused Subscriptions Count
+       * @description Paused subscriptions on an archived product version. They stay on it, and can migrate once they resume.
+       */
+      paused_subscriptions_count: number
+      /**
        * Customers Count
        * @description Customers whose unused credits would move right away: credits on a meter version that has a live version. A customer whose subscription moves to the live version keeps them until its renewal switches it. Counted from each meter's balance, which can trail the latest events by a few seconds.
        */
@@ -37086,6 +37279,8 @@ export interface components {
       | 'already_switching'
       | 'canceling'
       | 'changing'
+      | 'past_due'
+      | 'paused'
     /** Pagination */
     Pagination: {
       /** Total Count */
@@ -37525,6 +37720,26 @@ export interface components {
      * @enum {string}
      */
     PaymentProcessor: 'stripe'
+    /**
+     * PaymentRecoveryOrder
+     * @description Unpaid order details available with a payment recovery token.
+     */
+    PaymentRecoveryOrder: {
+      /**
+       * Type
+       * @constant
+       */
+      type: 'payment_recovery_order'
+      /** Due Amount */
+      due_amount: number
+      /** Currency */
+      currency: string
+      status: components['schemas']['OrderStatus']
+      /** Payment Processor Metadata */
+      payment_processor_metadata: {
+        [key: string]: string
+      }
+    }
     /**
      * PaymentSortProperty
      * @enum {string}
@@ -37983,6 +38198,179 @@ export interface components {
       | 'dispute'
       | 'fee_credit'
       | 'platform'
+    /** PlatformWebhookEndpoint */
+    PlatformWebhookEndpoint: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Platform Id
+       * Format: uuid4
+       * @description The platform that owns the endpoint.
+       */
+      platform_id: string
+      /**
+       * Url
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url: string
+      /**
+       * Name
+       * @description The name of the endpoint.
+       */
+      name: string | null
+      /**
+       * Api Version
+       * @description The API version used for event payloads.
+       */
+      api_version: string
+      /**
+       * Format
+       * @constant
+       */
+      format: 'raw'
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the endpoint receives events.
+       */
+      enabled: boolean
+    }
+    /** PlatformWebhookEndpointCreate */
+    PlatformWebhookEndpointCreate: {
+      /**
+       * Url
+       * Format: uri
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url: string
+      /**
+       * Name
+       * @description A name for the endpoint.
+       */
+      name?: string | null
+      /**
+       * Format
+       * @default raw
+       * @constant
+       */
+      format: 'raw'
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+    }
+    /** PlatformWebhookEndpointUpdate */
+    PlatformWebhookEndpointUpdate: {
+      /**
+       * Url
+       * Format: uri
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url?: string
+      /**
+       * Name
+       * @description Set to null to clear the name.
+       */
+      name?: string | null
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events?: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the endpoint receives events.
+       */
+      enabled?: boolean
+    }
+    /** PlatformWebhookEndpointWithSecret */
+    PlatformWebhookEndpointWithSecret: {
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Platform Id
+       * Format: uuid4
+       * @description The platform that owns the endpoint.
+       */
+      platform_id: string
+      /**
+       * Url
+       * @description The URL where the webhook events will be sent.
+       * @example https://example.com/webhooks
+       */
+      url: string
+      /**
+       * Name
+       * @description The name of the endpoint.
+       */
+      name: string | null
+      /**
+       * Api Version
+       * @description The API version used for event payloads.
+       */
+      api_version: string
+      /**
+       * Format
+       * @constant
+       */
+      format: 'raw'
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the endpoint receives events.
+       */
+      enabled: boolean
+      /**
+       * Secret
+       * @description The secret used to sign the webhook events.
+       * @example whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK
+       */
+      secret: string
+    }
     /**
      * PledgeState
      * @enum {string}
@@ -41116,6 +41504,9 @@ export interface components {
       max: number | null
       /** Unique Hashes */
       unique_hashes: string | null
+      /** Last */
+      last: number | null
+      last_at: components['schemas']['EpochMicroseconds-Output'] | null
     }
     /** SourceAccountAlreadyMigrated */
     SourceAccountAlreadyMigrated: {
@@ -42913,6 +43304,11 @@ export interface components {
       resumes_at?: string
     }
     /**
+     * SubscriptionPendingUpdateScope
+     * @enum {string}
+     */
+    SubscriptionPendingUpdateScope: 'all' | 'migration' | 'changes'
+    /**
      * SubscriptionProductUpdatedEvent
      * @description An event created by Polar when a subscription changes the product.
      */
@@ -43806,6 +44202,15 @@ export interface components {
        * @description Clear the pending subscription update. Set to null to remove scheduled changes.
        */
       pending_update: null
+      /**
+       * @description Which part of the pending update to clear.
+       *
+       *     * `all`: Clear the whole pending update.
+       *     * `migration`: Clear only the product change a catalog migration scheduled. Seat, unit and discount changes stay scheduled.
+       *     * `changes`: Clear the seat, unit and discount changes, and keep the product change a catalog migration scheduled.
+       * @default all
+       */
+      scope: components['schemas']['SubscriptionPendingUpdateScope']
     }
     /**
      * SubscriptionUpdateClearedEvent
@@ -45849,6 +46254,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Benefit */
@@ -45879,6 +46295,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45910,6 +46337,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45940,6 +46378,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -45970,6 +46419,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** BenefitGrantWebhook */
@@ -46000,6 +46460,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Benefit */
@@ -46030,6 +46501,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46062,6 +46544,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46091,6 +46584,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Checkout']
@@ -46125,6 +46629,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46154,6 +46669,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46184,6 +46710,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46213,6 +46750,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46242,6 +46790,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerSeat']
@@ -46277,6 +46836,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['CustomerState']
@@ -46310,6 +46880,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Customer']
@@ -46380,6 +46961,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46410,6 +47002,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46440,6 +47043,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       /** Discount */
@@ -46470,6 +47084,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Dispute']
@@ -46499,6 +47124,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Dispute']
@@ -46550,12 +47186,6 @@ export interface components {
       api_version: string
       /** @description The format of the webhook payload. */
       format: components['schemas']['WebhookFormat']
-      /**
-       * Secret
-       * @description The secret used to sign the webhook events.
-       * @example whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK
-       */
-      secret: string
       /**
        * Organization Id
        * Format: uuid4
@@ -46658,6 +47288,81 @@ export interface components {
        * @description Whether the webhook endpoint is enabled.
        */
       enabled?: boolean
+    }
+    /**
+     * WebhookEndpointWithSecret
+     * @description A webhook endpoint with its newly issued signing secret.
+     */
+    WebhookEndpointWithSecret: {
+      /**
+       * External Id
+       * @description An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+       * @example ext_1337
+       */
+      external_id: string | null
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the object.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Modified At
+       * @description Last modification timestamp of the object.
+       */
+      modified_at: string | null
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Url
+       * @description The URL where the webhook events will be sent.
+       * @example https://webhook.site/cb791d80-f26e-4f8c-be88-6e56054192b0
+       */
+      url: string
+      /**
+       * Name
+       * @description An optional name for the webhook endpoint to help organize and identify it.
+       */
+      name?: string | null
+      /**
+       * Api Version
+       * @description The API version that'll be used in event payloads.
+       */
+      api_version: string
+      /** @description The format of the webhook payload. */
+      format: components['schemas']['WebhookFormat']
+      /**
+       * Secret
+       * @description The secret used to sign the webhook events.
+       * @example whsec_ovyN6cPrTv56AApvzCaJno08SSmGJmgbWilb33N2JuK
+       */
+      secret: string
+      /**
+       * Organization Id
+       * Format: uuid4
+       * @description The organization ID associated with the webhook endpoint.
+       */
+      organization_id: string
+      /**
+       * Events
+       * @description The events that will trigger the webhook.
+       */
+      events: components['schemas']['WebhookEventType'][]
+      /**
+       * Enabled
+       * @description Whether the webhook endpoint is enabled and will receive events.
+       */
+      enabled: boolean
+      /**
+       * Uses Standard Webhook Signature
+       * @description Whether Polar signs deliveries to this endpoint with Standard Webhooks. False means Polar's original HMAC over the UTF-8 bytes of the full secret.
+       */
+      readonly uses_standard_webhook_signature: boolean
     }
     /**
      * WebhookEvent
@@ -46805,6 +47510,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46837,6 +47553,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46869,6 +47596,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Member']
@@ -46908,6 +47646,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -46939,6 +47688,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -46968,6 +47728,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -47002,6 +47773,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Order']
@@ -47031,6 +47813,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Organization']
@@ -47060,6 +47853,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Product']
@@ -47089,6 +47893,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Product']
@@ -47118,6 +47933,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Refund']
@@ -47147,6 +47973,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Refund']
@@ -47177,6 +48014,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47207,6 +48055,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47238,6 +48097,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47275,6 +48145,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47308,6 +48189,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47354,6 +48246,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47386,6 +48289,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47417,6 +48331,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47449,6 +48374,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47482,6 +48418,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -47515,6 +48462,17 @@ export interface components {
        * @example 2026-01-01T00:00:00.000000Z
        */
       timestamp: string
+      /**
+       * Organization Id
+       * Format: uuid
+       * @description The ID of the organization that triggered the event.
+       */
+      organization_id: string
+      /**
+       * External Organization Id
+       * @description The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null.
+       */
+      external_organization_id: string | null
       /** Api Version */
       api_version: string
       data: components['schemas']['Subscription']
@@ -52344,7 +53302,9 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CustomerOrder']
+          'application/json':
+            | components['schemas']['CustomerOrder']
+            | components['schemas']['PaymentRecoveryOrder']
         }
       }
       /** @description Order not found. */
@@ -52434,7 +53394,9 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CustomerOrder']
+          'application/json':
+            | components['schemas']['CustomerOrder']
+            | components['schemas']['PaymentRecoveryOrder']
         }
       }
       /** @description Payment failed. */
@@ -54822,6 +55784,8 @@ export interface operations {
         visibility?: components['schemas']['ProductVisibility'][] | null
         /** @description Filter products with a metered price on one of these meters. */
         meter_id?: string | string[] | null
+        /** @description Filter products with one of these custom fields attached. */
+        custom_field_slug?: string | string[] | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -55934,6 +56898,13 @@ export interface operations {
           | components['schemas']['OrderStatus']
           | components['schemas']['OrderStatus'][]
           | null
+        /** @description Filter by billing reason. */
+        billing_reason?:
+          | components['schemas']['OrderBillingReason']
+          | components['schemas']['OrderBillingReason'][]
+          | null
+        /** @description Only include orders with a value for one of these custom fields. */
+        custom_field_slug?: string | string[] | null
         /** @description Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID. */
         query?: string | null
         /** @description Only include orders created after this date */
@@ -62624,7 +63595,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['WebhookEndpoint']
+          'application/json': components['schemas']['WebhookEndpointWithSecret']
         }
       }
       /** @description Validation Error */
@@ -62781,7 +63752,7 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['WebhookEndpoint']
+          'application/json': components['schemas']['WebhookEndpointWithSecret']
         }
       }
       /** @description Webhook endpoint not found. */
@@ -62877,6 +63848,331 @@ export interface operations {
         }
       }
       /** @description Webhook event not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:list_endpoints': {
+    parameters: {
+      query?: {
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_PlatformWebhookEndpoint_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:create_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlatformWebhookEndpointCreate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpointWithSecret']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:get_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpoint']
+        }
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:delete_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:update_endpoint': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlatformWebhookEndpointUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpoint']
+        }
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:reset_endpoint_secret': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook endpoint ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlatformWebhookEndpointWithSecret']
+        }
+      }
+      /** @description Webhook endpoint not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:list_deliveries': {
+    parameters: {
+      query?: {
+        /** @description Filter by webhook endpoint ID. */
+        endpoint_id?: string | string[] | null
+        /** @description Filter deliveries after this timestamp. */
+        start_timestamp?: string | null
+        /** @description Filter deliveries before this timestamp. */
+        end_timestamp?: string | null
+        /** @description Filter by delivery success status. */
+        succeeded?: boolean | null
+        /** @description Query to filter webhook deliveries. */
+        query?: string | null
+        /** @description Filter by HTTP response code class (2xx, 3xx, 4xx, 5xx). */
+        http_code_class?: ('2xx' | '3xx' | '4xx' | '5xx') | null
+        /** @description Filter by webhook event type. */
+        event_type?:
+          | components['schemas']['WebhookEventType']
+          | components['schemas']['WebhookEventType'][]
+          | null
+        /** @description Page number, defaults to 1. */
+        page?: number
+        /** @description Size of a page, defaults to 10. Maximum is 100. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResource_WebhookDelivery_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'platform_webhooks:redeliver_event': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The webhook event ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': unknown
+        }
+      }
+      /** @description Not Found */
       404: {
         headers: {
           [name: string]: unknown
@@ -77548,6 +78844,9 @@ export const pathsV1MetersIdQuantitiesGetParametersQueryTimezoneValues: Readonly
 export const pathsV1WebhooksDeliveriesGetParametersQueryHttp_code_classAnyOf0Values: ReadonlyArray<
   FlattenedDeepRequired<paths>['/v1/webhooks/deliveries']['get']['parameters']['query']['http_code_class']
 > = ['2xx', '3xx', '4xx', '5xx']
+export const pathsV1PlatformsWebhooksDeliveriesGetParametersQueryHttp_code_classAnyOf0Values: ReadonlyArray<
+  FlattenedDeepRequired<paths>['/v1/platforms/webhooks/deliveries']['get']['parameters']['query']['http_code_class']
+> = ['2xx', '3xx', '4xx', '5xx']
 export const pathsV1TransactionsExportGetParametersQueryTimezoneValues: ReadonlyArray<
   FlattenedDeepRequired<paths>['/v1/transactions/export']['get']['parameters']['query']['timezone']
 > = [
@@ -80037,6 +81336,9 @@ export const identityVerificationStatusValues: ReadonlyArray<
 export const introspectTokenResponseToken_typeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['IntrospectTokenResponse']['token_type']
 > = ['access_token', 'refresh_token']
+export const lastAggregationFuncValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['LastAggregation']['func']
+> = ['last']
 export const licenseKeyStatusValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['LicenseKeyStatus']
 > = ['granted', 'revoked', 'disabled']
@@ -81663,7 +82965,14 @@ export const outdatedCatalogItemResourceValues: ReadonlyArray<
 > = ['product', 'meter']
 export const outdatedSubscriptionOutcomeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OutdatedSubscriptionOutcome']
-> = ['switch_at_renewal', 'already_switching', 'canceling', 'changing']
+> = [
+  'switch_at_renewal',
+  'already_switching',
+  'canceling',
+  'changing',
+  'past_due',
+  'paused',
+]
 export const panStepActorValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['PanStepActor']
 > = ['merchant', 'ops', 'system']
@@ -82280,6 +83589,9 @@ export const subscriptionPastDueEventNameValues: ReadonlyArray<
 export const subscriptionPausedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['SubscriptionPausedEvent']['name']
 > = ['subscription.paused']
+export const subscriptionPendingUpdateScopeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['SubscriptionPendingUpdateScope']
+> = ['all', 'migration', 'changes']
 export const subscriptionProductUpdatedEventNameValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['SubscriptionProductUpdatedEvent']['name']
 > = ['subscription.product_updated']

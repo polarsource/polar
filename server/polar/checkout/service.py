@@ -108,6 +108,7 @@ from polar.observability.checkout_metrics import (
 )
 from polar.order.service import order as order_service
 from polar.organization.embed_hosts import match_origin, parse_origin
+from polar.payment_method.service import payment_method as payment_method_service
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.posthog import posthog
 from polar.product.custom_price import validate_custom_price_amount
@@ -1151,7 +1152,13 @@ class CheckoutService:
     ) -> Checkout:
         errors: list[ValidationError] = []
         try:
-            checkout = await self._update_checkout_tax(session, checkout)
+            checkout = await self._update_checkout_tax(
+                session,
+                checkout,
+                is_shared_payment_token=isinstance(
+                    checkout_confirm, CheckoutConfirmSharedPaymentToken
+                ),
+            )
         except TaxCalculationLogicalError as e:
             billing_address = checkout.customer_billing_address
             log.warning(
@@ -1277,7 +1284,7 @@ class CheckoutService:
                     checkout.customer_name = wallet_name
                     session.add(checkout)
 
-        required_fields = self._get_required_confirm_fields(checkout)
+        required_fields = self._get_required_confirm_fields(checkout, checkout_confirm)
         for required_field in required_fields:
             if attrgetter(checkout, required_field) is None and attrgetter(
                 checkout_confirm, required_field
@@ -1388,7 +1395,24 @@ class CheckoutService:
                     raise TrialAlreadyRedeemed(checkout)
 
                 intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent | None = None
-                if checkout.is_payment_form_required:
+                payment_method: PaymentMethod | None = None
+                if (
+                    isinstance(checkout_confirm, CheckoutConfirmSharedPaymentToken)
+                    and not checkout.is_payment_required
+                ):
+                    # Nothing is due yet: the token is charged when the trial ends.
+                    payment_method = (
+                        await payment_method_service.upsert_from_shared_payment_token(
+                            session,
+                            customer,
+                            checkout_confirm.shared_payment_token_id,
+                        )
+                    )
+                    checkout.analytics_metadata = {
+                        **(checkout.analytics_metadata or {}),
+                        "agent_channel": "shared_payment_token",
+                    }
+                elif checkout.is_payment_form_required:
                     assert checkout.customer_billing_address is not None
                     intent_metadata: dict[str, str] = {
                         "organization_id": str(checkout.organization_id),
@@ -1518,7 +1542,13 @@ class CheckoutService:
         else:
             raise NotImplementedError()
 
-        if not checkout.is_payment_form_required:
+        if payment_method is not None:
+            enqueue_job(
+                "checkout.success",
+                checkout_id=checkout.id,
+                payment_method_id=payment_method.id,
+            )
+        elif not checkout.is_payment_form_required:
             enqueue_job("checkout.handle_free_success", checkout_id=checkout.id)
 
         checkout.status = CheckoutStatus.confirmed
@@ -1543,10 +1573,11 @@ class CheckoutService:
     async def _validate_shared_payment_token(
         self, checkout: Checkout, shared_payment_token_id: str
     ) -> None:
-        if not checkout.is_payment_required:
+        is_trial = checkout.has_trial_charge
+        if not checkout.is_payment_required and not is_trial:
             raise SharedPaymentTokenError(
                 checkout,
-                "Shared payment tokens are not supported for trials or free checkouts.",
+                "Shared payment tokens are not supported for free checkouts.",
             )
         if not checkout.should_save_payment_method:
             return
@@ -1568,6 +1599,8 @@ class CheckoutService:
                 currency=checkout.currency,
                 recurring_interval=checkout.product.recurring_interval,
                 recurring_interval_count=checkout.product.recurring_interval_count or 1,
+                first_charge_at=checkout.trial_end if is_trial else None,
+                first_charge_amount=checkout.total_amount if is_trial else None,
             )
         except SharedPaymentTokenGrantError as e:
             raise SharedPaymentTokenError(checkout, e.message) from e
@@ -2991,7 +3024,11 @@ class CheckoutService:
         )
 
     async def _update_checkout_tax(
-        self, session: AsyncSession, checkout: Checkout
+        self,
+        session: AsyncSession,
+        checkout: Checkout,
+        *,
+        is_shared_payment_token: bool = False,
     ) -> Checkout:
         is_tax_applicable = True
         tax_code = TaxCode.general_electronically_supplied_services
@@ -3004,7 +3041,10 @@ class CheckoutService:
 
         checkout.net_amount = checkout.amount - checkout.discount_amount
 
-        if not (checkout.is_payment_form_required and is_tax_applicable):
+        is_tax_required = checkout.is_payment_form_required or (
+            is_shared_payment_token and checkout.has_trial_charge
+        )
+        if not (is_tax_required and is_tax_applicable):
             checkout.tax_amount = 0
             checkout.tax_processor_id = None
             return checkout
@@ -3496,12 +3536,18 @@ class CheckoutService:
                 ]
             )
 
-    def _get_required_confirm_fields(self, checkout: Checkout) -> set[tuple[str, ...]]:
+    def _get_required_confirm_fields(
+        self, checkout: Checkout, checkout_confirm: CheckoutConfirm
+    ) -> set[tuple[str, ...]]:
         fields: set[tuple[str, ...]] = set()
         # Email is not required when the customer is already identified
         if checkout.customer_id is None:
             fields.add(("customer_email",))
-        if checkout.is_payment_form_required:
+        # A trial only converts for a customer with a complete billing address
+        if checkout.is_payment_form_required or (
+            checkout.trial_end is not None
+            and isinstance(checkout_confirm, CheckoutConfirmSharedPaymentToken)
+        ):
             fields.update({("customer_billing_address",)})
             for (
                 address_field,
@@ -3644,8 +3690,9 @@ class CheckoutService:
         events = await webhook_service.send(
             session, checkout.organization, WebhookEventType.checkout_updated, checkout
         )
-        # No webhook to send, publish the webhook_event immediately
-        if len(events) == 0:
+        if not any(
+            event.webhook_endpoint.organization_id is not None for event in events
+        ):
             await publish_checkout_event(
                 checkout.client_secret,
                 CheckoutEvent.webhook_event_delivered,

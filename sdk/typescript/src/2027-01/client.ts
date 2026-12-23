@@ -34,6 +34,7 @@ import { createOrdersService } from "./services/orders";
 import { createOrganizationDomainsService } from "./services/organization_domains";
 import { createOrganizationsService } from "./services/organizations";
 import { createPaymentsService } from "./services/payments";
+import { createPlatformWebhooksService } from "./services/platform_webhooks";
 import { createProductsService } from "./services/products";
 import { createRefundsService } from "./services/refunds";
 import { createSubscriptionsService } from "./services/subscriptions";
@@ -115,6 +116,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
     disputes: createDisputesService(client),
     refunds: createRefundsService(client),
     webhooks: createWebhooksService(client),
+    platformWebhooks: createPlatformWebhooksService(client),
     benefitGrants: createBenefitGrantsService<CatalogReferencesOf<Config>>(client),
     checkoutLinks: createCheckoutLinksService(client),
     customerSessions: createCustomerSessionsService(client),
@@ -165,13 +167,13 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
       events.meter(input),
     benefit: (input: ActorInput & BenefitSelector) => events.benefit(input),
     /**
-     * Verify a raw Polar webhook request and return its typed payload, like `validateEvent`.
+     * Verify a raw Polar webhook request and return its typed payload.
      * With Outpost, a `customer.state_changed` also updates the customer's benefits before the
      * next pull; while Redis is out of reach, the pull catches up.
      *
      * @throws TypeError if a `customer.state_changed` comes from an API version before 2027-01.
      */
-    validateEvent: async (
+    validateWebhook: async (
       body: string | Uint8Array,
       headers: Record<string, string>,
       secret: string,

@@ -16,21 +16,25 @@ import {
   hasCompleteBillingAddress,
 } from '../BillingDetailsFields'
 import { BillingDetailsCard } from './BillingDetailsCard'
-import { PaymentMethodCard, type SavedCard } from './PaymentMethodCard'
+import {
+  ConfirmingPaymentAlert,
+  UnconfirmedPaymentAlert,
+} from './OrderPaymentAlerts'
+import { PaymentMethodCard } from './PaymentMethodCard'
 import { useOrderPayment } from './useOrderPayment'
 
 export const OrderPaymentForm = ({
   api,
   order,
   customer,
-  savedCards,
+  savedPaymentMethods,
   onOrderUpdated,
   onSucceeded,
 }: {
   api: Client
   order: schemas['CustomerOrder']
   customer: schemas['CustomerPortalCustomer']
-  savedCards: SavedCard[]
+  savedPaymentMethods: schemas['CustomerPaymentMethod'][]
   onOrderUpdated: (order: schemas['CustomerOrder']) => void
   onSucceeded: () => void
 }) => {
@@ -41,12 +45,16 @@ export const OrderPaymentForm = ({
     orderId: order.id,
     onSucceeded,
   })
-  const [savedCardId, setSavedCardId] = useState<string | null>(
-    () =>
-      savedCards.find((card) => card.id === customer.default_payment_method_id)
-        ?.id ?? null,
-  )
-  const [useNewCard, setUseNewCard] = useState(savedCards.length === 0)
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<
+    string | null
+  >(customer.default_payment_method_id ?? null)
+  const [prefersNewPaymentMethod, setPrefersNewPaymentMethod] = useState(false)
+  // A billing change can narrow the order's payment method types
+  const savedPaymentMethodId =
+    savedPaymentMethods.find(({ id }) => id === selectedPaymentMethodId)?.id ??
+    null
+  const useNewPaymentMethod =
+    prefersNewPaymentMethod || savedPaymentMethods.length === 0
   const [editingBilling, setEditingBilling] = useState(
     () => !hasCompleteBillingAddress(order.billing_address),
   )
@@ -59,7 +67,8 @@ export const OrderPaymentForm = ({
   const needsPaymentMethod =
     order.is_payment_required || order.is_payment_setup_required
   const hasPaymentMethod =
-    !needsPaymentMethod || (useNewCard ? !!elements : !!savedCardId)
+    !needsPaymentMethod ||
+    (useNewPaymentMethod ? !!elements : !!savedPaymentMethodId)
   const billingReady =
     hasCompleteBillingAddress(order.billing_address) && !isDirty
   const isBusy =
@@ -72,9 +81,9 @@ export const OrderPaymentForm = ({
       stripe,
       !needsPaymentMethod
         ? null
-        : useNewCard && elements
+        : useNewPaymentMethod && elements
           ? { elements }
-          : { paymentMethodId: savedCardId as string },
+          : { paymentMethodId: savedPaymentMethodId as string },
     )
 
   const formattedDueAmount = formatCurrency('compact')(
@@ -101,18 +110,18 @@ export const OrderPaymentForm = ({
         />
         {needsPaymentMethod && (
           <PaymentMethodCard
-            savedCards={savedCards}
-            selectedSavedCardId={savedCardId}
-            useNewCard={useNewCard}
-            onUseNewCardChange={(value) => {
+            savedPaymentMethods={savedPaymentMethods}
+            selectedSavedPaymentMethodId={savedPaymentMethodId}
+            useNewPaymentMethod={useNewPaymentMethod}
+            onUseNewPaymentMethodChange={(value) => {
               clearError()
-              setUseNewCard(value)
+              setPrefersNewPaymentMethod(value)
             }}
-            onSelectSavedCard={(paymentMethodId) => {
+            onSelectSavedPaymentMethod={(paymentMethodId) => {
               clearError()
-              setSavedCardId(paymentMethodId)
+              setSelectedPaymentMethodId(paymentMethodId)
             }}
-            onNewCardChange={clearError}
+            onNewPaymentMethodChange={clearError}
             disabled={isBusy}
           />
         )}
@@ -124,21 +133,17 @@ export const OrderPaymentForm = ({
             description={state.error}
           />
         )}
-        {state.status === 'confirming' && (
-          <Alert
-            variant="info"
-            surface="primary"
-            loading
-            title="Confirming your payment…"
-            description="This can take a few moments. Keep this page open."
-          />
-        )}
+        {state.status === 'confirming' && <ConfirmingPaymentAlert />}
+        {state.status === 'unconfirmed' && <UnconfirmedPaymentAlert />}
         <Button
           size="lg"
           fullWidth
           onClick={onPay}
           loading={isBusy}
-          disabled={!billingReady || !hasPaymentMethod}
+          // An unconfirmed payment may still settle, so it can't be paid again
+          disabled={
+            !billingReady || !hasPaymentMethod || state.status === 'unconfirmed'
+          }
         >
           {submitLabel}
         </Button>

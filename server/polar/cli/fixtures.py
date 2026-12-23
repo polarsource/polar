@@ -128,6 +128,8 @@ class TriggerFixtures:
         payload: dict[str, Any] = {
             "type": event,
             "timestamp": self.now,
+            "organization_id": self.organization.id,
+            "external_organization_id": self.organization.external_id,
             "api_version": CURRENT_API_VERSION,
             "data": self._data_for(event),
         }

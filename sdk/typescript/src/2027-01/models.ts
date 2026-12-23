@@ -2115,6 +2115,20 @@ export interface AlreadyCanceledSubscription {
 }
 
 /**
+ * AmbiguousExternalBenefitID
+ */
+export interface AmbiguousExternalBenefitID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalBenefitID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
  * AmbiguousExternalCustomerID
  */
 export interface AmbiguousExternalCustomerID {
@@ -2150,6 +2164,20 @@ export interface AmbiguousExternalOrganizationID {
    * error
    */
   error: "AmbiguousExternalOrganizationID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * AmbiguousExternalProductID
+ */
+export interface AmbiguousExternalProductID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalProductID";
   /**
    * detail
    */
@@ -7317,8 +7345,8 @@ export interface CheckoutBillingAddressFields {
  * Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
 Subscriptions require a recurring token matching the product's interval and
-currency, which is then charged on every renewal. Not supported for trials
-or free checkouts.
+currency, which is then charged on every renewal. On a trial, the token is
+first charged when the trial ends. Not supported for free checkouts.
  */
 export interface CheckoutConfirmSharedPaymentToken<R extends References = NoConfig> {
   /**
@@ -11171,6 +11199,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput | null;
@@ -12381,6 +12413,10 @@ export interface CustomerProduct {
    */
   organization_id: string;
   /**
+   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+   */
+  external_id: string | null;
+  /**
    * List of available prices for this product.
    */
   prices: ProductPrice[];
@@ -13342,6 +13378,10 @@ export interface CustomerSubscriptionProduct {
    */
   organization_id: string;
   /**
+   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+   */
+  external_id: string | null;
+  /**
    * List of prices for this product.
    */
   prices: ProductPrice[];
@@ -13514,6 +13554,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput | null;
@@ -13570,6 +13614,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput;
@@ -13617,6 +13665,10 @@ You can store up to **50 key-value pairs**.
    * name
    */
   name?: string | null;
+  /**
+   * billing_name
+   */
+  billing_name?: string | null;
   /**
    * billing_address
    */
@@ -16794,6 +16846,20 @@ export interface ListResourcePaymentMethod {
    * items
    */
   items: PaymentMethod[];
+  /**
+   * pagination
+   */
+  pagination: Pagination;
+}
+
+/**
+ * ListResourcePlatformWebhookEndpoint
+ */
+export interface ListResourcePlatformWebhookEndpoint {
+  /**
+   * items
+   */
+  items: PlatformWebhookEndpoint[];
   /**
    * pagination
    */
@@ -20678,6 +20744,146 @@ export interface PendingSubscriptionUpdate {
    * ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration.
    */
   catalog_migration_id: string | null;
+}
+
+/**
+ * PlatformWebhookEndpoint
+ */
+export interface PlatformWebhookEndpoint {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * The platform that owns the endpoint.
+   */
+  platform_id: string;
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * The name of the endpoint.
+   */
+  name: string | null;
+  /**
+   * The API version used for event payloads.
+   */
+  api_version: string;
+  /**
+   * format
+   */
+  format: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled: boolean;
+}
+
+/**
+ * PlatformWebhookEndpointCreate
+ */
+export interface PlatformWebhookEndpointCreate {
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * A name for the endpoint.
+   */
+  name?: string | null;
+  /**
+   * format
+   */
+  format?: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+}
+
+/**
+ * PlatformWebhookEndpointUpdate
+ */
+export interface PlatformWebhookEndpointUpdate {
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url?: string;
+  /**
+   * Set to null to clear the name.
+   */
+  name?: string | null;
+  /**
+   * The events that will trigger the webhook.
+   */
+  events?: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled?: boolean;
+}
+
+/**
+ * PlatformWebhookEndpointWithSecret
+ */
+export interface PlatformWebhookEndpointWithSecret {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * The platform that owns the endpoint.
+   */
+  platform_id: string;
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * The name of the endpoint.
+   */
+  name: string | null;
+  /**
+   * The API version used for event payloads.
+   */
+  api_version: string;
+  /**
+   * format
+   */
+  format: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled: boolean;
+  /**
+   * The secret used to sign the webhook events.
+   */
+  secret: string;
 }
 
 /**

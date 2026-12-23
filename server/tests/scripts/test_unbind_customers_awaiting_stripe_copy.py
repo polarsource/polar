@@ -3,6 +3,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+import stripe as stripe_lib
+from pytest_mock import MockerFixture
 
 import scripts.unbind_customers_awaiting_stripe_copy as script
 from polar.kit.db.postgres import AsyncSession
@@ -10,6 +12,7 @@ from polar.merchant_migration.repository import MerchantMigrationRepository
 from polar.models import Organization
 from polar.models.merchant_migration import (
     MerchantMigrationSourcePlatform,
+    MerchantMigrationStep,
 )
 from polar.worker import JobQueueManager, enqueue_job
 from scripts.unbind_customers_awaiting_stripe_copy import (
@@ -21,7 +24,15 @@ from tests.fixtures.random_objects import create_payment_method
 from tests.merchant_migration._helpers import awaiting_copy, imported_customer
 
 
+@pytest.fixture
+def stripe_customer_exists(mocker: MockerFixture) -> AsyncMock:
+    return mocker.patch.object(
+        script, "stripe_customer_exists", AsyncMock(return_value=False)
+    )
+
+
 @pytest.mark.anyio
+@pytest.mark.usefixtures("stripe_customer_exists")
 class TestUnbindCustomersAwaitingStripeCopy:
     async def test_unbinds_customers_bound_before_the_copy(
         self,
@@ -62,7 +73,7 @@ class TestUnbindCustomersAwaitingStripeCopy:
         )
 
         repository = MerchantMigrationRepository.from_session(session)
-        assert await repository.list_open_before_stripe_copy() == [migration]
+        assert await repository.list_before_stripe_copy() == [migration]
 
         unbinding = await unbind_migration_customers(session, migration, execute=True)
 
@@ -72,6 +83,72 @@ class TestUnbindCustomersAwaitingStripeCopy:
         await session.flush()
         await session.refresh(bound)
         assert bound.stripe_customer_id is None
+
+    async def test_unbinds_customers_of_a_migration_finished_without_copy(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.lemon_squeezy,
+            until="start_copy",
+        )
+        migration.step = MerchantMigrationStep.closed
+        await save_fixture(migration)
+        bound = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_1",
+            own_stripe_customer_id="cus_ls_1",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+
+        repository = MerchantMigrationRepository.from_session(session)
+        assert await repository.list_before_stripe_copy() == [migration]
+
+        unbinding = await unbind_migration_customers(session, migration, execute=True)
+
+        assert unbinding is not None
+        assert unbinding.unbind == [bound]
+        await session.flush()
+        await session.refresh(bound)
+        assert bound.stripe_customer_id is None
+
+    async def test_keeps_customers_whose_stripe_customer_exists(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        stripe_customer_exists: AsyncMock,
+    ) -> None:
+        migration = await awaiting_copy(
+            save_fixture,
+            organization,
+            MerchantMigrationSourcePlatform.lemon_squeezy,
+            until="start_copy",
+        )
+        copied = await imported_customer(
+            save_fixture,
+            migration,
+            organization,
+            source_id="ls_1",
+            own_stripe_customer_id="cus_ls_1",
+            copied_stripe_customer_id="cus_ls_1",
+        )
+        stripe_customer_exists.return_value = True
+
+        unbinding = await unbind_migration_customers(session, migration, execute=True)
+
+        assert unbinding is not None
+        assert unbinding.unbind == []
+        assert unbinding.on_stripe == [copied]
+        stripe_customer_exists.assert_awaited_once_with("cus_ls_1")
+        await session.refresh(copied)
+        assert copied.stripe_customer_id == "cus_ls_1"
 
     async def test_ignores_migrations_whose_copy_landed(
         self,
@@ -95,10 +172,56 @@ class TestUnbindCustomersAwaitingStripeCopy:
         )
 
         repository = MerchantMigrationRepository.from_session(session)
-        assert await repository.list_open_before_stripe_copy() == []
+        assert await repository.list_before_stripe_copy() == []
         assert (
             await unbind_migration_customers(session, migration, execute=True) is None
         )
+
+
+@pytest.mark.anyio
+class TestStripeCustomerExists:
+    async def test_existing(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(return_value=stripe_lib.Customer.construct_from({}, "")),
+        )
+        assert await script.stripe_customer_exists("cus_1") is True
+
+    async def test_deleted(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(
+                return_value=stripe_lib.Customer.construct_from({"deleted": True}, "")
+            ),
+        )
+        assert await script.stripe_customer_exists("cus_1") is False
+
+    async def test_missing(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(
+                side_effect=stripe_lib.InvalidRequestError(
+                    "No such customer", "id", code="resource_missing"
+                )
+            ),
+        )
+        assert await script.stripe_customer_exists("cus_1") is False
+
+    async def test_other_error_raises(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(
+            stripe_lib.Customer,
+            "retrieve_async",
+            AsyncMock(
+                side_effect=stripe_lib.InvalidRequestError(
+                    "Invalid request", "id", code="parameter_invalid"
+                )
+            ),
+        )
+        with pytest.raises(stripe_lib.InvalidRequestError):
+            await script.stripe_customer_exists("cus_1")
 
 
 class _FakeSession:
@@ -141,7 +264,7 @@ class TestUnbindCustomersAwaitingStripeCopyCommand:
             self.reset()
 
         migration_repository = MagicMock()
-        migration_repository.from_session.return_value.list_open_before_stripe_copy = (
+        migration_repository.from_session.return_value.list_before_stripe_copy = (
             AsyncMock(return_value=[migration])
         )
 

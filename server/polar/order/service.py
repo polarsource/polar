@@ -91,7 +91,11 @@ from polar.models import (
     User,
 )
 from polar.models.discount import DiscountDuration, DiscountType
-from polar.models.order import OrderBillingReasonInternal, OrderStatus
+from polar.models.order import (
+    OrderBillingReason,
+    OrderBillingReasonInternal,
+    OrderStatus,
+)
 from polar.models.payment import PaymentTrigger
 from polar.models.product import ProductBillingType
 from polar.models.subscription import SubscriptionStatus
@@ -395,6 +399,13 @@ class SubscriptionNotTrialing(OrderError):
         super().__init__(message)
 
 
+class SubscriptionEnded(OrderError):
+    def __init__(self, subscription: Subscription) -> None:
+        self.subscription = subscription
+        message = f"Subscription {subscription.id} has already ended."
+        super().__init__(message, 409)
+
+
 def _parse_uuid(value: str) -> uuid.UUID | None:
     try:
         return uuid.UUID(value)
@@ -442,6 +453,8 @@ class OrderService:
         checkout_id: Sequence[uuid.UUID] | None = None,
         subscription_id: Sequence[uuid.UUID] | None = None,
         status: Sequence[OrderStatus] | None = None,
+        billing_reason: Sequence[OrderBillingReason] | None = None,
+        custom_field_slug: Sequence[str] | None = None,
         query: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
@@ -502,6 +515,16 @@ class OrderService:
 
         if status is not None:
             statement = statement.where(Order.status.in_(status))
+
+        if billing_reason is not None:
+            statement = statement.where(
+                repository.get_billing_reason_clause(billing_reason)
+            )
+
+        if custom_field_slug is not None:
+            statement = statement.where(
+                repository.get_custom_field_answered_clause(custom_field_slug)
+            )
 
         if query is not None:
             if (query_id := _parse_uuid(query)) is not None:
@@ -1752,6 +1775,15 @@ class OrderService:
         Returns:
             The created Order object.
         """
+        if billing_reason != OrderBillingReasonInternal.subscription_cancel:
+            await session.refresh(
+                subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if subscription.ended_at is not None:
+                raise SubscriptionEnded(subscription)
+
         include_metered = (
             billing_reason != OrderBillingReasonInternal.subscription_update
         )
@@ -2092,6 +2124,28 @@ class OrderService:
             )
             return None
 
+        if (
+            order.billing_reason
+            in {
+                OrderBillingReasonInternal.subscription_cycle,
+                OrderBillingReasonInternal.subscription_cycle_after_trial,
+            }
+            and order.subscription is not None
+        ):
+            await session.refresh(
+                order.subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if order.subscription.ended_at is not None:
+                log.info(
+                    "Subscription has ended, skipping payment",
+                    order_id=order.id,
+                    subscription_id=order.subscription.id,
+                    ended_at=order.subscription.ended_at,
+                )
+                return None
+
         if order.payment_lock_acquired_at is not None:
             log.warning("Payment already in progress", order_id=order.id)
             raise PaymentAlreadyInProgress(order)
@@ -2399,6 +2453,7 @@ class OrderService:
         confirmation_token_id: str,
         payment_processor: PaymentProcessor,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order: ...
 
     @overload
@@ -2409,6 +2464,7 @@ class OrderService:
         *,
         payment_method_id: uuid.UUID,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order: ...
 
     @overload
@@ -2431,12 +2487,14 @@ class OrderService:
         payment_method_id: uuid.UUID | None = None,
         shared_payment_token_id: str | None = None,
         intent_type: Literal["payment", "setup"] = "payment",
+        return_url: str | None = None,
     ) -> Order:
         """Confirm an intent on-session and let the processor webhook settle the order."""
         if order.status != OrderStatus.pending:
             log.warning("Order is not pending", order_id=order.id, status=order.status)
             raise OrderNotEligibleForRetry(order)
 
+        await self._cancel_abandoned_on_session_intent(session, order)
         if order.payment_lock_acquired_at is not None:
             log.warning(
                 "Payment already in progress",
@@ -2504,28 +2562,43 @@ class OrderService:
                     await customer_repository.update(customer)
 
                 intent_params: dict[str, Any] = {
-                    "automatic_payment_methods": {
-                        "enabled": True,
-                        "allow_redirects": "never",
-                    },
                     "confirm": True,
                     "customer": customer.stripe_customer_id,
                     "description": f"{order.organization.display_name} — {order.description}",
                     "metadata": metadata,
+                    "return_url": return_url
+                    or settings.generate_frontend_url(
+                        f"/{organization.slug}/portal/orders/{order.id}/confirmation"
+                    ),
                 }
                 if saved_payment_method is not None:
                     intent_params["payment_method"] = saved_payment_method.processor_id
-                    del intent_params["automatic_payment_methods"]
                     intent_params["allowed_payment_method_types"] = [
                         saved_payment_method.type
                     ]
+                    intent_params["use_stripe_sdk"] = True
                 elif shared_payment_token_id is not None:
+                    intent_params["automatic_payment_methods"] = {
+                        "enabled": True,
+                        "allow_redirects": "never",
+                    }
                     metadata[STRIPE_METADATA_SHARED_PAYMENT_TOKEN] = (
                         shared_payment_token_id
                     )
                 else:
                     assert confirmation_token_id is not None
                     intent_params["confirmation_token"] = confirmation_token_id
+                    intent_params["allowed_payment_method_types"] = (
+                        order.payment_method_types
+                    )
+                    intent_params["use_stripe_sdk"] = True
+
+                if organization.checkout_require_3ds and "card" in intent_params.get(
+                    "allowed_payment_method_types", ["card"]
+                ):
+                    intent_params["payment_method_options"] = {
+                        "card": {"request_three_d_secure": "any"}
+                    }
 
                 intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent
                 if intent_type == "setup":
@@ -2577,6 +2650,65 @@ class OrderService:
             error_type = error.type if error is not None else None
             error_message = error.message if error is not None else None
             raise PaymentError(order, error_type, error_message) from stripe_exc
+
+    async def _cancel_abandoned_on_session_intent(
+        self, session: AsyncSession, order: Order
+    ) -> None:
+        """
+        Release the payment lock held by an earlier on-session intent the customer
+        never completed, e.g. a dismissed 3DS pop-up or an abandoned bank redirect.
+
+        The intent is canceled first, so it can't succeed later and charge twice.
+        If it completed in the meantime, the lock is kept.
+        """
+        metadata = order.payment_processor_metadata
+        intent_id = metadata.get("intent_id")
+        if (
+            order.payment_lock_acquired_at is None
+            or intent_id is None
+            or metadata.get("intent_status") != "requires_action"
+        ):
+            return
+
+        is_setup_intent = intent_id.startswith("seti_")
+        intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent
+        try:
+            if is_setup_intent:
+                intent = await stripe_service.cancel_setup_intent(intent_id)
+            else:
+                intent = await stripe_service.cancel_payment_intent(intent_id)
+        except stripe_lib.StripeError:
+            try:
+                if is_setup_intent:
+                    intent = await stripe_service.get_setup_intent(intent_id)
+                else:
+                    intent = await stripe_service.get_payment_intent(intent_id)
+            except stripe_lib.StripeError:
+                log.warning(
+                    "Could not check abandoned on-session intent",
+                    order_id=order.id,
+                    intent_id=intent_id,
+                    exc_info=True,
+                )
+                return
+
+        if intent.status != "canceled":
+            return
+
+        log.info(
+            "Canceled abandoned on-session intent",
+            order_id=order.id,
+            intent_id=intent_id,
+        )
+        repository = OrderRepository.from_session(session)
+        await repository.update(
+            order,
+            update_dict={
+                "payment_lock_acquired_at": None,
+                "payment_processor_metadata": {**metadata, "intent_status": "canceled"},
+            },
+            flush=True,
+        )
 
     async def _validate_shared_payment_token(
         self,
@@ -2947,59 +3079,24 @@ class OrderService:
             case OrderBillingReasonInternal.purchase:
                 template_name = "order_confirmation"
                 subject_template = "Your {description} order confirmation"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{order}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_create:
                 template_name = "subscription_confirmation"
                 subject_template = "Your {description} subscription"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_cycle:
                 template_name = "subscription_cycled"
                 subject_template = "Your {description} subscription has been renewed"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_cycle_after_trial:
                 template_name = "subscription_cycled_after_trial"
                 subject_template = "Your {description} subscription is now active"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_cancel:
                 template_name = "subscription_final_invoice"
                 subject_template = "Your {description} final invoice"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_update:
                 template_name = "subscription_updated"
                 subject_template = "Your subscription has changed to {description}"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
             case OrderBillingReasonInternal.subscription_meter_cycle:
                 template_name = "subscription_usage_invoice"
                 subject_template = "Your {description} usage invoice"
-                url_params = {
-                    "customer_session_token": "{token}",
-                    "id": "{subscription}",
-                    "email": "{email}",
-                }
 
         # Final and usage invoices use the same email setting as subscription_cycled
         email_setting_name: Literal[
@@ -3073,31 +3170,23 @@ class OrderService:
                 session, subscription, EmailTemplate(template_name)
             )
 
+        override_url = settings.get_customer_portal_url_override(
+            str(organization.id), str(product.id) if product is not None else None
+        )
+        resource_id = (
+            order.id if template_name == "order_confirmation" else order.subscription_id
+        )
         for recipient_email in recipients:
-            token = await customer_service.create_session_token_for_recipient(
-                session, customer, recipient_email
-            )
-            if token is None:
-                continue
-
-            # Build query parameters with per-recipient email
-            params = {
-                key: value.format(
-                    token=token,
-                    order=order.id,
-                    subscription=subscription.id if subscription else "",
-                    email=recipient_email,
-                )
-                for key, value in url_params.items()
-            }
-            override_url = settings.get_customer_portal_url_override(
-                str(organization.id), str(product.id) if product is not None else None
-            )
             if override_url is not None:
                 url = f"{override_url}?{urlencode({'email': recipient_email})}"
             else:
-                query_string = urlencode(params)
-                url = f"{organization.hosted_portal_url}?{query_string}"
+                url = await customer_service.create_portal_url_for_recipient(
+                    session,
+                    customer,
+                    recipient_email,
+                    organization=organization,
+                    resource_id=resource_id,
+                )
             props: dict[str, Any] = {
                 "email": recipient_email,
                 "organization": organization,

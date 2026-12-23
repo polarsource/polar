@@ -16,6 +16,7 @@ from polar.event.repository import EventRepository
 from polar.exceptions import PolarError
 from polar.kit.math import polar_round
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import CountAggregation, PropertyAggregation
 from polar.meter.service import meter as meter_service
 from polar.models import BillingEntry, OrderItem, Product, Subscription
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
@@ -249,13 +250,17 @@ class BillingEntryService:
                     MeteredPrice,
                     await price_repository.get_by_id(price_id, include_deleted=True),
                 )
-                if not price.meter.aggregation.is_summable():
+                aggregation = price.meter.aggregation
+                if (
+                    not isinstance(aggregation, CountAggregation | PropertyAggregation)
+                    or not aggregation.is_summable()
+                ):
                     break
                 units = Decimal(
                     str(
                         await meter_service.get_quantity(
                             session,
-                            price.meter,
+                            aggregation,
                             event_repository.get_by_pending_meter_entries_statement(
                                 subscription.id, meter_id
                             ).where(

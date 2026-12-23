@@ -202,3 +202,34 @@ class TestAccept:
             await organization_invitation_service.accept(
                 session, "polar_oi_unknown", user
             )
+
+
+@pytest.mark.anyio
+class TestListPending:
+    async def test_excludes_non_pending(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        await _create_invitation(save_fixture, organization, "pending@example.com")
+        await _create_invitation(
+            save_fixture,
+            organization,
+            "expired@example.com",
+            expires_at_delta=timedelta(seconds=-1),
+        )
+        await _create_invitation(
+            save_fixture, organization, "accepted@example.com", accepted=True
+        )
+        await _create_invitation(
+            save_fixture, organization, "revoked@example.com", revoked=True
+        )
+
+        invitations = await organization_invitation_service.list_pending(
+            session, organization
+        )
+
+        assert [invitation.email for invitation in invitations] == [
+            "pending@example.com"
+        ]

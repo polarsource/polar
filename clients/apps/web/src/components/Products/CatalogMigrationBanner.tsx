@@ -103,7 +103,7 @@ export const CatalogMigrationStatus = ({
         <Alert
           surface="primary"
           loading
-          title="Queuing migration"
+          title="Scheduling migration"
           description={
             <span className="tabular-nums">{`${
               scheduled > 0 && moved > 0
@@ -112,7 +112,7 @@ export const CatalogMigrationStatus = ({
                   ? `So far ${subscriptions(scheduled)} scheduled.`
                   : moved > 0
                     ? `So far meter balances moved for ${customers(moved)}.`
-                    : 'Queuing…'
+                    : 'Scheduling…'
             } You can leave this page.`}</span>
           }
         />
@@ -142,9 +142,13 @@ export const CatalogMigrationStatus = ({
     case 'done': {
       const scheduled = view.migration.subscriptions_count
       const moved = view.migration.customers_count
-      const { leftover, leftoverCustomers } = view
+      const { leftover, leftoverCustomers, notMigrating } = view
       const credits =
         moved > 0 ? ` Meter balances moved for ${customers(moved)}.` : ''
+      const staying =
+        notMigrating > 0
+          ? ` ${subscriptions(notMigrating)} can't migrate right now.`
+          : ''
       if (leftover > 0 || leftoverCustomers > 0) {
         const stayingCredits =
           leftoverCustomers > 0
@@ -163,7 +167,7 @@ export const CatalogMigrationStatus = ({
               leftover > 0
                 ? `${count(leftover)} changed during the move and ${leftover === 1 ? 'stays' : 'stay'} on an older version.`
                 : ''
-            }${credits}${stayingCredits}`.trim()}
+            }${credits}${stayingCredits}${staying}`.trim()}
             onDismiss={onDismiss}
             actions={[{ text: 'Migrate the rest', onClick: onMigrate }]}
           />
@@ -175,17 +179,18 @@ export const CatalogMigrationStatus = ({
           surface="primary"
           title={
             scheduled > 0
-              ? 'Migration queued'
+              ? 'Migration scheduled'
               : moved > 0
                 ? `Meter balances moved for ${customers(moved)}`
                 : 'Nothing to move'
           }
           description={
             scheduled > 0
-              ? `${subscriptions(scheduled)} ${scheduled === 1 ? 'switches to the current version at its' : 'switch to the current version at their'} next renewal.${credits}`
-              : moved > 0
-                ? undefined
-                : 'Everyone is already on the current version.'
+              ? `${subscriptions(scheduled)} ${scheduled === 1 ? 'switches to the current version at its' : 'switch to the current version at their'} next renewal.${credits}${staying}`
+              : staying.trim() ||
+                (moved > 0
+                  ? undefined
+                  : 'Everyone is already on the current version.')
           }
           onDismiss={onDismiss}
         />
@@ -228,7 +233,7 @@ export const CatalogMigrationBanner = ({
     const { error } = await start.mutateAsync()
     if (error) {
       toast({
-        title: "Couldn't queue the migration",
+        title: "Couldn't schedule the migration",
         description: extractApiErrorMessage(error),
       })
     }
@@ -255,7 +260,7 @@ export const CatalogMigrationBanner = ({
               summary={preview}
             />
           }
-          confirmText="Queue migration"
+          confirmText="Schedule migration"
         />
       ) : null}
     </>

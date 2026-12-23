@@ -5,9 +5,9 @@ from fastapi import Depends, HTTPException, Request
 from pydantic import ValidationError
 from tagflow import attr, tag, text
 
-from polar.auth.scope import WORKLOAD_SCOPES
+from polar.auth.scope import PLATFORM_WORKLOAD_SCOPES
 from polar.config import settings
-from polar.federation_policy.schemas import FederationPolicyUpdate
+from polar.federation_policy.schemas import PlatformFederationPolicyUpdate
 from polar.federation_policy.service import FederationPolicyAlreadyExists
 from polar.federation_policy.service import (
     federation_policy as federation_policy_service,
@@ -236,14 +236,14 @@ async def edit_policy(
             async with session.begin_nested():
                 if policy is None:
                     await federation_policy_service.create(
-                        session, WORKLOAD_SCOPES, platform, form
+                        session, PLATFORM_WORKLOAD_SCOPES, platform, form
                     )
                 else:
                     await federation_policy_service.update(
                         session,
-                        WORKLOAD_SCOPES,
+                        PLATFORM_WORKLOAD_SCOPES,
                         policy,
-                        FederationPolicyUpdate.model_validate(form),
+                        PlatformFederationPolicyUpdate.model_validate(form),
                     )
         except ValidationError as e:
             validation_error = e

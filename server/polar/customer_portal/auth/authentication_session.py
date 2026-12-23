@@ -1,4 +1,3 @@
-import typing
 from datetime import UTC, datetime
 
 from fastapi import Depends, Request, Response
@@ -9,7 +8,6 @@ from reauth.authentication_session import (
     ExpiredSessionException,
     InvalidSessionTokenException,
 )
-from reauth.factors import FactorBase
 from reauth.integrations.sqlalchemy.authentication_session import (
     SQLAlchemyAuthenticationSessionService,
 )
@@ -22,9 +20,9 @@ from polar.kit.http import is_localhost
 from polar.models import CustomerSessionAuthenticationSession
 from polar.postgres import AsyncSession, get_db_session
 
-from .factors import get_factors
+from .factors import CustomerSessionEmailOTPFactor, get_email_otp_factor
 
-TOKEN_PREFIX = "polar_customer_auth_session_v2_"
+TOKEN_PREFIX = "polar_customer_auth_session_v3_"
 
 
 class CustomerSessionAuthenticationSessionService(
@@ -48,13 +46,13 @@ class CustomerSessionAuthenticationSessionService(
 
 async def get_authentication_session_service(
     session: AsyncSession = Depends(get_db_session),
-    factors: set[FactorBase[typing.Any]] = Depends(get_factors),
+    email_otp_factor: CustomerSessionEmailOTPFactor = Depends(get_email_otp_factor),
 ) -> CustomerSessionAuthenticationSessionService:
     return CustomerSessionAuthenticationSessionService(
         await session.connection(),
         auth_table(CustomerSessionAuthenticationSession),
         token_provider=get_token_provider(TOKEN_PREFIX),
-        factors=factors,
+        policy=email_otp_factor,
         lifetime=settings.AUTHENTICATION_SESSION_TTL,
     )
 

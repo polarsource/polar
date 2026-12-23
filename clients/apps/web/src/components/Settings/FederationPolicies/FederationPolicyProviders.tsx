@@ -24,6 +24,11 @@ import {
   FEDERATION_POLICY_PRESETS,
   FederationPolicyPreset,
 } from './federationPolicyPresets'
+import {
+  buildVercelSubject,
+  getVercelTeam,
+  parseVercelSubject,
+} from './federationPolicySubjects'
 
 const BRAND_ICONS = {
   github: GitHubIcon,
@@ -123,6 +128,9 @@ const FederationPolicyProviderCards = ({
   </Box>
 )
 
+const dropRepeatedPrefix = (value: string, prefix?: string) =>
+  prefix ? value.slice(Math.max(value.lastIndexOf(prefix), 0)) : value
+
 export const FederationPolicyProviderFields = ({
   preset,
   onChange,
@@ -131,13 +139,14 @@ export const FederationPolicyProviderFields = ({
   onChange: (preset: FederationPolicyPreset) => void
 }) => {
   const { currentUser } = useAuth()
-  const { control, setValue } =
+  const { control, setValue, getValues, clearErrors } =
     useFormContext<schemas['FederationPolicyCreate']>()
 
   const onPickProvider = (next: FederationPolicyPreset) => {
     if (next.value === preset.value) return
     onChange(next)
-    setValue('issuer', next.issuer ?? '')
+    clearErrors()
+    setValue('issuer', next.issuer ?? next.issuerPrefix ?? '')
     setValue('subject', next.value === 'cli' ? (currentUser?.id ?? '') : '')
     if (next.value === 'cli' || preset.value === 'cli') {
       setValue('audience', next.value === 'cli' ? CONFIG.BASE_URL : '')
@@ -169,16 +178,10 @@ export const FederationPolicyProviderFields = ({
           name="issuer"
           rules={{
             required: 'Enter the issuer URL',
-            pattern: preset.issuerPattern
-              ? {
-                  value: preset.issuerPattern,
-                  message:
-                    preset.issuerPatternMessage ?? 'Enter the issuer URL',
-                }
-              : {
-                  value: /^https:\/\/\S+$/,
-                  message: 'Enter a URL that starts with https://',
-                },
+            pattern: preset.issuerPattern ?? {
+              value: /^https:\/\/\S+$/,
+              message: 'Enter a URL that starts with https://',
+            },
           }}
           render={({ field }) => (
             <FormItem>
@@ -186,6 +189,24 @@ export const FederationPolicyProviderFields = ({
               <FormControl>
                 <Input
                   {...field}
+                  onChange={(event) => {
+                    const issuer = dropRepeatedPrefix(
+                      event.target.value,
+                      preset.issuerPrefix,
+                    )
+                    field.onChange(issuer)
+                    clearErrors('issuer')
+                    const subject = parseVercelSubject(getValues('subject'))
+                    if (preset.value === 'vercel' && subject) {
+                      setValue(
+                        'subject',
+                        buildVercelSubject({
+                          ...subject,
+                          team: getVercelTeam(issuer),
+                        }),
+                      )
+                    }
+                  }}
                   placeholder={preset.issuerPlaceholder}
                   autoComplete="off"
                   spellCheck={false}

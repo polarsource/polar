@@ -18,7 +18,6 @@ vi.mock('@/components/SyntaxHighlighterShiki/SyntaxHighlighterClient', () => ({
 it('points the CLI preset at a local Polar stack', () => {
   const preset = getFederationPolicyPreset(local)
   expect(preset.value).toBe('cli')
-  expect(preset.subjectDescription).toContain('polar auth identity --local')
 
   render(
     <FederationPolicySnippet

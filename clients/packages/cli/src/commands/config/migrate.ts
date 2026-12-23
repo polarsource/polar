@@ -3,9 +3,10 @@ import { Command, Flag, Prompt } from 'effect/cli'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
   BillingConfigError,
+  type DateRange,
   MigrateOutput,
   type Migration,
-  type MigrationPreview,
+  type MigrationReview,
 } from '@/schemas/BillingConfig'
 import { BillingConfig } from '@/services/billing-config/service'
 import { Organizations } from '@/services/organizations'
@@ -26,87 +27,131 @@ const customers = Flag.String('customer-id').pipe(
 )
 
 const subscriptions = (count: number) => plural(count, 'subscription')
+const credits = (count: number) => `credits of ${plural(count, 'customer')}`
 
-const nonZero = (count: number, label: string, detail: string) =>
-  count > 0 ? [[label, `${subscriptions(count)} ${detail}`] as const] : []
+// sv-SE formats local dates as YYYY-MM-DD
+const day = (date: string) => new Date(date).toLocaleDateString('sv-SE')
 
-const group = (
-  title: string,
-  rows: ReadonlyArray<readonly [string, string]>,
-  lines: ReadonlyArray<string>,
-) =>
-  rows.length > 0
-    ? [heading(title), ...lines.map((line) => `${ui.INDENT}${line}`)]
-    : []
+const span = ({ first, last }: DateRange) =>
+  day(first) === day(last) ? day(first) : `${day(first)} to ${day(last)}`
 
-const summary = (
-  organization: ActiveOrganization,
-  preview: MigrationPreview,
-) => {
-  const their = preview.subscriptions_count === 1 ? 'its' : 'their'
-  const migrating = [
-    ...(preview.subscriptions_count > 0
-      ? [
-          [
-            'Next renewal',
-            `${subscriptions(preview.subscriptions_count)} will switch on ${their} next cycle`,
-          ] as const,
-        ]
-      : []),
-    ...(preview.customers_count > 0
-      ? [
-          [
-            'Immediately',
-            `${plural(preview.customers_count, 'customer')} with a meter balance not tied to a subscription`,
-          ] as const,
-        ]
-      : []),
-    ...nonZero(
-      preview.scheduled_subscriptions_count,
-      'Already scheduled',
-      'from an earlier migration or change',
-    ),
+const versionName = ({ version }: MigrationReview) => version ?? 'Untitled'
+
+type Row = readonly [string, string]
+
+const migratingRows = ({ preview, items }: MigrationReview): Row[] => {
+  if (items.length === 0) {
+    return [
+      ...(preview.subscriptions_count > 0
+        ? [
+            [
+              'Next renewal',
+              subscriptions(preview.subscriptions_count),
+            ] as const,
+          ]
+        : []),
+      ...(preview.customers_count > 0
+        ? [['Credits', credits(preview.customers_count)] as const]
+        : []),
+    ]
+  }
+  return items.flatMap((item): Row[] => {
+    if (item.resource === 'product') {
+      return item.subscriptions_count > 0
+        ? [[item.name, subscriptions(item.subscriptions_count)]]
+        : []
+    }
+    return item.customers_count > 0
+      ? [[item.name, credits(item.customers_count)]]
+      : []
+  })
+}
+
+const effectRows = ({ preview, takes_effect }: MigrationReview): Row[] => {
+  if (!takes_effect || preview.subscriptions_count === 0) return []
+  const when = preview.subscriptions_count === 1 ? 'its' : 'each'
+  return [['Takes effect', `${span(takes_effect)}, at ${when} renewal`]]
+}
+
+const cancelingRow = ({ preview, canceling_ends }: MigrationReview): Row[] => {
+  const count = preview.canceling_subscriptions_count
+  if (count === 0) return []
+  if (!canceling_ends) return [['Canceling', subscriptions(count)]]
+  const verb = count === 1 ? 'ends' : 'end'
+  return [
+    ['Canceling', `${subscriptions(count)}, ${verb} ${span(canceling_ends)}`],
   ]
-  const notMigrating = [
-    ...nonZero(
-      preview.canceling_subscriptions_count,
-      'Canceled',
-      'canceling at period end',
-    ),
-    ...nonZero(
-      preview.changing_subscriptions_count,
-      'Scheduled changes',
-      'with scheduled changes',
-    ),
-  ]
-  const lines = ui.keyValue([...migrating, ...notMigrating]).split('\n')
-  const changes = [
-    ...group('Migrating', migrating, lines.slice(0, migrating.length)),
-    ...(migrating.length > 0 && notMigrating.length > 0 ? [ui.blank] : []),
-    ...group('Not migrating', notMigrating, lines.slice(migrating.length)),
-  ]
+}
+
+const notMigratingRows = (review: MigrationReview): Row[] => [
+  ...cancelingRow(review),
+  ...(
+    [
+      ['Scheduled changes', review.preview.changing_subscriptions_count],
+      ['Past due', review.preview.past_due_subscriptions_count],
+      ['Paused', review.preview.paused_subscriptions_count],
+    ] as const
+  ).flatMap(([label, count]): Row[] =>
+    count > 0 ? [[label, subscriptions(count)]] : [],
+  ),
+]
+
+const changes = (review: MigrationReview) => {
+  const migrating = migratingRows(review)
+  const effect = effectRows(review)
+  const notMigrating = notMigratingRows(review)
+  const lines = ui
+    .keyValue([...migrating, ...effect, ...notMigrating])
+    .split('\n')
+  const take = (count: number) => lines.splice(0, count)
+  const groups: string[][] = []
+  if (migrating.length > 0) {
+    const group = [heading('Migrating'), ...take(migrating.length)]
+    if (effect.length > 0) group.push(ui.blank, ...take(effect.length))
+    groups.push(group)
+  }
+  if (notMigrating.length > 0) {
+    groups.push([heading('Not migrating'), ...take(notMigrating.length)])
+  }
+  return groups.flatMap((group, index) =>
+    index === 0 ? group : [ui.blank, ...group],
+  )
+}
+
+const summary = (organization: ActiveOrganization, review: MigrationReview) => {
+  const lines = changes(review)
   return [
     ...section(
       'Summary',
       ui.keyValue([
         ['Organization', organization.name],
         ['Environment', organization.environment],
+        ['Moving to', versionName(review)],
       ]),
     ),
-    ...(changes.length > 0
-      ? section('Review the changes', changes.join('\n'))
+    ...(lines.length > 0
+      ? section('Review the changes', lines.join('\n'))
+      : []),
+    ...(review.preview.subscriptions_count > 0
+      ? [
+          ui.blank,
+          ui.warning(
+            "Customers aren't emailed, so let them know first if their price changes.",
+          ),
+        ]
       : []),
   ]
 }
 
-const empty = (preview: MigrationPreview) =>
+const empty = ({ preview }: MigrationReview) =>
   preview.subscriptions_count === 0 && preview.customers_count === 0
 
 const approve = (
   organization: ActiveOrganization,
-  preview: MigrationPreview,
+  review: MigrationReview,
   json: boolean,
   confirmed: boolean,
+  say: Say['say'],
 ) =>
   Effect.gen(function* () {
     if (confirmed) return
@@ -116,12 +161,10 @@ const approve = (
         hint: 'Pass --confirm to migrate without asking.',
       })
     }
+    yield* say([ui.blank])
     const accepted = yield* Prompt.run(
       Prompt.Confirm({
-        message:
-          preview.subscriptions_count > 0
-            ? `Move ${subscriptions(preview.subscriptions_count)} of ${target(organization)} to the live catalog?`
-            : `Move credits outside a subscription of ${target(organization)} to the live catalog?`,
+        message: `Queue the migration to ${versionName(review)}?`,
         initial: false,
       }),
     ).pipe(Effect.orElseSucceed(() => false))
@@ -132,18 +175,13 @@ const approve = (
     }
   })
 
-const checkOn = () =>
-  next(
-    `${ui.INDENT}Run ${ui.command('polar config migrations')} to list the latest migrations and check their progress.`,
-  )
-
 const render = (
   organization: ActiveOrganization,
-  preview: MigrationPreview,
+  review: MigrationReview,
   migration: Migration | null,
 ) => {
   if (migration === null) {
-    return empty(preview)
+    return empty(review)
       ? [
           ui.blank,
           ui.success(`Nothing to migrate for ${target(organization)}`),
@@ -151,20 +189,14 @@ const render = (
         ]
       : []
   }
-  return migration.status === 'completed'
-    ? [
-        ui.blank,
-        ui.success(`Migrated ${target(organization)} to the live catalog`),
-        ui.blank,
-      ]
-    : [
-        ui.blank,
-        ui.success(
-          `Migration started for ${target(organization)}, it runs in the background`,
-        ),
-        ...checkOn(),
-        ui.blank,
-      ]
+  return [
+    ui.blank,
+    ui.success(`Queued the migration to ${versionName(review)}`),
+    ...next(
+      `${ui.INDENT}Run ${ui.command('polar config migrations')} to check its progress.`,
+    ),
+    ui.blank,
+  ]
 }
 
 interface Flags {
@@ -179,7 +211,7 @@ export const migrate = Command.make('migrate', {
   customers,
 }).pipe(
   Command.withDescription(
-    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credits outside a subscription move right away. Canceling subscriptions and those with a pending change stay as they are. The migration keeps going after you close the terminal: run polar config migrations to check progress',
+    'Move customers on older catalog versions to the live one. Each subscription switches to the live version of its product at its next renewal, without an email to the customer, and credits outside a subscription move right away. Subscriptions that are canceling, past due or paused, and those with a pending change, stay as they are. The migration is queued and runs in the background: run polar config migrations to check its progress',
   ),
   Command.withExamples([
     {
@@ -200,17 +232,17 @@ export const migrate = Command.make('migrate', {
         const organization = yield* (yield* Organizations).resolve(
           Option.getOrUndefined(org),
         )
-        const preview = yield* billing.previewMigration(organization, customers)
-        yield* say(summary(organization, preview))
-        if (empty(preview)) {
-          return { organization, preview, migration: null }
+        const review = yield* billing.reviewMigration(organization, customers)
+        yield* say(summary(organization, review))
+        if (empty(review)) {
+          return { organization, ...review, migration: null }
         }
-        yield* approve(organization, preview, json, confirmed)
+        yield* approve(organization, review, json, confirmed, say)
         const migration = yield* billing.migrate(organization, customers)
-        return { organization, preview, migration }
+        return { organization, ...review, migration }
       }),
-    render: (result) =>
-      render(result.organization, result.preview, result.migration),
+    render: ({ organization, migration, ...review }) =>
+      render(organization, review, migration),
     telemetry: (result) => ({
       config_status: result.migration?.status ?? 'previewed',
     }),

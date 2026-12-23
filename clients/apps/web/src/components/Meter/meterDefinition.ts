@@ -3,6 +3,7 @@ import { schemas } from '@polar-sh/client'
 import {
   ArrowDownToLine,
   ArrowUpToLine,
+  Clock,
   Coins,
   Divide,
   Hash,
@@ -22,6 +23,7 @@ export const AGGREGATION_ICONS: Record<AggregationFunction, typeof Hash> = {
   min: ArrowDownToLine,
   avg: Divide,
   unique: Shapes,
+  last: Clock,
 }
 
 const AGGREGATION_NAMES: Record<AggregationFunction, string> = {
@@ -31,6 +33,7 @@ const AGGREGATION_NAMES: Record<AggregationFunction, string> = {
   min: 'Minimum',
   avg: 'Average',
   unique: 'Unique',
+  last: 'Last',
 }
 
 const AGGREGATION_VERBS: Record<AggregationFunction, string> = {
@@ -40,6 +43,7 @@ const AGGREGATION_VERBS: Record<AggregationFunction, string> = {
   min: 'Takes the lowest',
   avg: 'Averages',
   unique: 'Counts unique',
+  last: 'Takes the latest',
 }
 
 export const getAggregationProperty = (
@@ -76,6 +80,8 @@ const AGGREGATION_DESCRIPTIONS: Record<
     `Averages ${property} across the events in the billing period: their sum divided by how many there are.`,
   unique: (property) =>
     `Counts the distinct values of ${property}. A value counts once per billing period, however many events carry it. Suits things like active users.`,
+  last: (property) =>
+    `Takes the latest ${property} among the events in the billing period. Suits gauges like active seats or current storage.`,
 }
 
 export const getAggregationDescription = (

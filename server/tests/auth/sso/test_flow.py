@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from sqlalchemy import select
 
+from polar.auth.factors import get_backup_codes_factor
 from polar.kit.utils import utc_now
 from polar.models import (
     OAuth2State,
@@ -81,6 +82,7 @@ def _discovery_document() -> dict[str, Any]:
         "issuer": ISSUER,
         "authorization_endpoint": f"{ISSUER}/authorize",
         "token_endpoint": f"{ISSUER}/token",
+        "userinfo_endpoint": f"{ISSUER}/userinfo",
         "jwks_uri": f"{ISSUER}/jwks",
         "id_token_signing_alg_values_supported": ["RS256"],
         "token_endpoint_auth_methods_supported": ["client_secret_post"],
@@ -88,28 +90,30 @@ def _discovery_document() -> dict[str, Any]:
 
 
 def _id_token(
-    key: rsa.RSAPrivateKey, *, nonce: str, email: str, email_verified: bool = True
+    key: rsa.RSAPrivateKey,
+    *,
+    nonce: str,
+    email: str | None,
+    email_verified: bool | None = True,
 ) -> str:
     issued_at = int(utc_now().timestamp())
     digest = hashes.Hash(hashes.SHA256())
     digest.update(ACCESS_TOKEN.encode())
     at_hash = base64.urlsafe_b64encode(digest.finalize()[:16]).rstrip(b"=").decode()
-    return jwt.encode(
-        {
-            "iss": ISSUER,
-            "sub": "idp-subject",
-            "aud": CLIENT_ID,
-            "exp": issued_at + 3600,
-            "iat": issued_at,
-            "nonce": nonce,
-            "at_hash": at_hash,
-            "email": email,
-            "email_verified": email_verified,
-        },
-        key,
-        algorithm="RS256",
-        headers={"kid": KID},
-    )
+    claims = {
+        "iss": ISSUER,
+        "sub": "idp-subject",
+        "aud": CLIENT_ID,
+        "exp": issued_at + 3600,
+        "iat": issued_at,
+        "nonce": nonce,
+        "at_hash": at_hash,
+    }
+    if email is not None:
+        claims["email"] = email
+    if email_verified is not None:
+        claims["email_verified"] = email_verified
+    return jwt.encode(claims, key, algorithm="RS256", headers={"kid": KID})
 
 
 async def create_sso_connection(
@@ -162,8 +166,8 @@ async def drive_to_callback(
     *,
     slug: str | None,
     connection_id: object,
-    email: str,
-    email_verified: bool = True,
+    email: str | None,
+    email_verified: bool | None = True,
 ) -> httpx2.Response:
     """Run start → authorize → callback against the mock IdP, returning the
     callback response (a redirect to the frontend on success, or an error
@@ -324,8 +328,8 @@ class TestSSOLoginFlow:
         user_organization: UserOrganization,
         idp_key: rsa.RSAPrivateKey,
     ) -> None:
-        # Completing through the global /complete (as the shared TOTP/backup-codes
-        # pages do) must still mint an org-scoped session for an SSO login.
+        backup_codes = await get_backup_codes_factor(session)
+        await backup_codes.enroll(user.id)
         connection = await create_sso_connection(save_fixture, organization)
 
         callback = await drive_to_callback(
@@ -339,6 +343,8 @@ class TestSSOLoginFlow:
         )
         assert callback.status_code == 303
 
+        status = await sso_client.get("/v1/auth/status")
+        assert status.json()["available_factors"] == []
         await sso_client.get("/v1/auth/complete")
 
         user_session = (
@@ -444,6 +450,59 @@ NEWCOMER_EMAIL = f"newcomer@{DOMAIN}"
 
 @pytest.mark.anyio
 class TestSSOJITProvisioning:
+    @pytest.mark.parametrize(
+        ("token_email", "profile_subject", "profile_email", "accepted"),
+        [
+            (NEWCOMER_EMAIL, "idp-subject", NEWCOMER_EMAIL, True),
+            (None, "idp-subject", NEWCOMER_EMAIL, True),
+            (NEWCOMER_EMAIL, "idp-subject", "other@example.com", False),
+            (NEWCOMER_EMAIL, "other-subject", NEWCOMER_EMAIL, False),
+        ],
+    )
+    async def test_userinfo_fallback(
+        self,
+        oauth_http_mocks: dict[tuple[str, str], Mock],
+        sso_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        idp_key: rsa.RSAPrivateKey,
+        token_email: str | None,
+        profile_subject: str,
+        profile_email: str,
+        accepted: bool,
+    ) -> None:
+        connection = await create_sso_connection(save_fixture, organization)
+        oauth_http_mocks["GET", f"{ISSUER}/userinfo"] = Mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "sub": profile_subject,
+                    "email": profile_email,
+                    "email_verified": True,
+                },
+            )
+        )
+
+        callback = await drive_to_callback(
+            sso_client,
+            session,
+            oauth_http_mocks,
+            idp_key,
+            slug=organization.slug,
+            connection_id=connection.id,
+            email=token_email,
+            email_verified=None,
+        )
+
+        user = await _get_user_by_email(session, NEWCOMER_EMAIL)
+        if accepted:
+            assert "error=" not in callback.headers["location"]
+            assert user is not None
+        else:
+            assert "error=" in callback.headers["location"]
+            assert user is None
+
     async def test_provisions_unknown_email(
         self,
         oauth_http_mocks: dict[tuple[str, str], Mock],

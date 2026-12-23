@@ -4,6 +4,7 @@ import {
   getOrganizationOrNotFound,
   getPortalSignInURL,
 } from '@/utils/customerPortal'
+import { isCustomerOrder } from '@/utils/order'
 import { unwrap } from '@polar-sh/client'
 import { notFound, redirect } from 'next/navigation'
 import PayPage from './PayPage'
@@ -53,6 +54,10 @@ export default async function Page(props: {
         ),
     },
   )
+
+  if (!isCustomerOrder(order)) {
+    notFound()
+  }
 
   return (
     <PayPage

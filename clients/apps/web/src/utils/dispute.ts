@@ -1,5 +1,6 @@
 import { schemas } from '@polar-sh/client'
-import type { StatusColor } from '@polar-sh/orbit'
+import type { AlertVariant, StatusColor } from '@polar-sh/orbit'
+import { differenceInCalendarDays, min } from 'date-fns'
 
 export const DisputeStatusDisplayTitle: Record<
   schemas['DisputeStatus'],
@@ -81,53 +82,104 @@ export const getDisputeReasonExplanation = (reason: string | null): string =>
 
 type DisputeEvidenceField = schemas['DisputeEvidenceField']
 
-export const DisputeEvidenceCopy: Partial<
-  Record<DisputeEvidenceField, { title: string; description: string }>
+export type DisputeEvidenceSection =
+  | 'messages'
+  | 'usage'
+  | 'refund'
+  | 'cancellation'
+  | 'duplicate'
+
+export const DisputeEvidenceSectionTitle: Record<
+  DisputeEvidenceSection,
+  string
 > = {
-  access_activity_log: {
-    title: 'Access and usage logs',
-    description:
-      'Logs showing the customer signed in to, downloaded or used the product after paying. Include dates, times and IP addresses if you have them.',
+  messages: 'Messages with the customer',
+  usage: 'Product usage',
+  refund: 'Refund policy',
+  cancellation: 'Cancellation policy',
+  duplicate: 'The other payment',
+}
+
+// Reasons where Stripe marks customer communication as high impact.
+export const HIGH_IMPACT_MESSAGES_REASONS: (string | null)[] = [
+  'credit_not_processed',
+  'fraudulent',
+  'product_unacceptable',
+  'subscription_canceled',
+]
+
+type DisputeEvidenceCopyByField = Partial<
+  Record<DisputeEvidenceField, { title: string; description: string }>
+>
+
+export const DisputeEvidenceCopyBySection: Record<
+  DisputeEvidenceSection,
+  DisputeEvidenceCopyByField
+> = {
+  messages: {
+    customer_communication: {
+      title: 'Emails or chats with the customer',
+      description:
+        'Show what the customer told you about this purchase. Combine several screenshots into one PDF.',
+    },
   },
-  cancellation_policy: {
-    title: 'Cancellation policy',
-    description:
-      'Your cancellation policy as the customer saw it, as a PDF or screenshot.',
+  usage: {
+    access_activity_log: {
+      title: 'Access and usage logs',
+      description:
+        'Logs showing the customer signed in to, downloaded or used the product after paying. Include dates, times and IP addresses if you have them.',
+    },
   },
-  cancellation_policy_disclosure: {
-    title: 'How the customer saw the cancellation policy',
-    description: 'Where and when the policy was shown before the purchase.',
+  refund: {
+    refund_policy: {
+      title: 'Refund policy',
+      description:
+        'Your refund policy as the customer saw it, as a PDF or screenshot.',
+    },
+    refund_policy_disclosure: {
+      title: 'How the customer saw the refund policy',
+      description: 'Where and when the policy was shown before the purchase.',
+    },
+    refund_refusal_explanation: {
+      title: "Why the customer isn't owed a refund",
+      description:
+        'Tell us if the purchase was non-refundable, the refund window had passed, or you already refunded it.',
+    },
   },
-  cancellation_rebuttal: {
-    title: 'Why the subscription was still active',
-    description:
-      "Explain why the subscription wasn't canceled or, if it was, why this payment is still valid.",
+  cancellation: {
+    cancellation_policy: {
+      title: 'Cancellation policy',
+      description:
+        'Your cancellation policy as the customer saw it, as a PDF or screenshot.',
+    },
+    cancellation_policy_disclosure: {
+      title: 'How the customer saw the cancellation policy',
+      description: 'Where and when the policy was shown before the purchase.',
+    },
+    cancellation_rebuttal: {
+      title: 'Why the subscription was still active',
+      description:
+        'Tell us if the customer never canceled, canceled too late, or kept using the product after canceling.',
+    },
   },
-  refund_policy: {
-    title: 'Refund policy',
-    description:
-      'Your refund policy as the customer saw it, as a PDF or screenshot.',
-  },
-  refund_policy_disclosure: {
-    title: 'How the customer saw the refund policy',
-    description: 'Where and when the policy was shown before the purchase.',
-  },
-  refund_refusal_explanation: {
-    title: "Why the customer isn't owed a refund",
-    description:
-      "Explain why a refund doesn't apply, or that you already issued it.",
-  },
-  duplicate_charge_explanation: {
-    title: 'How the two payments differ',
-    description:
-      'Explain what each payment was for, and include the ID of the other order.',
-  },
-  duplicate_charge_documentation: {
-    title: 'Proof of the other payment',
-    description:
-      'A receipt or invoice for the other payment, showing it was a separate purchase.',
+  duplicate: {
+    duplicate_charge_explanation: {
+      title: 'How the two payments differ',
+      description:
+        'Explain what each payment was for, and include the ID of the other order.',
+    },
+    duplicate_charge_documentation: {
+      title: 'Proof of the other payment',
+      description:
+        'A receipt or invoice for the other payment, showing it was a separate purchase.',
+    },
   },
 }
+
+export const DisputeEvidenceCopy: DisputeEvidenceCopyByField = Object.assign(
+  {},
+  ...Object.values(DisputeEvidenceCopyBySection),
+)
 
 export const DisputePolarEvidenceLabel: Partial<
   Record<DisputeEvidenceField, string>
@@ -142,3 +194,34 @@ export const getDisputeCounterMessageId = (
   thread: schemas['SupportCaseThread'] | undefined,
 ): string | undefined =>
   thread?.messages.find(({ author_kind }) => author_kind === 'merchant')?.id
+
+const RESPONSE_WARNING_DAYS = 7
+const RESPONSE_DANGER_DAYS = 3
+
+export interface DisputeResponseDeadline {
+  urgency: AlertVariant
+  dueBy: Date | null
+  daysLeft: number | null
+  overdue: boolean
+}
+
+export const getDisputeResponseDeadline = (
+  disputes: Pick<schemas['Dispute'], 'evidence_due_by' | 'past_due'>[],
+  now: Date,
+): DisputeResponseDeadline => {
+  const dueDates = disputes.flatMap(({ evidence_due_by }) =>
+    evidence_due_by ? [new Date(evidence_due_by)] : [],
+  )
+  const dueBy = dueDates.length > 0 ? min(dueDates) : null
+  const daysLeft = dueBy ? differenceInCalendarDays(dueBy, now) : null
+  const overdue =
+    disputes.some(({ past_due }) => past_due) || (dueBy !== null && dueBy < now)
+
+  if (overdue || (daysLeft !== null && daysLeft <= RESPONSE_DANGER_DAYS)) {
+    return { urgency: 'danger', dueBy, daysLeft, overdue }
+  }
+  if (daysLeft !== null && daysLeft <= RESPONSE_WARNING_DAYS) {
+    return { urgency: 'warning', dueBy, daysLeft, overdue }
+  }
+  return { urgency: 'info', dueBy, daysLeft, overdue }
+}

@@ -2,7 +2,7 @@
 
 import { Spinner } from '@polar-sh/orbit'
 import { ParsedMetricsResponse } from '@/hooks/queries'
-import { getFormattedMetricValue } from '@/utils/metrics'
+import { exportMetric, getFormattedMetricValue } from '@/utils/metrics'
 import {
   ArrowDownRight,
   ArrowOutwardOutlined,
@@ -124,25 +124,9 @@ const MetricChartBox = ({
     [onHoverPeriodChange],
   )
 
-  const handleExport = useCallback(() => {
-    if (!data || !selectedMetric) return
-
-    const rows = [
-      ['Timestamp', selectedMetric.display_name],
-      ...data.periods.map((period) => [
-        period.timestamp.toISOString(),
-        String(period[metric] ?? ''),
-      ]),
-    ]
-    const csv = rows.map((row) => row.map((v) => `"${v}"`).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `polar-${metric}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }, [data, metric, selectedMetric])
+  const handleExport = () => {
+    if (data && selectedMetric) exportMetric(data, metric)
+  }
 
   const hoveredPeriod = useMemo(() => {
     if (!data || hoveredPeriodIndex == null) return null

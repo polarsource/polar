@@ -39,7 +39,7 @@ from polar.merchant_migration.adapters.lemon_squeezy import (
     LemonSqueezyAdapter,
     LemonSqueezyStoreRequired,
 )
-from polar.merchant_migration.benefits import FileCopyFailed
+from polar.merchant_migration.benefits import FileCopyFailed, list_proposals
 from polar.merchant_migration.canonical import (
     CanonicalAccount,
     CanonicalBenefit,
@@ -100,6 +100,7 @@ from polar.merchant_migration.schemas import (
     PrecheckRecordStatus,
 )
 from polar.merchant_migration.service import (
+    BenefitsCatalogVersioned,
     BenefitsNotReady,
     BenefitsUnavailable,
     CatalogImportBlocked,
@@ -136,6 +137,7 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.benefit import BenefitType
 from polar.models.checkout import CheckoutStatus
 from polar.models.discount import DiscountDuration
 from polar.models.file import FileServiceTypes
@@ -169,6 +171,7 @@ from polar.tax.tax_id import TaxIDFormat
 from polar.worker import SQLAlchemyMiddleware
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_benefit,
     create_benefit_grant,
     create_checkout,
     create_customer,
@@ -7542,6 +7545,93 @@ class TestGetBenefits:
         assert [item.id for item in listed.items] == ["1:license_keys:3:1:year"]
 
     @pytest.mark.auth
+    async def test_leaves_out_a_split_of_a_created_benefit(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.license_keys,
+            properties={"prefix": None, "expires": None, "activations": None},
+            external_id="lemon_squeezy:1:license_keys:3:1:year",
+        )
+        repository = MerchantMigrationRecordRepository.from_session(session)
+        for staged in (
+            CanonicalBenefit(
+                source_id="1:license_keys:3:variant_lifetime:3:1:year",
+                kind="license_keys",
+                description="Pro - Lifetime license key",
+                product_source_ids=["variant_lifetime"],
+                license_keys=CanonicalLicenseKeySettings(
+                    activation_limit=3, expires_ttl=1, expires_timeframe="year"
+                ),
+            ),
+            _file_benefit("pack.zip"),
+        ):
+            await repository.upsert(migration, organization, staged)
+
+        listed = await service.get_benefits(session, auth_subject, migration.id)
+
+        assert [(item.id, item.benefit_id) for item in listed.items] == [
+            ("1:license_keys:3:1:year", created.id),
+            ("1:downloadables:10", None),
+        ]
+
+    async def test_keeps_a_benefit_for_variants_a_created_one_misses(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        settings = CanonicalLicenseKeySettings(
+            activation_limit=3, expires_ttl=1, expires_timeframe="year"
+        )
+        created = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.license_keys,
+            properties={"prefix": None, "expires": None, "activations": None},
+            external_id="lemon_squeezy:1:license_keys:3:variant_lifetime:3:1:year",
+        )
+        sources = [
+            CanonicalBenefit(
+                source_id="1:license_keys:3:variant_lifetime:3:1:year",
+                kind="license_keys",
+                description="Pro - Lifetime license key",
+                product_source_ids=["variant_lifetime"],
+                license_keys=settings,
+            ),
+            CanonicalBenefit(
+                source_id="1:license_keys:3:3:1:year",
+                kind="license_keys",
+                description="Pro license key",
+                product_source_ids=["variant_lifetime", "variant_new"],
+                license_keys=settings,
+            ),
+        ]
+
+        proposals = await list_proposals(session, organization.id, sources)
+
+        assert [
+            (proposal.source.source_id, proposal.source.product_source_ids)
+            for proposal in proposals
+            if proposal.source.kind == "license_keys"
+        ] == [
+            ("1:license_keys:3:variant_lifetime:3:1:year", ["variant_lifetime"]),
+            ("1:license_keys:3:3:1:year", ["variant_new"]),
+        ]
+        assert proposals[0].created == created
+
+    @pytest.mark.auth
     async def test_leaves_out_other_stores(
         self,
         mocker: MockerFixture,
@@ -7654,6 +7744,36 @@ class TestSetUpBenefits:
             merchant_migration_id=migration.id,
             run=_run(migration),
         )
+
+    @pytest.mark.auth
+    async def test_rejected_when_the_catalog_is_versioned(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _lemon_squeezy_imported_migration(
+            mocker, session, save_fixture, auth_subject, organization
+        )
+        _benefits_adapter(mocker)
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "catalog_versioning_enabled": True,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(BenefitsCatalogVersioned):
+            await service.set_up_benefits(
+                session,
+                auth_subject,
+                migration.id,
+                MerchantMigrationBenefitsCreate(ids=["1:license_keys:3:1:year"]),
+            )
+
+        assert migration.step == MerchantMigrationStep.create_catalog
 
 
 @pytest.mark.anyio

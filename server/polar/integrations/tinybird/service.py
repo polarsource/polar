@@ -36,7 +36,11 @@ from sqlalchemy.sql.util import ClauseAdapter
 from polar.event.repository import EventRepository
 from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
-from polar.meter.aggregation import Aggregation, PropertyAggregation
+from polar.meter.aggregation import (
+    Aggregation,
+    LastAggregation,
+    PropertyAggregation,
+)
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import Event
 from polar.models.event import EventSource
@@ -658,7 +662,7 @@ class TinybirdEventsQuery:
         return self
 
     def filter_by_aggregation(self, aggregation: Aggregation) -> Self:
-        if not isinstance(aggregation, PropertyAggregation):
+        if not isinstance(aggregation, PropertyAggregation | LastAggregation):
             return self
         if aggregation.property in Event._filterable_fields:
             allowed_type, _ = Event._filterable_fields[aggregation.property]
@@ -882,14 +886,14 @@ class TinybirdEventsQuery:
             count_statement = count_statement.where(f)
 
         order = (
-            events_table.c.timestamp.desc()
+            (events_table.c.timestamp.desc(), events_table.c.id.desc())
             if descending
-            else events_table.c.timestamp.asc()
+            else (events_table.c.timestamp.asc(), events_table.c.id.asc())
         )
         ids_statement = (
             select(events_table.c.id)
             .where(base_filter)
-            .order_by(order)
+            .order_by(*order)
             .limit(limit)
             .offset(offset)
         )

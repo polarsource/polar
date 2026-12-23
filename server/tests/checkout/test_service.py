@@ -99,6 +99,7 @@ from polar.models.subscription import SubscriptionStatus
 from polar.models.user import IdentityVerificationStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.order.service import OrderService
+from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncSession
 from polar.product.guard import (
     is_fixed_price,
@@ -3811,6 +3812,13 @@ class TestUpdate:
                 ),
             )
 
+    @pytest.mark.parametrize(
+        ("prior_email", "current_email"),
+        [
+            ("customer@example.com", "customer@example.com"),
+            ("first.last+old@googlemail.com", "firstlast@gmail.com"),
+        ],
+    )
     async def test_discount_code_per_customer_limit_reached(
         self,
         save_fixture: SaveFixture,
@@ -3818,18 +3826,20 @@ class TestUpdate:
         organization: Organization,
         product: Product,
         checkout_one_time_fixed: Checkout,
+        prior_email: str,
+        current_email: str,
     ) -> None:
         discount = await create_discount(
             save_fixture,
             type=DiscountType.percentage,
-            basis_points=1000,
+            basis_points=10_000,
             duration=DiscountDuration.once,
             organization=organization,
             code="LIMITEDPERCUSTOMER",
             max_redemptions_per_customer=1,
         )
         prior_customer = await create_customer(
-            save_fixture, organization=organization, email="customer@example.com"
+            save_fixture, organization=organization, email=prior_email
         )
         prior_checkout = await create_checkout(
             save_fixture,
@@ -3837,7 +3847,7 @@ class TestUpdate:
             customer=prior_customer,
             discount=discount,
         )
-        prior_checkout.customer_email = "customer@example.com"
+        prior_checkout.customer_email = prior_email
         await save_fixture(prior_checkout)
         await create_discount_redemption(
             save_fixture, discount=discount, checkout=prior_checkout
@@ -3849,7 +3859,7 @@ class TestUpdate:
                 checkout_one_time_fixed,
                 CheckoutUpdatePublic(
                     discount_code=discount.code,
-                    customer_email="customer@example.com",
+                    customer_email=current_email,
                 ),
             )
 
@@ -8673,7 +8683,75 @@ class TestConfirm:
                 ),
             )
 
+    @pytest.mark.parametrize("trial_payment_setup_required", [True, False])
     async def test_shared_payment_token_trial(
+        self,
+        trial_payment_setup_required: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        product: Product,
+    ) -> None:
+        enqueue_job_mock = mocker.patch("polar.checkout.service.enqueue_job")
+        product.trial_payment_setup_required = trial_payment_setup_required
+        await save_fixture(product)
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+        )
+        assert checkout.trial_end is not None
+        stripe_service_mock.create_customer.return_value = SimpleNamespace(
+            id="STRIPE_CUSTOMER_ID"
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout.currency,
+                "max_amount": checkout.total_amount,
+                "expires_at": int(checkout.trial_end.timestamp()) + 86400,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+        }
+
+        checkout = await checkout_service.confirm(
+            session,
+            auth_subject,
+            checkout,
+            CheckoutConfirmSharedPaymentToken.model_validate(
+                {
+                    "shared_payment_token_id": "spt_123",
+                    "customer_name": "Customer Name",
+                    "customer_email": "customer@example.com",
+                    "customer_billing_address": {"country": "FR"},
+                }
+            ),
+        )
+
+        assert checkout.status == CheckoutStatus.confirmed
+        assert checkout.analytics_metadata is not None
+        assert checkout.analytics_metadata["agent_channel"] == "shared_payment_token"
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
+        stripe_service_mock.create_setup_intent.assert_not_called()
+
+        assert checkout.customer is not None
+        payment_method = await PaymentMethodRepository.from_session(
+            session
+        ).get_by_customer_and_processor_id(
+            checkout.customer.id, PaymentProcessor.stripe, "spt_123"
+        )
+        assert payment_method is not None
+        assert payment_method.is_shared_payment_token
+        enqueue_job_mock.assert_called_once_with(
+            "checkout.success",
+            checkout_id=checkout.id,
+            payment_method_id=payment_method.id,
+        )
+
+    async def test_shared_payment_token_trial_requires_billing_address(
         self,
         save_fixture: SaveFixture,
         stripe_service_mock: MagicMock,
@@ -8681,12 +8759,72 @@ class TestConfirm:
         auth_subject: AuthSubject[Anonymous],
         product: Product,
     ) -> None:
+        product.trial_payment_setup_required = False
+        await save_fixture(product)
         checkout = await create_checkout(
             save_fixture,
             products=[product],
             trial_interval=TrialInterval.day,
             trial_interval_count=7,
         )
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout,
+                CheckoutConfirmSharedPaymentToken.model_validate(
+                    {
+                        "shared_payment_token_id": "spt_123",
+                        "customer_email": "customer@example.com",
+                    }
+                ),
+            )
+
+        error_locations = {error["loc"] for error in e.value.errors()}
+        assert ("body", "customer_billing_address") in error_locations
+
+    @pytest.mark.parametrize(
+        "limits",
+        [
+            pytest.param({"expires_at": -86400}, id="expires_before_trial_end"),
+            pytest.param({"max_amount": -1}, id="max_amount_under_first_charge"),
+        ],
+    )
+    async def test_shared_payment_token_trial_invalid_grant(
+        self,
+        limits: dict[str, int],
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        product: Product,
+    ) -> None:
+        enqueue_job_mock = mocker.patch("polar.checkout.service.enqueue_job")
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+        )
+        assert checkout.trial_end is not None
+        usage_limits: dict[str, Any] = {
+            "currency": checkout.currency,
+            "max_amount": checkout.total_amount,
+            "expires_at": None,
+            "recurring": {"interval": "month", "interval_count": 1},
+        }
+        if "expires_at" in limits:
+            usage_limits["expires_at"] = (
+                int(checkout.trial_end.timestamp()) + limits["expires_at"]
+            )
+        if "max_amount" in limits:
+            usage_limits["max_amount"] = checkout.total_amount + limits["max_amount"]
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": usage_limits,
+        }
 
         with pytest.raises(SharedPaymentTokenError):
             await checkout_service.confirm(
@@ -8703,9 +8841,69 @@ class TestConfirm:
                 ),
             )
 
-        stripe_service_mock.get_shared_payment_granted_token.assert_not_called()
-        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
-        stripe_service_mock.create_setup_intent.assert_not_called()
+        enqueue_job_mock.assert_not_called()
+
+    async def test_shared_payment_token_trial_max_amount_includes_tax(
+        self,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        calculate_tax_mock: AsyncMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        product: Product,
+    ) -> None:
+        product.trial_payment_setup_required = False
+        await save_fixture(product)
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+        )
+        assert checkout.trial_end is not None
+        tax_amount = 100
+        calculate_tax_mock.return_value = (
+            {
+                "processor_id": "TAX_PROCESSOR_ID",
+                "amount": tax_amount,
+                "tax_behavior": TaxBehavior.exclusive,
+                "tax_breakdown": [],
+            },
+            TaxProcessor.numeral,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "id": "spt_123",
+            "usage_limits": {
+                "currency": checkout.currency,
+                "max_amount": checkout.net_amount,
+                "expires_at": None,
+                "recurring": {"interval": "month", "interval_count": 1},
+            },
+        }
+
+        with pytest.raises(SharedPaymentTokenError):
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout,
+                CheckoutConfirmSharedPaymentToken.model_validate(
+                    {
+                        "shared_payment_token_id": "spt_123",
+                        "customer_name": "Customer Name",
+                        "customer_email": "customer@example.com",
+                        "customer_billing_address": {
+                            "country": "US",
+                            "line1": "123 Main St",
+                            "city": "San Francisco",
+                            "state": "US-CA",
+                            "postal_code": "94105",
+                        },
+                    }
+                ),
+            )
+
+        assert checkout.tax_amount == tax_amount
+        calculate_tax_mock.assert_awaited_once()
 
     async def test_shared_payment_token_rejected_by_stripe(
         self,

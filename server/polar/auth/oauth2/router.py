@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse
 from reauth.authentication_session import (
     AuthenticationSession,
     AuthenticationSessionException,
+    PolicyChangedException,
 )
 from reauth.factors.oauth2.base import (
     OAuth2CallbackException,
@@ -35,15 +36,15 @@ from ..authentication_session import (
 from ..exceptions import GetEmailError, PolarAuthRedirectionError
 from ..helpers import (
     OIDC_ERROR_MESSAGE,
-    check_factor,
     get_sso_redirect_url,
+    require_factor,
     set_state_cookie,
 )
-from .factor import OAuth2FactorMixin
+from .factor import OAuth2FactorMixin, get_verified_email
 
 
 async def _get_sso_redirect(
-    session: AsyncSession, email: str, context: dict[str, typing.Any] | None
+    session: AsyncSession, email: str, context: dict[str, typing.Any]
 ) -> RedirectResponse | None:
     url = await get_sso_redirect_url(session, email, context)
     return RedirectResponse(url, status_code=303) if url is not None else None
@@ -64,15 +65,9 @@ def get_oauth_login_router(
         authentication_session: AuthenticationSession = Depends(
             get_authentication_session
         ),
-        authentication_session_service: AuthenticationSessionService = Depends(
-            get_authentication_session_service
-        ),
         factor: OAuth2Factor[typing.Any] = Depends(factor_dependency),
     ) -> RedirectResponse:
-        factors = await authentication_session_service.get_available_factors(
-            authentication_session
-        )
-        check_factor(factor, factors)
+        require_factor(factor, authentication_session, redirect=True)
 
         redirect_uri = str(request.url_for(f"auth.{identifier}.callback"))
 
@@ -136,6 +131,7 @@ def get_oauth_login_router(
             authentication_session = await authentication_session_service.validate(
                 token
             )
+            require_factor(factor, authentication_session, redirect=True)
             enrollment, oauth_account, oauth_state = await factor.callback(
                 code=code,
                 state=state,
@@ -143,6 +139,10 @@ def get_oauth_login_router(
                 error=error,
                 error_description=error_description,
                 error_uri=error_uri,
+            )
+        except PolicyChangedException:
+            return RedirectResponse(
+                settings.generate_frontend_url("/auth"), status_code=303
             )
         except AuthenticationSessionException as e:
             raise PolarAuthRedirectionError("No active authentication session") from e
@@ -181,9 +181,7 @@ def get_oauth_login_router(
             assert oauth_account is not None
 
             try:
-                email = await typing.cast(OAuth2FactorMixin, factor).get_email(
-                    oauth_account
-                )
+                email = await get_verified_email(factor, oauth_account)
             except GetEmailError as e:
                 raise PolarAuthRedirectionError(e.message) from e
 

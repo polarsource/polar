@@ -93,13 +93,14 @@ export const ApplyResponse = Schema.Struct({
   settings: Schema.optional(Schema.NullOr(SettingsResult)),
 })
 
+export const CatalogVersion = Schema.Struct({
+  ...Catalog.fields,
+  status: Schema.Literals(['draft', 'live', 'archived']),
+})
+export type CatalogVersion = typeof CatalogVersion.Type
+
 export const CatalogList = Schema.Struct({
-  items: Schema.Array(
-    Schema.Struct({
-      ...Catalog.fields,
-      status: Schema.Literals(['draft', 'live', 'archived']),
-    }),
-  ),
+  items: Schema.Array(CatalogVersion),
 })
 
 export const AppliedEntry = Schema.Struct({
@@ -238,31 +239,79 @@ export const MigrationPreview = Schema.Struct({
   scheduled_subscriptions_count: Schema.Finite,
   canceling_subscriptions_count: Schema.Finite,
   changing_subscriptions_count: Schema.Finite,
+  past_due_subscriptions_count: Schema.Finite,
+  paused_subscriptions_count: Schema.Finite,
   customers_count: Schema.Finite,
 })
 export type MigrationPreview = typeof MigrationPreview.Type
 
 export const Migration = Schema.Struct({
   id: Schema.String,
+  catalog_id: Schema.String,
   status: Schema.Literals(['running', 'completed']),
   subscriptions_count: Schema.Finite,
+  switched_subscriptions_count: Schema.Finite,
+  pending_subscriptions_count: Schema.Finite,
   customers_count: Schema.Finite,
   customer_ids: Schema.NullOr(Schema.Array(Schema.String)),
   created_at: Schema.String,
+  modified_at: Schema.NullOr(Schema.String),
 })
 export type Migration = typeof Migration.Type
 
 export const MigrationList = Schema.Struct({ items: Schema.Array(Migration) })
 
+export const OutdatedItem = Schema.Struct({
+  ...MigrationPreview.fields,
+  resource: Schema.Literals(['product', 'meter']),
+  external_id: Schema.String,
+  name: Schema.String,
+})
+export type OutdatedItem = typeof OutdatedItem.Type
+
+export const OutdatedSummary = Schema.Struct({
+  ...MigrationPreview.fields,
+  items: Schema.Array(OutdatedItem),
+})
+
+export const OutdatedSubscriptionPage = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({ current_period_end: Schema.NullOr(Schema.String) }),
+  ),
+  pagination: Schema.Struct({ total_count: Schema.Finite }),
+})
+
+export const DateRange = Schema.Struct({
+  first: Schema.String,
+  last: Schema.String,
+})
+export type DateRange = typeof DateRange.Type
+
+export const MigrationReview = Schema.Struct({
+  version: Schema.NullOr(Schema.String),
+  preview: MigrationPreview,
+  items: Schema.Array(OutdatedItem),
+  takes_effect: Schema.NullOr(DateRange),
+  canceling_ends: Schema.NullOr(DateRange),
+})
+export type MigrationReview = typeof MigrationReview.Type
+
 export const MigrateOutput = Schema.Struct({
   organization: ActiveOrganization,
-  preview: MigrationPreview,
+  ...MigrationReview.fields,
   migration: Schema.NullOr(Migration),
 })
 
+export const Migrations = Schema.Struct({
+  migrations: Schema.Array(Migration),
+  outdated: Schema.NullOr(MigrationPreview),
+  catalogs: Schema.Array(CatalogVersion),
+})
+export type Migrations = typeof Migrations.Type
+
 export const MigrationsOutput = Schema.Struct({
   organization: ActiveOrganization,
-  migrations: Schema.Array(Migration),
+  ...Migrations.fields,
 })
 
 export const PublishOutput = Schema.Struct({

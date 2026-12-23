@@ -16,6 +16,7 @@ import { Organizations } from '@/services/organizations'
 import {
   draftedChanges,
   errors,
+  migrateHint,
   next,
   nextOpen,
   target,
@@ -112,25 +113,6 @@ const approve = (
       })
     }
   })
-
-const outdated = (toMigrate: MigrationPreview) => {
-  if (toMigrate.subscriptions_count > 0) {
-    return `${plural(toMigrate.subscriptions_count, 'subscription')} on older versions`
-  }
-  if (toMigrate.customers_count > 0) {
-    return `credits of ${plural(toMigrate.customers_count, 'customer')}`
-  }
-  return null
-}
-
-const migrateHint = (toMigrate: MigrationPreview | null) => {
-  const what = toMigrate && outdated(toMigrate)
-  return what
-    ? next(
-        `${ui.INDENT}Run ${ui.command('polar config migrate')} to move ${what}.`,
-      )
-    : []
-}
 
 const render = (
   organization: ActiveOrganization,
@@ -273,7 +255,7 @@ export const publish = Command.make('publish', {
           rename,
         )
         const toMigrate = yield* billing
-          .previewMigration(organization, [])
+          .outdated(organization)
           .pipe(Effect.orElseSucceed(() => null))
         return {
           organization,

@@ -125,6 +125,12 @@ class SubscriptionProrationBehavior(StrEnum):
         }
 
 
+class SubscriptionPendingUpdateScope(StrEnum):
+    all = "all"
+    migration = "migration"
+    changes = "changes"
+
+
 PublicSubscriptionProrationBehavior = Literal[
     SubscriptionProrationBehavior.invoice,
     SubscriptionProrationBehavior.prorate,

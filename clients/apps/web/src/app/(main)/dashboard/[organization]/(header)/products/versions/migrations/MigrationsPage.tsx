@@ -1,5 +1,6 @@
 'use client'
 
+import { CatalogMigrationBanner } from '@/components/Products/CatalogMigrationBanner'
 import { useCatalogMigrations } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Alert, Button, Text } from '@polar-sh/orbit'
@@ -34,41 +35,44 @@ export const MigrationsPage = ({
         </Text>
       }
     >
-      {isLoadingError ? (
-        <Alert
-          variant="danger"
-          title="Could not load migrations"
-          actions={[{ text: 'Retry', onClick: () => refetch() }]}
-        />
-      ) : migrations && !migrations.length ? (
-        <Text color="muted">No customers have been migrated yet</Text>
-      ) : migrations ? (
-        <>
-          <MigrationsTable
-            organization={organization}
-            migrations={migrations}
-            linkedMigrationId={linkedMigrationId}
+      <Box flexDirection="column" rowGap="2xl">
+        <CatalogMigrationBanner organization={organization} />
+        {isLoadingError ? (
+          <Alert
+            variant="danger"
+            title="Could not load migrations"
+            actions={[{ text: 'Retry', onClick: () => refetch() }]}
           />
-          {isFetchNextPageError ? (
-            <Alert
-              variant="danger"
-              title="Could not load more migrations"
-              actions={[{ text: 'Retry', onClick: () => fetchNextPage() }]}
+        ) : migrations && !migrations.length ? (
+          <Text color="muted">No customers have been migrated yet</Text>
+        ) : migrations ? (
+          <Box flexDirection="column">
+            <MigrationsTable
+              organization={organization}
+              migrations={migrations}
+              linkedMigrationId={linkedMigrationId}
             />
-          ) : hasNextPage ? (
-            <Box justifyContent="center" paddingVertical="l">
-              <Button
-                variant="ghost"
-                size="sm"
-                loading={isFetchingNextPage}
-                onClick={() => fetchNextPage()}
-              >
-                Show more
-              </Button>
-            </Box>
-          ) : null}
-        </>
-      ) : null}
+            {isFetchNextPageError ? (
+              <Alert
+                variant="danger"
+                title="Could not load more migrations"
+                actions={[{ text: 'Retry', onClick: () => fetchNextPage() }]}
+              />
+            ) : hasNextPage ? (
+              <Box justifyContent="center" paddingVertical="l">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  loading={isFetchingNextPage}
+                  onClick={() => fetchNextPage()}
+                >
+                  Show more
+                </Button>
+              </Box>
+            ) : null}
+          </Box>
+        ) : null}
+      </Box>
     </VersionsPageFrame>
   )
 }

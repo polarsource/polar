@@ -107,7 +107,8 @@ const run = async (
           catalogs: () =>
             Effect.succeed({ live: setup.live ?? null, draft: null }),
           publish: () => Effect.die('unused'),
-          previewMigration: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
           migrate: () => Effect.die('unused'),
           migrations: () => Effect.die('unused'),
           init: (organization, target, name) =>

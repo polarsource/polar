@@ -1,12 +1,9 @@
-from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from sqlalchemy import (
-    TIMESTAMP,
     ForeignKey,
-    Numeric,
     UniqueConstraint,
     Uuid,
 )
@@ -17,7 +14,6 @@ from polar.kit.db.models.base import RecordModel
 
 if TYPE_CHECKING:
     from .customer import Customer
-    from .event import Event
     from .meter import Meter
     from .organization import Organization
 
@@ -32,21 +28,6 @@ class CustomerMeter(RecordModel):
     meter_id: Mapped[UUID] = mapped_column(
         Uuid, ForeignKey("meters.id", ondelete="cascade"), index=True
     )
-    last_balanced_event_id: Mapped[UUID | None] = mapped_column(
-        Uuid, ForeignKey("events.id"), nullable=True, index=True, default=None
-    )
-    activated_at: Mapped[datetime | None] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True, default=None, index=True
-    )
-    consumed_units: Mapped[Decimal] = mapped_column(
-        Numeric, nullable=False, default=0, index=True
-    )
-    credited_units: Mapped[Decimal] = mapped_column(
-        Numeric, nullable=False, default=0, index=True
-    )
-    balance: Mapped[Decimal] = mapped_column(
-        Numeric, nullable=False, default=Decimal(0), index=True
-    )
 
     @declared_attr
     def customer(cls) -> Mapped["Customer"]:
@@ -56,9 +37,25 @@ class CustomerMeter(RecordModel):
     def meter(cls) -> Mapped["Meter"]:
         return relationship("Meter", lazy="raise_on_sql")
 
-    @declared_attr
-    def last_balanced_event(cls) -> Mapped["Event | None"]:
-        return relationship("Event", lazy="raise_on_sql")
+    @property
+    def consumed_units(self) -> Decimal:
+        return getattr(self, "_consumed_units", Decimal(0))
+
+    @consumed_units.setter
+    def consumed_units(self, value: Decimal) -> None:
+        self._consumed_units = value
+
+    @property
+    def credited_units(self) -> Decimal:
+        return getattr(self, "_credited_units", Decimal(0))
+
+    @credited_units.setter
+    def credited_units(self, value: Decimal) -> None:
+        self._credited_units = value
+
+    @property
+    def balance(self) -> Decimal:
+        return self.credited_units - self.consumed_units
 
     @property
     def external_customer_id(self) -> str | None:

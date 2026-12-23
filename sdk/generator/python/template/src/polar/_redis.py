@@ -8,7 +8,7 @@ from redis.asyncio import BlockingConnectionPool, Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import EqualJitterBackoff, NoBackoff
 from redis.exceptions import ConnectionError as RedisConnectionError
-from redis.exceptions import RedisError
+from redis.exceptions import ReadOnlyError, RedisError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 REDIS_CONNECTIONS = 32
@@ -33,6 +33,14 @@ class RedisReconnectBackoff(EqualJitterBackoff):
     def compute(self, failures: int) -> float:
         # Bounded exponent: a long outage would overflow the float otherwise.
         return super().compute(min(failures, 16))
+
+
+def is_read_only(error: BaseException) -> bool:
+    """A failover left the connection on the old primary, now a replica. Before Redis 7, a
+    script wraps the error."""
+    if isinstance(error, BaseExceptionGroup):
+        return any(map(is_read_only, error.exceptions))
+    return isinstance(error, ReadOnlyError) or "-READONLY" in str(error)
 
 
 async def take_lock(redis: Redis, key: str, ttl: float) -> str | None:

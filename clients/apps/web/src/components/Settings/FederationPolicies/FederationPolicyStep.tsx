@@ -123,9 +123,17 @@ export const FederationPolicyStep = ({
           )}
         </Box>
         {state === 'done' && onChange && (
-          <Button type="button" size="sm" variant="ghost" onClick={onChange}>
-            Change
-          </Button>
+          <Box height={24} alignItems="center">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="-mr-3"
+              onClick={onChange}
+            >
+              Change
+            </Button>
+          </Box>
         )}
       </Box>
       {state === 'current' && (

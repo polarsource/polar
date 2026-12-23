@@ -44,8 +44,8 @@ async def create(
     """
     Create a customer session.
 
-    For organizations with `member_model_enabled`, this will automatically
-    create a member session for the owner member of the customer.
+    This automatically creates a member session for the owner member
+    of the customer.
     """
     return await customer_session_service.create(
         session, auth_subject, customer_session_create
@@ -76,7 +76,8 @@ async def create_v2027_01(
     """
     Create a customer session.
 
-    For organizations with `member_model_enabled`, this will automatically
-    create a member session for the owner member of the customer.
+    Pass `member_id` or `external_member_id` to create a member session for a
+    specific member of a team customer. If you omit both, Polar creates a member
+    session for the customer's owner.
     """
     return await create(customer_session_create, auth_subject, session)

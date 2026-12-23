@@ -11,8 +11,9 @@ from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
 
 from . import buckets
-from .bucket_repository import ReducerBucketRepository, Totals
+from .bucket_repository import ReducerBucketRepository
 from .repository import ReducerRepository
+from .types import UsageSummary
 
 
 class CreditReducerService:
@@ -27,6 +28,7 @@ class CreditReducerService:
         await buckets.add_to_closed_buckets(
             session,
             buckets.reduce_events_to_bucket_contributions([reducer], [event]),
+            events=[event],
         )
 
     async def seal_at(
@@ -79,9 +81,9 @@ class CreditReducerService:
         session: AsyncReadSession,
         organization_id: UUID,
         customers: Sequence[tuple[UUID, UUID]],
-    ) -> dict[tuple[UUID, UUID], Totals]:
-        """count, sum, min and max of each customer's credits on its credit
-        reducer since the meter's latest reset: the reducer's unsealed buckets."""
+    ) -> dict[tuple[UUID, UUID], UsageSummary]:
+        """Usage summary of each customer's credits on its credit reducer since
+        the meter's latest reset: the reducer's unsealed buckets."""
         totals = await ReducerBucketRepository.from_session(
             session
         ).get_unsealed_totals_by_identity(
@@ -92,7 +94,7 @@ class CreditReducerService:
             },
         )
         return {
-            (reducer_id, customer_id): totals[(reducer_id, (customer_id, None))][:4]
+            (reducer_id, customer_id): totals[(reducer_id, (customer_id, None))]
             for reducer_id, customer_id in customers
         }
 

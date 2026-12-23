@@ -12,7 +12,9 @@ import {
   createGanttScale,
   FALLBACK_VIEWPORT_HEIGHT,
   FALLBACK_VIEWPORT_WIDTH,
+  isMonthLabelUnderToday,
   MAX_PIXELS_PER_DAY,
+  MONTH_LABEL_WIDTH,
   NAVIGATOR_FUTURE_DAYS,
   PIXELS_PER_DAY_VAR,
   ROW_HEIGHT,
@@ -27,14 +29,25 @@ const ROW_OVERSCAN = 6
 const PINCH_SPEED = 0.01
 
 // The pill follows a spacer that ends where today is, so any distance between
-// the two means the pill is stuck to an edge.
+// the two means the pill is stuck to an edge. The year pinned to the right edge
+// hides while that year's own label is in view, so it does not show twice.
 const updateHeader = (
   year: HTMLElement | null,
   today: HTMLElement | null,
-  time: number,
+  visibleStart: number,
+  visibleEnd: number,
+  pixelsPerDay: number,
+  now: number,
 ) => {
   if (year) {
-    year.textContent = String(new Date(time).getFullYear())
+    const endYear = new Date(visibleEnd).getFullYear()
+    const yearStart = new Date(endYear, 0, 1).getTime()
+    const labelled =
+      yearStart >= visibleStart &&
+      ((visibleEnd - yearStart) / DAY_MS) * pixelsPerDay >= MONTH_LABEL_WIDTH &&
+      !isMonthLabelUnderToday(yearStart, now, pixelsPerDay)
+    year.textContent = String(endYear)
+    year.dataset.labelled = String(labelled)
   }
   const spacer = today?.previousElementSibling
   if (today && spacer) {
@@ -139,8 +152,15 @@ export const useGanttViewport = ({
   const toTime = (x: number) => start + (x / pixelsPerDayRef.current) * DAY_MS
   const toX = (time: number) =>
     ((time - start) / DAY_MS) * pixelsPerDayRef.current
-  const syncHeader = (time: number) =>
-    updateHeader(yearRef.current, todayRef.current, time)
+  const syncHeader = (scrollLeft: number) =>
+    updateHeader(
+      yearRef.current,
+      todayRef.current,
+      toTime(scrollLeft),
+      toTime(scrollLeft + viewportWidth),
+      pixelsPerDayRef.current,
+      now,
+    )
   const syncRowEdges = () => {
     const scroller = scrollerRef.current
     if (scroller && viewportWidth > 0) {
@@ -171,10 +191,17 @@ export const useGanttViewport = ({
         width * TODAY_VIEWPORT_RATIO
       const visibleStart = start + (scroller.scrollLeft / next) * DAY_MS
       const visibleEnd = visibleStart + (width / next) * DAY_MS
-      updateHeader(yearRef.current, todayRef.current, visibleEnd)
+      updateHeader(
+        yearRef.current,
+        todayRef.current,
+        visibleStart,
+        visibleEnd,
+        next,
+        now,
+      )
       updateRowEdges(scroller, visibleStart, visibleEnd)
     },
-    [start],
+    [start, now],
   )
 
   // A change in width never moves the content: the scale and the scroll offset
@@ -197,9 +224,16 @@ export const useGanttViewport = ({
         DAY_MS
     const visibleEnd =
       visibleStart + (viewportWidth / pixelsPerDayRef.current) * DAY_MS
-    updateHeader(yearRef.current, todayRef.current, visibleEnd)
+    updateHeader(
+      yearRef.current,
+      todayRef.current,
+      visibleStart,
+      visibleEnd,
+      pixelsPerDayRef.current,
+      now,
+    )
     updateRowEdges(scroller, visibleStart, visibleEnd)
-  }, [applyZoom, start, viewportWidth])
+  }, [applyZoom, start, now, viewportWidth])
 
   useLayoutEffect(() => {
     applyZoom(pixelsPerDay)
@@ -252,7 +286,7 @@ export const useGanttViewport = ({
     } else {
       anchorRef.current = toTime(scroller.scrollLeft + anchorOffset)
     }
-    syncHeader(toTime(scroller.scrollLeft + viewportWidth))
+    syncHeader(scroller.scrollLeft)
     syncRowEdges()
     // Measured at the live zoom, not the rendered one: mid-zoom the two differ,
     // and a threshold from a wider zoom would leave the window far behind.

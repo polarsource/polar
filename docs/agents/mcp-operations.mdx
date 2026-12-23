@@ -26,7 +26,6 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 - Exporting subscriptions or orders.
 - Creating or updating organizations, including every setting except embed hosts.
 - Uploading files. Validating, activating or deactivating license keys.
-- Disputes.
 - Creating or revoking organization access tokens.
 - Balance, payouts, payout accounts, transactions, taxes, organization members and SSO (dashboard only).
 
@@ -197,6 +196,14 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | --- | --- | --- |
 | `payments_list` | `GET /v1/payments/` | List payments. |
 | `payments_get` | `GET /v1/payments/{id}` | Get a payment by ID. |
+
+## Disputes
+
+| Operation | Request | Description |
+| --- | --- | --- |
+| `disputes_list` | `GET /v1/disputes/` | List disputes. |
+| `disputes_get` | `GET /v1/disputes/{id}` | Get a dispute by ID. |
+| `disputes_accept` | `POST /v1/disputes/{id}/accept` | Accept a dispute, conceding the chargeback. Irreversible. Only a dispute in `needs_response` can be accepted. |
 
 ## Events
 

@@ -117,6 +117,8 @@ def test_versioned_raw_payload() -> None:
         data: VersionedProduct
 
     current_payload = VersionedWebhookPayload(
+        organization_id=uuid4(),
+        external_organization_id=None,
         type=WebhookEventType.product_created,
         timestamp=utc_now(),
         api_version=CURRENT_VERSION,
@@ -128,6 +130,8 @@ def test_versioned_raw_payload() -> None:
     assert "next_field" not in current_payload_data["data"]
 
     next_payload = VersionedWebhookPayload(
+        organization_id=uuid4(),
+        external_organization_id=None,
         type=WebhookEventType.product_created,
         timestamp=utc_now(),
         api_version=NEXT_VERSION,
@@ -142,8 +146,10 @@ def test_versioned_raw_payload() -> None:
 @pytest.mark.parametrize(
     ("api_version", "included"), [(V2026_10, False), (V2027_01, True)]
 )
-def test_raw_payload_event_id(api_version: APIVersion, included: bool) -> None:
+def test_raw_payload_identifiers(api_version: APIVersion, included: bool) -> None:
     payload = BaseWebhookPayload(
+        organization_id=uuid4(),
+        external_organization_id=None,
         type=WebhookEventType.product_created,
         timestamp=utc_now(),
         api_version=api_version,
@@ -152,9 +158,13 @@ def test_raw_payload_event_id(api_version: APIVersion, included: bool) -> None:
 
     payload_data = json.loads(payload.get_raw_payload())
 
+    assert ("organization_id" in payload_data) is included
+    assert ("external_organization_id" in payload_data) is included
     assert ("event_id" in payload_data) is included
     if included:
         assert payload_data["event_id"] == str(payload.event_id)
+        assert payload_data["organization_id"] == str(payload.organization_id)
+        assert payload_data["external_organization_id"] is None
 
 
 class TestUsesStandardWebhookSignature:
@@ -756,6 +766,8 @@ class TestSlackSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionCanceledPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_canceled,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -780,6 +792,8 @@ class TestSlackSubscriptionPayload:
         new_product_id = uuid4()
         applies_at = now + timedelta(days=10)
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -815,6 +829,8 @@ class TestSlackSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -843,6 +859,8 @@ class TestSlackSubscriptionPayload:
         self, organization: Organization, subscription: Subscription
     ) -> None:
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=utc_now(),
             api_version=CURRENT_API_VERSION,
@@ -866,6 +884,8 @@ class TestDiscordSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionCanceledPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_canceled,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -891,6 +911,8 @@ class TestDiscordSubscriptionPayload:
         now = utc_now()
         new_product_id = uuid4()
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -926,6 +948,8 @@ class TestDiscordSubscriptionPayload:
     ) -> None:
         now = utc_now()
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=now,
             api_version=CURRENT_API_VERSION,
@@ -954,6 +978,8 @@ class TestDiscordSubscriptionPayload:
         self, organization: Organization, subscription: Subscription
     ) -> None:
         payload = WebhookSubscriptionUpdatedPayload(
+            organization_id=organization.id,
+            external_organization_id=organization.external_id,
             type=WebhookEventType.subscription_updated,
             timestamp=utc_now(),
             api_version=CURRENT_API_VERSION,

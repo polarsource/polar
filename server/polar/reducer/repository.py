@@ -25,11 +25,6 @@ class ReducerRepository(RepositoryBase[Reducer]):
         )
         return (await self.session.execute(statement)).scalar_one()
 
-    async def get_by_ids(self, ids: Collection[UUID]) -> dict[UUID, Reducer]:
-        statement = self.get_base_statement().where(Reducer.id.in_(ids))
-        reducers = await self.get_all(statement)
-        return {reducer.id: reducer for reducer in reducers}
-
     async def get_by_meter_and_kind(
         self, meter_id: UUID, kind: ReducerKind
     ) -> Reducer | None:
@@ -39,6 +34,21 @@ class ReducerRepository(RepositoryBase[Reducer]):
             .where(MeterReducer.meter_id == meter_id, Reducer.kind == kind)
         )
         return await self.get_one_or_none(statement)
+
+    async def get_by_meter_ids(
+        self, meter_ids: Collection[UUID]
+    ) -> list[tuple[UUID, Reducer]]:
+        if not meter_ids:
+            return []
+        statement = (
+            select(MeterReducer.meter_id, Reducer)
+            .join(Reducer, Reducer.id == MeterReducer.reducer_id)
+            .where(MeterReducer.meter_id.in_(meter_ids))
+        )
+        return [
+            (meter_id, reducer)
+            for meter_id, reducer in (await self.session.execute(statement)).all()
+        ]
 
     async def get_meters_without_reducers(self, *, limit: int) -> Sequence[Meter]:
         """Meters missing a reducer of some kind."""
@@ -114,6 +124,26 @@ class ReducerRepository(RepositoryBase[Reducer]):
             .options(*options)
         )
         return await self.get_all(statement)
+
+    async def get_active_meter_reducers_by_organization(
+        self,
+        organization_id: UUID,
+        kinds: Collection[ReducerKind],
+    ) -> list[tuple[UUID, Reducer]]:
+        statement = (
+            select(MeterReducer.meter_id, Reducer)
+            .join(Reducer, Reducer.id == MeterReducer.reducer_id)
+            .join(Meter, Meter.id == MeterReducer.meter_id)
+            .where(
+                Reducer.organization_id == organization_id,
+                Reducer.kind.in_(kinds),
+                MeterRepository.get_active_clause(),
+            )
+        )
+        return [
+            (meter_id, reducer)
+            for meter_id, reducer in (await self.session.execute(statement)).all()
+        ]
 
     async def get_all_active_versioned_by_organization(
         self, organization_id: UUID

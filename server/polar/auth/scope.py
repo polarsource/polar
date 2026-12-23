@@ -98,6 +98,7 @@ class Scope(StrEnum):
 
     customer_portal_read = "customer_portal:read"
     customer_portal_write = "customer_portal:write"
+    payment_recovery = "payment_recovery"
 
     notifications_read = "notifications:read"
     notifications_write = "notifications:write"
@@ -186,7 +187,9 @@ UNCLAIMED_AGENT_SCOPES: set[Scope] = {
 }
 
 PLATFORM_WEBHOOK_SCOPES = {Scope.platform_webhooks_read, Scope.platform_webhooks_write}
-ENABLED_SCOPES = [s for s in Scope if s not in PLATFORM_WEBHOOK_SCOPES]
+ENABLED_SCOPES = [
+    s for s in Scope if s not in PLATFORM_WEBHOOK_SCOPES and s != Scope.payment_recovery
+]
 
 SCOPES_SUPPORTED = [
     s.value
@@ -206,6 +209,8 @@ WORKLOAD_SCOPES = {Scope(s) for s in SCOPES_SUPPORTED} - {
     Scope.user_read,
     Scope.user_write,
 }
+
+PLATFORM_WORKLOAD_SCOPES = WORKLOAD_SCOPES | PLATFORM_WEBHOOK_SCOPES
 
 # Publishing catalogs is granted to a token deliberately, so it's left out of
 # OAuth clients' default scope and of claimed agents' tokens, which carry that

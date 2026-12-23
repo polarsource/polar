@@ -26,6 +26,10 @@ const _getOrderById = async (
 // Tell React to memoize it for the duration of the request
 export const getOrderById = cache(_getOrderById)
 
+export const isCustomerOrder = (
+  order: schemas['CustomerOrder'] | schemas['PaymentRecoveryOrder'],
+): order is schemas['CustomerOrder'] => !('type' in order)
+
 // Drafts aren't purchases yet, so they're left out of the customer's order lists.
 export const LISTABLE_CUSTOMER_ORDER_STATUSES: schemas['OrderStatus'][] =
   enums.orderStatusValues.filter((status) => status !== 'draft')

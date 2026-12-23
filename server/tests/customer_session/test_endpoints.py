@@ -343,7 +343,7 @@ class TestCreate:
         AuthSubjectFixture(subject="user"),
         AuthSubjectFixture(subject="organization"),
     )
-    async def test_team_customer_without_member_id(
+    async def test_team_customer_without_owner(
         self,
         save_fixture: SaveFixture,
         client: AsyncClient,
@@ -364,6 +364,7 @@ class TestCreate:
         )
 
         assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "customer_id"]
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="user"),

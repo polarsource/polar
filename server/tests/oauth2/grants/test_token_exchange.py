@@ -380,7 +380,7 @@ class TestTokenExchangeGrant:
         [
             {"subject_token": ""},
             {"resource": ""},
-            {"subject_token_type": "urn:ietf:params:oauth:token-type:jwt"},
+            {"subject_token_type": "urn:ietf:params:oauth:token-type:saml2"},
             {"requested_token_type": "urn:ietf:params:oauth:token-type:refresh_token"},
         ],
     )
@@ -419,6 +419,47 @@ def _get_token(sync_session: Session, access_token: str) -> OAuth2Token:
 
 @pytest.mark.anyio
 class TestPlatformTokenExchange:
+    @pytest.mark.parametrize("target", ["platform", "organization", "external"])
+    async def test_platform_webhook_scopes(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        platform: Platform,
+        organization: Organization,
+        target: str,
+    ) -> None:
+        organization.external_id = "merchant_123"
+        await save_fixture(organization)
+        policy = await create_federation_policy(
+            save_fixture,
+            platform=platform,
+            scope="orders:read platform:webhooks:read platform:webhooks:write",
+        )
+        resource = _platform_resource(platform.id)
+        if target == "organization":
+            resource = _resource(organization.id)
+        elif target == "external":
+            resource = _external_resource(platform.id, "merchant_123")
+
+        response = await client.post(
+            "/v1/oauth2/token", data=_data(policy, resource=resource)
+        )
+        assert response.status_code == 200
+        assert response.json()["scope"] == (
+            policy.scope if target == "platform" else "orders:read"
+        )
+
+        response = await client.post(
+            "/v1/oauth2/token",
+            data=_data(policy, resource=resource, scope="platform:webhooks:read"),
+        )
+        if target == "platform":
+            assert response.status_code == 200
+            assert response.json()["scope"] == "platform:webhooks:read"
+        else:
+            assert response.status_code == 400
+            assert response.json()["error"] == "invalid_scope"
+
     async def test_platform_token(
         self,
         client: AsyncClient,

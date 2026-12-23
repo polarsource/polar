@@ -3,6 +3,8 @@ from __future__ import annotations
 import dataclasses
 import typing
 
+import typing_extensions
+
 from polar_sdk.base import _Discriminator, deserialize
 from polar_sdk.v2027_01.outputs import (
     Benefit,
@@ -43,6 +45,12 @@ class WebhookBenefitCreatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Benefit
@@ -60,6 +68,12 @@ class WebhookBenefitGrantCreatedPayload:
     type: typing.Literal["benefit_grant.created"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -80,6 +94,12 @@ class WebhookBenefitGrantCycledPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: BenefitGrantWebhook
@@ -97,6 +117,12 @@ class WebhookBenefitGrantRevokedPayload:
     type: typing.Literal["benefit_grant.revoked"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -116,6 +142,12 @@ class WebhookBenefitGrantUpdatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: BenefitGrantWebhook
@@ -134,6 +166,12 @@ class WebhookBenefitUpdatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Benefit
@@ -151,6 +189,12 @@ class WebhookCheckoutCreatedPayload:
     type: typing.Literal["checkout.created"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -173,6 +217,12 @@ class WebhookCheckoutExpiredPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Checkout
@@ -190,6 +240,12 @@ class WebhookCheckoutUpdatedPayload:
     type: typing.Literal["checkout.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -214,6 +270,12 @@ class WebhookCustomerCreatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Customer
@@ -231,6 +293,12 @@ class WebhookCustomerDeletedPayload:
     type: typing.Literal["customer.deleted"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -251,6 +319,12 @@ class WebhookCustomerSeatAssignedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: CustomerSeat
@@ -269,6 +343,12 @@ class WebhookCustomerSeatClaimedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: CustomerSeat
@@ -286,6 +366,12 @@ class WebhookCustomerSeatRevokedPayload:
     type: typing.Literal["customer_seat.revoked"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -311,6 +397,12 @@ class WebhookCustomerStateChangedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: CustomerState
@@ -333,6 +425,12 @@ class WebhookCustomerUpdatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Customer
@@ -350,6 +448,12 @@ class WebhookDiscountCreatedPayload:
     type: typing.Literal["discount.created"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -369,6 +473,12 @@ class WebhookDiscountDeletedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Discount
@@ -386,6 +496,12 @@ class WebhookDiscountUpdatedPayload:
     type: typing.Literal["discount.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -405,6 +521,12 @@ class WebhookDisputeCreatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Dispute
@@ -422,6 +544,12 @@ class WebhookDisputeUpdatedPayload:
     type: typing.Literal["dispute.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -446,6 +574,12 @@ class WebhookMemberCreatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Member
@@ -467,6 +601,12 @@ class WebhookMemberDeletedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Member
@@ -487,6 +627,12 @@ class WebhookMemberUpdatedPayload:
     type: typing.Literal["member.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -516,6 +662,12 @@ class WebhookOrderCreatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Order
@@ -536,6 +688,12 @@ class WebhookOrderPaidPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Order
@@ -553,6 +711,12 @@ class WebhookOrderRefundedPayload:
     type: typing.Literal["order.refunded"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -577,6 +741,12 @@ class WebhookOrderUpdatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Order
@@ -594,6 +764,12 @@ class WebhookOrganizationUpdatedPayload:
     type: typing.Literal["organization.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -613,6 +789,12 @@ class WebhookProductCreatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Product
@@ -630,6 +812,12 @@ class WebhookProductUpdatedPayload:
     type: typing.Literal["product.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -649,6 +837,12 @@ class WebhookRefundCreatedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Refund
@@ -666,6 +860,12 @@ class WebhookRefundUpdatedPayload:
     type: typing.Literal["refund.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -686,6 +886,12 @@ class WebhookSubscriptionActivePayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Subscription
@@ -704,6 +910,12 @@ class WebhookSubscriptionCanceledPayload:
     type: typing.Literal["subscription.canceled"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -724,6 +936,12 @@ class WebhookSubscriptionCreatedPayload:
     type: typing.Literal["subscription.created"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -751,6 +969,12 @@ class WebhookSubscriptionCycledPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Subscription
@@ -772,6 +996,12 @@ class WebhookSubscriptionMigratedPayload:
     type: typing.Literal["subscription.migrated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -802,6 +1032,12 @@ class WebhookSubscriptionPastDuePayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Subscription
@@ -823,6 +1059,12 @@ class WebhookSubscriptionPausedPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Subscription
@@ -842,6 +1084,12 @@ class WebhookSubscriptionResumedPayload:
     type: typing.Literal["subscription.resumed"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -863,6 +1111,12 @@ class WebhookSubscriptionRevokedPayload:
     type: typing.Literal["subscription.revoked"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -886,6 +1140,12 @@ class WebhookSubscriptionUncanceledPayload:
 
     timestamp: str
 
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
+
     api_version: str
 
     data: Subscription
@@ -907,6 +1167,12 @@ class WebhookSubscriptionUpdatedPayload:
     type: typing.Literal["subscription.updated"]
 
     timestamp: str
+
+    organization_id: str
+    """The ID of the organization that triggered the event."""
+
+    external_organization_id: str | None
+    """The external ID the platform set when it created the organization. It cannot be changed. If the platform omitted it, this field is null."""
 
     api_version: str
 
@@ -1059,6 +1325,9 @@ _KNOWN_EVENT_TYPES = frozenset(
 )
 
 
+@typing_extensions.deprecated(
+    "Call `validate_webhook()` on your `Polar` or `PolarAsync` client instead."
+)
 def validate_event(
     body: str | bytes, headers: dict[str, str], secret: str
 ) -> WebhookPayload:

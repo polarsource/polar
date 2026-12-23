@@ -484,14 +484,7 @@ class LemonSqueezyAdapter:
         recurring_interval = (
             latest_attributes.get("renewal_interval_unit") if recurring else None
         )
-        product_name = product["attributes"]["name"]
-        # A product sold without variants has one, `pending`: the default.
-        is_default_variant = attributes.get("status") == "pending"
-        name = (
-            product_name
-            if is_default_variant or attributes["name"] == product_name
-            else f"{product_name} - {attributes['name']}"
-        )
+        name = _variant_name(variant, product["attributes"]["name"])
         return CanonicalProduct(
             source_id=variant["id"],
             product_source_id=variant["id"],
@@ -877,7 +870,12 @@ class LemonSqueezyAdapter:
         variants that give the same thing share one benefit. Keys are never
         shared across products: a key validates against its benefit, so it
         would unlock every product in the group. Every source id carries the
-        store, so a second store's benefits never pass for this one's."""
+        store, so a second store's benefits never pass for this one's.
+
+        Variants of a product billed the same way are tiers (Personal, Pro):
+        each gets its own license key benefit, the only way an app tells them
+        apart on Polar. Variants that differ only in billing (monthly, yearly)
+        share one, so switching between them keeps the key."""
         await self.resolve_store()
         variants: list[tuple[dict[str, Any], str]] = []
         page = 1
@@ -919,20 +917,16 @@ class LemonSqueezyAdapter:
             ):
                 benefit.for_one_time = True
 
+        license_groups: dict[
+            str, list[tuple[dict[str, Any], str, CanonicalLicenseKeySettings]]
+        ] = {}
         for variant, product_name in variants:
             attributes = variant["attributes"]
             if attributes.get("has_license_keys"):
                 settings = _license_key_settings(attributes)
-                add(
-                    variant["id"],
-                    "license_keys",
-                    f"{attributes['product_id']}:"
-                    f"{settings.activation_limit or 'unlimited'}:"
-                    f"{settings.expires_ttl or 'never'}:"
-                    f"{settings.expires_timeframe or 'never'}",
-                    _description(product_name, "license key"),
-                    license_keys=settings,
-                )
+                license_groups.setdefault(
+                    f"{attributes['product_id']}:{_settings_key(settings)}", []
+                ).append((variant, product_name, settings))
             if files := files_by_variant.get(variant["id"]):
                 add(
                     variant["id"],
@@ -956,7 +950,40 @@ class LemonSqueezyAdapter:
                     _description(product_name, "links"),
                     links=links,
                 )
+        for key, members in license_groups.items():
+            billings = [
+                self._variant_billing(variant["id"]) for variant, _, _ in members
+            ]
+            known = [billing for billing in billings if billing is not None]
+            tiers = len(set(known)) < len(known)
+            for variant, product_name, settings in members:
+                attributes = variant["attributes"]
+                add(
+                    variant["id"],
+                    "license_keys",
+                    f"{attributes['product_id']}:{variant['id']}:"
+                    f"{_settings_key(settings)}"
+                    if tiers
+                    else key,
+                    _description(
+                        _variant_name(variant, product_name) if tiers else product_name,
+                        "license key",
+                    ),
+                    license_keys=settings,
+                )
         return sorted(groups.values(), key=lambda benefit: _KIND_ORDER[benefit.kind])
+
+    def _variant_billing(self, variant_id: str) -> tuple[str | None, int] | None:
+        latest = self._latest_price(variant_id)
+        if latest is None:
+            return None
+        if not _renews(latest):
+            return ("one_time", 1)
+        attributes = latest["attributes"]
+        return (
+            attributes.get("renewal_interval_unit"),
+            attributes.get("renewal_interval_quantity") or 1,
+        )
 
     async def _load_files(
         self, variant_ids: set[str]
@@ -1056,10 +1083,14 @@ class LemonSqueezyAdapter:
         return self._is_subscription_variant(str(item["variant_id"]))
 
     def _is_subscription_variant(self, variant_id: str) -> bool:
-        prices = self._prices_by_variant.get(variant_id, [])
-        return bool(prices) and _renews(
-            max(prices, key=lambda price: price["attributes"]["created_at"])
-        )
+        latest = self._latest_price(variant_id)
+        return latest is not None and _renews(latest)
+
+    def _latest_price(self, variant_id: str) -> dict[str, Any] | None:
+        prices = self._prices_by_variant.get(variant_id)
+        if not prices:
+            return None
+        return max(prices, key=lambda price: price["attributes"]["created_at"])
 
     async def get_subscription(self, source_id: str) -> CanonicalSubscription | None:
         body = await self._retrieve_subscription(source_id)
@@ -1306,6 +1337,22 @@ def _customer_countries(included: list[dict[str, Any]]) -> dict[str, str]:
         for item in included
         if item["type"] == "customers" and item["attributes"].get("country")
     }
+
+
+def _settings_key(settings: CanonicalLicenseKeySettings) -> str:
+    return (
+        f"{settings.activation_limit or 'unlimited'}:"
+        f"{settings.expires_ttl or 'never'}:"
+        f"{settings.expires_timeframe or 'never'}"
+    )
+
+
+def _variant_name(variant: dict[str, Any], product_name: str) -> str:
+    # A product sold without variants has one, `pending`: the default.
+    name = variant["attributes"]["name"]
+    if variant["attributes"].get("status") == "pending" or name == product_name:
+        return product_name
+    return f"{product_name} - {name}"
 
 
 def license_key_benefit_product_id(benefit: CanonicalBenefit) -> str:

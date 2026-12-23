@@ -64,6 +64,10 @@ from polar_sdk.v2027_01.services.organizations import (
     OrganizationsSync,
 )
 from polar_sdk.v2027_01.services.payments import PaymentsAsync, PaymentsSync
+from polar_sdk.v2027_01.services.platform_webhooks import (
+    PlatformWebhooksAsync,
+    PlatformWebhooksSync,
+)
 from polar_sdk.v2027_01.services.products import ProductsAsync, ProductsSync
 from polar_sdk.v2027_01.services.refunds import RefundsAsync, RefundsSync
 from polar_sdk.v2027_01.services.subscriptions import (
@@ -71,7 +75,12 @@ from polar_sdk.v2027_01.services.subscriptions import (
     SubscriptionsSync,
 )
 from polar_sdk.v2027_01.services.webhooks import WebhooksAsync, WebhooksSync
-from polar_sdk.v2027_01.webhooks import WebhookPayload, validate_event
+from polar_sdk.v2027_01.webhooks import (
+    _KNOWN_EVENT_TYPES,
+    WebhookPayload,
+    _load_payload,
+)
+from polar_sdk.webhooks import validate_event
 
 Environment = typing.Literal["production", "sandbox"]
 SERVERS: typing.Final[dict[Environment, str]] = {
@@ -141,6 +150,7 @@ class Polar(PolarSyncBase):
         self.disputes = DisputesSync(self._client)
         self.refunds = RefundsSync(self._client)
         self.webhooks = WebhooksSync(self._client)
+        self.platform_webhooks = PlatformWebhooksSync(self._client)
         self.benefit_grants = BenefitGrantsSync(self._client)
         self.checkout_links = CheckoutLinksSync(self._client)
         self.customer_sessions = CustomerSessionsSync(self._client)
@@ -149,6 +159,12 @@ class Polar(PolarSyncBase):
         self.organization_domains = OrganizationDomainsSync(self._client)
         self.custom_fields = CustomFieldsSync(self._client)
         self.event_types = EventTypesSync(self._client)
+
+    def validate_webhook(
+        self, body: str | bytes, headers: dict[str, str], secret: str
+    ) -> WebhookPayload:
+        """Verify a raw Polar webhook request and load its typed payload."""
+        return validate_event(body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload)
 
 
 class Actor(ActorBase):
@@ -259,6 +275,7 @@ class PolarAsync(PolarAsyncBase):
         self.disputes = DisputesAsync(self._client)
         self.refunds = RefundsAsync(self._client)
         self.webhooks = WebhooksAsync(self._client)
+        self.platform_webhooks = PlatformWebhooksAsync(self._client)
         self.benefit_grants = BenefitGrantsAsync(self._client)
         self.checkout_links = CheckoutLinksAsync(self._client)
         self.customer_sessions = CustomerSessionsAsync(self._client)
@@ -365,15 +382,13 @@ class PolarAsync(PolarAsyncBase):
         Polar API. With a member, a grant to that member or to the customer counts."""
         return await self._benefit(**selectors)
 
-    async def validate_event(
+    async def validate_webhook(
         self, body: str | bytes, headers: dict[str, str], secret: str
     ) -> WebhookPayload:
-        """Verify a raw Polar webhook request and load its typed payload, like
-        `validate_event`. With Outpost, a `customer.state_changed` also updates the
-        customer's benefits before the next pull; while Redis is out of reach, the pull
-        catches up. Raises ValueError for a `customer.state_changed` from an API version
-        before 2027-01."""
-        event = validate_event(body, headers, secret)
+        """Verify a raw Polar webhook request and load its typed payload.
+        With Outpost, a `customer.state_changed` also updates the customer's benefits
+        before the next pull; while Redis is out of reach, the pull catches up."""
+        event = validate_event(body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload)
         await self._apply(event)
         return event
 

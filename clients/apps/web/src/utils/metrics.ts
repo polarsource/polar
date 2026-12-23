@@ -1,3 +1,5 @@
+import { downloadFile } from '@/components/Metrics/shareChartImage'
+import { type ParsedMetricsResponse } from '@/hooks/queries'
 import { getMetricsRangeDates, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import {
@@ -61,6 +63,21 @@ export const getFormattedMetricValue = (
     case 'currency_sub_cent':
       return formatCostAmount(value)
   }
+}
+
+export const exportMetric = (
+  data: ParsedMetricsResponse,
+  metric: keyof schemas['Metrics'],
+) => {
+  const rows = [
+    ['Timestamp', data.metrics[metric]?.display_name ?? metric],
+    ...data.periods.map((period) => [
+      period.timestamp.toISOString(),
+      String(period[metric] ?? ''),
+    ]),
+  ]
+  const csv = rows.map((row) => row.map((v) => `"${v}"`).join(',')).join('\n')
+  downloadFile(new File([csv], `polar-${metric}.csv`, { type: 'text/csv' }))
 }
 
 export const getTimestampFormatter = (

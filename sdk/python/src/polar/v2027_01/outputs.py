@@ -113,6 +113,13 @@ class AlreadyCanceledSubscription:
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalBenefitID:
+    error: typing.Literal["AmbiguousExternalBenefitID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
 class AmbiguousExternalCustomerID:
     error: typing.Literal["AmbiguousExternalCustomerID"]
 
@@ -129,6 +136,13 @@ class AmbiguousExternalMeterID:
 @dataclasses.dataclass(kw_only=True, slots=True)
 class AmbiguousExternalOrganizationID:
     error: typing.Literal["AmbiguousExternalOrganizationID"]
+
+    detail: str
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class AmbiguousExternalProductID:
+    error: typing.Literal["AmbiguousExternalProductID"]
 
     detail: str
 
@@ -5338,6 +5352,9 @@ class CustomerProduct:
     organization_id: str
     """The ID of the organization owning the product."""
 
+    external_id: str | None
+    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource."""
+
     prices: list[ProductPrice]
     """List of available prices for this product."""
 
@@ -5933,6 +5950,9 @@ class CustomerSubscriptionProduct:
 
     organization_id: str
     """The ID of the organization owning the product."""
+
+    external_id: str | None
+    """An ID from your own system to reference this resource. It must be unique within the organization for this type of resource."""
 
     prices: list[ProductPrice]
     """List of prices for this product."""
@@ -7596,6 +7616,13 @@ class ListResourcePayment:
 @dataclasses.dataclass(kw_only=True, slots=True)
 class ListResourcePaymentMethod:
     items: list[PaymentMethod]
+
+    pagination: Pagination
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class ListResourcePlatformWebhookEndpoint:
+    items: list[PlatformWebhookEndpoint]
 
     pagination: Pagination
 
@@ -9478,6 +9505,73 @@ class PendingSubscriptionUpdate:
 
     catalog_migration_id: str | None
     """ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class PlatformWebhookEndpoint:
+    created_at: str
+    """Creation timestamp of the object."""
+
+    modified_at: str | None
+    """Last modification timestamp of the object."""
+
+    id: str
+    """The ID of the object."""
+
+    platform_id: str
+    """The platform that owns the endpoint."""
+
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: str | None
+    """The name of the endpoint."""
+
+    api_version: str
+    """The API version used for event payloads."""
+
+    format: typing.Literal["raw"]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+    enabled: bool
+    """Whether the endpoint receives events."""
+
+
+@dataclasses.dataclass(kw_only=True, slots=True)
+class PlatformWebhookEndpointWithSecret:
+    created_at: str
+    """Creation timestamp of the object."""
+
+    modified_at: str | None
+    """Last modification timestamp of the object."""
+
+    id: str
+    """The ID of the object."""
+
+    platform_id: str
+    """The platform that owns the endpoint."""
+
+    url: str
+    """The URL where the webhook events will be sent."""
+
+    name: str | None
+    """The name of the endpoint."""
+
+    api_version: str
+    """The API version used for event payloads."""
+
+    format: typing.Literal["raw"]
+
+    events: list[WebhookEventType]
+    """The events that will trigger the webhook."""
+
+    enabled: bool
+    """Whether the endpoint receives events."""
+
+    secret: str
+    """The secret used to sign the webhook events."""
 
 
 @dataclasses.dataclass(kw_only=True, slots=True)

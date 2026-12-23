@@ -10,6 +10,7 @@ from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     CountAggregation,
+    LastAggregation,
     PropertyAggregation,
     UniqueAggregation,
 )
@@ -33,6 +34,7 @@ class TestGetActiveReducers:
             CountAggregation(),
             PropertyAggregation(func=AggregationFunction.sum, property="tokens"),
             UniqueAggregation(func=AggregationFunction.unique, property="tokens"),
+            LastAggregation(property="tokens"),
         ],
     )
     async def test_cache_hit(

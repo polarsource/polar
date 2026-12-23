@@ -1,6 +1,6 @@
 {
   "name": "@polar-sh/adapter-utils",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Core package for Polar adapters",
   "repository": {
     "type": "git",
@@ -38,7 +38,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@polar-sh/sdk": "1.6.0",
+    "@polar-sh/sdk": "1.9.0",
     "zod": "catalog:"
   },
   "devDependencies": {

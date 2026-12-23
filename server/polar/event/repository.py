@@ -1,7 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
-from itertools import batched
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -64,10 +63,6 @@ from .system import SystemEvent
 # (A.parent_id → B → A) ever sneaks into the data, instead of spinning until
 # statement_timeout kills the worker.
 _MAX_RESOLVE_DEPTH = 100
-
-# Postgres rejects statements with more than 1664 target list entries, so the
-# meters of an organization are matched in chunks well below that limit.
-_METER_MATCH_CHUNK_SIZE = 500
 
 _INSERT_STAGED_EVENTS = text(
     """
@@ -532,7 +527,10 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         )
 
     async def get_latest_meter_reset_timestamps_by_customer_meter(
-        self, customer_meters: Sequence[tuple[Customer, UUID]]
+        self,
+        customer_meters: Sequence[tuple[Customer, UUID]],
+        *,
+        cutoff: datetime | None = None,
     ) -> dict[tuple[UUID, str], datetime]:
         """The timestamp of each customer's latest reset of each meter, by customer
         id and meter id."""
@@ -568,6 +566,8 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             )
             .group_by(Event.customer_id, meter_id)
         )
+        if cutoff is not None:
+            statement = statement.where(Event.timestamp < cutoff)
         result = await self.session.execute(statement)
         return {
             (customer_id, reset_meter_id): timestamp
@@ -691,14 +691,8 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
         self, customer: Customer, meter_id: UUID, ingested_after: datetime
     ) -> bool:
         statement = select(
-            self.get_base_statement()
-            .where(
-                Event.customer_id == customer.id,
-                Event.source == EventSource.system,
-                Event.name == SystemEvent.meter_reset,
-                Event.user_metadata["meter_id"].as_string() == str(meter_id),
-                Event.ingested_at > ingested_after,
-            )
+            self.get_meter_resets_statement(customer, meter_id)
+            .where(Event.ingested_at > ingested_after)
             .exists()
         )
         result = await self.session.execute(statement)
@@ -744,103 +738,11 @@ class EventRepository(RepositoryBase[Event], RepositoryIDMixin[Event, UUID]):
             meter.aggregation.get_sql_clause(model),
         )
 
-    def get_meter_system_clause(self, meter: Meter) -> ColumnExpressionArgument[bool]:
-        return and_(
-            Event.source == EventSource.system,
-            Event.name.in_((SystemEvent.meter_credited, SystemEvent.meter_reset)),
-            Event.user_metadata["meter_id"].as_string() == str(meter.id),
-        )
-
     def get_meter_statement(self, meter: Meter) -> Select[Event]:
         return self.get_base_statement().where(
             Event.organization_id == meter.organization_id,
             self.get_meter_clause(meter),
         )
-
-    def get_staged_meter_statement(
-        self,
-        customer: Customer,
-        meter: Meter,
-        meter_reset_event: Event | None = None,
-        cutoff: datetime | None = None,
-    ) -> Select[StagedEvent]:
-        statement = select(StagedEvent).where(
-            StagedEvent.organization_id == meter.organization_id,
-            StagedEvent.source == EventSource.user,
-            self.get_meter_clause(meter, StagedEvent),
-        )
-        if customer.external_id is not None:
-            statement = statement.where(
-                or_(
-                    StagedEvent.customer_id == customer.id,
-                    StagedEvent.external_customer_id == customer.external_id,
-                )
-            )
-        else:
-            statement = statement.where(StagedEvent.customer_id == customer.id)
-
-        if meter_reset_event is not None:
-            statement = statement.where(
-                StagedEvent.ingested_at
-                >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
-            )
-
-        if cutoff is not None:
-            statement = statement.where(StagedEvent.timestamp < cutoff)
-
-        return statement
-
-    async def get_meters_matching_customers(
-        self,
-        event_ids: Sequence[UUID],
-        meters: Sequence[Meter],
-        customer_ids: Collection[UUID],
-        external_customer_ids: Collection[str],
-    ) -> dict[UUID, tuple[set[UUID], set[str]]]:
-        """Per meter, the customers and external customers of the events it matches."""
-        matches: dict[UUID, tuple[set[UUID], set[str]]] = {
-            meter.id: (set(), set()) for meter in meters
-        }
-        meters_by_organization: dict[UUID, list[Meter]] = {}
-        for meter in meters:
-            meters_by_organization.setdefault(meter.organization_id, []).append(meter)
-
-        for organization_id, organization_meters in meters_by_organization.items():
-            for chunk in batched(organization_meters, _METER_MATCH_CHUNK_SIZE):
-                clauses = [self.get_meter_clause(meter) for meter in chunk]
-                statement = (
-                    select(
-                        Event.customer_id,
-                        Event.external_customer_id,
-                        # Label each clause: identical constant clauses (`true()` or
-                        # `false()`) would otherwise be merged into a single column
-                        *(
-                            and_(clause).label(f"meter_{index}")
-                            for index, clause in enumerate(clauses)
-                        ),
-                    )
-                    .where(
-                        Event.id.in_(event_ids),
-                        Event.organization_id == organization_id,
-                        or_(
-                            Event.customer_id.in_(customer_ids),
-                            Event.external_customer_id.in_(external_customer_ids),
-                        ),
-                        or_(*clauses),
-                    )
-                    .distinct()
-                )
-                for row in await self.session.execute(statement):
-                    customer_id, external_customer_id = row[0], row[1]
-                    for index, meter in enumerate(chunk, start=2):
-                        if not row[index]:
-                            continue
-                        matched_customer_ids, matched_external_ids = matches[meter.id]
-                        if customer_id is not None:
-                            matched_customer_ids.add(customer_id)
-                        if external_customer_id is not None:
-                            matched_external_ids.add(external_customer_id)
-        return matches
 
     def get_by_pending_meter_entries_statement(
         self, subscription: UUID, meter: UUID

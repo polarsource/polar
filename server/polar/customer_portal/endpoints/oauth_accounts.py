@@ -132,9 +132,13 @@ async def callback(
     member: Member | None = None
     customer: Customer | None = None
 
-    if member_id_str:
+    if member_id_str is not None:
         member_repository = MemberRepository.from_session(session)
-        member = await member_repository.get_by_id(uuid.UUID(member_id_str))
+        member = await member_repository.get_by_id_and_customer_id(
+            uuid.UUID(member_id_str), customer_id
+        )
+        if member is None:
+            raise NotPermitted("Invalid member")
 
     if is_member(auth_subject):
         member = auth_subject.subject

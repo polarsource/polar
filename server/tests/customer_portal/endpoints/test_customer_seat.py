@@ -8,11 +8,17 @@ from sqlalchemy.orm import attributes
 
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.crypto import get_token_hash
-from polar.models import Customer, CustomerSeat, Organization, Subscription
+from polar.models import Customer, CustomerSeat, Organization, Product, Subscription
 from polar.postgres import AsyncSession
-from tests.fixtures.auth import CUSTOMER_AUTH_SUBJECT
+from tests.fixtures.auth import (
+    CUSTOMER_AUTH_SUBJECT,
+    MEMBER_AUTH_SUBJECT,
+    MEMBER_BILLING_MANAGER_AUTH_SUBJECT,
+    MEMBER_OWNER_AUTH_SUBJECT,
+)
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_customer_seat,
     create_order_with_seats,
     create_product,
     create_subscription_with_seats,
@@ -28,6 +34,65 @@ def email_sender_mock(mocker: MockerFixture) -> MagicMock:
 
 @pytest.mark.anyio
 class TestListSeats:
+    @pytest.fixture(params=["subscription", "order"])
+    async def seat_list_params(
+        self,
+        request: pytest.FixtureRequest,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+    ) -> dict[str, str]:
+        recurring = request.param == "subscription"
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month
+            if recurring
+            else None,
+            prices=[("seat", 1000, "usd")],
+        )
+        if recurring:
+            subscription = await create_subscription_with_seats(
+                save_fixture, product=product, customer=customer
+            )
+            await create_customer_seat(
+                save_fixture, subscription=subscription, email="invitee@example.com"
+            )
+            return {"subscription_id": str(subscription.id)}
+
+        order = await create_order_with_seats(
+            save_fixture, product=product, customer=customer
+        )
+        await create_customer_seat(
+            save_fixture, order=order, email="invitee@example.com"
+        )
+        return {"order_id": str(order.id)}
+
+    @pytest.mark.auth(MEMBER_AUTH_SUBJECT)
+    async def test_regular_member_forbidden(
+        self, client: AsyncClient, seat_list_params: dict[str, str]
+    ) -> None:
+        response = await client.get(
+            "/v1/customer-portal/seats", params=seat_list_params
+        )
+
+        assert response.status_code == 403
+
+    @pytest.mark.auth(
+        CUSTOMER_AUTH_SUBJECT,
+        MEMBER_OWNER_AUTH_SUBJECT,
+        MEMBER_BILLING_MANAGER_AUTH_SUBJECT,
+    )
+    async def test_billing_access(
+        self, client: AsyncClient, seat_list_params: dict[str, str]
+    ) -> None:
+        response = await client.get(
+            "/v1/customer-portal/seats", params=seat_list_params
+        )
+
+        assert response.status_code == 200
+        assert response.json()["seats"][0]["customer_email"] == "invitee@example.com"
+
     async def test_anonymous(
         self, client: AsyncClient, subscription: Subscription
     ) -> None:
@@ -107,6 +172,61 @@ class TestListSeats:
 
 @pytest.mark.anyio
 class TestAssignSeat:
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT, MEMBER_BILLING_MANAGER_AUTH_SUBJECT)
+    @pytest.mark.parametrize("identifier", ["customer_id", "external_customer_id"])
+    async def test_other_customer_not_found(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product_recurring_seat_based: Product,
+        customer: Customer,
+        customer_external_id: Customer,
+        identifier: str,
+        email_sender_mock: MagicMock,
+    ) -> None:
+        subscription = await create_subscription_with_seats(
+            save_fixture, product=product_recurring_seat_based, customer=customer
+        )
+        value = (
+            str(customer_external_id.id)
+            if identifier == "customer_id"
+            else customer_external_id.external_id
+        )
+
+        response = await client.post(
+            "/v1/customer-portal/seats",
+            json={"subscription_id": str(subscription.id), identifier: value},
+        )
+
+        assert response.status_code == 404
+        email_sender_mock.assert_not_called()
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    @pytest.mark.parametrize("identifier", ["customer_id", "external_customer_id"])
+    async def test_own_customer_identifier(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        product_recurring_seat_based: Product,
+        customer: Customer,
+        identifier: str,
+    ) -> None:
+        customer.external_id = "billing-customer"
+        subscription = await create_subscription_with_seats(
+            save_fixture, product=product_recurring_seat_based, customer=customer
+        )
+        value = (
+            str(customer.id) if identifier == "customer_id" else customer.external_id
+        )
+
+        response = await client.post(
+            "/v1/customer-portal/seats",
+            json={"subscription_id": str(subscription.id), identifier: value},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["customer_email"] == customer.email
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post(
             "/v1/customer-portal/seats",

@@ -26,7 +26,6 @@ from polar.config import Environment, settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.discount.service import discount as discount_service
-from polar.email.schemas import MerchantMigrationSwitchReadyEmail
 from polar.enums import PaymentProcessor, RecurringInterval
 from polar.file.s3 import S3_SERVICES
 from polar.kit import encryption
@@ -161,6 +160,7 @@ from polar.models.merchant_migration_record import (
 from polar.models.organization import STATUS_CAPABILITIES, OrganizationStatus
 from polar.models.product_price import ProductPriceFixed
 from polar.models.subscription import SubscriptionStatus
+from polar.models.user_organization import OrganizationRole
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncSession
 from polar.product.schemas import PRODUCT_NAME_MAX_LENGTH
@@ -170,6 +170,7 @@ from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import TaxIDFormat
 from polar.worker import SQLAlchemyMiddleware
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails, assert_default_sender_emails
 from tests.fixtures.random_objects import (
     create_benefit,
     create_benefit_grant,
@@ -5378,13 +5379,10 @@ class TestRunCardVerification:
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        user_organization: UserOrganization,
-        user_organization_second: UserOrganization,
+        member_by_role_settings_off: dict[OrganizationRole, User],
+        deliver_emails: DeliverEmails,
     ) -> None:
         mocker.patch("polar.merchant_migration.service.enqueue_job")
-        enqueue_email = mocker.patch(
-            "polar.merchant_migration.service.enqueue_email_template"
-        )
         migration = await build_connected_migration(save_fixture, organization)
         migration.pan_transfer_steps = pan_steps_until(
             migration.pan_transfer_method, STEP_VERIFY_CARDS
@@ -5393,16 +5391,22 @@ class TestRunCardVerification:
 
         await service.run_card_verification(session, migration.id)
 
-        enqueue_email.assert_called_once()
-        email = enqueue_email.call_args.args[0]
-        assert isinstance(email, MerchantMigrationSwitchReadyEmail)
-        assert email.props.organization_name == organization.name
-        assert email.props.source_platform == "Stripe"
-        assert email.props.migration_url.endswith(
-            f"/dashboard/{organization.slug}/settings/migrations/{migration.id}"
-        )
-        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
-            user_organization.user.email
+        assert_default_sender_emails(
+            await deliver_emails(),
+            [
+                member_by_role_settings_off[role]
+                for role in (OrganizationRole.owner, OrganizationRole.admin)
+            ],
+            template="merchant_migration_switch_ready",
+            subject=f"Ready to switch billing to Polar for {organization.name}",
+            props={
+                "organization_name": organization.name,
+                "source_platform": "Stripe",
+                "migration_url": (
+                    f"{settings.FRONTEND_BASE_URL}/dashboard/{organization.slug}"
+                    f"/settings/migrations/{migration.id}"
+                ),
+            },
         )
 
     @pytest.mark.auth

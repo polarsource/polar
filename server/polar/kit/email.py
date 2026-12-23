@@ -61,6 +61,16 @@ _TRANSPARENT_LOCAL_PART_CHARS = {
 }
 
 
+def email_domain_variants(domain: str) -> tuple[str, ...]:
+    """Return all domains that normalize to the given canonical domain."""
+    aliases = (alias for alias, target in _DOMAIN_ALIASES.items() if target == domain)
+    return (domain, *aliases)
+
+
+def transparent_local_part_chars(domain: str) -> str:
+    return _TRANSPARENT_LOCAL_PART_CHARS.get(domain, "")
+
+
 def normalize_email(email: str) -> str:
     """Reduce an email address to the mailbox it actually delivers to.
 
@@ -78,7 +88,7 @@ def normalize_email(email: str) -> str:
     local_part = parsed.local_part.split("+", 1)[0].lower()
     domain = _DOMAIN_ALIASES.get(parsed.domain, parsed.domain)
 
-    transparent = _TRANSPARENT_LOCAL_PART_CHARS.get(domain, "")
+    transparent = transparent_local_part_chars(domain)
     local_part = local_part.translate(str.maketrans("", "", transparent))
 
     return f"{local_part}@{domain}"
@@ -96,8 +106,10 @@ def mask_email(email: str) -> str:
 __all__ = [
     "EmailNotValidError",
     "EmailStrDNS",
+    "email_domain_variants",
     "mask_email",
     "normalize_email",
+    "transparent_local_part_chars",
     "unalias_email",
     "validate_email",
     "validate_email_syntax",

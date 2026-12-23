@@ -68,6 +68,7 @@ SEAL_DELAY = timedelta(minutes=11)
 # Until a seal splits the slot of a reset, its usage after the reset is read from
 # its events, for no longer than this.
 POST_RESET_EVENTS_READ_LIMIT = timedelta(minutes=15)
+SYNC_CATCHUP_LOOKBACK = timedelta(hours=1)
 
 CREDIT_AGGREGATION = PropertyAggregation(func=AggregationFunction.sum, property="units")
 
@@ -511,13 +512,40 @@ class ReducerService:
         if reducer is None:
             return
         repository = ReducerBucketRepository.from_session(session)
-        await buckets.lock_buckets(
-            repository, [(reducer, bucket_start, customer_id, external_customer_id)]
+        since = bucket_start - SYNC_CATCHUP_LOOKBACK
+        synced_ends = await repository.get_last_synced_ends(
+            reducer.organization_id,
+            [(reducer.id, (customer_id, external_customer_id))],
+            since=since,
         )
-        # Each window is synced twice: the second sync mostly finds nothing new.
-        if await buckets.sync_bucket_intervals(
-            repository, reducer, bucket_start, customer_id, external_customer_id
-        ):
+        last_synced = synced_ends.get((reducer.id, (customer_id, external_customer_id)))
+        earlier_starts: list[datetime] = []
+        if last_synced is None or last_synced < bucket_start:
+            catchup_since = since if last_synced is None else max(since, last_synced)
+            earlier_starts = await repository.get_bucket_starts_with_events(
+                reducer,
+                catchup_since,
+                bucket_start,
+                customer_id,
+                external_customer_id,
+                bucket_size=REDUCER_BUCKET_SIZE,
+            )
+        bucket_starts = [*earlier_starts, bucket_start]
+        await buckets.lock_buckets(
+            repository,
+            [
+                (reducer, start, customer_id, external_customer_id)
+                for start in bucket_starts
+            ],
+        )
+        changed = False
+        for start in bucket_starts:
+            # Each window is synced twice: the second sync mostly finds nothing new.
+            if await buckets.sync_bucket_intervals(
+                repository, reducer, start, customer_id, external_customer_id
+            ):
+                changed = True
+        if changed:
             buckets.enqueue_bucket_outpost_event(
                 reducer, customer_id, external_customer_id
             )

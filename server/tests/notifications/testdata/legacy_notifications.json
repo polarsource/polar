@@ -1,0 +1,87 @@
+{
+  "MaintainerNewPaidSubscriptionNotification": {
+    "subscriber_name": "John Doe",
+    "subscriber_email": "john.doe@example.com",
+    "tier_name": "My Paid Tier",
+    "tier_price_amount": 500,
+    "tier_price_recurring_interval": "month",
+    "tier_price_recurring_interval_count": 1,
+    "tier_organization_name": "Acme",
+    "tier_organization_slug": "acme",
+    "subscription_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "currency": "usd",
+    "formatted_price_amount": "$5.00",
+    "formatted_price_with_interval": "$5.00/month"
+  },
+  "MaintainerNewTrialNotification": {
+    "subscriber_name": "John Doe",
+    "subscriber_email": "john.doe@example.com",
+    "product_name": "Pro",
+    "organization_name": "Acme",
+    "organization_slug": "acme",
+    "subscription_id": "7e4b1c3a-0f5d-4d2e-9b8a-1c2d3e4f5a6b",
+    "trial_end": "2026-10-12T00:00:00Z"
+  },
+  "MaintainerSubscriptionCancellationNotification": {
+    "subscriber_name": "John Doe",
+    "subscriber_email": "john.doe@example.com",
+    "product_name": "Pro",
+    "organization_name": "Acme",
+    "organization_slug": "acme",
+    "subscription_id": "7e4b1c3a-0f5d-4d2e-9b8a-1c2d3e4f5a6b",
+    "cancellation_reason": "too_expensive",
+    "cancellation_comment": "We are cutting costs this quarter.",
+    "cancel_at_period_end": true,
+    "ends_at": "2026-10-12T00:00:00Z",
+    "formatted_cancellation_reason": "Too expensive",
+    "subscription_url": "http://127.0.0.1:3000/dashboard/acme/sales/subscriptions/7e4b1c3a-0f5d-4d2e-9b8a-1c2d3e4f5a6b"
+  },
+  "MaintainerNewProductSaleNotification": {
+    "product_name": "My Awesome Digital Product",
+    "product_price_amount": 500,
+    "customer_name": "Jane Doe",
+    "organization_name": "Acme",
+    "customer_email": "jane.doe@example.com",
+    "billing_address_country": "US",
+    "billing_address_city": "San Francisco",
+    "billing_address_line1": "123 Main St",
+    "product_image_url": null,
+    "order_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "order_date": "2024-11-05T20:41:00Z",
+    "organization_slug": "acme",
+    "billing_reason": "purchase",
+    "currency": "usd",
+    "formatted_price_amount": "$5.00",
+    "formatted_billing_reason": "One-time purchase",
+    "formatted_address_country": "United States",
+    "order_url": "http://127.0.0.1:3000/dashboard/acme/sales/a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+  },
+  "MaintainerSubscriptionRenewalNotification": {
+    "product_name": "Pro",
+    "product_price_amount": 500,
+    "customer_name": "Jane Doe",
+    "customer_email": "jane.doe@example.com",
+    "organization_slug": "acme",
+    "subscription_id": "7e4b1c3a-0f5d-4d2e-9b8a-1c2d3e4f5a6b",
+    "recurring_interval": "month",
+    "recurring_interval_count": 1,
+    "currency": "usd",
+    "formatted_price_amount": "$5.00",
+    "formatted_recurring_interval": "every month"
+  },
+  "MaintainerAccountCreditsGrantedNotification": {
+    "organization_name": "Acme",
+    "amount": 5000,
+    "currency": "usd",
+    "formatted_amount": "$50.00"
+  },
+  "MaintainerFileFlaggedMaliciousNotification": {
+    "file_name": "whitepaper.pdf",
+    "organization_name": "Acme",
+    "organization_slug": "acme",
+    "threat_names": [
+      "EICAR-Test-File (not a virus)"
+    ],
+    "benefits_url": "http://127.0.0.1:3000/dashboard/acme/products/benefits"
+  }
+}

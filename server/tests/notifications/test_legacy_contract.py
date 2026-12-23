@@ -1,0 +1,154 @@
+"""
+`GET /v1/notifications` as the installed mobile app reads it.
+
+The app parses `notifications[].{id, created_at, type, payload}` and
+`last_read_notification_id`. A change to this JSON breaks app versions that never
+update, so the expected payloads are frozen in `testdata/legacy_notifications.json`.
+"""
+
+import json
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from httpx2 import AsyncClient
+from pytest_mock import MockerFixture
+from sqlalchemy import select
+
+from polar.kit.utils import utc_now
+from polar.models import (
+    Notification,
+    NotificationEvent,
+    Organization,
+    User,
+    UserOrganization,
+)
+from polar.notifications.notification import NOTIFICATIONS, NotificationType
+from polar.notifications.service import PartialNotification
+from polar.notifications.service import notifications as notifications_service
+from polar.postgres import AsyncSession
+from tests.fixtures.database import SaveFixture
+from tests.notifications.payloads import PAYLOADS
+
+FROZEN_PAYLOADS: dict[str, dict[str, Any]] = json.loads(
+    (Path(__file__).parent / "testdata" / "legacy_notifications.json").read_text()
+)
+
+
+@pytest.fixture
+async def member(
+    save_fixture: SaveFixture, user_organization: UserOrganization
+) -> UserOrganization:
+    user_organization.notification_settings = {
+        "new_order": True,
+        "new_subscription": True,
+        "new_trial": True,
+        "chargeback_prevention": True,
+        "subscription_renewal": True,
+        "subscription_cancellation": True,
+    }
+    await save_fixture(user_organization)
+    return user_organization
+
+
+async def _write_with_old_path(
+    session: AsyncSession, organization: Organization, type: NotificationType
+) -> Notification:
+    await notifications_service.send_to_org_members(
+        session,
+        organization.id,
+        PartialNotification(type=type, payload=PAYLOADS[type]),
+    )
+    statement = select(Notification).where(
+        Notification.type == type, Notification.event_id.is_(None)
+    )
+    return (await session.scalars(statement)).one()
+
+
+async def _write_with_new_path(
+    session: AsyncSession, organization: Organization, type: NotificationType
+) -> Notification:
+    await notifications_service.notify(
+        session, organization, PAYLOADS[type], dedup_key="key-1"
+    )
+    event_id = (await session.scalars(select(NotificationEvent.id))).one()
+    await notifications_service.dispatch(session, event_id)
+    statement = select(Notification).where(Notification.event_id == event_id)
+    return (await session.scalars(statement)).one()
+
+
+@pytest.mark.anyio
+@pytest.mark.auth
+class TestGet:
+    @pytest.mark.parametrize("type", NotificationType)
+    async def test_serves_frozen_json_whichever_path_wrote_the_row(
+        self,
+        type: NotificationType,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        member: UserOrganization,
+    ) -> None:
+        old = await _write_with_old_path(session, organization, type)
+        new = await _write_with_new_path(session, organization, type)
+
+        response = await client.get("/v1/notifications")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "notifications": [
+                {
+                    "id": str(row.id),
+                    "created_at": row.created_at.isoformat().replace("+00:00", "Z"),
+                    "type": type.value,
+                    "payload": FROZEN_PAYLOADS[type],
+                }
+                for row in (new, old)
+            ],
+            "last_read_notification_id": None,
+        }
+
+    async def test_serves_the_100_newest_first(
+        self, client: AsyncClient, session: AsyncSession, user: User
+    ) -> None:
+        type = NotificationType.maintainer_account_credits_granted
+        rows = [
+            Notification(
+                user_id=user.id,
+                type=type,
+                payload=FROZEN_PAYLOADS[type],
+                created_at=utc_now() - timedelta(minutes=age),
+            )
+            for age in range(101)
+        ]
+        session.add_all(rows)
+        await session.flush()
+
+        response = await client.get("/v1/notifications")
+
+        assert [n["id"] for n in response.json()["notifications"]] == [
+            str(row.id) for row in rows[:100]
+        ]
+
+    async def test_hides_types_the_installed_app_cannot_parse(
+        self,
+        mocker: MockerFixture,
+        client: AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        member: UserOrganization,
+    ) -> None:
+        hidden = NotificationType.maintainer_file_flagged_malicious
+        mocker.patch.dict(
+            NOTIFICATIONS, {hidden: replace(NOTIFICATIONS[hidden], legacy=False)}
+        )
+        await _write_with_old_path(session, organization, hidden)
+        served = await _write_with_old_path(
+            session, organization, NotificationType.maintainer_account_credits_granted
+        )
+
+        response = await client.get("/v1/notifications")
+
+        assert [n["id"] for n in response.json()["notifications"]] == [str(served.id)]

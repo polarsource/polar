@@ -4,7 +4,6 @@ from unittest.mock import MagicMock
 import pytest
 from pytest_mock import MockerFixture
 
-from polar.email.schemas import OAuth2LeakedTokenEmail
 from polar.enums import TokenType
 from polar.models import (
     Agent,
@@ -15,14 +14,16 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.user_organization import OrganizationRole
 from polar.oauth2.service.oauth2_token import oauth2_token as oauth2_token_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails, assert_default_sender_emails
 
 from ..conftest import create_oauth2_token
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def enqueue_email_mock(mocker: MockerFixture) -> MagicMock:
     return mocker.patch(
         "polar.oauth2.service.oauth2_token.enqueue_email_template", autospec=True
@@ -69,7 +70,7 @@ class TestRevokeLeaked:
         session: AsyncSession,
         oauth2_client: OAuth2Client,
         user: User,
-        enqueue_email_mock: MagicMock,
+        deliver_emails: DeliverEmails,
     ) -> None:
         oauth2_token = await create_oauth2_token(
             save_fixture,
@@ -88,8 +89,17 @@ class TestRevokeLeaked:
         assert oauth2_token.access_token_revoked_at
         assert oauth2_token.refresh_token_revoked_at
 
-        enqueue_email_mock.assert_called_once()
-        assert isinstance(enqueue_email_mock.call_args[0][0], OAuth2LeakedTokenEmail)
+        assert_default_sender_emails(
+            await deliver_emails(),
+            [user],
+            template="oauth2_leaked_token",
+            subject="Security Notice - Your Polar Access Token has been leaked",
+            props={
+                "client_name": "Test Client",
+                "notifier": "github",
+                "url": "https://github.com",
+            },
+        )
 
     @pytest.mark.parametrize(
         ("token", "token_type"),
@@ -106,8 +116,8 @@ class TestRevokeLeaked:
         session: AsyncSession,
         oauth2_client: OAuth2Client,
         organization: Organization,
-        user_organization: UserOrganization,
-        enqueue_email_mock: MagicMock,
+        member_by_role_settings_off: dict[OrganizationRole, User],
+        deliver_emails: DeliverEmails,
     ) -> None:
         oauth2_token = await create_oauth2_token(
             save_fixture,
@@ -126,8 +136,64 @@ class TestRevokeLeaked:
         assert oauth2_token.access_token_revoked_at
         assert oauth2_token.refresh_token_revoked_at
 
-        enqueue_email_mock.assert_called_once()
-        assert isinstance(enqueue_email_mock.call_args[0][0], OAuth2LeakedTokenEmail)
+        assert_default_sender_emails(
+            await deliver_emails(),
+            member_by_role_settings_off.values(),
+            template="oauth2_leaked_token",
+            subject="Security Notice - Your Polar Access Token has been leaked",
+            props={
+                "client_name": "Test Client",
+                "notifier": "github",
+                "url": "https://github.com",
+            },
+        )
+
+    async def test_access_then_refresh_token_of_the_same_grant_notify_twice(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        oauth2_client: OAuth2Client,
+        organization: Organization,
+        user_organization: UserOrganization,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        parent = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_o_parent",
+            refresh_token="polar_rt_o_parent",
+            scopes=["openid"],
+            organization=organization,
+            refresh_token_revoked_at=1,
+        )
+        successor = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_o_successor",
+            refresh_token="polar_rt_o_successor",
+            scopes=["openid"],
+            organization=organization,
+        )
+        parent.refresh_token_family_id = successor.refresh_token_family_id = parent.id
+        await save_fixture(parent)
+        await save_fixture(successor)
+
+        sent = []
+        for token, token_type in (
+            ("polar_at_o_successor", TokenType.access_token),
+            ("polar_at_o_successor", TokenType.access_token),
+            ("polar_rt_o_successor", TokenType.refresh_token),
+            ("polar_rt_o_successor", TokenType.refresh_token),
+        ):
+            await oauth2_token_service.revoke_leaked(
+                session, token, token_type, notifier="github"
+            )
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1, 0]
+        revoked = await session.get(OAuth2Token, parent.id, populate_existing=True)
+        assert revoked is not None
+        assert revoked.access_token_revoked_at
 
     async def test_true_positive_agent(
         self,

@@ -5,6 +5,12 @@ from pydantic import BaseModel
 from sqlalchemy import Column, inspect
 
 from polar.kit.db.models import RecordModel
+from polar.models import (
+    Product,
+    ProductBenefit,
+    ProductCustomField,
+    ProductMedia,
+)
 
 # Identity, catalog membership and derived columns belong to the version itself.
 _NOT_COPIED = frozenset(
@@ -13,6 +19,7 @@ _NOT_COPIED = frozenset(
         "created_at",
         "modified_at",
         "deleted_at",
+        "product_id",
         "catalog_id",
         "external_id",
         "is_current",
@@ -45,3 +52,32 @@ def omitted_columns(
         for column, value in _copied_columns(live).items()
         if column not in sent and column not in exclude
     }
+
+
+def copy_product(product: Product) -> Product:
+    """A new version of `product`."""
+    prices = [type(price)(**_copied_columns(price)) for price in product.prices]
+    return Product(
+        **_copied_columns(product),
+        external_id=product.external_id,
+        is_current=False,
+        organization=product.organization,
+        prices=prices,
+        all_prices=prices,
+        product_benefits=[
+            ProductBenefit(benefit=product_benefit.benefit, order=product_benefit.order)
+            for product_benefit in product.product_benefits
+        ],
+        product_medias=[
+            ProductMedia(file=media.file, order=media.order)
+            for media in product.product_medias
+        ],
+        attached_custom_fields=[
+            ProductCustomField(
+                custom_field=attached.custom_field,
+                order=attached.order,
+                required=attached.required,
+            )
+            for attached in product.attached_custom_fields
+        ],
+    )

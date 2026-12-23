@@ -198,9 +198,9 @@ describe("a validated webhook event", () => {
       outpost: outpost({ redis: "redis://localhost" }),
     });
     try {
-      const event = await polar.validateEvent(body, signedHeaders(), "secret");
+      const event = await polar.validateWebhook(body, signedHeaders(), "secret");
       expect(apply).toHaveBeenCalledWith(event);
-      await expect(polar.validateEvent(body, signedHeaders(), "secret")).resolves.toEqual(event);
+      await expect(polar.validateWebhook(body, signedHeaders(), "secret")).resolves.toEqual(event);
     } finally {
       await polar.close();
     }
@@ -210,7 +210,7 @@ describe("a validated webhook event", () => {
     const apply = vi.spyOn(Outpost.prototype, "apply");
     const polar = createJanuaryClient({ accessToken: "token", eventQueue: null });
     try {
-      const event = await polar.validateEvent(body, signedHeaders(), "secret");
+      const event = await polar.validateWebhook(body, signedHeaders(), "secret");
       expect(event.type).toBe("customer.state_changed");
       expect(apply).not.toHaveBeenCalled();
     } finally {
@@ -227,7 +227,7 @@ describe("a validated webhook event", () => {
       outpost: outpost({ redis: "redis://localhost" }),
     });
     try {
-      const event = await polar.validateEvent(other, signedHeaders(other), "secret");
+      const event = await polar.validateWebhook(other, signedHeaders(other), "secret");
       expect(event.type).toBe("customer.updated");
       expect(start).not.toHaveBeenCalled();
     } finally {

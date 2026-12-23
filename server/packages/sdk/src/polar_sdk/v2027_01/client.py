@@ -160,7 +160,7 @@ class Polar(PolarSyncBase):
         self.custom_fields = CustomFieldsSync(self._client)
         self.event_types = EventTypesSync(self._client)
 
-    def validate_event(
+    def validate_webhook(
         self, body: str | bytes, headers: dict[str, str], secret: str
     ) -> WebhookPayload:
         """Verify a raw Polar webhook request and load its typed payload."""
@@ -382,7 +382,7 @@ class PolarAsync(PolarAsyncBase):
         Polar API. With a member, a grant to that member or to the customer counts."""
         return await self._benefit(**selectors)
 
-    async def validate_event(
+    async def validate_webhook(
         self, body: str | bytes, headers: dict[str, str], secret: str
     ) -> WebhookPayload:
         """Verify a raw Polar webhook request and load its typed payload.

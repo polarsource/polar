@@ -173,7 +173,7 @@ export function createPolar<Config extends HasCatalogReferences | undefined = un
      *
      * @throws TypeError if a `customer.state_changed` comes from an API version before 2027-01.
      */
-    validateEvent: async (
+    validateWebhook: async (
       body: string | Uint8Array,
       headers: Record<string, string>,
       secret: string,

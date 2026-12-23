@@ -54,7 +54,7 @@ class Polar(PolarSyncBase):
 {% endfor %}
 {% if state_webhooks %}
 
-    def validate_event(
+    def validate_webhook(
         self, body: str | bytes, headers: dict[str, str], secret: str
     ) -> WebhookPayload:
         """Verify a raw Polar webhook request and load its typed payload."""
@@ -205,7 +205,7 @@ class PolarAsync(PolarAsyncBase):
 {% endif %}
 {% if state_webhooks %}
 
-    async def validate_event(
+    async def validate_webhook(
         self, body: str | bytes, headers: dict[str, str], secret: str
     ) -> WebhookPayload:
         """Verify a raw Polar webhook request and load its typed payload.

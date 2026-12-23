@@ -1752,7 +1752,7 @@ const knownEventTypes = new Set<string>([
 /**
  * Verify a raw Polar webhook request and return its typed payload.
  *
- * @deprecated Call `validateEvent()` on your client from `createPolar()` instead.
+ * @deprecated Call `validateWebhook()` on your client from `createPolar()` instead.
  */
 export const validateEvent = (
   body: string | Uint8Array,

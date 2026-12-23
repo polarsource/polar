@@ -819,7 +819,7 @@ def signed_state_webhook() -> tuple[str, dict[str, str]]:
 
 
 @pytest.mark.anyio
-async def test_validate_event_applies_it_through_outpost_and_drops_it_while_redis_is_down(
+async def test_validate_webhook_applies_it_through_outpost_and_drops_it_while_redis_is_down(
     monkeypatch: pytest.MonkeyPatch,
     signed_state_webhook: tuple[str, dict[str, str]],
 ) -> None:
@@ -833,13 +833,13 @@ async def test_validate_event_applies_it_through_outpost_and_drops_it_while_redi
     async with JanuaryClient(
         "token", event_queue=None, outpost={"redis": "redis://localhost"}
     ) as polar:
-        event = await polar.validate_event(body, headers, "secret")
+        event = await polar.validate_webhook(body, headers, "secret")
         outpost._apply.assert_awaited_once_with(event)
-        assert await polar.validate_event(body, headers, "secret") == event
+        assert await polar.validate_webhook(body, headers, "secret") == event
 
 
 @pytest.mark.anyio
-async def test_validate_event_without_outpost(
+async def test_validate_webhook_without_outpost(
     monkeypatch: pytest.MonkeyPatch,
     signed_state_webhook: tuple[str, dict[str, str]],
 ) -> None:
@@ -849,12 +849,12 @@ async def test_validate_event_without_outpost(
     create = MagicMock()
     monkeypatch.setattr(Outpost, "create", create)
     async with JanuaryClient("token", event_queue=None) as polar:
-        event = await polar.validate_event(body, headers, "secret")
+        event = await polar.validate_webhook(body, headers, "secret")
     assert event.type == "customer.state_changed"
     create.assert_not_called()
 
 
-def test_validate_event_on_the_synchronous_client(
+def test_validate_webhook_on_the_synchronous_client(
     signed_state_webhook: tuple[str, dict[str, str]],
 ) -> None:
     from polar.v2027_01 import Polar as JanuaryClient
@@ -862,7 +862,7 @@ def test_validate_event_on_the_synchronous_client(
     body, headers = signed_state_webhook
     with JanuaryClient("token") as polar, warnings.catch_warnings():
         warnings.simplefilter("error")
-        event = polar.validate_event(body, headers, "secret")
+        event = polar.validate_webhook(body, headers, "secret")
     assert event.type == "customer.state_changed"
 
 

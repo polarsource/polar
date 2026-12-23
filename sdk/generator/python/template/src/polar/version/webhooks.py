@@ -67,7 +67,7 @@ _KNOWN_EVENT_TYPES = frozenset({
 
 {% if state_webhooks %}
 @typing_extensions.deprecated(
-    "Call `validate_event()` on your `Polar` or `PolarAsync` client instead."
+    "Call `validate_webhook()` on your `Polar` or `PolarAsync` client instead."
 )
 {% endif %}
 def validate_event(

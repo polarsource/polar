@@ -719,7 +719,7 @@ export class Outpost {
   }
 
   /**
-   * Applies a webhook event Polar sent, already checked with `validateEvent`. A
+   * Applies a webhook event Polar sent, already checked with `validateWebhook`. A
    * `customer.state_changed` replaces the grants and credits of a customer Outpost holds, so
    * `benefit()` and `meter()` answer them before the next pull. Any other event is ignored.
    *

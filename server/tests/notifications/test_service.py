@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 from pytest_mock import MockerFixture
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -741,6 +741,16 @@ class TestNewMember:
         assert member.notification_preferences == preferences_from_legacy(
             member.notification_settings
         )
+
+    async def test_legacy_settings_column_is_left_empty(
+        self, session: AsyncSession, organization: Organization, user: User
+    ) -> None:
+        await organization_service.add_user(session, organization, user)
+
+        settings = await session.execute(
+            text("SELECT notification_settings FROM user_organizations")
+        )
+        assert settings.scalars().all() == [None]
 
     @pytest.mark.parametrize("type", NEWER_TYPES)
     async def test_newer_type_sends_no_push(

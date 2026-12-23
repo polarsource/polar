@@ -1,6 +1,6 @@
 import pytest
 from httpx2 import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 
 from polar.auth.models import AuthSubject
 from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
@@ -830,6 +830,66 @@ class TestNotificationSettingsAndPreferencesStayInStep:
             "types": {**chosen, NotificationType.maintainer_new_product_sale: []},
             "exclude_free_products": False,
         }
+
+    async def test_settings_are_a_view_of_the_preferences(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        user_organization.notification_preferences = {
+            "types": {
+                NotificationType.maintainer_new_product_sale: ["inbox"],
+                NotificationType.maintainer_new_trial: [],
+                NotificationType.maintainer_subscription_renewal: ["email", "inbox"],
+            },
+            "exclude_free_products": True,
+        }
+        await save_fixture(user_organization)
+        url = f"/v1/users/me/organizations/{organization.id}/notification-settings"
+        app_headers = {"Polar-Version": "2027-01"}
+
+        response = await client.get(url, headers=app_headers)
+
+        assert response.status_code == 200
+        settings = response.json()["notification_settings"]
+        assert settings == {
+            "new_order": True,
+            "new_subscription": True,
+            "new_trial": False,
+            "chargeback_prevention": True,
+            "subscription_renewal": True,
+            "subscription_cancellation": False,
+            "exclude_free_products": True,
+        }
+
+        updated = {**settings, "new_trial": True, "subscription_renewal": False}
+        response = await client.patch(
+            url, json={"notification_settings": updated}, headers=app_headers
+        )
+
+        assert response.status_code == 200
+        assert response.json()["notification_settings"] == updated
+        assert (
+            await session.execute(
+                text(
+                    "SELECT notification_preferences, notification_settings "
+                    "FROM user_organizations"
+                )
+            )
+        ).one() == (
+            {
+                "types": {
+                    NotificationType.maintainer_new_product_sale: ["inbox"],
+                    NotificationType.maintainer_new_trial: ["email", "inbox", "push"],
+                    NotificationType.maintainer_subscription_renewal: [],
+                },
+                "exclude_free_products": True,
+            },
+            None,
+        )
 
     async def test_preferences_update_writes_the_settings(
         self,

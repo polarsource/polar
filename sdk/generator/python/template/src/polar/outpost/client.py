@@ -833,7 +833,7 @@ class Outpost:
 
     @_raise_redis_unavailable
     async def _apply(self, event: typing.Any) -> None:
-        """Applies a webhook event Polar sent, already checked with `validate_event`. A
+        """Applies a webhook event Polar sent, already checked with `validate_webhook`. A
         `customer.state_changed` replaces the grants and credits of a customer Outpost
         holds, so `benefit()` and `meter()` answer them before the next pull. Any other
         event is ignored."""

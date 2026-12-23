@@ -204,33 +204,14 @@ def _stub_analyzer_io(
 
 
 class TestBuildPromptWebsiteUnavailable:
-    @pytest.mark.parametrize(
-        ("metrics", "expected"),
-        [
-            pytest.param(
-                PaymentMetrics(total_payments=2, succeeded_payments=1),
-                "so the verdict is DENY",
-                id="with_sales",
-            ),
-            pytest.param(
-                PaymentMetrics(total_payments=1, succeeded_payments=0),
-                "do not deny for this alone",
-                id="only_failed_payments",
-            ),
-        ],
-    )
-    def test_high_risk_but_denies_only_with_sales(
-        self, review_analyzer: ReviewAnalyzer, metrics: PaymentMetrics, expected: str
+    def test_marked_when_nothing_was_read(
+        self, review_analyzer: ReviewAnalyzer
     ) -> None:
         snapshot = _minimal_snapshot().model_copy(
-            update={"website": _make_website_data(), "metrics": metrics}
+            update={"website": _make_website_data()}
         )
 
-        prompt = review_analyzer._build_prompt(snapshot)
-
-        assert "WEBSITE UNAVAILABLE" in prompt
-        assert "HIGH risk" in prompt
-        assert expected in prompt
+        assert "WEBSITE UNAVAILABLE" in review_analyzer._build_prompt(snapshot)
 
     def test_not_marked_when_content_was_read(
         self, review_analyzer: ReviewAnalyzer

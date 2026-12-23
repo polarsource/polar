@@ -2,11 +2,12 @@ from collections.abc import Collection, Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
+from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.kit.pagination import count_subquery
 from polar.kit.repository import RepositoryBase, RepositoryIDMixin
@@ -143,15 +144,25 @@ class NotificationRepository(RepositoryBase[Notification]):
         organization_id: Collection[UUID] | None = None,
         category: Collection[NotificationCategory] | None = None,
     ) -> list[ColumnElement[bool]]:
-        types = [
-            type
-            for type, definition in NOTIFICATIONS.items()
-            if category is None or definition.category in category
-        ]
+        types_by_audience: dict[
+            OrganizationPermission | None, list[NotificationType]
+        ] = {}
+        for type, definition in NOTIFICATIONS.items():
+            if category is None or definition.category in category:
+                types_by_audience.setdefault(definition.audience, []).append(type)
         clauses = [
             Notification.user_id == auth_subject.subject.id,
-            Notification.type.in_(types),
-            Notification.organization_id.in_(select_accessible_org_ids(auth_subject)),
+            or_(
+                *(
+                    and_(
+                        Notification.type.in_(types),
+                        Notification.organization_id.in_(
+                            select_accessible_org_ids(auth_subject, permission=audience)
+                        ),
+                    )
+                    for audience, types in types_by_audience.items()
+                )
+            ),
         ]
         if organization_id is not None:
             clauses.append(Notification.organization_id.in_(organization_id))

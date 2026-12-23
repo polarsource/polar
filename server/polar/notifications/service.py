@@ -16,7 +16,10 @@ from polar.logging import Logger
 from polar.models import Organization, UserOrganization
 from polar.models.notification import Notification
 from polar.models.user_notification import UserNotification
-from polar.models.user_organization import OrganizationNotificationSettings
+from polar.models.user_organization import (
+    NotificationPreferences,
+    OrganizationNotificationSettings,
+)
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.user_organization.service import (
     user_organization as user_organization_service,
@@ -70,6 +73,15 @@ def _legacy_channels(
     return ALL_CHANNELS if enabled else frozenset()
 
 
+def _chosen_channels(
+    preferences: NotificationPreferences, definition: NotificationDefinition
+) -> frozenset[NotificationChannel]:
+    chosen = preferences["types"].get(definition.type)
+    if chosen is None:
+        return definition.default_channels
+    return frozenset(NotificationChannel(channel) for channel in chosen)
+
+
 def effective_channels(
     member: UserOrganization,
     definition: NotificationDefinition,
@@ -77,12 +89,18 @@ def effective_channels(
     is_free_product: bool,
 ) -> frozenset[NotificationChannel]:
     """Channels `member` gets `definition` on. Empty: the member gets nothing."""
-    settings = member.notification_settings
-    if is_free_product and settings.get("exclude_free_products", False):
-        return frozenset()
+    preferences = member.notification_preferences
+    if preferences is None:
+        settings = member.notification_settings
+        if is_free_product and settings.get("exclude_free_products", False):
+            return frozenset()
+        chosen = _legacy_channels(settings, definition.type)
+        channels = definition.default_channels if chosen is None else chosen
+    else:
+        if is_free_product and preferences["exclude_free_products"]:
+            return frozenset()
+        channels = _chosen_channels(preferences, definition)
 
-    chosen = _legacy_channels(settings, definition.type)
-    channels = definition.default_channels if chosen is None else chosen
     channels |= definition.required_channels
     return channels | {NotificationChannel.inbox} if channels else channels
 

@@ -1,6 +1,7 @@
 from dataclasses import replace
 from typing import cast
 from unittest.mock import call
+from uuid import uuid4
 
 import pytest
 from pytest_mock import MockerFixture
@@ -31,7 +32,7 @@ from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
-from tests.notifications.payloads import PAYLOADS
+from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
 
 
 def _new_order_notif() -> PartialNotification:
@@ -529,3 +530,16 @@ class TestEffectiveChannels:
         )
 
         assert channels == expected
+
+
+@pytest.mark.parametrize("type", NotificationType)
+def test_parse_payload_reads_every_type(type: NotificationType) -> None:
+    payload = ALL_PAYLOADS[type]
+    notification = Notification(
+        id=uuid4(),
+        created_at=utc_now(),
+        type=type,
+        payload=payload.model_dump(mode="json"),
+    )
+
+    assert notifications_service.parse_payload(notification) == payload

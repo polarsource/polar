@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
 
 import httpx2
@@ -7,10 +8,18 @@ import pytest
 import stripe as stripe_lib
 from dramatiq import Message
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.config import settings
 from polar.kit.db.postgres import AsyncSession
-from polar.models import Organization, User
+from polar.kit.utils import utc_now
+from polar.models import (
+    Notification,
+    NotificationEvent,
+    Organization,
+    User,
+    UserOrganization,
+)
 from polar.models.organization import OrganizationStatus
 from polar.models.user_organization import OrganizationRole
 from polar.organization.tasks import (
@@ -150,6 +159,34 @@ class TestOrganizationOffboarded:
                 ),
             },
         )
+
+    async def test_offboarded_again_notifies_again(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        organization.status = OrganizationStatus.OFFBOARDED
+        first, second = utc_now() - timedelta(days=90), utc_now()
+
+        sent = []
+        for offboarded_at in (first, first, second):
+            organization.status_updated_at = offboarded_at
+            await save_fixture(organization)
+            await organization_offboarded(organization.id)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("organization_offboarded", f"{organization.id}:{instant.isoformat()}")
+            for instant in (first, second)
+        }
+        assert {event.organization_id for event in events} == {organization.id}
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert inbox == [user_organization.user_id] * 2
 
 
 @pytest.mark.anyio

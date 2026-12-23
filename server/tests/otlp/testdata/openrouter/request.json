@@ -40,7 +40,7 @@
                 {
                   "key": "user.id",
                   "value": {
-                    "stringValue": "cust_ext_123"
+                    "stringValue": "user_456"
                   }
                 },
                 {
@@ -170,6 +170,12 @@
                   }
                 },
                 {
+                  "key": "trace.metadata.polar_external_customer_id",
+                  "value": {
+                    "stringValue": "cust_ext_123"
+                  }
+                },
+                {
                   "key": "trace.metadata.polar_event_name",
                   "value": {
                     "stringValue": "chat_completion"
@@ -196,7 +202,7 @@
                 {
                   "key": "trace.metadata.openrouter.user_id",
                   "value": {
-                    "stringValue": "cust_ext_123"
+                    "stringValue": "user_456"
                   }
                 },
                 {

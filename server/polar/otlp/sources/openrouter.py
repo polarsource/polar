@@ -35,7 +35,6 @@ def map_span(span: Span) -> GatewayRequest | None:
             "gateway": Gateway.openrouter,
             "id": generation_id,
             "timestamp": span.ended_at,
-            "external_customer_id": attributes.get("user.id"),
             "cost": _upstream_cost(attributes)
             if _is_byok(attributes)
             else attributes.get("gen_ai.usage.total_cost"),

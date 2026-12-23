@@ -14,6 +14,7 @@ from polar.kit.utils import utc_now
 from polar.models import (
     Notification,
     Order,
+    OrderItem,
     Organization,
     Product,
     User,
@@ -44,10 +45,12 @@ from polar.order.tasks import (
 from polar.subscription.repository import SubscriptionRepository
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    PriceFixtureType,
     create_customer,
     create_order,
     create_payment,
     create_payment_method,
+    create_product,
     create_subscription,
     create_user,
 )
@@ -1112,23 +1115,31 @@ async def _add_member(
 @pytest.mark.anyio
 class TestOrderAdminNotification:
     @pytest.mark.parametrize(
-        ("subtotal_amount", "discount_amount", "exclude_free_products", "expected"),
+        ("price", "discount_amount", "exclude_free_products", "expected"),
         [
-            pytest.param(0, 0, True, 0, id="free, excluded"),
-            pytest.param(1000, 1000, True, 0, id="fully discounted, excluded"),
-            pytest.param(0, 0, False, 1, id="free, not excluded"),
-            pytest.param(1000, 0, True, 1, id="paid, excluded"),
+            pytest.param((None, "usd"), 0, True, 0, id="free, excluded"),
+            pytest.param((None, "usd"), 0, False, 1, id="free, not excluded"),
+            pytest.param((1000, "usd"), 0, True, 1, id="paid, excluded"),
+            pytest.param(
+                (1000, "usd"), 1000, True, 1, id="paid fully discounted, excluded"
+            ),
+            pytest.param(
+                (0, None, None, "usd"),
+                0,
+                True,
+                1,
+                id="pay what you want at $0, excluded",
+            ),
         ],
     )
     async def test_exclude_free_products(
         self,
-        subtotal_amount: int,
+        price: PriceFixtureType,
         discount_amount: int,
         exclude_free_products: bool,
         expected: int,
         session: AsyncSession,
         save_fixture: SaveFixture,
-        product_one_time: Product,
         organization: Organization,
     ) -> None:
         member = await create_user(save_fixture)
@@ -1145,14 +1156,23 @@ class TestOrderAdminNotification:
             ),
         )
         customer = await create_customer(save_fixture, organization=organization)
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            prices=[price, (1000, "eur")],
+        )
+        item = OrderItem.from_price(product.prices[0], tax_amount=0, amount=0)
         order = await create_order(
             save_fixture,
-            product=product_one_time,
+            product=product,
             customer=customer,
-            subtotal_amount=subtotal_amount,
+            subtotal_amount=item.amount,
             discount_amount=discount_amount,
+            order_items=[item],
         )
 
+        session.expunge_all()
         await order_admin_notification(order.id)
 
         result = await session.execute(

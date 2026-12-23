@@ -201,11 +201,13 @@ class CatalogProductRepository(
             delete(CatalogProduct).where(CatalogProduct.catalog_id == catalog_id)
         )
 
-    async def get_all_by_catalog(self, catalog_id: UUID) -> Sequence[CatalogProduct]:
+    async def get_all_by_catalog(
+        self, catalog_id: UUID, *, options: Options = ()
+    ) -> Sequence[CatalogProduct]:
         statement = (
             self.get_base_statement()
             .where(CatalogProduct.catalog_id == catalog_id)
-            .options(joinedload(CatalogProduct.product))
+            .options(joinedload(CatalogProduct.product), *options)
         )
         return await self.get_all(statement)
 

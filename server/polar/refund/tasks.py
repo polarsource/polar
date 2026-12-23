@@ -3,22 +3,15 @@ from typing import Annotated
 
 from sqlalchemy.orm import joinedload
 
-from polar.email.schemas import (
-    ChargebackPreventionRefundEmail,
-    ChargebackPreventionRefundProps,
-)
-from polar.email.sender import enqueue_email_template
 from polar.models import Order, Refund
-from polar.models.user_organization import OrganizationRole
-from polar.observability.task_logging import LoggableField
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
+from polar.notifications.notification import (
+    ChargebackPreventionRefundNotificationPayload,
 )
+from polar.notifications.service import notifications as notifications_service
+from polar.observability.task_logging import LoggableField
 from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 from .repository import RefundRepository
-
-_NOTICE_RECIPIENT_ROLES = (OrganizationRole.owner, OrganizationRole.admin)
 
 
 @actor(
@@ -32,7 +25,11 @@ async def send_chargeback_prevention_notice(
     repository = RefundRepository.from_session(session)
     refund = await repository.get_by_id(
         refund_id,
-        options=(joinedload(Refund.order).joinedload(Order.customer),),
+        options=(
+            joinedload(Refund.order).options(
+                joinedload(Order.customer), joinedload(Order.organization)
+            ),
+        ),
     )
     if refund is None:
         return
@@ -41,32 +38,16 @@ async def send_chargeback_prevention_notice(
     if order is None:
         return
 
-    order_number = order.invoice_number or str(order.id)
-    customer_name = order.customer.display_name
-    subject = f"Chargeback prevented for order {order_number}"
-
-    members = await user_organization_service.list_by_org(
-        session, order.organization_id
+    await notifications_service.notify(
+        session,
+        order.organization,
+        ChargebackPreventionRefundNotificationPayload(
+            order_id=str(order.id),
+            order_number=order.invoice_number or str(order.id),
+            customer_name=order.customer.display_name,
+            amount=refund.total_amount,
+            currency=refund.currency,
+            refund_date=refund.created_at.isoformat(),
+        ),
+        dedup_key=str(refund.id),
     )
-    for member in members:
-        if member.role not in _NOTICE_RECIPIENT_ROLES:
-            continue
-        if not member.notification_settings["chargeback_prevention"]:
-            continue
-        recipient = member.user.email
-        if not recipient:
-            continue
-        enqueue_email_template(
-            ChargebackPreventionRefundEmail(
-                props=ChargebackPreventionRefundProps(
-                    email=recipient,
-                    order_number=order_number,
-                    customer_name=customer_name,
-                    amount=refund.total_amount,
-                    currency=refund.currency,
-                    refund_date=refund.created_at.isoformat(),
-                )
-            ),
-            to_email_addr=recipient,
-            subject=subject,
-        )

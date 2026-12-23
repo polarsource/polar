@@ -14,6 +14,7 @@ from polar.kit.utils import utc_now
 from polar.models import (
     Notification,
     Order,
+    OrderItem,
     Organization,
     Product,
     User,
@@ -34,6 +35,7 @@ from polar.order.tasks import (
     create_meter_cycle_order,
     create_subscription_order,
     enqueue_stale_payment_locks,
+    order_admin_notification,
     order_subscription_renewal_notification,
     process_dunning,
     process_dunning_order,
@@ -43,10 +45,12 @@ from polar.order.tasks import (
 from polar.subscription.repository import SubscriptionRepository
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    PriceFixtureType,
     create_customer,
     create_order,
     create_payment,
     create_payment_method,
+    create_product,
     create_subscription,
     create_user,
 )
@@ -1106,6 +1110,94 @@ async def _add_member(
     if notification_settings is not None:
         user_organization.notification_settings = notification_settings
     await save_fixture(user_organization)
+
+
+@pytest.mark.anyio
+class TestOrderAdminNotification:
+    @pytest.mark.parametrize(
+        ("price", "amount", "discount_amount", "exclude_free_products", "expected"),
+        [
+            pytest.param((None, "usd"), 0, 0, True, 0, id="free, excluded"),
+            pytest.param((None, "usd"), 0, 0, False, 1, id="free, not excluded"),
+            pytest.param(
+                (None, "usd"),
+                1000,
+                0,
+                True,
+                1,
+                id="free charged a custom amount, excluded",
+            ),
+            pytest.param((1000, "usd"), 1000, 0, True, 1, id="paid, excluded"),
+            pytest.param(
+                (1000, "usd"), 1000, 1000, True, 1, id="paid fully discounted, excluded"
+            ),
+            pytest.param(
+                (0, None, None, "usd"),
+                0,
+                0,
+                True,
+                1,
+                id="pay what you want at $0, excluded",
+            ),
+        ],
+    )
+    async def test_exclude_free_products(
+        self,
+        price: PriceFixtureType,
+        amount: int,
+        discount_amount: int,
+        exclude_free_products: bool,
+        expected: int,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        member = await create_user(save_fixture)
+        await _add_member(
+            save_fixture,
+            organization,
+            member,
+            notification_settings=OrganizationNotificationSettings(
+                new_order=True,
+                new_subscription=True,
+                chargeback_prevention=True,
+                subscription_renewal=True,
+                exclude_free_products=exclude_free_products,
+            ),
+        )
+        customer = await create_customer(save_fixture, organization=organization)
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            prices=[price, (1000, "eur")],
+        )
+        item = OrderItem(
+            label=product.name,
+            amount=amount,
+            net_amount=amount,
+            tax_amount=0,
+            product_price=product.prices[0],
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=amount,
+            discount_amount=discount_amount,
+            order_items=[item],
+        )
+
+        session.expunge_all()
+        await order_admin_notification(order.id)
+
+        result = await session.execute(
+            select(Notification).where(Notification.user_id == member.id)
+        )
+        notifications = result.scalars().all()
+        assert [n.type for n in notifications] == [
+            NotificationType.maintainer_new_product_sale.value
+        ] * expected
 
 
 @pytest.mark.anyio

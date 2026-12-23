@@ -2,7 +2,13 @@ import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
-from polar.models import Notification, Organization, User, UserOrganization
+from polar.models import (
+    Notification,
+    NotificationEvent,
+    Organization,
+    User,
+    UserOrganization,
+)
 from polar.notifications.notification import (
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -16,6 +22,7 @@ from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
+from tests.notifications.payloads import PAYLOADS
 
 
 def _new_order_notif() -> PartialNotification:
@@ -343,3 +350,32 @@ class TestSendToOrgMembers:
         notification = (await session.scalars(select(Notification))).one()
         assert notification.user_id == user.id
         assert notification.organization_id == organization.id
+
+
+@pytest.mark.anyio
+class TestNotify:
+    async def test_same_key_records_one_event_and_one_job(
+        self, mocker: MockerFixture, session: AsyncSession, organization: Organization
+    ) -> None:
+        enqueue_job_mock = mocker.patch("polar.notifications.service.enqueue_job")
+        payload = PAYLOADS[NotificationType.maintainer_new_product_sale]
+
+        for _ in range(2):
+            await notifications_service.notify(
+                session,
+                organization,
+                payload,
+                dedup_key="order-1",
+                is_free_product=True,
+            )
+
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.organization_id == organization.id
+        assert event.type == NotificationType.maintainer_new_product_sale
+        assert event.payload == payload.model_dump(mode="json")
+        assert event.dedup_key == "order-1"
+        assert event.is_free_product is True
+        assert event.dispatched_at is None
+        enqueue_job_mock.assert_called_once_with(
+            "notifications.dispatch", event_id=event.id
+        )

@@ -18,11 +18,14 @@ from polar.models import Reducer
 from polar.models.reducer import ReducerKind
 from polar.redis import Redis
 from polar.reducer.redis_store import (
+    SLOT_IDENTITIES_TTL,
     UNIQUE_REDUCER_BUCKET_TTL,
     add_to_buckets,
+    get_all_existing_bucket_totals,
     get_bucket_totals,
     get_existing_bucket_totals,
     get_reducer_bucket_key,
+    get_reducer_slot_identities_key,
 )
 from polar.reducer.types import UsageSummary
 
@@ -378,3 +381,49 @@ class TestGetExistingBucketTotals:
         assert last_entries == [
             (BUCKET_START, *present, UsageSummary(count=1, last=0, last_at=t1))
         ]
+
+
+@pytest.mark.anyio
+class TestGetAllExistingBucketTotals:
+    async def test_records_and_reads_active_identities(self, redis: Redis) -> None:
+        reducer = _make_reducer(
+            PropertyAggregation(func=AggregationFunction.sum, property="tokens")
+        )
+        slot_2 = BUCKET_START + timedelta(minutes=5)
+        id_1 = (uuid.uuid4(), None)
+        id_2 = (None, "ext:with:colons")
+        id_3 = (uuid.uuid4(), "ext")
+        t1 = BUCKET_START + timedelta(seconds=10)
+        t2 = slot_2 + timedelta(seconds=10)
+
+        assert await get_all_existing_bucket_totals(
+            redis, reducer.id, AggregationFunction.sum, [BUCKET_START, slot_2]
+        ) == ([], None)
+
+        await add_to_buckets(
+            redis,
+            {
+                (reducer, BUCKET_START, *id_1): [(t1, Decimal(5))],
+                (reducer, BUCKET_START, *id_2): [(t1, Decimal(7))],
+                (reducer, slot_2, *id_3): [(t2, Decimal(11))],
+            },
+        )
+        await add_to_buckets(
+            redis,
+            {(reducer, BUCKET_START, *id_1): [(t1, Decimal(3))]},
+        )
+
+        key_1 = get_reducer_slot_identities_key(reducer.id, BUCKET_START)
+        ttl = await redis.ttl(key_1)
+        assert 0 < ttl <= int(SLOT_IDENTITIES_TTL.total_seconds())
+        assert await redis.scard(key_1) == 2
+
+        entries, earliest_slot = await get_all_existing_bucket_totals(
+            redis, reducer.id, AggregationFunction.sum, [BUCKET_START, slot_2]
+        )
+        assert earliest_slot == BUCKET_START
+        assert set(entries) == {
+            (BUCKET_START, *id_1, UsageSummary(total=Decimal(8))),
+            (BUCKET_START, *id_2, UsageSummary(total=Decimal(7))),
+            (slot_2, *id_3, UsageSummary(total=Decimal(11))),
+        }

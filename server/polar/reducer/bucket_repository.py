@@ -1814,16 +1814,24 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     ReducerBucket.min,
                     ReducerBucket.max,
                 )
-                hot_rows: list[tuple[Any, ...]] = [
-                    (
-                        bucket_start,
-                        cid,
-                        ext_id,
-                        summary.count,
-                        summary.total,
-                        summary.minimum,
-                        summary.maximum,
-                    )
+                hot_records: list[dict[str, Any]] = [
+                    {
+                        "bucket_start": bucket_start.isoformat(),
+                        "customer_id": str(cid) if cid is not None else None,
+                        "external_customer_id": ext_id,
+                        "count": summary.count,
+                        "sum": str(summary.total),
+                        "min": (
+                            str(summary.minimum)
+                            if summary.minimum is not None
+                            else None
+                        ),
+                        "max": (
+                            str(summary.maximum)
+                            if summary.maximum is not None
+                            else None
+                        ),
+                    }
                     for bucket_start, cid, ext_id, summary in hot_buckets
                 ]
             case AggregationMode.unique:
@@ -1831,8 +1839,13 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     *base_cold_cols,
                     ReducerBucket.hashes,
                 )
-                hot_rows = [
-                    (bucket_start, cid, ext_id, list(summary.unique_hashes))
+                hot_records = [
+                    {
+                        "bucket_start": bucket_start.isoformat(),
+                        "customer_id": str(cid) if cid is not None else None,
+                        "external_customer_id": ext_id,
+                        "hashes": [str(h) for h in summary.unique_hashes],
+                    }
                     for bucket_start, cid, ext_id, summary in hot_buckets
                 ]
             case AggregationMode.last:
@@ -1849,14 +1862,14 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                     last_value,
                     ReducerBucket.last_at,
                 )
-                hot_rows = [
-                    (
-                        bucket_start,
-                        cid,
-                        ext_id,
-                        LAST_STRATEGY.finalize(summary),
-                        summary.last_at,
-                    )
+                hot_records = [
+                    {
+                        "bucket_start": bucket_start.isoformat(),
+                        "customer_id": str(cid) if cid is not None else None,
+                        "external_customer_id": ext_id,
+                        "last": str(LAST_STRATEGY.finalize(summary)),
+                        "last_at": summary.last_at.isoformat(),
+                    }
                     for bucket_start, cid, ext_id, summary in hot_buckets
                     if summary.last_at is not None
                 ]
@@ -1864,22 +1877,17 @@ class ReducerBucketRepository(RepositoryBase[ReducerBucket]):
                 assert_never(mode)
 
         cold_select = select(*cold_cols).where(*cold_clauses)
-        if not hot_rows:
+        if not hot_records:
             return cold_select.cte("buckets")
 
-        hot_spec = [(col.name, col.type) for col in cold_cols]
-        hot_values = values(
-            *(column(name, col_type) for name, col_type in hot_spec),
-            name="hot_buckets",
-        ).data(hot_rows)
-        hot_select = select(
-            *(
-                cast(hot_values.c[name], col_type).label(name)
-                for name, col_type in hot_spec
-            )
-        ).where(
-            hot_values.c.bucket_start >= range_start,
-            hot_values.c.bucket_start < range_end,
+        hot_table = (
+            func.jsonb_to_recordset(bindparam("hot_buckets", hot_records, type_=JSONB))
+            .table_valued(*(column(col.name, col.type) for col in cold_cols))
+            .render_derived("hot_buckets", with_types=True)
+        )
+        hot_select = select(*hot_table.c).where(
+            hot_table.c.bucket_start >= range_start,
+            hot_table.c.bucket_start < range_end,
         )
         return union_all(cold_select, hot_select).cte("buckets")
 

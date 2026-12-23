@@ -1589,6 +1589,112 @@ class TestDiscountExpiryOnUpdate:
         assert update.after_update_discount == replacement
         assert [entry.amount for entry in entries] == [300_00]
 
+    @pytest.mark.parametrize(
+        ("used_in_january", "expected_amount"),
+        [
+            pytest.param(True, 400_00, id="first-used-on-january-reset"),
+            pytest.param(False, 200_00, id="added-in-july-before-first-use"),
+        ],
+    )
+    async def test_expiry_runs_from_first_discounted_cycle(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        payment_method: PaymentMethod,
+        used_in_january: bool,
+        expected_amount: int,
+    ) -> None:
+        reset = SubscriptionProrationBehavior.reset
+        with time_machine.travel(self.period_start, tick=False) as clock:
+            original = await create_product(
+                save_fixture, organization=organization, recurring_interval=YEAR
+            )
+            subscription = await create_active_subscription(
+                save_fixture,
+                product=original,
+                customer=customer,
+                payment_method=payment_method,
+            )
+            discount = await create_discount(
+                save_fixture,
+                organization=organization,
+                type=DiscountType.percentage,
+                basis_points=5000,
+                duration=DiscountDuration.repeating,
+                duration_in_months=3,
+            )
+            orders = OrderRepository.from_session(session)
+            if used_in_january:
+                clock.move_to(datetime(2024, 1, 2, tzinfo=UTC))
+                annual = await create_product(
+                    save_fixture,
+                    organization=organization,
+                    recurring_interval=YEAR,
+                    prices=[(200_00, "usd")],
+                )
+                async with SubscriptionUpdateContext(
+                    session, subscription, subscription_service
+                ) as ctx:
+                    await subscription_service.update_product(
+                        session,
+                        ctx,
+                        subscription,
+                        product_id=annual.id,
+                        discount=discount.id,
+                        proration_behavior=reset,
+                    )
+                (first_order,) = await orders.get_all_by_subscription(subscription.id)
+                assert first_order.total_amount == 100_00
+            else:
+                clock.move_to(datetime(2024, 7, 1, tzinfo=UTC))
+                async with SubscriptionUpdateContext(
+                    session, subscription, subscription_service
+                ) as ctx:
+                    await subscription_service.update_discount(
+                        session, ctx, subscription, discount=discount.id
+                    )
+                assert not await orders.get_all_by_subscription(subscription.id)
+
+            await session.refresh(subscription, ["discount_applied_at"])
+            clock.move_to(self.change_time)
+            new_product = await create_product(
+                save_fixture,
+                organization=organization,
+                recurring_interval=YEAR,
+                prices=[(400_00, "usd")],
+            )
+            preview = await subscription_service.calculate_change_preview(
+                session,
+                subscription,
+                product_id=new_product.id,
+                proration_behavior=reset,
+            )
+            if not used_in_january:
+                assert subscription.discount_applied_at is None
+
+            async with SubscriptionUpdateContext(
+                session, subscription, subscription_service
+            ) as ctx:
+                await subscription_service.update_product(
+                    session,
+                    ctx,
+                    subscription,
+                    product_id=new_product.id,
+                    proration_behavior=reset,
+                )
+
+            (order,) = [
+                order
+                for order in await orders.get_all_by_subscription(subscription.id)
+                if order.product_id == new_product.id
+            ]
+            assert order.total_amount == preview.total_amount == expected_amount
+            assert subscription.discount_applied_at == (
+                None if used_in_january else self.change_time
+            )
+
     @time_machine.travel(change_time, tick=False)
     async def test_scheduled_change_leaves_expiry_to_renewal(
         self,

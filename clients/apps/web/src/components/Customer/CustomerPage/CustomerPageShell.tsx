@@ -11,7 +11,6 @@ import { CustomerSubnav } from './CustomerSubnav'
 interface CustomerPageShellProps extends PropsWithChildren {
   organization: schemas['Organization']
   customer: schemas['Customer']
-  // Controls for this section, across from the tabs.
   aside?: ReactNode
 }
 

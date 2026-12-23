@@ -1,7 +1,9 @@
 from collections.abc import Mapping
 from datetime import datetime, timedelta
-from typing import Any
+from itertools import product
+from typing import Any, cast
 from unittest.mock import MagicMock
+from uuid import UUID
 
 import pytest
 from pytest_mock import MockerFixture
@@ -17,12 +19,16 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.user_organization import OrganizationNotificationSettings
 from polar.notifications.notification import NotificationType
+from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.notifications.tasks.dispatch import notifications_dispatch
+from polar.notifications.tasks.email import notifications_send
 from polar.notifications.tasks.prune import notifications_prune
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.random_objects import create_user
 from tests.notifications.payloads import PAYLOADS
 
 
@@ -37,6 +43,57 @@ def enqueued_jobs(enqueue_job_mock: MagicMock, actor: str) -> list[Mapping[str, 
     return [
         call.kwargs for call in enqueue_job_mock.call_args_list if call.args == (actor,)
     ]
+
+
+OPTIONAL_SETTINGS = ("new_trial", "subscription_cancellation", "exclude_free_products")
+
+LEGACY_SETTINGS = [
+    cast(
+        OrganizationNotificationSettings,
+        {
+            "new_order": new_order,
+            "new_subscription": new_subscription,
+            "subscription_renewal": subscription_renewal,
+            "chargeback_prevention": True,
+            **{
+                key: value
+                for key, value in zip(OPTIONAL_SETTINGS, optional)
+                if value is not None
+            },
+        },
+    )
+    for new_order, new_subscription, subscription_renewal in product(
+        [True, False], repeat=3
+    )
+    for optional in product([None, True, False], repeat=3)
+]
+
+
+async def deliveries(
+    session: AsyncSession, enqueue_job_mock: MagicMock, *, from_event: bool
+) -> tuple[dict[UUID, Any], set[UUID], dict[str, Any]]:
+    """Inbox rows and pushes by user id, emails by address."""
+    rows = (
+        await session.scalars(
+            select(Notification).where(
+                Notification.event_id.is_not(None)
+                if from_event
+                else Notification.event_id.is_(None)
+            )
+        )
+    ).all()
+    user_ids = {row.id: row.user_id for row in rows}
+    return (
+        {row.user_id: (row.organization_id, row.type, row.payload) for row in rows},
+        {
+            user_ids[job["notification_id"]]
+            for job in enqueued_jobs(enqueue_job_mock, "notifications.push")
+        },
+        {
+            email["to_email_addr"]: {**email, "deduplication_key": None}
+            for email in enqueued_jobs(enqueue_job_mock, "email.send")
+        },
+    )
 
 
 async def notify(
@@ -206,4 +263,46 @@ class TestNotificationsDispatch:
             email["to_email_addr"]
             for email in enqueued_jobs(enqueue_job_mock, "email.send")
         ] == [user_second.email]
+        assert event.dispatched_at is not None
+
+    @pytest.mark.parametrize("is_free_product", [False, True])
+    @pytest.mark.parametrize("type", NotificationType)
+    async def test_delivers_what_send_to_org_members_delivers(
+        self,
+        type: NotificationType,
+        is_free_product: bool,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        for settings in LEGACY_SETTINGS:
+            session.add(
+                UserOrganization(
+                    user=await create_user(save_fixture),
+                    organization=organization,
+                    notification_settings=settings,
+                )
+            )
+        await session.flush()
+
+        await notifications_service.send_to_org_members(
+            session,
+            organization.id,
+            PartialNotification(type=type, payload=PAYLOADS[type]),
+            is_free_product=is_free_product,
+        )
+        for job in enqueued_jobs(enqueue_job_mock, "notifications.send"):
+            await notifications_send(**job)
+        expected = await deliveries(session, enqueue_job_mock, from_event=False)
+        enqueue_job_mock.reset_mock()
+
+        event = await notify(
+            session, organization, type, is_free_product=is_free_product
+        )
+        await notifications_dispatch(
+            **enqueued_jobs(enqueue_job_mock, "notifications.dispatch")[0]
+        )
+
+        assert await deliveries(session, enqueue_job_mock, from_event=True) == expected
         assert event.dispatched_at is not None

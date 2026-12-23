@@ -477,6 +477,13 @@ class Checkout(
         return settings.generate_frontend_url(f"/checkout/{self.client_secret}")
 
     @property
+    def is_customer_authorized(self) -> bool:
+        return (
+            self.customer_id is not None
+            and self.authorized_customer_id == self.customer_id
+        )
+
+    @property
     def customer_session_token(self) -> str | None:
         return getattr(self, "_customer_session_token", None)
 

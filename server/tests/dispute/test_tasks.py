@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.config import settings
 from polar.dispute.dispute_case import DISPUTE_GREETING
@@ -20,10 +21,12 @@ from polar.dispute.tasks import (
     post_dispute_greeting,
     send_response_reminder,
 )
+from polar.email.tasks import email_send
 from polar.kit.utils import utc_now
 from polar.models import (
     Customer,
     Dispute,
+    NotificationEvent,
     Organization,
     Product,
     User,
@@ -45,6 +48,7 @@ from polar.support_case.repository import (
     SupportCaseAttachmentRepository,
     SupportCaseMessageRepository,
 )
+from polar.worker import get_message_timestamp
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.notifications import DeliverEmails
 from tests.fixtures.random_objects import (
@@ -357,6 +361,35 @@ class TestNotifyOpened:
             },
         )
 
+    async def test_sends_once_per_opening(
+        self,
+        deliver_emails: DeliverEmails,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        enqueued_at = get_message_timestamp().isoformat()
+        opened_at = "2026-12-01T10:00:00+00:00"
+        reopened_at = "2026-12-05T10:00:00+00:00"
+
+        sent = []
+        # Jobs enqueued before `changed_at` existed don't carry it.
+        for changed_at in (None, None, opened_at, opened_at, reopened_at):
+            await notify_opened(dispute.id, changed_at=changed_at)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("dispute_opened", f"{dispute.id}:{enqueued_at}"),
+            ("dispute_opened", f"{dispute.id}:{opened_at}"),
+            ("dispute_opened", f"{dispute.id}:{reopened_at}"),
+        }
+
     async def test_leaves_out_an_auto_accept_date_that_has_passed(
         self,
         deliver_emails: DeliverEmails,
@@ -483,6 +516,41 @@ class TestSendResponseReminder:
             utm_content="before_deadline",
         )
 
+    async def test_sends_each_reminder_once(
+        self,
+        mocker: MockerFixture,
+        deliver_emails: DeliverEmails,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        dispute.evidence_due_by = utc_now() + timedelta(days=5)
+        await save_fixture(dispute)
+        case = await DisputeSupportCaseRepository.from_session(session).get_by_dispute(
+            dispute.id
+        )
+        assert case is not None
+        case.created_at = utc_now() - timedelta(days=5)
+        await save_fixture(case)
+        enqueue_mock = mocker.patch("polar.dispute.tasks.enqueue_job")
+
+        await enqueue_response_reminders()
+        job = call("dispute.send_response_reminder", dispute.id, "before_deadline")
+        assert enqueue_mock.call_args_list == [job]
+
+        await send_response_reminder(dispute.id, "before_deadline")
+        [email] = await deliver_emails()
+        await send_response_reminder(dispute.id, "before_deadline")
+        assert await deliver_emails() == []
+
+        await email_send(**email)
+        await enqueue_response_reminders()
+        assert enqueue_mock.call_args_list == [job]
+
 
 @pytest.mark.anyio
 class TestNotifyStatusChanged:
@@ -546,6 +614,46 @@ class TestNotifyStatusChanged:
             props={"update": update},
             utm_content=update,
         )
+
+    async def test_sends_once_per_change(
+        self,
+        deliver_emails: DeliverEmails,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        enqueued_at = get_message_timestamp().isoformat()
+        won_at = "2026-12-01T10:00:00+00:00"
+        lost_at = "2026-12-05T10:00:00+00:00"
+        won_again_at = "2026-12-09T10:00:00+00:00"
+
+        sent = []
+        for status, changed_at in (
+            # Jobs enqueued before `changed_at` existed don't carry it.
+            (DisputeStatus.won, None),
+            (DisputeStatus.won, None),
+            (DisputeStatus.won, won_at),
+            (DisputeStatus.won, won_at),
+            (DisputeStatus.lost, lost_at),
+            (DisputeStatus.won, won_again_at),
+        ):
+            dispute.status = status
+            await save_fixture(dispute)
+            await notify_status_changed(dispute.id, status, changed_at=changed_at)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1, 0, 1, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("dispute_status_changed", f"{dispute.id}:won:{enqueued_at}"),
+            ("dispute_status_changed", f"{dispute.id}:won:{won_at}"),
+            ("dispute_status_changed", f"{dispute.id}:lost:{lost_at}"),
+            ("dispute_status_changed", f"{dispute.id}:won:{won_again_at}"),
+        }
 
     async def test_skips_a_status_the_dispute_has_already_left(
         self,

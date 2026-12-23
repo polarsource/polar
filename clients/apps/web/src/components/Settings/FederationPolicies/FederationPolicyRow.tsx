@@ -24,6 +24,7 @@ import { FederationPolicyModal } from './FederationPolicyModal'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
 import { formatScopeCount } from './federationPolicyScopes'
 import { FederationPolicySnippet } from './FederationPolicySnippet'
+import { describeSubject } from './federationPolicySubjects'
 
 export const FederationPolicyRow = ({
   organization,
@@ -65,6 +66,8 @@ export const FederationPolicyRow = ({
     preset,
     policy.subject,
   )
+  const description = describeSubject(preset.value, policy.subject)
+  const title = description?.title ?? subjectLabel
 
   return (
     <>
@@ -85,15 +88,18 @@ export const FederationPolicyRow = ({
           <Box flexDirection="column" gap="xs" minWidth={0}>
             <Text
               variant="title"
-              monospace={subjectLabel === policy.subject}
+              monospace={title === policy.subject}
               truncate
               title={policy.subject}
             >
-              {subjectLabel}
+              {title}
             </Text>
             <Text variant="caption" color="muted" truncate>
-              {preset.value === 'custom' ? policy.issuer : preset.label} ·{' '}
-              {formatScopeCount(policy.scopes.length)}
+              {[
+                preset.value === 'custom' ? policy.issuer : preset.label,
+                ...(description?.details ?? []),
+                formatScopeCount(policy.scopes.length),
+              ].join(' · ')}
             </Text>
           </Box>
         </Box>

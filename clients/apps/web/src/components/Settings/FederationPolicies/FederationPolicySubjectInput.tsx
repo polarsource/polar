@@ -30,7 +30,7 @@ const buildSubject = ({ path, kind, name }: SubjectParts) => {
     : `repo:${path}:ref:refs/heads/${name}`
 }
 
-const parseSubject = (subject: string): SubjectParts | null => {
+export const parseSubject = (subject: string): SubjectParts | null => {
   if (!subject) return { path: '', kind: 'environment', name: '' }
   const environment = /^repo:([^:]+):environment:(.+)$/.exec(subject)
   if (environment) {

@@ -104,9 +104,7 @@ from polar.models.webhook_endpoint import WebhookEventType
 from polar.notifications.notification import (
     MaintainerNewProductSaleNotificationPayload,
     MaintainerSubscriptionRenewalNotificationPayload,
-    NotificationType,
 )
-from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.organization.repository import OrganizationRepository
 from polar.organization.service import organization as organization_service
@@ -2982,39 +2980,35 @@ class OrderService:
         billing_address = order.billing_address
         customer = order.customer
 
-        await notifications_service.send_to_org_members(
+        await notifications_service.notify(
             session,
-            org_id=organization.id,
+            organization,
+            MaintainerNewProductSaleNotificationPayload(
+                customer_email=customer.email,
+                customer_name=customer.display_name,
+                billing_address_country=billing_address.country
+                if billing_address
+                else None,
+                billing_address_city=billing_address.city if billing_address else None,
+                billing_address_line1=billing_address.line1
+                if billing_address
+                else None,
+                product_name=product.name,
+                product_price_amount=order.net_amount,
+                product_image_url=product_image_url,
+                order_id=str(order.id),
+                order_date=order.created_at.isoformat(),
+                organization_name=organization.display_name,
+                organization_slug=organization.dashboard_slug,
+                billing_reason=order.billing_reason,
+                currency=order.currency,
+            ),
+            dedup_key=str(order.id),
             is_free_product=all(
                 item.product_price is not None
                 and item.product_price.is_free
                 and item.amount == 0
                 for item in order.items
-            ),
-            notif=PartialNotification(
-                type=NotificationType.maintainer_new_product_sale,
-                payload=MaintainerNewProductSaleNotificationPayload(
-                    customer_email=customer.email,
-                    customer_name=customer.display_name,
-                    billing_address_country=billing_address.country
-                    if billing_address
-                    else None,
-                    billing_address_city=billing_address.city
-                    if billing_address
-                    else None,
-                    billing_address_line1=billing_address.line1
-                    if billing_address
-                    else None,
-                    product_name=product.name,
-                    product_price_amount=order.net_amount,
-                    product_image_url=product_image_url,
-                    order_id=str(order.id),
-                    order_date=order.created_at.isoformat(),
-                    organization_name=organization.display_name,
-                    organization_slug=organization.dashboard_slug,
-                    billing_reason=order.billing_reason,
-                    currency=order.currency,
-                ),
             ),
         )
 
@@ -3039,24 +3033,22 @@ class OrderService:
             )
             return
 
-        await notifications_service.send_to_org_members(
+        await notifications_service.notify(
             session,
-            org_id=organization.id,
-            is_free_product=all(price.is_free for price in subscription.prices),
-            notif=PartialNotification(
-                type=NotificationType.maintainer_subscription_renewal,
-                payload=MaintainerSubscriptionRenewalNotificationPayload(
-                    customer_email=customer.email,
-                    customer_name=customer.display_name,
-                    product_name=product.name,
-                    product_price_amount=order.net_amount,
-                    organization_slug=organization.dashboard_slug,
-                    subscription_id=str(subscription.id),
-                    recurring_interval=subscription.recurring_interval,
-                    recurring_interval_count=subscription.recurring_interval_count,
-                    currency=order.currency,
-                ),
+            organization,
+            MaintainerSubscriptionRenewalNotificationPayload(
+                customer_email=customer.email,
+                customer_name=customer.display_name,
+                product_name=product.name,
+                product_price_amount=order.net_amount,
+                organization_slug=organization.dashboard_slug,
+                subscription_id=str(subscription.id),
+                recurring_interval=subscription.recurring_interval,
+                recurring_interval_count=subscription.recurring_interval_count,
+                currency=order.currency,
             ),
+            dedup_key=str(order.id),
+            is_free_product=all(price.is_free for price in subscription.prices),
         )
 
     async def send_confirmation_email(

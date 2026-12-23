@@ -39,6 +39,7 @@ class NotificationType(StrEnum):
     dispute_opened = "dispute_opened"
     dispute_response_reminder = "dispute_response_reminder"
     dispute_status_changed = "dispute_status_changed"
+    dispute_new_message = "dispute_new_message"
     chargeback_prevention_refund = "chargeback_prevention_refund"
     organization_access_token_leaked = "organization_access_token_leaked"
     oauth2_leaked_token = "oauth2_leaked_token"
@@ -691,6 +692,16 @@ class SupportCaseOrganizationNewMessageNotificationPayload(NotificationPayloadBa
         return "support_case_organization_new_message"
 
 
+class DisputeNewMessageNotificationPayload(
+    SupportCaseOrganizationNewMessageNotificationPayload
+):
+    def title(self) -> str:
+        return "New dispute message"
+
+    def subtitle(self) -> str | None:
+        return None
+
+
 class OrganizationOffboardedNotificationPayload(NotificationPayloadBase):
     organization_name: str
     account_url: str
@@ -875,6 +886,14 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
         NotificationDefinition(
             type=NotificationType.dispute_status_changed,
             payload=DisputeStatusChangedNotificationPayload,
+            category=NotificationCategory.disputes,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.dispute_new_message,
+            payload=DisputeNewMessageNotificationPayload,
             category=NotificationCategory.disputes,
             audience=OrganizationPermission.organization_manage,
             default_channels=INBOX_AND_EMAIL,

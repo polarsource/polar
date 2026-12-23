@@ -4,6 +4,7 @@ from polar.models.order import OrderBillingReasonInternal
 from polar.models.subscription import CustomerCancellationReason
 from polar.notifications.notification import (
     ChargebackPreventionRefundNotificationPayload,
+    DisputeNewMessageNotificationPayload,
     DisputeOpenedNotificationPayload,
     DisputeResponseReminderNotificationPayload,
     DisputeStatusChangedNotificationPayload,
@@ -116,6 +117,7 @@ DISPUTE_PAYLOADS: dict[
     DisputeOpenedNotificationPayload
     | DisputeResponseReminderNotificationPayload
     | DisputeStatusChangedNotificationPayload
+    | DisputeNewMessageNotificationPayload
     | ChargebackPreventionRefundNotificationPayload,
 ] = {
     NotificationType.dispute_opened: DisputeOpenedNotificationPayload(
@@ -140,6 +142,13 @@ DISPUTE_PAYLOADS: dict[
         organization_name="Acme",
         amount="$10.00",
         update="won",
+        url=_DISPUTE_URL,
+    ),
+    NotificationType.dispute_new_message: DisputeNewMessageNotificationPayload(
+        case_id="5d2a7f0c-3b1e-4f6a-9c8d-7e6f5a4b3c2d",
+        dispute_id=_DISPUTE_ID,
+        organization_name="Acme",
+        case_label="dispute",
         url=_DISPUTE_URL,
     ),
     NotificationType.chargeback_prevention_refund: (

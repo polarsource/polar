@@ -492,6 +492,7 @@ class TestEffectiveChannels:
             NotificationType.dispute_opened,
             NotificationType.dispute_response_reminder,
             NotificationType.dispute_status_changed,
+            NotificationType.dispute_new_message,
             NotificationType.organization_access_token_leaked,
             NotificationType.oauth2_leaked_token,
             NotificationType.support_case_organization_new_message,

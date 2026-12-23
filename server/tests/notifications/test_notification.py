@@ -73,6 +73,7 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.dispute_opened: "dispute",
         NotificationType.dispute_response_reminder: "dispute",
         NotificationType.dispute_status_changed: "dispute",
+        NotificationType.dispute_new_message: "dispute",
         NotificationType.chargeback_prevention_refund: "order",
         NotificationType.organization_access_token_leaked: None,
         NotificationType.oauth2_leaked_token: None,
@@ -82,15 +83,6 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.domain_verification_lost: "organization_domain",
         NotificationType.merchant_migration_switch_ready: "merchant_migration",
     }
-
-
-def test_message_on_a_dispute_opens_the_dispute() -> None:
-    payload = ALL_PAYLOADS[NotificationType.support_case_organization_new_message]
-
-    target = payload.model_copy(update={"dispute_id": "dispute"}).target()
-
-    assert target is not None
-    assert (target.kind, target.id) == ("dispute", "dispute")
 
 
 def test_dispute_inbox_title_and_subtitle() -> None:
@@ -109,6 +101,7 @@ def test_dispute_inbox_title_and_subtitle() -> None:
             "$10.00 · Respond by December 20, 2026",
         ),
         NotificationType.dispute_status_changed: ("Dispute won", "$10.00"),
+        NotificationType.dispute_new_message: ("New dispute message", None),
         NotificationType.chargeback_prevention_refund: (
             "Chargeback prevented",
             "$12.50 · Order ACME-0001",

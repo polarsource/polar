@@ -18,6 +18,7 @@ from polar.models.support_case import (
     SupportCaseType,
 )
 from polar.notifications.notification import (
+    DisputeNewMessageNotificationPayload,
     SupportCaseOrganizationNewMessageNotificationPayload,
 )
 from polar.notifications.service import notifications as notifications_service
@@ -70,12 +71,13 @@ def _case_dashboard_path(case: SupportCase, organization: Organization) -> str:
 async def notify_organization_of_new_message(
     message_id: Annotated[UUID, LoggableField],
 ) -> None:
-    """Notify an organization's members when a new staff message is posted on
-    their case — a reply or a decision (a decision is just another message).
+    """Notify an organization when a new staff message is posted on
+    its case — a reply or a decision (a decision is just another message).
     Polar staff work the case in the backoffice and are never notified.
 
-    Merchant participation is org-level, so all members are notified. Runs after
-    the request commits, so a rolled-back message never notifies.
+    A dispute message goes to the members who manage the organization, any other
+    message to every member. Runs after the request commits, so a rolled-back
+    message never notifies.
     """
     session = SQLAlchemyMiddleware.get()
     message = await SupportCaseMessageRepository.from_session(session).get_by_id(
@@ -92,14 +94,17 @@ async def notify_organization_of_new_message(
     )
     if case is None:
         return
+    payload_class, dispute_id = (
+        (DisputeNewMessageNotificationPayload, str(case.dispute_id))
+        if isinstance(case, DisputeSupportCase)
+        else (SupportCaseOrganizationNewMessageNotificationPayload, None)
+    )
     await notifications_service.notify(
         session,
         case.organization,
-        SupportCaseOrganizationNewMessageNotificationPayload(
+        payload_class(
             case_id=str(case.id),
-            dispute_id=(
-                str(case.dispute_id) if isinstance(case, DisputeSupportCase) else None
-            ),
+            dispute_id=dispute_id,
             organization_name=case.organization.display_name,
             case_label=_CASE_LABELS.get(case.type, "support case"),
             url=settings.generate_frontend_url(

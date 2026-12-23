@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import assert_never
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import logfire
 import structlog
@@ -14,12 +15,14 @@ from polar.event.repository import EventRepository
 from polar.event.schemas import TIMESTAMP_AHEAD_TOLERANCE
 from polar.event.system import SystemEvent
 from polar.kit.db.postgres import AsyncReadSession
+from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.meter.aggregation import (
     Aggregation,
     AggregationFunction,
     PropertyAggregation,
+    SQLAggregationFunction,
 )
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
@@ -54,6 +57,7 @@ from .types import (
     Contributions,
     CustomerIdentity,
     CustomerMeterTotals,
+    HotBucket,
     MeterUsage,
     UsageSummary,
     UsageWindow,
@@ -867,6 +871,91 @@ class ReducerService:
         ).items():
             summaries_by_item[owners[request_index]].append(summary)
         return summaries_by_item
+
+    async def get_meter_quantities(
+        self,
+        session: AsyncReadSession,
+        redis: Redis,
+        meter_id: UUID,
+        *,
+        start_timestamp: datetime,
+        end_timestamp: datetime,
+        interval: TimeInterval,
+        timezone: ZoneInfo,
+        identities: Sequence[CustomerIdentity] | None = None,
+        customer_aggregation_function: SQLAggregationFunction | None = None,
+    ) -> tuple[list[tuple[datetime, Decimal]], Decimal]:
+        """Time-bucketed quantities and overall total for the meter.
+
+        `identities=None` aggregates across all customers from cold Postgres buckets
+        only (Redis hot buckets are keyed per customer identity). Non-empty
+        `identities` merges the two trailing hot slots; an empty sequence returns
+        zero quantities.
+        """
+        if identities is not None:
+            identities = list(dict.fromkeys(identities))
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.usage
+        )
+        repository = ReducerBucketRepository.from_session(session)
+        hot_buckets: list[HotBucket] = []
+        cold_before: datetime | None = None
+
+        if reducer is not None and identities:
+            current_start = get_reducer_bucket_start(utc_now())
+            previous_start = current_start - REDUCER_BUCKET_SIZE
+            cold_before = previous_start
+            hot_buckets = await self._get_meter_hot_buckets(
+                repository,
+                redis,
+                reducer,
+                (previous_start, current_start),
+                identities,
+            )
+
+        return await repository.get_meter_quantities(
+            reducer,
+            start_timestamp=start_timestamp,
+            end_timestamp=end_timestamp,
+            interval=interval,
+            timezone=timezone,
+            identities=identities,
+            hot_buckets=hot_buckets,
+            cold_before=cold_before,
+            customer_aggregation_function=customer_aggregation_function,
+        )
+
+    async def _get_meter_hot_buckets(
+        self,
+        repository: ReducerBucketRepository,
+        redis: Redis,
+        reducer: Reducer,
+        hot_slots: Sequence[datetime],
+        identities: Sequence[CustomerIdentity],
+    ) -> list[HotBucket]:
+        try:
+            return await redis_store.get_existing_bucket_totals(
+                redis, reducer.id, reducer.aggregation.func, hot_slots, identities
+            )
+        except RedisError:
+            log.warning(
+                "Could not read meter quantities hot buckets from Redis",
+                reducer_id=str(reducer.id),
+            )
+
+        requests = [
+            (reducer, slot, slot + REDUCER_BUCKET_SIZE, customer_id, external_id)
+            for slot in hot_slots
+            for customer_id, external_id in identities
+        ]
+        summaries = await repository.aggregate_events_batch(
+            requests, include_sealed=True
+        )
+        return [
+            (slot, customer_id, external_id, summaries[index])
+            for index, (_, slot, _, customer_id, external_id) in enumerate(requests)
+            if index in summaries
+        ]
 
     async def _create_reducer(
         self,

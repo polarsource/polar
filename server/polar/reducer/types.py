@@ -10,6 +10,7 @@ from polar.models import Reducer, ReducerBucket
 
 type CustomerIdentity = tuple[UUID | None, str | None]
 type BucketId = tuple[Reducer, datetime, UUID | None, str | None]
+type HotBucket = tuple[datetime, UUID | None, str | None, UsageSummary]
 type Contributions = dict[BucketId, list[tuple[datetime, Any]]]
 
 

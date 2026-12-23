@@ -75,6 +75,7 @@ from polar.models import (
     ProductPriceSeatUnit,
     ProductPriceUnit,
     Reducer,
+    ReducerBucket,
     Refund,
     Subscription,
     SubscriptionProductPrice,
@@ -151,6 +152,7 @@ from polar.notification_recipient.schemas import NotificationRecipientPlatform
 from polar.oauth2.constants import CLAIM_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE
 from polar.product.price_set import PriceSet
 from polar.product.tiers import SeatTierType, Tiers, TierType
+from polar.reducer.buckets import REDUCER_BUCKET_SIZE
 from polar.tax.calculation import TaxBreakdownItem
 from polar.tax.tax_id import TaxID
 from tests.fixtures.database import SaveFixture
@@ -2385,6 +2387,43 @@ async def create_reducer(
     for m in meters:
         await save_fixture(MeterReducer(meter=m, reducer=reducer))
     return reducer
+
+
+async def create_reducer_bucket(
+    save_fixture: SaveFixture,
+    *,
+    reducer: Reducer,
+    bucket_start: datetime,
+    bucket_end: datetime | None = None,
+    customer: Customer | None = None,
+    external_customer_id: str | None = None,
+    generation: int = 1,
+    count: int = 1,
+    sum: Decimal = Decimal(0),
+    min: Decimal | None = None,
+    max: Decimal | None = None,
+    hashes: list[uuid.UUID] | None = None,
+    last: Any = None,
+    last_at: datetime | None = None,
+) -> ReducerBucket:
+    bucket = ReducerBucket(
+        organization_id=reducer.organization_id,
+        reducer=reducer,
+        customer=customer,
+        external_customer_id=external_customer_id,
+        bucket_start=bucket_start,
+        bucket_end=bucket_end or bucket_start + REDUCER_BUCKET_SIZE,
+        generation=generation,
+        count=count,
+        sum=sum,
+        min=min,
+        max=max,
+        hashes=hashes,
+        last=last,
+        last_at=last_at,
+    )
+    await save_fixture(bucket)
+    return bucket
 
 
 async def create_notification_recipient(

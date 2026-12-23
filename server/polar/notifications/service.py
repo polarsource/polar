@@ -184,11 +184,13 @@ class NotificationsService:
         Notify the members of `organization`.
 
         `dedup_key` names the occurrence of the fact: a second call with the same key
-        for the same organization and type does nothing.
+        for the same organization and type records nothing. It enqueues the dispatch
+        again until the event is dispatched, because jobs are sent after the commit
+        and the first one may never have reached Redis.
         """
         definition = NOTIFICATIONS_BY_PAYLOAD[type(payload)]
         repository = NotificationEventRepository.from_session(session)
-        event_id = await repository.insert_on_conflict_do_nothing(
+        event_id = await repository.insert_or_get_undispatched(
             organization_id=organization.id,
             type=definition.type,
             payload=payload.model_dump(mode="json"),

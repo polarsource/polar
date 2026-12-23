@@ -99,7 +99,7 @@ class NotificationEventRepository(
 ):
     model = NotificationEvent
 
-    async def insert_on_conflict_do_nothing(
+    async def insert_or_get_undispatched(
         self,
         *,
         organization_id: UUID,
@@ -108,6 +108,11 @@ class NotificationEventRepository(
         dedup_key: str,
         is_free_product: bool,
     ) -> UUID | None:
+        """
+        Returns the id of the event to dispatch: the new one, or the existing one if
+        it was never dispatched. `None` if the existing one was. The existing event
+        keeps what its first call stored.
+        """
         statement = (
             insert(NotificationEvent)
             .values(
@@ -117,8 +122,10 @@ class NotificationEventRepository(
                 dedup_key=dedup_key,
                 is_free_product=is_free_product,
             )
-            .on_conflict_do_nothing(
-                index_elements=["organization_id", "type", "dedup_key"]
+            .on_conflict_do_update(
+                index_elements=["organization_id", "type", "dedup_key"],
+                set_={"modified_at": utc_now()},
+                where=NotificationEvent.dispatched_at.is_(None),
             )
             .returning(NotificationEvent.id)
         )

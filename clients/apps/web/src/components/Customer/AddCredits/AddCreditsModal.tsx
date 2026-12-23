@@ -87,7 +87,7 @@ export const AddCreditsModal = ({
         external_id: externalId,
       })
 
-    // Our version is a guess, so retry on the one the API's error names.
+    // If the API says the customer is on another meter version, credit that one.
     let { error } = await credit(option.meter.id)
     const customerVersion =
       error &&

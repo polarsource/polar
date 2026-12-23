@@ -446,7 +446,7 @@ class TestCollectWebsiteData:
 
     @pytest.mark.anyio
     async def test_timeout_returns_error_data(self) -> None:
-        async def slow_agent(url: str) -> WebsiteData:
+        async def slow_agent(url: str, **kwargs: str | None) -> WebsiteData:
             await asyncio.sleep(999)
             return WebsiteData(base_url=url)
 
@@ -463,6 +463,7 @@ class TestCollectWebsiteData:
 
         assert result.scrape_error is not None
         assert "timeout" in result.scrape_error.lower()
+        assert result.is_unavailable is True
 
     @pytest.mark.anyio
     async def test_exception_returns_error_data(self) -> None:
@@ -475,6 +476,8 @@ class TestCollectWebsiteData:
 
         assert result.scrape_error is not None
         assert "boom" in result.scrape_error
+        assert result.collector_failed is True
+        assert result.is_unavailable is False
 
 
 # ---------------------------------------------------------------------------

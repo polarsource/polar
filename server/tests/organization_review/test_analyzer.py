@@ -203,6 +203,60 @@ def _stub_analyzer_io(
     )
 
 
+class TestBuildPromptWebsiteUnavailable:
+    @pytest.mark.parametrize(
+        "website",
+        [
+            pytest.param(
+                _make_website_data(summary="The site returned HTTP 503."),
+                id="no_page_loaded",
+            ),
+            pytest.param(
+                _make_website_data(
+                    pages=[WebsitePage(url="https://example.com/", content="")]
+                ),
+                id="empty_page",
+            ),
+            pytest.param(
+                _make_website_data(scrape_error="Overall timeout after 90s"),
+                id="timeout",
+            ),
+        ],
+    )
+    def test_marked_as_high_risk(
+        self, review_analyzer: ReviewAnalyzer, website: WebsiteData
+    ) -> None:
+        snapshot = _minimal_snapshot().model_copy(update={"website": website})
+
+        prompt = review_analyzer._build_prompt(snapshot)
+
+        assert "WEBSITE UNAVAILABLE" in prompt
+        assert "HIGH risk" in prompt
+
+    def test_not_marked_when_content_was_read(
+        self, review_analyzer: ReviewAnalyzer
+    ) -> None:
+        website = _make_website_data(summary="Sells fonts", total_pages_succeeded=1)
+        snapshot = _minimal_snapshot().model_copy(update={"website": website})
+
+        assert "WEBSITE UNAVAILABLE" not in review_analyzer._build_prompt(snapshot)
+
+    def test_not_marked_when_check_failed_on_our_side(
+        self, review_analyzer: ReviewAnalyzer
+    ) -> None:
+        website = WebsiteData(
+            base_url="https://example.com",
+            scrape_error="gateway down",
+            collector_failed=True,
+        )
+        snapshot = _minimal_snapshot().model_copy(update={"website": website})
+
+        prompt = review_analyzer._build_prompt(snapshot)
+
+        assert "WEBSITE UNAVAILABLE" not in prompt
+        assert "failed on our side" in prompt
+
+
 class TestBuildPromptRiskSignals:
     def test_no_section_without_signals(self, review_analyzer: ReviewAnalyzer) -> None:
         prompt = review_analyzer._build_prompt(_minimal_snapshot())

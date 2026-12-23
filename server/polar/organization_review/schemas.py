@@ -440,9 +440,17 @@ class WebsiteData(Schema):
         default=None, description="AI-generated summary of website content"
     )
     scrape_error: str | None = None
+    collector_failed: bool = Field(
+        default=False,
+        description="The scrape failed on our side, not because of the website",
+    )
     total_pages_attempted: int = 0
     total_pages_succeeded: int = 0
     usage: UsageInfo = Field(default_factory=UsageInfo)
+
+    @property
+    def is_unavailable(self) -> bool:
+        return self.total_pages_succeeded == 0 and not self.collector_failed
 
 
 class PriorDimensionAssessment(Schema):

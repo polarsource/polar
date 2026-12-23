@@ -5,6 +5,7 @@ from httpx2 import AsyncClient
 from sqlalchemy import select
 
 from polar.dispute.dispute_case import dispute_case as dispute_case_service
+from polar.kit.versioning import VERSION_HEADER
 from polar.models import BackofficeUser, Customer, Organization, Product
 from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
@@ -16,6 +17,7 @@ from polar.models.support_case import (
 from polar.models.user_organization import OrganizationRole, UserOrganization
 from polar.postgres import AsyncSession
 from polar.support_case.service import support_case as support_case_service
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -745,6 +747,7 @@ class TestListSupportCases:
         assert other.json()["pagination"]["total_count"] == 0
 
     @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
     async def test_filters_by_merchant_responded(
         self,
         client: AsyncClient,
@@ -812,6 +815,15 @@ class TestListSupportCases:
         }
         assert len(await listed()) == 4
 
+        for path in ("", str(responded.id)):
+            response = await client.get(
+                f"/v1/support-cases/{path}",
+                headers={VERSION_HEADER: str(V2026_10)},
+            )
+            assert response.status_code == 200
+            assert "merchant_responded" not in response.text
+            assert "chat_open" not in response.text
+
         for case, status in ((waiting, 201), (reopened, 201), (responded, 409)):
             response = await client.post(
                 f"/v1/support-cases/{case.id}/messages",
@@ -820,6 +832,7 @@ class TestListSupportCases:
             assert response.status_code == status
 
     @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
     async def test_dispute_chat_opens_and_closes(
         self,
         client: AsyncClient,

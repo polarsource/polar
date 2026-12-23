@@ -14,7 +14,7 @@ from polar.kit.schemas import (
     SetSchemaReference,
     TimestampedSchema,
 )
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import QuerySchema, Version
 from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
     DisputeWinReason,
@@ -23,6 +23,7 @@ from polar.models.support_case import (
     SupportCaseType,
 )
 from polar.organization.schemas import OrganizationID
+from polar.version import V2027_01
 
 SupportCaseID = Annotated[UUID4, Path(description="The support case ID.")]
 SupportCaseAttachmentID = Annotated[UUID4, Path(description="The attachment ID.")]
@@ -49,7 +50,7 @@ class SupportCaseListItemBase(IDSchema, TimestampedSchema): ...
 class DisputeSupportCaseListItem(SupportCaseListItemBase):
     type: Literal[SupportCaseType.dispute]
     dispute: Dispute = Field(description="The dispute this case handles.")
-    merchant_responded: bool = Field(
+    merchant_responded: Annotated[bool, Version(starting_from=V2027_01)] = Field(
         description="Whether the merchant has responded, or the evidence is submitted."
     )
 
@@ -97,10 +98,10 @@ class SupportCaseThread(Schema):
     attachments: list[SupportCaseAttachment]
     evidence: list[SupportCaseEvidence]
     is_open: bool
-    merchant_responded: bool = Field(
+    merchant_responded: Annotated[bool, Version(starting_from=V2027_01)] = Field(
         description="Whether the merchant has responded, or the evidence is submitted."
     )
-    chat_open: bool = Field(
+    chat_open: Annotated[bool, Version(starting_from=V2027_01)] = Field(
         description="Whether the merchant can write in the dispute's chat."
     )
 
@@ -238,7 +239,7 @@ class SupportCaseListParams(QuerySchema):
         title="DisputeStatus Filter",
         description="Filter dispute cases by the linked dispute's status.",
     )
-    merchant_responded: bool | None = Field(
+    merchant_responded: Annotated[bool | None, Version(starting_from=V2027_01)] = Field(
         None,
         title="MerchantResponded Filter",
         description="Filter by whether the merchant has responded.",

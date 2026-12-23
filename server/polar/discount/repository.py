@@ -5,7 +5,6 @@ from sqlalchemy import (
     ColumnExpressionArgument,
     and_,
     delete,
-    distinct,
     func,
     or_,
     select,
@@ -125,15 +124,50 @@ class DiscountRedemptionRepository(
         if not clauses:
             return 0
 
+        redemptions = select(
+            DiscountRedemption.id,
+            DiscountRedemption.order_id,
+            DiscountRedemption.checkout_id,
+            DiscountRedemption.subscription_id,
+        ).where(DiscountRedemption.discount_id == discount_id)
+        if exclude_checkout_id is not None:
+            redemptions = redemptions.where(
+                DiscountRedemption.checkout_id.is_distinct_from(exclude_checkout_id)
+            )
+
+        # Restrict the input to this discount before joining the identity tables.
+        candidates = redemptions.cte("candidates").prefix_with("MATERIALIZED")
+        matches = (
+            select(candidates)
+            .outerjoin(Checkout, Checkout.id == candidates.c.checkout_id)
+            .outerjoin(Subscription, Subscription.id == candidates.c.subscription_id)
+            .outerjoin(Customer, Customer.id == Subscription.customer_id)
+            .where(or_(*clauses))
+        )
+        if payment_method_fingerprint is not None:
+            matches = matches.outerjoin(
+                Payment,
+                or_(
+                    Payment.checkout_id == candidates.c.checkout_id,
+                    Payment.order_id == candidates.c.order_id,
+                )
+                # A retried checkout keeps its declined attempts.
+                & (Payment.status == PaymentStatus.succeeded),
+            )
+
+        # A redemption may match multiple payments. Deduplicate before running
+        # the correlated order and refund checks so they only run for this customer.
+        matched = matches.distinct().subquery("matched_redemptions")
+
         # NULL-safe: a checkout-less redemption never matches a checkout-less order.
         redemption_orders = select(Order.id).where(
             or_(
-                Order.id == DiscountRedemption.order_id,
+                Order.id == matched.c.order_id,
                 and_(
-                    DiscountRedemption.order_id.is_(None),
+                    matched.c.order_id.is_(None),
                     or_(
-                        Order.checkout_id == DiscountRedemption.checkout_id,
-                        Order.subscription_id == DiscountRedemption.subscription_id,
+                        Order.checkout_id == matched.c.checkout_id,
+                        Order.subscription_id == matched.c.subscription_id,
                     ),
                 ),
             )
@@ -149,24 +183,16 @@ class DiscountRedemptionRepository(
         )
 
         statement = (
-            select(func.count(distinct(DiscountRedemption.id)))
-            .join(Checkout, Checkout.id == DiscountRedemption.checkout_id, isouter=True)
-            .join(
-                Subscription,
-                Subscription.id == DiscountRedemption.subscription_id,
-                isouter=True,
-            )
-            .join(Customer, Customer.id == Subscription.customer_id, isouter=True)
+            select(func.count())
+            .select_from(matched)
             .where(
-                DiscountRedemption.discount_id == discount_id,
-                or_(*clauses),
                 or_(
                     ~redemption_orders.exists(),
                     redemption_orders.where(
                         or_(
                             Order.status.in_(OrderStatus.paid_statuses()),
                             and_(
-                                DiscountRedemption.order_id.is_not(None),
+                                matched.c.order_id.is_not(None),
                                 Order.status == OrderStatus.pending,
                             ),
                         )
@@ -175,23 +201,6 @@ class DiscountRedemptionRepository(
                 ),
             )
         )
-
-        if exclude_checkout_id is not None:
-            statement = statement.where(
-                DiscountRedemption.checkout_id.is_distinct_from(exclude_checkout_id)
-            )
-
-        if payment_method_fingerprint is not None:
-            statement = statement.join(
-                Payment,
-                or_(
-                    Payment.checkout_id == DiscountRedemption.checkout_id,
-                    Payment.order_id == DiscountRedemption.order_id,
-                )
-                # A retried checkout keeps its declined attempts.
-                & (Payment.status == PaymentStatus.succeeded),
-                isouter=True,
-            )
 
         result = await self.session.execute(statement)
         return result.scalar_one()

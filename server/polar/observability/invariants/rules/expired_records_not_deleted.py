@@ -22,6 +22,7 @@ from polar.models import (
     ExternalEvent,
     MemberSession,
     MerchantMigration,
+    NotificationEvent,
     OAuth2Client,
     OAuth2State,
     OAuth2Token,
@@ -119,6 +120,14 @@ CLEANUP_TASKS: tuple[CleanupTask, ...] = (
         EmailLog,
         lambda cutoff: (
             EmailLog.created_at < cutoff - settings.EMAIL_LOG_RETENTION_PERIOD
+        ),
+    ),
+    CleanupTask(
+        "notifications.prune",
+        NotificationEvent,
+        lambda cutoff: (
+            NotificationEvent.created_at
+            < cutoff - settings.NOTIFICATION_RETENTION_PERIOD
         ),
     ),
     CleanupTask(

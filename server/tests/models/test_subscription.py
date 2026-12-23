@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -6,6 +6,8 @@ from sqlalchemy import select
 from polar.enums import TaxBehavior
 from polar.kit.utils import utc_now
 from polar.models import Customer, Order, Product, Subscription
+from polar.models.discount import DiscountDuration, DiscountPercentage
+from polar.models.product_price import ProductPriceFixed
 from polar.models.subscription import SubscriptionStatus
 from polar.models.subscription_product_price import SubscriptionProductPrice
 from polar.postgres import AsyncSession
@@ -17,12 +19,66 @@ def _prices(*amounts: int) -> list[SubscriptionProductPrice]:
     return [SubscriptionProductPrice(amount=amount) for amount in amounts]
 
 
+def _fixed_prices(*amounts: int) -> list[SubscriptionProductPrice]:
+    return [
+        SubscriptionProductPrice(
+            product_price=ProductPriceFixed(price_amount=amount, price_currency="usd"),
+            amount=amount,
+        )
+        for amount in amounts
+    ]
+
+
 def _charge(
     tax_behavior: TaxBehavior | None, net_amount: int, tax_amount: int | None
 ) -> Order:
     return Order(
         tax_behavior=tax_behavior, net_amount=net_amount, tax_amount=tax_amount
     )
+
+
+class TestRenewalAmount:
+    @pytest.mark.parametrize(
+        ("duration", "duration_in_months", "applied", "expected"),
+        [
+            pytest.param(DiscountDuration.once, None, True, 1000, id="once-used"),
+            pytest.param(DiscountDuration.once, None, False, 750, id="once-unused"),
+            pytest.param(DiscountDuration.forever, None, True, 750, id="forever"),
+            pytest.param(DiscountDuration.repeating, 12, True, 1000, id="expiring"),
+            pytest.param(DiscountDuration.repeating, 24, True, 750, id="continuing"),
+        ],
+    )
+    def test_discount(
+        self,
+        duration: DiscountDuration,
+        duration_in_months: int | None,
+        applied: bool,
+        expected: int,
+    ) -> None:
+        period_start = datetime(2026, 1, 1, tzinfo=UTC)
+        subscription = Subscription(
+            currency="usd",
+            subscription_product_prices=_fixed_prices(600, 400),
+            discount=DiscountPercentage(
+                basis_points=2500,
+                duration=duration,
+                duration_in_months=duration_in_months,
+            ),
+            current_period_start=period_start,
+            current_period_end=datetime(2027, 1, 1, tzinfo=UTC),
+        )
+        subscription.discount_applied_at = period_start if applied else None
+
+        assert subscription.renewal_amount == expected
+
+    def test_no_discount(self) -> None:
+        subscription = Subscription(
+            currency="usd",
+            subscription_product_prices=_fixed_prices(600, 400),
+            current_period_end=datetime(2027, 1, 1, tzinfo=UTC),
+        )
+
+        assert subscription.renewal_amount == 1000
 
 
 class TestUpdateNetAmountFrom:

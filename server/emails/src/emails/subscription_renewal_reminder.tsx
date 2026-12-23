@@ -15,11 +15,12 @@ export function SubscriptionRenewalReminder({
   organization,
   product,
   subscription,
+  renewal_amount,
   url,
   renewal_date,
   previous_billing_provider,
 }: schemas['SubscriptionRenewalReminderProps']) {
-  const charge = formatSubscriptionCharge(subscription)
+  const charge = formatSubscriptionCharge(subscription, renewal_amount)
   return (
     <WrapperOrganization
       organization={organization}
@@ -77,6 +78,7 @@ SubscriptionRenewalReminder.PreviewProps = {
     tax_behavior: 'exclusive',
   },
   renewal_date: 'April 15, 2026',
+  renewal_amount: 20000,
   previous_billing_provider: 'Stripe',
   url: 'https://polar.sh/acme-inc/portal/subscriptions/12345',
 }

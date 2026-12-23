@@ -5288,7 +5288,10 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} subscription renews soon",
             template_name="subscription_renewal_reminder",
-            extra_context={"renewal_date": renewal_date},
+            extra_context={
+                "renewal_date": renewal_date,
+                "renewal_amount": subscription.renewal_amount,
+            },
             deduplication_key=subscription_renewal_reminder_key(
                 subscription.id, subscription.current_period_end.date()
             ),
@@ -5326,6 +5329,7 @@ class SubscriptionService:
                     "trial_end_date": format_date(subscription.trial_end),
                     "payment_method_required": payment_method_required,
                     "billing_address_required": billing_address_required,
+                    "renewal_amount": subscription.renewal_amount,
                 },
                 deduplication_key=subscription_trial_conversion_reminder_key(
                     subscription.id, subscription.trial_end.date()
@@ -5337,7 +5341,10 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} trial is ending soon",
             template_name="subscription_trial_conversion_reminder",
-            extra_context={"conversion_date": conversion_date},
+            extra_context={
+                "conversion_date": conversion_date,
+                "renewal_amount": subscription.renewal_amount,
+            },
             deduplication_key=subscription_trial_conversion_reminder_key(
                 subscription.id, subscription.trial_end.date()
             ),

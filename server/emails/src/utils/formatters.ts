@@ -56,11 +56,13 @@ export const formatInterval = (
 
 export const formatSubscriptionCharge = (
   subscription: schemas['SubscriptionEmail'],
+  renewalAmount: number | null,
 ): string | null => {
-  if (subscription.amount === 0) {
+  const chargeAmount = renewalAmount ?? subscription.amount
+  if (chargeAmount === 0) {
     return null
   }
-  const amount = formatCurrency(subscription.amount, subscription.currency)
+  const amount = formatCurrency(chargeAmount, subscription.currency)
   const interval = formatInterval(
     subscription.recurring_interval,
     subscription.recurring_interval_count,

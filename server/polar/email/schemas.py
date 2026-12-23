@@ -448,6 +448,7 @@ class SubscriptionPastDueEmail(BaseModel):
 
 class SubscriptionRenewalReminderProps(SubscriptionPropsBase):
     renewal_date: str
+    renewal_amount: int | None = None
 
 
 class SubscriptionRenewalReminderEmail(BaseModel):
@@ -459,6 +460,7 @@ class SubscriptionRenewalReminderEmail(BaseModel):
 
 class SubscriptionTrialConversionReminderProps(SubscriptionPropsBase):
     conversion_date: str
+    renewal_amount: int | None = None
 
 
 class SubscriptionTrialConversionReminderEmail(BaseModel):
@@ -472,6 +474,7 @@ class SubscriptionTrialPaymentMethodRequiredProps(SubscriptionPropsBase):
     trial_end_date: str
     payment_method_required: bool = True
     billing_address_required: bool = False
+    renewal_amount: int | None = None
 
 
 class SubscriptionTrialPaymentMethodRequiredEmail(BaseModel):

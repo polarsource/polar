@@ -3424,6 +3424,11 @@ export interface components {
       previous_billing_provider: string | null
       /** Renewal Date */
       renewal_date: string
+      /**
+       * Renewal Amount
+       * @default null
+       */
+      renewal_amount: number | null
     }
     /** SubscriptionResumedEmail */
     SubscriptionResumedEmail: {
@@ -3515,6 +3520,11 @@ export interface components {
       previous_billing_provider: string | null
       /** Conversion Date */
       conversion_date: string
+      /**
+       * Renewal Amount
+       * @default null
+       */
+      renewal_amount: number | null
     }
     /** SubscriptionTrialPaymentMethodRequiredEmail */
     SubscriptionTrialPaymentMethodRequiredEmail: {
@@ -3552,6 +3562,11 @@ export interface components {
        * @default false
        */
       billing_address_required: boolean
+      /**
+       * Renewal Amount
+       * @default null
+       */
+      renewal_amount: number | null
     }
     /** SubscriptionUncanceledEmail */
     SubscriptionUncanceledEmail: {

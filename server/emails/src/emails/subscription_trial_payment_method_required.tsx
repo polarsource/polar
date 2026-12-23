@@ -40,13 +40,14 @@ export function SubscriptionTrialPaymentMethodRequired({
   organization,
   product,
   subscription,
+  renewal_amount,
   url,
   trial_end_date,
   previous_billing_provider,
   payment_method_required,
   billing_address_required,
 }: schemas['SubscriptionTrialPaymentMethodRequiredProps']) {
-  const charge = formatSubscriptionCharge(subscription)
+  const charge = formatSubscriptionCharge(subscription, renewal_amount)
   const copy = getCopy(payment_method_required, billing_address_required)
   return (
     <WrapperOrganization
@@ -97,6 +98,7 @@ SubscriptionTrialPaymentMethodRequired.PreviewProps = {
     tax_behavior: 'exclusive',
   },
   trial_end_date: 'March 17, 2026',
+  renewal_amount: 2000,
   previous_billing_provider: 'Stripe',
   payment_method_required: true,
   billing_address_required: false,

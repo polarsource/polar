@@ -15,11 +15,12 @@ export function SubscriptionTrialConversionReminder({
   organization,
   product,
   subscription,
+  renewal_amount,
   url,
   conversion_date,
   previous_billing_provider,
 }: schemas['SubscriptionTrialConversionReminderProps']) {
-  const charge = formatSubscriptionCharge(subscription)
+  const charge = formatSubscriptionCharge(subscription, renewal_amount)
   return (
     <WrapperOrganization
       organization={organization}
@@ -78,6 +79,7 @@ SubscriptionTrialConversionReminder.PreviewProps = {
     tax_behavior: 'exclusive',
   },
   conversion_date: 'March 17, 2026',
+  renewal_amount: 2000,
   previous_billing_provider: 'Stripe',
   url: 'https://polar.sh/acme-inc/portal/subscriptions/12345',
 }

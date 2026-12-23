@@ -509,6 +509,18 @@ class Subscription(CustomFieldDataMixin, MetadataMixin, RecordModel):
             self.discount,
         )
 
+    @property
+    def renewal_amount(self) -> int:
+        """Recurring amount of the next period, without the discount if it will
+        have expired by then."""
+        amount = sum(spp.amount for spp in self.subscription_product_prices)
+        renews_at = self.current_period_end
+        if self.discount is None or self.discount.is_repetition_expired(
+            self.discount_applied_at or renews_at, renews_at
+        ):
+            return amount
+        return amount - self.discount.get_discount_amount(amount, self.currency)
+
     @hybrid_property
     def requires_payment_method(self) -> bool:
         """Whether a payment method is still needed to bill this subscription."""

@@ -45,9 +45,11 @@ from tests.fixtures.random_objects import (
     create_order,
     create_organization,
     create_payment,
+    create_payment_transaction,
     create_product,
     create_product_price_fixed,
     create_refund,
+    create_refund_transaction,
     webhook_endpoint_secret,
 )
 
@@ -768,6 +770,54 @@ class TestRecordAgentDecision:
 
 
 @pytest.mark.anyio
+class TestMixedCurrencyStats:
+    async def test_sums_settlement_amounts_in_usd(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            stripe_customer_id="STRIPE_CUST_MIXED_CURRENCY",
+        )
+        usd_payment = await create_payment(
+            save_fixture, organization, amount=1000, currency="usd"
+        )
+        await create_payment_transaction(
+            save_fixture, amount=1000, charge_id=usd_payment.processor_id
+        )
+        order = await create_order(save_fixture, customer=customer)
+        jpy_payment = await create_payment(
+            save_fixture, organization, amount=1500, currency="jpy"
+        )
+        await create_payment_transaction(
+            save_fixture,
+            amount=1000,
+            charge_id=jpy_payment.processor_id,
+            presentment_currency="jpy",
+            presentment_amount=1500,
+        )
+        refund = await create_refund(
+            save_fixture, order, jpy_payment, amount=750, currency="jpy"
+        )
+        await create_refund_transaction(save_fixture, amount=-500, refund=refund)
+        await create_dispute(
+            save_fixture,
+            order,
+            jpy_payment,
+            status=DisputeStatus.needs_response,
+            amount=1500,
+        )
+
+        repo = OrganizationReviewRepository.from_session(session)
+        assert await repo.get_payment_stats(organization.id) == (2, 2, 2000)
+        assert await repo.get_refund_stats(organization.id) == (1, 500)
+        assert await repo.get_dispute_stats(organization.id) == (1, 1000)
+
+
+@pytest.mark.anyio
 class TestGetRiskScorePercentiles:
     async def test_no_payments(
         self,
@@ -907,7 +957,7 @@ class TestGetRefundStats:
             status=PaymentStatus.succeeded,
         )
         # Partial refund
-        await create_refund(
+        refund1 = await create_refund(
             save_fixture,
             order,
             payment,
@@ -915,8 +965,9 @@ class TestGetRefundStats:
             currency="usd",
             processor_id="STRIPE_REFUND_SPLIT_1",
         )
+        await create_refund_transaction(save_fixture, amount=-999, refund=refund1)
         # Remainder refund on the same order
-        await create_refund(
+        refund2 = await create_refund(
             save_fixture,
             order,
             payment,
@@ -924,6 +975,7 @@ class TestGetRefundStats:
             currency="usd",
             processor_id="STRIPE_REFUND_SPLIT_2",
         )
+        await create_refund_transaction(save_fixture, amount=-101, refund=refund2)
 
         repo = OrganizationReviewRepository.from_session(session)
         count, refund_amount = await repo.get_refund_stats(organization.id)
@@ -952,7 +1004,7 @@ class TestGetRefundStats:
             status=PaymentStatus.succeeded,
             processor_id="STRIPE_PAY_REVIEW_1",
         )
-        await create_refund(
+        refund_a = await create_refund(
             save_fixture,
             order1,
             payment1,
@@ -960,6 +1012,7 @@ class TestGetRefundStats:
             currency="usd",
             processor_id="STRIPE_REFUND_REVIEW_A",
         )
+        await create_refund_transaction(save_fixture, amount=-500, refund=refund_a)
 
         order2 = await create_order(save_fixture, customer=customer)
         payment2 = await create_payment(
@@ -970,7 +1023,7 @@ class TestGetRefundStats:
             status=PaymentStatus.succeeded,
             processor_id="STRIPE_PAY_REVIEW_2",
         )
-        await create_refund(
+        refund_b = await create_refund(
             save_fixture,
             order2,
             payment2,
@@ -978,6 +1031,7 @@ class TestGetRefundStats:
             currency="usd",
             processor_id="STRIPE_REFUND_REVIEW_B",
         )
+        await create_refund_transaction(save_fixture, amount=-300, refund=refund_b)
 
         repo = OrganizationReviewRepository.from_session(session)
         count, refund_amount = await repo.get_refund_stats(organization.id)
@@ -1334,6 +1388,9 @@ class TestDisputeStats:
                 organization,
                 amount=1000,
                 status=PaymentStatus.succeeded,
+            )
+            await create_payment_transaction(
+                save_fixture, amount=1000, charge_id=payment.processor_id
             )
             await create_dispute(
                 save_fixture,

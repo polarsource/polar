@@ -27,7 +27,6 @@ from polar.models import (
     UserOrganization,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
-from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -54,21 +53,21 @@ async def member(
     return user_organization
 
 
-async def _write_with_old_path(
-    session: AsyncSession, organization: Organization, type: NotificationType
+async def _write_without_event(
+    session: AsyncSession, member: UserOrganization, type: NotificationType
 ) -> Notification:
-    await notifications_service.send_to_org_members(
-        session,
-        organization.id,
-        PartialNotification(type=type, payload=PAYLOADS[type]),
+    notification = Notification(
+        user_id=member.user_id,
+        organization_id=member.organization_id,
+        type=type,
+        payload=PAYLOADS[type].model_dump(mode="json"),
     )
-    statement = select(Notification).where(
-        Notification.type == type, Notification.event_id.is_(None)
-    )
-    return (await session.scalars(statement)).one()
+    session.add(notification)
+    await session.flush()
+    return notification
 
 
-async def _write_with_new_path(
+async def _write_with_event(
     session: AsyncSession, organization: Organization, type: NotificationType
 ) -> Notification:
     await notifications_service.notify(
@@ -84,7 +83,7 @@ async def _write_with_new_path(
 @pytest.mark.auth
 class TestGet:
     @pytest.mark.parametrize("type", PAYLOADS)
-    async def test_serves_frozen_json_whichever_path_wrote_the_row(
+    async def test_serves_frozen_json_with_or_without_an_event(
         self,
         type: NotificationType,
         client: AsyncClient,
@@ -92,8 +91,8 @@ class TestGet:
         organization: Organization,
         member: UserOrganization,
     ) -> None:
-        old = await _write_with_old_path(session, organization, type)
-        new = await _write_with_new_path(session, organization, type)
+        without_event = await _write_without_event(session, member, type)
+        with_event = await _write_with_event(session, organization, type)
 
         response = await client.get("/v1/notifications")
 
@@ -106,7 +105,7 @@ class TestGet:
                     "type": type.value,
                     "payload": FROZEN_PAYLOADS[type],
                 }
-                for row in (new, old)
+                for row in (with_event, without_event)
             ],
             "last_read_notification_id": None,
         }
@@ -138,16 +137,15 @@ class TestGet:
         mocker: MockerFixture,
         client: AsyncClient,
         session: AsyncSession,
-        organization: Organization,
         member: UserOrganization,
     ) -> None:
         hidden = NotificationType.maintainer_file_flagged_malicious
         mocker.patch.dict(
             NOTIFICATIONS, {hidden: replace(NOTIFICATIONS[hidden], legacy=False)}
         )
-        await _write_with_old_path(session, organization, hidden)
-        served = await _write_with_old_path(
-            session, organization, NotificationType.maintainer_account_credits_granted
+        await _write_without_event(session, member, hidden)
+        served = await _write_without_event(
+            session, member, NotificationType.maintainer_account_credits_granted
         )
 
         response = await client.get("/v1/notifications")
@@ -161,7 +159,7 @@ class TestGet:
         organization: Organization,
         member: UserOrganization,
     ) -> None:
-        newer = await _write_with_new_path(
+        newer = await _write_with_event(
             session, organization, NotificationType.dispute_opened
         )
 
@@ -245,16 +243,15 @@ async def test_mark_read_leaves_types_the_installed_app_cannot_see(
     mocker: MockerFixture,
     client: AsyncClient,
     session: AsyncSession,
-    organization: Organization,
     member: UserOrganization,
 ) -> None:
     hidden_type = NotificationType.maintainer_file_flagged_malicious
     mocker.patch.dict(
         NOTIFICATIONS, {hidden_type: replace(NOTIFICATIONS[hidden_type], legacy=False)}
     )
-    hidden = await _write_with_old_path(session, organization, hidden_type)
-    served = await _write_with_old_path(
-        session, organization, NotificationType.maintainer_account_credits_granted
+    hidden = await _write_without_event(session, member, hidden_type)
+    served = await _write_without_event(
+        session, member, NotificationType.maintainer_account_credits_granted
     )
 
     response = await client.post(

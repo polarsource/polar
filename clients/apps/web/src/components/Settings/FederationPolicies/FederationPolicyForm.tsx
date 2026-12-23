@@ -208,30 +208,30 @@ export const FederationPolicyForm = ({
                   </FormItem>
                 )}
               />
-              {!isCLI && (
-                <FormField
-                  control={control}
-                  name="audience"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Audience</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          placeholder={CONFIG.BASE_URL}
-                          autoComplete="off"
-                          spellCheck={false}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        Request your ID tokens for this audience. Leave it empty
-                        to use the Polar API URL.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              )}
+              <FormField
+                control={control}
+                name="audience"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Audience</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        placeholder={CONFIG.BASE_URL}
+                        readOnly={isCLI}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {isCLI
+                        ? 'The Polar CLI always uses the Polar API URL.'
+                        : 'Request your ID tokens for this audience. Leave it empty to use the Polar API URL.'}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               <FederationPolicyStepAction>Continue</FederationPolicyStepAction>
             </Box>
           </FederationPolicyStep>

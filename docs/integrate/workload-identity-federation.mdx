@@ -330,7 +330,7 @@ polar auth login --production
 
 1. In **Settings → Workload Identity**, create a separate policy for local development.
 2. Under **Provider**, select **Polar CLI**. Polar fills in the issuer and audience with the Polar API URL.
-3. Under **Workload**, select the **Team member** whose CLI login Polar should trust. It defaults to you.
+3. Under **Workload**, select the **Team member** whose CLI login Polar should trust. It defaults to you. To check that it's the right account, run [`polar auth identity --production`](/integrate/cli/reference/auth#polar-auth-identity) and compare the **Subject** with the user ID in the form.
 4. Select the scopes your app needs for local development and click **Add policy**.
 
 Set `POLAR_ORGANIZATION_ID` and make sure `polar` is on your `PATH`. Use the following client locally and keep the rest of your integration unchanged. The SDK runs `polar auth identity-token --production` when it needs a fresh ID token.

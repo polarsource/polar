@@ -48,6 +48,7 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   expect(await screen.findByLabelText('Team member')).toHaveTextContent(
     'me@acme.com (you)',
   )
+  expect(screen.getByText('User ID: user-id')).toBeVisible()
   expect(screen.getByLabelText('Audience')).toHaveValue(CONFIG.BASE_URL)
   expect(screen.getByLabelText('Audience')).toHaveAttribute('readonly')
   fireEvent.click(screen.getByText('Continue'))

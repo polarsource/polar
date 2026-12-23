@@ -360,6 +360,12 @@ class PaymentMethodExpirationReminderEmail(BaseModel):
     props: PaymentMethodExpirationReminderProps
 
 
+class UpcomingChargeEmail(BaseModel):
+    amount: int
+    tax_amount: int
+    includes_usage: bool
+
+
 class SubscriptionPropsBase(EmailProps):
     organization: Organization
     product: ProductEmail
@@ -448,6 +454,7 @@ class SubscriptionPastDueEmail(BaseModel):
 
 class SubscriptionRenewalReminderProps(SubscriptionPropsBase):
     renewal_date: str
+    upcoming_charge: UpcomingChargeEmail | None = None
 
 
 class SubscriptionRenewalReminderEmail(BaseModel):
@@ -459,6 +466,7 @@ class SubscriptionRenewalReminderEmail(BaseModel):
 
 class SubscriptionTrialConversionReminderProps(SubscriptionPropsBase):
     conversion_date: str
+    upcoming_charge: UpcomingChargeEmail | None = None
 
 
 class SubscriptionTrialConversionReminderEmail(BaseModel):
@@ -472,6 +480,7 @@ class SubscriptionTrialPaymentMethodRequiredProps(SubscriptionPropsBase):
     trial_end_date: str
     payment_method_required: bool = True
     billing_address_required: bool = False
+    upcoming_charge: UpcomingChargeEmail | None = None
 
 
 class SubscriptionTrialPaymentMethodRequiredEmail(BaseModel):

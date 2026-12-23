@@ -5288,7 +5288,12 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} subscription renews soon",
             template_name="subscription_renewal_reminder",
-            extra_context={"renewal_date": renewal_date},
+            extra_context={
+                "renewal_date": renewal_date,
+                "upcoming_charge": await self._get_upcoming_charge(
+                    session, subscription
+                ),
+            },
             deduplication_key=subscription_renewal_reminder_key(
                 subscription.id, subscription.current_period_end.date()
             ),
@@ -5326,6 +5331,9 @@ class SubscriptionService:
                     "trial_end_date": format_date(subscription.trial_end),
                     "payment_method_required": payment_method_required,
                     "billing_address_required": billing_address_required,
+                    "upcoming_charge": await self._get_upcoming_charge(
+                        session, subscription
+                    ),
                 },
                 deduplication_key=subscription_trial_conversion_reminder_key(
                     subscription.id, subscription.trial_end.date()
@@ -5337,7 +5345,12 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} trial is ending soon",
             template_name="subscription_trial_conversion_reminder",
-            extra_context={"conversion_date": conversion_date},
+            extra_context={
+                "conversion_date": conversion_date,
+                "upcoming_charge": await self._get_upcoming_charge(
+                    session, subscription
+                ),
+            },
             deduplication_key=subscription_trial_conversion_reminder_key(
                 subscription.id, subscription.trial_end.date()
             ),
@@ -5352,6 +5365,24 @@ class SubscriptionService:
     def _has_complete_billing_address(self, subscription: Subscription) -> bool:
         billing_address = subscription.customer.billing_address
         return billing_address is not None and billing_address.has_tax_fields()
+
+    async def _get_upcoming_charge(
+        self, session: AsyncSession, subscription: Subscription
+    ) -> dict[str, Any]:
+        subscription_id = subscription.id
+        includes_usage = len(subscription.meters) > 0
+        preview = await self.calculate_charge_preview(session, subscription)
+        # The preview rolls back a savepoint, which expires the subscription
+        # when it applied a pending update: reload it for the email.
+        repository = SubscriptionRepository.from_session(session)
+        await repository.get_by_id(
+            subscription_id, options=repository.get_eager_options()
+        )
+        return {
+            "amount": preview.total_amount,
+            "tax_amount": preview.tax_amount,
+            "includes_usage": includes_usage,
+        }
 
     async def _send_customer_email(
         self,

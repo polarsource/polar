@@ -3424,6 +3424,8 @@ export interface components {
       previous_billing_provider: string | null
       /** Renewal Date */
       renewal_date: string
+      /** @default null */
+      upcoming_charge: components['schemas']['UpcomingChargeEmail'] | null
     }
     /** SubscriptionResumedEmail */
     SubscriptionResumedEmail: {
@@ -3515,6 +3517,8 @@ export interface components {
       previous_billing_provider: string | null
       /** Conversion Date */
       conversion_date: string
+      /** @default null */
+      upcoming_charge: components['schemas']['UpcomingChargeEmail'] | null
     }
     /** SubscriptionTrialPaymentMethodRequiredEmail */
     SubscriptionTrialPaymentMethodRequiredEmail: {
@@ -3552,6 +3556,8 @@ export interface components {
        * @default false
        */
       billing_address_required: boolean
+      /** @default null */
+      upcoming_charge: components['schemas']['UpcomingChargeEmail'] | null
     }
     /** SubscriptionUncanceledEmail */
     SubscriptionUncanceledEmail: {
@@ -3750,6 +3756,15 @@ export interface components {
      * @enum {string}
      */
     TrialInterval: 'day' | 'week' | 'month' | 'year'
+    /** UpcomingChargeEmail */
+    UpcomingChargeEmail: {
+      /** Amount */
+      amount: number
+      /** Tax Amount */
+      tax_amount: number
+      /** Includes Usage */
+      includes_usage: boolean
+    }
     /** WebhookEndpointDisabledEmail */
     WebhookEndpointDisabledEmail: {
       /**

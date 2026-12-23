@@ -18,7 +18,7 @@ import {
   FederationPolicyPreset,
   POLAR_CLI_FLAG,
 } from './federationPolicyPresets'
-import { LabeledInput, SubjectError } from './FederationPolicySubjectFields'
+import { LabeledInput } from './FederationPolicySubjectFields'
 
 const MemberLabel = ({
   member,
@@ -117,7 +117,11 @@ export const FederationPolicyMemberSelect = ({
           </Select>
         </Box>
         <Text color="muted">{preset.subjectDescription}</Text>
-        {!isOtherUser && <SubjectError>{error}</SubjectError>}
+        {error && !isOtherUser && (
+          <Text color="danger" role="alert">
+            {error}
+          </Text>
+        )}
       </Box>
       {isOtherUser && (
         <LabeledInput

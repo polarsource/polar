@@ -3,12 +3,7 @@
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useState } from 'react'
-import {
-  LabeledInput,
-  Placeholder,
-  SubjectError,
-  SubjectPreview,
-} from './FederationPolicySubjectFields'
+import { LabeledInput, SubjectPreview } from './FederationPolicySubjectFields'
 import {
   buildVercelSubject,
   parseVercelSubject,
@@ -76,12 +71,14 @@ export const FederationPolicyVercelSubject = ({
       />
       <SubjectPreview subject={value}>
         owner:{team}:project:
-        <Placeholder value={fields.project} placeholder="project" />
+        {fields.project || 'project'}
         :environment:
-        <Placeholder value={fields.environment} placeholder="environment" />
+        {fields.environment || 'environment'}
       </SubjectPreview>
-      {!projectError && !environmentError && (
-        <SubjectError>{error}</SubjectError>
+      {error && !projectError && !environmentError && (
+        <Text color="danger" role="alert">
+          {error}
+        </Text>
       )}
     </Box>
   )

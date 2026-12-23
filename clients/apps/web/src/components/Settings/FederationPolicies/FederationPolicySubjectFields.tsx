@@ -4,32 +4,6 @@ import { Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { ReactNode } from 'react'
 
-export const Placeholder = ({
-  value,
-  placeholder,
-}: {
-  value: string
-  placeholder: string
-}) =>
-  value || (
-    <Text as="span" variant="caption" monospace color="muted">
-      {placeholder}
-    </Text>
-  )
-
-export const SubjectError = ({
-  id,
-  children,
-}: {
-  id?: string
-  children?: string
-}) =>
-  children && (
-    <Text id={id} color="danger" role="alert">
-      {children}
-    </Text>
-  )
-
 export const LabeledInput = ({
   id,
   label,
@@ -67,7 +41,11 @@ export const LabeledInput = ({
       aria-describedby={error ? `${id}-error` : undefined}
     />
     {description}
-    <SubjectError id={`${id}-error`}>{error}</SubjectError>
+    {error && (
+      <Text id={`${id}-error`} color="danger" role="alert">
+        {error}
+      </Text>
+    )}
   </Box>
 )
 
@@ -85,7 +63,13 @@ export const SubjectPreview = ({
     backgroundColor="background-secondary"
     overflow="hidden"
   >
-    <Text variant="caption" monospace truncate title={subject || undefined}>
+    <Text
+      variant="caption"
+      monospace
+      truncate
+      color={subject ? 'default' : 'muted'}
+      title={subject || undefined}
+    >
       {children}
     </Text>
   </Box>

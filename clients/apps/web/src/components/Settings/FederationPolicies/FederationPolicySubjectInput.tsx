@@ -14,12 +14,7 @@ import { useSafeCopy } from '@/hooks/clipboard'
 import { Copy } from '@polar-sh/orbit/icons'
 import { useState } from 'react'
 import { FederationPolicyPreset } from './federationPolicyPresets'
-import {
-  LabeledInput,
-  Placeholder,
-  SubjectError,
-  SubjectPreview,
-} from './FederationPolicySubjectFields'
+import { LabeledInput, SubjectPreview } from './FederationPolicySubjectFields'
 import {
   buildSubject,
   getVercelTeam,
@@ -179,20 +174,23 @@ export const FederationPolicySubjectInput = ({
             />
           </Box>
         </Box>
-        <SubjectError id="federation-policy-ref-error">
-          {nameError}
-        </SubjectError>
+        {nameError && (
+          <Text id="federation-policy-ref-error" color="danger" role="alert">
+            {nameError}
+          </Text>
+        )}
       </Box>
       <SubjectPreview subject={value}>
         repo:
-        <Placeholder value={parts.path} placeholder="owner/repo" />
+        {parts.path || 'owner/repo'}
         {byEnvironment ? ':environment:' : ':ref:refs/heads/'}
-        <Placeholder
-          value={parts.name}
-          placeholder={byEnvironment ? 'name' : 'branch'}
-        />
+        {parts.name || (byEnvironment ? 'name' : 'branch')}
       </SubjectPreview>
-      {!repositoryError && !nameError && <SubjectError>{error}</SubjectError>}
+      {error && !repositoryError && !nameError && (
+        <Text color="danger" role="alert">
+          {error}
+        </Text>
+      )}
     </Box>
   )
 }

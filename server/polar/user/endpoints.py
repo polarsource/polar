@@ -19,8 +19,9 @@ from polar.customer_portal.endpoints.order import router as order_router
 from polar.customer_portal.endpoints.subscription import router as subscription_router
 from polar.exceptions import ResourceNotFound
 from polar.kit.http import get_ip_address
-from polar.models import User
+from polar.models import User, UserOrganization
 from polar.models.user import OAuthPlatform
+from polar.notifications.service import notifications as notifications_service
 from polar.openapi import APITag
 from polar.organization.schemas import OrganizationWithRole
 from polar.postgres import (
@@ -34,6 +35,8 @@ from polar.user.oauth_service import oauth_account_service
 from polar.user.service import user as user_service
 from polar.user_organization.repository import UserOrganizationRepository
 from polar.user_organization.schemas import (
+    UserOrganizationNotificationPreferences,
+    UserOrganizationNotificationPreferencesUpdate,
     UserOrganizationNotificationSettings,
     UserOrganizationNotificationSettingsUpdate,
 )
@@ -118,6 +121,25 @@ async def update_authenticated(
     )
 
 
+async def _get_membership(
+    session: AsyncReadSession,
+    auth_subject: AuthSubject[User],
+    organization_id: UUID,
+) -> UserOrganization:
+    if (
+        auth_subject.organization_ids is not None
+        and organization_id not in auth_subject.organization_ids
+    ):
+        raise ResourceNotFound()
+
+    user_org = await user_organization_service.get_by_user_and_org(
+        session, auth_subject.subject.id, organization_id
+    )
+    if user_org is None:
+        raise ResourceNotFound()
+    return user_org
+
+
 @router.patch(
     "/me/organizations/{organization_id}/notification-settings",
     response_model=UserOrganizationNotificationSettings,
@@ -182,6 +204,48 @@ async def get_authenticated_notification_settings(
         raise ResourceNotFound()
 
     return UserOrganizationNotificationSettings.model_validate(user_org)
+
+
+@router.get(
+    "/me/organizations/{organization_id}/notification-preferences",
+    response_model=UserOrganizationNotificationPreferences,
+    responses={
+        404: {
+            "description": "User is not a member of this organization.",
+            "model": ResourceNotFound.schema(),
+        }
+    },
+)
+async def get_authenticated_notification_preferences(
+    organization_id: UUID,
+    auth_subject: AuthorizeUserRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> UserOrganizationNotificationPreferences:
+    """Get the notifications the authenticated user can receive for an organization."""
+    user_org = await _get_membership(session, auth_subject, organization_id)
+    return notifications_service.get_preferences(user_org)
+
+
+@router.patch(
+    "/me/organizations/{organization_id}/notification-preferences",
+    response_model=UserOrganizationNotificationPreferences,
+    responses={
+        404: {
+            "description": "User is not a member of this organization.",
+            "model": ResourceNotFound.schema(),
+        }
+    },
+)
+async def update_authenticated_notification_preferences(
+    organization_id: UUID,
+    body: UserOrganizationNotificationPreferencesUpdate,
+    auth_subject: AuthorizeUserWrite,
+    session: AsyncSession = Depends(get_db_session),
+) -> UserOrganizationNotificationPreferences:
+    """Update the authenticated user's notification preferences for an organization."""
+    user_org = await _get_membership(session, auth_subject, organization_id)
+    notifications_service.update_preferences(user_org, body)
+    return notifications_service.get_preferences(user_org)
 
 
 @router.get("/me/scopes", response_model=UserScopes)

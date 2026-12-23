@@ -1,15 +1,19 @@
 from collections.abc import Collection, Sequence
-from typing import Literal
+from typing import Literal, LiteralString
 from uuid import UUID
 
 import structlog
-from pydantic import BaseModel
+from pydantic import MISSING, BaseModel
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
 from polar.auth.permission import roles_with_permission
 from polar.email.sender import enqueue_email_template
-from polar.exceptions import ResourceNotFound
+from polar.exceptions import (
+    PolarRequestValidationError,
+    ResourceNotFound,
+    ValidationError,
+)
 from polar.kit.extensions.sqlalchemy import sql
 from polar.kit.utils import utc_now
 from polar.logging import Logger
@@ -21,6 +25,11 @@ from polar.models.user_organization import (
     OrganizationNotificationSettings,
 )
 from polar.postgres import AsyncReadSession, AsyncSession
+from polar.user_organization.schemas import (
+    NotificationTypePreferences,
+    UserOrganizationNotificationPreferences,
+    UserOrganizationNotificationPreferencesUpdate,
+)
 from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
@@ -82,6 +91,13 @@ def _chosen_channels(
     return frozenset(NotificationChannel(channel) for channel in chosen)
 
 
+def _with_inbox(
+    channels: frozenset[NotificationChannel],
+) -> frozenset[NotificationChannel]:
+    """Email and push require the inbox."""
+    return channels | {NotificationChannel.inbox} if channels else channels
+
+
 def effective_channels(
     member: UserOrganization,
     definition: NotificationDefinition,
@@ -102,7 +118,7 @@ def effective_channels(
         channels = _chosen_channels(preferences, definition)
 
     channels |= definition.required_channels
-    return channels | {NotificationChannel.inbox} if channels else channels
+    return _with_inbox(channels)
 
 
 def preferences_from_legacy(
@@ -118,6 +134,23 @@ def preferences_from_legacy(
         "types": types,
         "exclude_free_products": settings.get("exclude_free_products", False),
     }
+
+
+def _member_preferences(member: UserOrganization) -> NotificationPreferences:
+    preferences = member.notification_preferences
+    if preferences is None:
+        return preferences_from_legacy(member.notification_settings)
+    return preferences
+
+
+def _member_definitions(member: UserOrganization) -> list[NotificationDefinition]:
+    """The types the role of `member` can receive."""
+    return [
+        definition
+        for definition in NOTIFICATIONS.values()
+        if definition.audience is None
+        or member.role in roles_with_permission(definition.audience)
+    ]
 
 
 def _legacy_types() -> list[NotificationType]:
@@ -367,6 +400,68 @@ class NotificationsService:
         event = await repository.get_by_id(event_id)
         if event is not None and event.dispatched_at is None:
             await repository.update(event, update_dict={"dispatched_at": utc_now()})
+
+    def get_preferences(
+        self, member: UserOrganization
+    ) -> UserOrganizationNotificationPreferences:
+        return UserOrganizationNotificationPreferences(
+            types=[
+                NotificationTypePreferences.model_validate_overlay(
+                    definition,
+                    default_channels=sorted(definition.default_channels),
+                    required_channels=sorted(_with_inbox(definition.required_channels)),
+                    channels=sorted(
+                        effective_channels(member, definition, is_free_product=False)
+                    ),
+                )
+                for definition in _member_definitions(member)
+            ],
+            exclude_free_products=_member_preferences(member)["exclude_free_products"],
+        )
+
+    def update_preferences(
+        self,
+        member: UserOrganization,
+        update: UserOrganizationNotificationPreferencesUpdate,
+    ) -> None:
+        preferences = _member_preferences(member)
+        types = dict(preferences["types"])
+        if update.types is not MISSING:
+            receivable = _member_definitions(member)
+            errors: list[ValidationError] = []
+            for name, channels in update.types.items():
+                if name not in NOTIFICATIONS:
+                    continue
+                definition = NOTIFICATIONS[NotificationType(name)]
+                error: LiteralString | None = None
+                if definition not in receivable:
+                    error = "Your role does not receive this notification."
+                elif channels and NotificationChannel.inbox not in channels:
+                    error = "Email and push require the inbox."
+                elif not definition.required_channels <= set(channels):
+                    error = "A required channel is missing."
+                if error is None:
+                    types[name] = sorted({channel.value for channel in channels})
+                else:
+                    errors.append(
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "types", name),
+                            "msg": error,
+                            "input": channels,
+                        }
+                    )
+            if errors:
+                raise PolarRequestValidationError(errors)
+
+        member.notification_preferences = {
+            "types": types,
+            "exclude_free_products": (
+                preferences["exclude_free_products"]
+                if update.exclude_free_products is MISSING
+                else update.exclude_free_products
+            ),
+        }
 
     def parse_payload(self, n: Notification) -> NotificationPayloadBase:
         definition = NOTIFICATIONS[NotificationType(n.type)]

@@ -24,7 +24,6 @@ from polar.models import (
 )
 from polar.models.user_organization import OrganizationRole
 from polar.models.webhook_endpoint import WebhookEventType
-from polar.organization.schemas import Organization as OrganizationSchema
 from polar.postgres import AsyncSession
 from polar.redis import Redis
 from polar.subscription.schemas import Subscription as SubscriptionSchema
@@ -716,9 +715,10 @@ class TestOnEventFailed:
             template="webhook_endpoint_disabled",
             subject=f"Webhook endpoint disabled for {organization.name}",
             props={
-                "organization": OrganizationSchema.model_validate(
-                    organization
-                ).model_dump(mode="json"),
+                "organization": {
+                    "id": str(organization.id),
+                    "display_name": organization.name,
+                },
                 "webhook_endpoint_url": "https://example.com/foo",
                 "dashboard_url": (
                     f"{settings.FRONTEND_BASE_URL}/dashboard/{organization.slug}"

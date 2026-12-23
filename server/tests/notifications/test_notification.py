@@ -140,7 +140,7 @@ def test_account_and_developers_inbox_title_and_subtitle() -> None:
     assert texts == {
         NotificationType.webhook_endpoint_disabled: (
             "Webhook endpoint disabled",
-            "https://example.com/webhooks",
+            "example.com",
         ),
         NotificationType.support_case_organization_new_message: (
             "New support message",

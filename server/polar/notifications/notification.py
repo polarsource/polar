@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal, Self, TypedDict
+from urllib.parse import urlsplit
 
 import pycountry
 from polar_currency import format_currency
@@ -20,7 +21,6 @@ from polar.config import settings
 from polar.kit.schemas import Schema
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.subscription import CustomerCancellationReason
-from polar.types import JSONDict
 
 if TYPE_CHECKING:
     from polar.email.schemas import Email
@@ -628,23 +628,27 @@ class OAuth2LeakedTokenNotificationPayload(NotificationPayloadBase):
         return "oauth2_leaked_token"
 
 
+class PayloadOrganization(Schema):
+    id: str
+    display_name: str
+
+
 class WebhookEndpointDisabledNotificationPayload(NotificationPayloadBase):
     webhook_endpoint_id: str
     webhook_endpoint_url: str
-    # The email takes the whole organization. Untyped, so that the inbox can still read
-    # the payload after a change to its API schema. `to_email` validates it: a field
-    # that becomes required before the dispatch runs makes the email fail.
-    organization: JSONDict
+    # `email.send` reads `organization.id` to file the email under its organization.
+    organization: PayloadOrganization
     dashboard_url: str
 
     def title(self) -> str:
         return "Webhook endpoint disabled"
 
     def subtitle(self) -> str | None:
-        return self.webhook_endpoint_url
+        # The path of a Slack or Discord webhook URL is a secret.
+        return urlsplit(self.webhook_endpoint_url).hostname
 
     def subject(self) -> str:
-        return f"Webhook endpoint disabled for {self.organization['display_name']}"
+        return f"Webhook endpoint disabled for {self.organization.display_name}"
 
     def target(self) -> NotificationTarget | None:
         return NotificationTarget.from_id(

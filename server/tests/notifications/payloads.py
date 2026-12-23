@@ -1,14 +1,6 @@
 from datetime import UTC, datetime
 
 from polar.models.order import OrderBillingReasonInternal
-from polar.models.organization import (
-    STATUS_CAPABILITIES,
-    OrganizationStatus,
-    _default_customer_email_settings,
-    _default_customer_portal_settings,
-    _default_dispute_settings,
-    _default_subscription_settings,
-)
 from polar.models.subscription import CustomerCancellationReason
 from polar.notifications.notification import (
     ChargebackPreventionRefundNotificationPayload,
@@ -30,10 +22,10 @@ from polar.notifications.notification import (
     OAuth2LeakedTokenNotificationPayload,
     OrganizationAccessTokenLeakedNotificationPayload,
     OrganizationOffboardedNotificationPayload,
+    PayloadOrganization,
     SupportCaseOrganizationNewMessageNotificationPayload,
     WebhookEndpointDisabledNotificationPayload,
 )
-from polar.types import JSONDict
 
 # The types the installed mobile app knows.
 PAYLOADS: dict[NotificationType, NotificationPayload] = {
@@ -181,43 +173,6 @@ LEAKED_TOKEN_PAYLOADS: dict[
     ),
 }
 
-ORGANIZATION_SCHEMA: JSONDict = {
-    "created_at": "2026-01-01T00:00:00Z",
-    "modified_at": None,
-    "id": "0b0e1c5e-7a55-4a43-8a4e-0f0f6b9a7c11",
-    "display_name": "Acme",
-    "name": "Acme",
-    "slug": "acme",
-    "avatar_url": None,
-    "proration_behavior": "prorate",
-    "allow_customer_updates": True,
-    "bio": None,
-    "company": None,
-    "blog": None,
-    "location": None,
-    "twitter_username": None,
-    "email": "support@example.com",
-    "website": "https://example.com",
-    "socials": [],
-    "status": "active",
-    "details_submitted_at": None,
-    "onboarding_resubmission_requested_at": None,
-    "sso_enforced": False,
-    "default_presentment_currency": "usd",
-    "default_tax_behavior": "exclusive",
-    "feature_settings": None,
-    "subscription_settings": _default_subscription_settings(),
-    "customer_email_settings": _default_customer_email_settings(),
-    "customer_portal_settings": _default_customer_portal_settings(),
-    "dispute_settings": _default_dispute_settings(),
-    "embed_hosts": [],
-    "platform_id": None,
-    "external_id": None,
-    "account_id": None,
-    "payout_account_id": None,
-    "capabilities": STATUS_CAPABILITIES[OrganizationStatus.ACTIVE],
-}
-
 WEBHOOK_ENDPOINT_ID = "9f3c2d1e-5b6a-4c7d-8e9f-0a1b2c3d4e5f"
 
 MEMBER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
@@ -225,7 +180,9 @@ MEMBER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
         WebhookEndpointDisabledNotificationPayload(
             webhook_endpoint_id=WEBHOOK_ENDPOINT_ID,
             webhook_endpoint_url="https://example.com/webhooks",
-            organization=ORGANIZATION_SCHEMA,
+            organization=PayloadOrganization(
+                id="0b0e1c5e-7a55-4a43-8a4e-0f0f6b9a7c11", display_name="Acme"
+            ),
             dashboard_url="https://polar.sh/dashboard/acme/settings/webhooks",
         )
     ),

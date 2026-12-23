@@ -52,11 +52,13 @@ from polar.models.webhook_endpoint import (
     WebhookEventType,
     WebhookFormat,
 )
-from polar.notifications.notification import WebhookEndpointDisabledNotificationPayload
+from polar.notifications.notification import (
+    PayloadOrganization,
+    WebhookEndpointDisabledNotificationPayload,
+)
 from polar.notifications.service import notifications as notifications_service
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
-from polar.organization.schemas import Organization as OrganizationSchema
 from polar.version import CURRENT_API_VERSION, V2027_01
 from polar.webhook.repository import (
     WebhookDeliveryRepository,
@@ -537,9 +539,10 @@ class WebhookService:
                 WebhookEndpointDisabledNotificationPayload(
                     webhook_endpoint_id=str(endpoint.id),
                     webhook_endpoint_url=endpoint.url,
-                    organization=OrganizationSchema.model_validate(
-                        organization
-                    ).model_dump(mode="json"),
+                    organization=PayloadOrganization(
+                        id=str(organization.id),
+                        display_name=organization.display_name,
+                    ),
                     dashboard_url=settings.generate_frontend_url(
                         organization.dashboard_path("/settings/webhooks")
                     ),

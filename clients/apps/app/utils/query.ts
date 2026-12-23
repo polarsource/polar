@@ -1,7 +1,16 @@
 /* oxlint-disable import/first */
 export { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ClientResponseError, isValidationError } from '@polar-sh/client'
-import { QueryClient } from '@tanstack/react-query'
+import { focusManager, QueryClient } from '@tanstack/react-query'
+import { AppState } from 'react-native'
+
+focusManager.setEventListener((setFocused) => {
+  setFocused(AppState.currentState !== 'background')
+  const subscription = AppState.addEventListener('change', (state) => {
+    setFocused(state !== 'background')
+  })
+  return () => subscription.remove()
+})
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -13,6 +22,7 @@ export const queryClient = new QueryClient({
       // see https://tanstack.com/query/v5/docs/react/plugins/persistQueryClient
       gcTime: 1000 * 60 * 60, // 1 hour
       throwOnError: true,
+      refetchOnWindowFocus: false,
       retry: (failureCount, error) => {
         if (
           error instanceof ClientResponseError &&

@@ -202,7 +202,15 @@ class NotificationsService:
         members = await user_organization_service.list_by_org(
             session, event.organization_id
         )
-        recipients = {member.user_id: (member, ALL_CHANNELS) for member in members}
+        recipients = {
+            member.user_id: (member, channels)
+            for member in members
+            if (
+                channels := effective_channels(
+                    member, definition, is_free_product=event.is_free_product
+                )
+            )
+        }
 
         repository = NotificationRepository.from_session(session)
         inserted = await repository.insert_for_event(event, recipients.keys())

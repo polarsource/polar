@@ -123,6 +123,10 @@ const FederationPolicyProviderCards = ({
   </Box>
 )
 
+// Pasting a full issuer URL after the prefilled prefix would repeat it
+const dropRepeatedPrefix = (value: string, prefix?: string) =>
+  prefix ? value.slice(Math.max(value.lastIndexOf(prefix), 0)) : value
+
 export const FederationPolicyProviderFields = ({
   preset,
   onChange,
@@ -137,7 +141,7 @@ export const FederationPolicyProviderFields = ({
   const onPickProvider = (next: FederationPolicyPreset) => {
     if (next.value === preset.value) return
     onChange(next)
-    setValue('issuer', next.issuer ?? '')
+    setValue('issuer', next.issuer ?? next.issuerPrefix ?? '')
     setValue('subject', next.value === 'cli' ? (currentUser?.id ?? '') : '')
     if (next.value === 'cli' || preset.value === 'cli') {
       setValue('audience', next.value === 'cli' ? CONFIG.BASE_URL : '')
@@ -186,6 +190,14 @@ export const FederationPolicyProviderFields = ({
               <FormControl>
                 <Input
                   {...field}
+                  onChange={(event) =>
+                    field.onChange(
+                      dropRepeatedPrefix(
+                        event.target.value,
+                        preset.issuerPrefix,
+                      ),
+                    )
+                  }
                   placeholder={preset.issuerPlaceholder}
                   autoComplete="off"
                   spellCheck={false}

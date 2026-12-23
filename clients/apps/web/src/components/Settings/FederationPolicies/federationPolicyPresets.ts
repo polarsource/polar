@@ -23,6 +23,7 @@ export interface FederationPolicyPreset {
   runs: string
   explainer: string
   issuer?: string
+  issuerPrefix?: string
   issuerPattern?: RegExp
   issuerPatternMessage?: string
   issuerPlaceholder?: string
@@ -51,11 +52,11 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     runs: 'Functions and builds',
     explainer:
       'Each Vercel team has its own issuer. Set OIDC federation to Team in your project’s security settings.',
+    issuerPrefix: 'https://oidc.vercel.com/',
     issuerPattern: /^https:\/\/oidc\.vercel\.com\/[a-z0-9-]+$/,
-    issuerPatternMessage:
-      'Enter https://oidc.vercel.com/ followed by your team slug',
+    issuerPatternMessage: 'The team slug is missing or invalid',
     issuerPlaceholder: 'https://oidc.vercel.com/acme',
-    issuerDescription: 'https://oidc.vercel.com/ followed by your team slug.',
+    issuerDescription: 'Add your Vercel team slug at the end.',
     subjectLabel: 'Subject',
     subjectPlaceholder: 'owner:acme:project:storefront:environment:production',
     subjectDescription:

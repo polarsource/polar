@@ -124,6 +124,17 @@ it('trusts a user ID entered by hand once it is valid', async () => {
   expect(screen.getByText(OUTSIDER)).toBeVisible()
 })
 
+it('prefills the Vercel issuer and accepts a full URL pasted after it', () => {
+  render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
+  fireEvent.click(screen.getByText('Vercel'))
+  const issuer = screen.getByLabelText('Issuer URL')
+  expect(issuer).toHaveValue('https://oidc.vercel.com/')
+  fireEvent.change(issuer, {
+    target: { value: 'https://oidc.vercel.com/https://oidc.vercel.com/acme' },
+  })
+  expect(issuer).toHaveValue('https://oidc.vercel.com/acme')
+})
+
 it('quotes a custom audience in both SDKs', () => {
   const policy = { organization_id: organization.id, audience: 'my"app' }
   render(

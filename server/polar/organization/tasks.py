@@ -2,7 +2,6 @@ import uuid
 from typing import Annotated
 
 import structlog
-from dramatiq.middleware import CurrentMessage
 
 from polar.email.schemas import (
     OrganizationOffboardedEmail,
@@ -207,10 +206,6 @@ async def organization_under_review(
         organization_id=organization_id,
         auto_approve_eligible=is_auto_approve_eligible,
     )
-    enqueue_job(
-        "organization.evaluate_website_risk",
-        organization_id=organization_id,
-    )
 
 
 @actor(
@@ -247,16 +242,12 @@ async def organization_deletion_requested(
 async def evaluate_website_risk(
     organization_id: Annotated[uuid.UUID, LoggableField],
 ) -> None:
-    session = SQLAlchemyMiddleware.get()
-    repository = OrganizationRepository.from_session(session)
-    organization = await repository.get_by_id(organization_id)
-    if organization is None:
-        raise OrganizationDoesNotExist(organization_id)
-
-    message = CurrentMessage.get_current_message()
-    assert message is not None
-    await organization_service.evaluate_website_risk(
-        session, organization, idempotency_key=message.message_id
+    # We no longer ask Stripe to evaluate websites. The actor stays registered so
+    # jobs already queued or waiting to retry are acknowledged instead of failing.
+    # Remove it once those have drained.
+    log.info(
+        "organization.evaluate_website_risk.discontinued",
+        organization_id=str(organization_id),
     )
 
 

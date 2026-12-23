@@ -16,7 +16,10 @@ from polar.models import (
     User,
     UserOrganization,
 )
-from polar.models.user_organization import OrganizationNotificationSettings
+from polar.models.user_organization import (
+    OrganizationNotificationSettings,
+    OrganizationRole,
+)
 from polar.notifications.notification import (
     ALL_CHANNELS,
     NOTIFICATIONS,
@@ -35,6 +38,9 @@ from polar.notifications.service import (
 )
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
+from polar.user_organization.schemas import (
+    UserOrganizationNotificationPreferencesUpdate,
+)
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.notifications import EVERY_LEGACY_SETTINGS
 from tests.fixtures.random_objects import create_user
@@ -682,6 +688,41 @@ class TestPreferencesFromLegacy:
             },
             "exclude_free_products": True,
         }
+
+
+class TestUnsetPreferences:
+    def test_read_follows_the_legacy_settings(self) -> None:
+        member = _member(new_order=False, exclude_free_products=True)
+        member.role = OrganizationRole.owner
+
+        preferences = notifications_service.get_preferences(member)
+
+        channels = {type.type: type.channels for type in preferences.types}
+        assert channels[NotificationType.maintainer_new_product_sale] == []
+        assert channels[NotificationType.maintainer_subscription_renewal] == [
+            "email",
+            "inbox",
+            "push",
+        ]
+        assert preferences.exclude_free_products is True
+        assert member.notification_preferences is None
+
+    def test_update_starts_from_the_legacy_settings(self) -> None:
+        member = _member(new_order=False)
+        member.role = OrganizationRole.owner
+        trial = NotificationType.maintainer_new_trial
+
+        notifications_service.update_preferences(
+            member,
+            UserOrganizationNotificationPreferencesUpdate(
+                types={trial: [NotificationChannel.inbox]}
+            ),
+        )
+
+        preferences = notifications_service.get_preferences(member)
+        channels = {type.type: type.channels for type in preferences.types}
+        assert channels[NotificationType.maintainer_new_product_sale] == []
+        assert channels[trial] == ["inbox"]
 
 
 @pytest.mark.parametrize("type", NotificationType)

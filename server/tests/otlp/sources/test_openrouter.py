@@ -197,15 +197,7 @@ class TestMapSpan:
             pytest.param(
                 {
                     f"{GENERATION}.is_byok": {"boolValue": True},
-                    f"{GENERATION}.usage_upstream": {"doubleValue": 0.0125},
-                    f"{GENERATION}.byok_usage_inference": {"doubleValue": 0.02},
-                },
-                Decimal("1.25"),
-                id="upstream usage",
-            ),
-            pytest.param(
-                {
-                    f"{GENERATION}.is_byok": {"boolValue": True},
+                    f"{GENERATION}.usage_upstream": {"doubleValue": 0},
                     f"{GENERATION}.byok_usage_inference": {"doubleValue": 0.02},
                 },
                 Decimal(2),

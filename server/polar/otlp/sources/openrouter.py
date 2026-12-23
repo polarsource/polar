@@ -91,10 +91,9 @@ def _upstream_cost(
     attributes: dict[str, AttributeValue],
 ) -> AttributeValue | Decimal | None:
     """With the merchant's own provider key, the total is only OpenRouter's fee."""
-    for key in ("usage_upstream", "byok_usage_inference"):
-        cost = attributes.get(f"{_GENERATION_PREFIX}{key}")
-        if cost is not None:
-            return cost
+    cost = attributes.get(f"{_GENERATION_PREFIX}byok_usage_inference")
+    if cost is not None:
+        return cost
     costs = [
         Decimal(str(attributes[key]))
         for key in ("gen_ai.usage.input_cost", "gen_ai.usage.output_cost")

@@ -1297,6 +1297,13 @@ class ProductListParams(QuerySchema):
         title="MeterID Filter",
         description="Filter products with a metered price on one of these meters.",
     )
+    custom_field_slug: Annotated[
+        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="CustomFieldSlug Filter",
+        description="Filter products with one of these custom fields attached.",
+    )
 
 
 def _flagged_at_to_utc(value: datetime) -> datetime:

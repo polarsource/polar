@@ -2,14 +2,19 @@ from datetime import timedelta
 from unittest.mock import MagicMock
 
 import pytest
+from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.config import settings
 from polar.enums import TokenType
 from polar.exceptions import PolarRequestValidationError
 from polar.kit.crypto import get_token_hash
 from polar.kit.utils import utc_now
 from polar.models import (
+    Notification,
+    NotificationEvent,
     Organization,
     OrganizationAccessToken,
     PersonalAccessToken,
@@ -17,9 +22,13 @@ from polar.models import (
     UserOrganization,
 )
 from polar.models.user_organization import OrganizationRole
+from polar.notifications.notification import NotificationType
 from polar.organization_access_token.schemas import (
     AvailableScope,
     OrganizationAccessTokenCreate,
+)
+from polar.organization_access_token.service import (
+    OrganizationAccessTokenService,
 )
 from polar.organization_access_token.service import (
     organization_access_token as organization_access_token_service,
@@ -95,6 +104,39 @@ class TestRevokeLeaked:
                 "url": "https://github.com",
             },
         )
+
+    async def test_token_still_cached_after_revocation_notifies_once(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        deliver_emails: DeliverEmails,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch.object(settings, "ORGANIZATION_ACCESS_TOKEN_CACHE_TTL_SECONDS", 60)
+        service = OrganizationAccessTokenService()
+        organization_access_token = await _create_token(save_fixture, organization)
+        session.expunge_all()
+
+        sent = []
+        for _ in range(2):
+            assert await service.revoke_leaked(
+                session,
+                "polar_oat_123",
+                TokenType.organization_access_token,
+                notifier="github",
+            )
+            sent.append(len(await deliver_emails()))
+            session.expunge_all()
+
+        assert sent == [1, 0]
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.organization_id == organization.id
+        assert event.type == NotificationType.organization_access_token_leaked
+        assert event.dedup_key == str(organization_access_token.id)
+        inbox = (await session.scalars(select(Notification))).one()
+        assert inbox.user_id == user_organization.user_id
 
 
 @pytest.mark.anyio

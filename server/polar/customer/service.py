@@ -21,7 +21,6 @@ from polar.authz.service import (
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.config import settings
 from polar.customer_meter.repository import CustomerMeterRepository
-from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_session.service import customer_session as customer_session_service
 from polar.exceptions import PolarRequestValidationError, ValidationError
 from polar.kit.address import Address
@@ -61,6 +60,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import InvalidTaxID, TaxID, validate_tax_id
 from polar.user_organization.service import (
@@ -1098,8 +1098,12 @@ class CustomerService:
         )
 
         state = _CustomerStateAdapter.validate_python(customer, from_attributes=True)
+        for meter in state.active_meters:
+            meter.consumed_units = 0.0
+            meter.credited_units = 0.0
+            meter.balance = 0.0
 
-        # Cached with the stored units: live reducer units are applied on every read.
+        # Cached with zeroed units: live reducer units are applied on every read.
         # Every API version reads this cache, so it keeps the fields of all of them.
         with all_api_versions():
             cached_state = state.model_dump_json()
@@ -1121,20 +1125,11 @@ class CustomerService:
     ) -> None:
         if not state.active_meters:
             return
-        units = await customer_meter_service.get_reducer_units(
-            session,
-            redis,
-            [(customer, meter.meter_id) for meter in state.active_meters],
-        )
-        if units is None:
-            return
+        pairs = [(customer, meter.meter_id) for meter in state.active_meters]
+        units = await reducer_service.get_customer_meter_units(session, redis, pairs)
         for meter, (consumed, credited) in zip(state.active_meters, units, strict=True):
-            consumed_units = (
-                Decimal(str(meter.consumed_units)) if consumed is None else consumed
-            )
-            credited_units = (
-                Decimal(str(meter.credited_units)) if credited is None else credited
-            )
+            consumed_units = Decimal(0) if consumed is None else consumed
+            credited_units = Decimal(0) if credited is None else credited
             meter.consumed_units = float(consumed_units)
             meter.credited_units = float(credited_units)
             meter.balance = float(credited_units - consumed_units)

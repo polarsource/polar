@@ -6,7 +6,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { Check } from '@polar-sh/orbit/icons'
 import { FederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyProviderIcon } from './FederationPolicyProviders'
-import { formatScopeCount } from './federationPolicyScopes'
+import { formatScopes } from './federationPolicyScopes'
 import { FederationPolicySnippet } from './FederationPolicySnippet'
 import {
   FederationPolicyStepAction,
@@ -25,10 +25,12 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
 export const FederationPolicyCreated = ({
   preset,
   policy,
+  subjectLabel,
   onDone,
 }: {
   preset: FederationPolicyPreset
   policy: schemas['FederationPolicy']
+  subjectLabel: string
   onDone: () => void
 }) => (
   <div className={STEP_REVEAL_CLASS_NAME}>
@@ -77,8 +79,8 @@ export const FederationPolicyCreated = ({
             value={preset.value === 'custom' ? policy.issuer : preset.label}
           />
         </Box>
-        <Fact label="Workload" value={policy.subject} />
-        <Fact label="Scopes" value={formatScopeCount(policy.scopes.length)} />
+        <Fact label="Workload" value={subjectLabel} />
+        <Fact label="Scopes" value={formatScopes(policy.scopes)} />
       </Box>
       <Box flexDirection="column" gap="s">
         <Text variant="title">Connect your app</Text>

@@ -22,13 +22,11 @@ from sqlalchemy import (
     or_,
     select,
     true,
-    update,
 )
 from sqlalchemy import (
     cast as sa_cast,
 )
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased, contains_eager
 
 from polar.authz.types import AccessibleOrganizationID
@@ -41,9 +39,7 @@ from polar.kit.repository import (
     SortingClause,
 )
 from polar.kit.repository.base import Options
-from polar.kit.utils import utc_now
 from polar.meter.aggregation import AggregationFunction
-from polar.meter.repository import MeterRepository
 from polar.models import (
     Customer,
     CustomerMeter,
@@ -313,118 +309,20 @@ class CustomerMeterRepository(
         )
         return await self.get_one_or_none(statement)
 
-    async def get_by_customer_and_meter_for_update(
-        self,
-        customer_id: UUID,
-        meter_id: UUID,
-        *,
-        nowait: bool = True,
-        options: Options = (),
-    ) -> CustomerMeter | None:
-        """
-        Get CustomerMeter with FOR UPDATE lock.
-
-        This serializes concurrent meter updates and ensures that when the lock
-        is acquired, the transaction sees all previously committed changes.
-
-        Args:
-            nowait: If True (default), raise error instead of waiting for lock.
-                    Worker tasks should use True and retry on lock failure.
-        """
-        statement = (
-            self.get_base_statement()
-            .where(
-                CustomerMeter.customer_id == customer_id,
-                CustomerMeter.meter_id == meter_id,
-            )
-            .options(*options)
-            .with_for_update(nowait=nowait, of=CustomerMeter)
-        )
-        return await self.get_one_or_none(statement)
-
-    async def get_or_create(
-        self,
-        customer: Customer,
-        meter: Meter,
-        *,
-        activated_at: datetime | None = None,
-    ) -> CustomerMeter:
-        customer_meter = await self.get_by_customer_and_meter_for_update(
-            customer.id, meter.id
-        )
-        if customer_meter is not None:
-            return customer_meter
-
-        customer_meter = CustomerMeter(
-            customer=customer, meter=meter, activated_at=activated_at
-        )
-        try:
-            async with self.session.begin_nested():
-                self.session.add(customer_meter)
-                await self.session.flush()
-        except IntegrityError:
-            customer_meter = await self.get_by_customer_and_meter_for_update(
-                customer.id, meter.id
-            )
-            if customer_meter is not None:
-                return customer_meter
-            raise
-        return customer_meter
-
     async def ensure_exists(self, customer_id: UUID, *meter_ids: UUID) -> None:
         if not meter_ids:
             return
-        now = utc_now()
         statement = (
             insert(CustomerMeter)
             .values(
                 [
-                    {
-                        "customer_id": customer_id,
-                        "meter_id": meter_id,
-                        "activated_at": now,
-                    }
+                    {"customer_id": customer_id, "meter_id": meter_id}
                     for meter_id in sorted(set(meter_ids))
                 ]
             )
-            .on_conflict_do_update(
-                index_elements=["customer_id", "meter_id"],
-                set_={"activated_at": now},
-                where=CustomerMeter.activated_at.is_(None),
-            )
+            .on_conflict_do_nothing(index_elements=["customer_id", "meter_id"])
         )
         await self.session.execute(statement)
-
-    async def get_unactivated_meters(
-        self, customer_ids: Collection[UUID]
-    ) -> Sequence[Meter]:
-        unactivated_meter_ids = (
-            self.get_base_statement()
-            .with_only_columns(CustomerMeter.meter_id)
-            .where(
-                CustomerMeter.customer_id.in_(customer_ids),
-                CustomerMeter.activated_at.is_(None),
-            )
-        )
-        result = await self.session.execute(
-            select(Meter).where(
-                Meter.id.in_(unactivated_meter_ids),
-                MeterRepository.get_active_clause(),
-            )
-        )
-        return result.scalars().all()
-
-    async def activate(self, meter_id: UUID, customer_ids: Collection[UUID]) -> None:
-        await self.session.execute(
-            update(CustomerMeter)
-            .where(
-                CustomerMeter.meter_id == meter_id,
-                CustomerMeter.customer_id.in_(customer_ids),
-                CustomerMeter.activated_at.is_(None),
-                CustomerMeter.deleted_at.is_(None),
-            )
-            .values(activated_at=utc_now())
-        )
 
     def get_statement_by_org_ids(
         self, org_ids: set[AccessibleOrganizationID]
@@ -488,7 +386,7 @@ class CustomerMeterRepository(
         a positive balance."""
         statement = self._get_retired_meter_customers_statement(
             organization_id, customer_ids=customer_ids
-        ).where(CustomerMeter.balance > 0)
+        ).where(balance_expr() > 0)
         count = await self.session.scalar(
             select(func.count()).select_from(statement.subquery())
         )
@@ -503,7 +401,7 @@ class CustomerMeterRepository(
             self._get_retired_meter_customers_statement(
                 organization_id, customer_ids=customer_ids
             )
-            .where(CustomerMeter.balance > 0)
+            .where(balance_expr() > 0)
             .join(live_meter, and_(*self._live_meter_clauses(live_meter)))
             .with_only_columns(
                 live_meter.id,

@@ -392,6 +392,13 @@ class SubscriptionNotTrialing(OrderError):
         super().__init__(message)
 
 
+class SubscriptionEnded(OrderError):
+    def __init__(self, subscription: Subscription) -> None:
+        self.subscription = subscription
+        message = f"Subscription {subscription.id} has already ended."
+        super().__init__(message, 409)
+
+
 def _parse_uuid(value: str) -> uuid.UUID | None:
     try:
         return uuid.UUID(value)
@@ -1761,6 +1768,15 @@ class OrderService:
         Returns:
             The created Order object.
         """
+        if billing_reason != OrderBillingReasonInternal.subscription_cancel:
+            await session.refresh(
+                subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if subscription.ended_at is not None:
+                raise SubscriptionEnded(subscription)
+
         include_metered = (
             billing_reason != OrderBillingReasonInternal.subscription_update
         )
@@ -2101,6 +2117,28 @@ class OrderService:
             )
             return None
 
+        if (
+            order.billing_reason
+            in {
+                OrderBillingReasonInternal.subscription_cycle,
+                OrderBillingReasonInternal.subscription_cycle_after_trial,
+            }
+            and order.subscription is not None
+        ):
+            await session.refresh(
+                order.subscription,
+                attribute_names=["ended_at"],
+                with_for_update={"of": Subscription},
+            )
+            if order.subscription.ended_at is not None:
+                log.info(
+                    "Subscription has ended, skipping payment",
+                    order_id=order.id,
+                    subscription_id=order.subscription.id,
+                    ended_at=order.subscription.ended_at,
+                )
+                return None
+
         if order.payment_lock_acquired_at is not None:
             log.warning("Payment already in progress", order_id=order.id)
             raise PaymentAlreadyInProgress(order)
@@ -2399,6 +2437,18 @@ class OrderService:
                 payment_intent.id, metadata={"polar_failed_sync_payment": "true"}
             )
 
+    async def get_on_session_payment_method(
+        self,
+        session: AsyncSession,
+        customer_id: uuid.UUID,
+        payment_method_id: uuid.UUID,
+    ) -> PaymentMethod:
+        repository = PaymentMethodRepository.from_session(session)
+        method = await repository.get_by_id_and_customer(payment_method_id, customer_id)
+        if method is None or method.is_shared_payment_token:
+            raise NotExistingPaymentMethod(payment_method_id)
+        return method
+
     @overload
     async def handle_on_session_payment(
         self,
@@ -2475,17 +2525,9 @@ class OrderService:
 
         saved_payment_method: PaymentMethod | None = None
         if payment_method_id is not None:
-            payment_method_repository = PaymentMethodRepository.from_session(session)
-            saved_payment_method = (
-                await payment_method_repository.get_by_id_and_customer(
-                    payment_method_id, customer.id
-                )
+            saved_payment_method = await self.get_on_session_payment_method(
+                session, customer.id, payment_method_id
             )
-            if (
-                saved_payment_method is None
-                or saved_payment_method.is_shared_payment_token
-            ):
-                raise NotExistingPaymentMethod(payment_method_id)
 
         if shared_payment_token_id is not None:
             await self._validate_shared_payment_token(
@@ -2943,6 +2985,12 @@ class OrderService:
         await notifications_service.send_to_org_members(
             session,
             org_id=organization.id,
+            is_free_product=all(
+                item.product_price is not None
+                and item.product_price.is_free
+                and item.amount == 0
+                for item in order.items
+            ),
             notif=PartialNotification(
                 type=NotificationType.maintainer_new_product_sale,
                 payload=MaintainerNewProductSaleNotificationPayload(

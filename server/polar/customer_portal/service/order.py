@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any, Literal
 
+import stripe as stripe_lib
 from sqlalchemy import UnaryExpression, asc, desc
 from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.elements import OrderByList
@@ -19,6 +20,8 @@ from polar.exceptions import (
     ResourceNotFound,
     ValidationError,
 )
+from polar.integrations.stripe.service import stripe as stripe_service
+from polar.integrations.stripe.utils import get_fingerprint
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
@@ -48,6 +51,7 @@ from ..schemas.order import (
     CustomerOrderInvoice,
     CustomerOrderPay,
     CustomerOrderPayConfirmationToken,
+    CustomerOrderPayPaymentMethod,
     CustomerOrderPaySharedPaymentToken,
     CustomerOrderPayWithoutCredentials,
     CustomerOrderReceipt,
@@ -282,11 +286,33 @@ class CustomerOrderService:
                 ]
             )
 
+        async def get_payment_method_fingerprint() -> str | None:
+            if not needs_intent:
+                return None
+            if isinstance(order_pay, CustomerOrderPayPaymentMethod):
+                method = await order_service.get_on_session_payment_method(
+                    session, order.customer_id, order_pay.payment_method_id
+                )
+                return method.fingerprint
+            if isinstance(order_pay, CustomerOrderPayConfirmationToken):
+                try:
+                    token = await stripe_service.get_confirmation_token(
+                        order_pay.confirmation_token_id
+                    )
+                except stripe_lib.StripeError:
+                    return None
+                return get_fingerprint(token.payment_method_preview)
+            return None
+
         intent_type: Literal["payment", "setup"] = (
             "payment" if is_payment_required else "setup"
         )
         try:
-            async with discount_service.redeem_order_discount(session, order):
+            async with discount_service.redeem_order_discount(
+                session,
+                order,
+                get_payment_method_fingerprint=get_payment_method_fingerprint,
+            ):
                 order.status = OrderStatus.pending
                 if not needs_intent:
                     async with order_service.acquire_payment_lock(session, order):

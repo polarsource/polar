@@ -1,5 +1,7 @@
 locals {
   test_enabled = true
+  base         = data.terraform_remote_state.base.outputs
+  db           = data.terraform_remote_state.db.outputs
 }
 
 data "aws_caller_identity" "current" {}
@@ -8,16 +10,31 @@ data "aws_iam_policy" "permission_boundary" {
   name = "PolarPermissionBoundary"
 }
 
-module "tfstate" {
-  source = "../modules/tfstate"
+data "terraform_remote_state" "base" {
+  backend = "s3"
 
-  bucket = "polar-tfstate-test"
+  config = {
+    bucket = "polar-tfstate-test"
+    key    = "base/terraform.tfstate"
+    region = "us-east-2"
+  }
+}
+
+data "terraform_remote_state" "db" {
+  backend = "s3"
+
+  config = {
+    bucket = "polar-tfstate-test"
+    key    = "db/terraform.tfstate"
+    region = "us-east-2"
+  }
 }
 
 module "stack_vars" {
-  source = "../modules/stack_vars"
+  source = "../../modules/stack_vars"
 
   environment = "test"
+  root        = "services"
 
   optional_vars = [
     "aws_access_key_id",
@@ -36,28 +53,16 @@ module "stack_vars" {
 
 module "stack" {
   count  = local.test_enabled ? 1 : 0
-  source = "../modules/stack"
+  source = "../../modules/stack/services"
 
   name                                  = "test"
-  render_environment_id                 = module.stack_vars.values.render_environment_id
   frontend_host                         = "test.polar.sh"
   api_host                              = "test-api.polar.sh"
   private_backoffice_hostname           = "backoffice.test.polar.sh"
-  database_internal_host                = "db.internal.test.polar.sh"
   resend_dkim_public_key                = "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCsvUiyJlml2c1COR9sPotdXJ9PS+IFyBaJurKwkPQzJwECB3reBiTr7L1TeDuz0FuFfs3fRrdXZwZumF1lmwbAp6Kx+5uua4Px3nRheoHJPtX2KXoY80TIRQhDTXHB/C1K/03m1HgvtlxWq37uUcJHSACSuUw+m+MBQEONqO12qQIDAQAB"
   github_actions_name_suffix            = "-test"
   lambda_worker_deploy_policy_documents = [data.aws_iam_policy_document.ecs_deploy.json]
   secret_recovery_window_in_days        = 0
-  vpc_secondary_cidr_block              = "10.22.0.0/16"
-  vpc_primary_private_subnets_enabled   = false
-  planetscale_client_security_group_ids = [aws_security_group.events_api[0].id]
-
-  redis_private_link = {
-    secondary_subnets = true
-    nlb_name          = "polar-test-worker-redis-b"
-    target_group_name = "polar-test-worker-redis-b"
-  }
-
   backend_config = {
     database_statement_cache_size               = 0
     database_prepared_statement_cache_size      = 0
@@ -77,7 +82,6 @@ module "stack" {
     tax_record_processor                        = "numeral"
     tasks_outbox_enabled                        = true
   }
-
   aws_s3_config = {
     region                        = "us-east-2"
     signature_version             = "v4"
@@ -88,14 +92,12 @@ module "stack" {
     payout_invoices_bucket_name   = "polar-test-payout-invoices"
     logs_bucket_name              = "polar-test-logs"
   }
-
   api_service_config = {
     custom_domains     = [{ name = "test-api.polar.sh" }]
     web_concurrency    = "6"
     database_pool_size = "20"
     plan               = "pro_plus"
   }
-
   workers = {
     worker-test = {
       start_command      = "uv run dramatiq -p 2 -t 4 -f polar.worker.scheduler:start polar.worker.run -f polar.worker._health:run_health_server"
@@ -107,7 +109,6 @@ module "stack" {
       dramatiq_prom_port = "10001"
     }
   }
-
   lambda_worker_queues = {
     "high-priority"         = { memory_mb = 1024 }
     "medium-priority"       = { max_parallel_tasks = 8, memory_mb = 1024 }
@@ -116,47 +117,6 @@ module "stack" {
     "tinybird"              = { max_parallel_tasks = 128, memory_mb = 1024 }
     "invoices-and-receipts" = { max_parallel_tasks = 3, task_time_limit_seconds = 240 }
   }
-
-  planetscale = {
-    cluster_size       = "PS_10_AWS_ARM"
-    deletion_protected = false
-
-    storage = {
-      storage_iops            = 3000
-      storage_throughput_mibs = 125
-      storage_autoscaling     = true
-    }
-
-    parameters = {
-      pgconf = {
-        max_connections = "50"
-      }
-      pgbouncer = {
-        track_extra_parameters = "IntervalStyle,statement_timeout"
-      }
-    }
-
-    bouncers = {
-      app = {
-        parameters = {
-          pgbouncer = {
-            default_pool_size      = "12"
-            track_extra_parameters = "IntervalStyle,statement_timeout"
-          }
-        }
-      }
-      read = {
-        target = "replica"
-        parameters = {
-          pgbouncer = {
-            default_pool_size      = "12"
-            track_extra_parameters = "IntervalStyle,statement_timeout"
-          }
-        }
-      }
-    }
-  }
-
   vercel = {
     name                                  = "polar-test"
     preview_deployments_disabled          = false
@@ -174,7 +134,6 @@ module "stack" {
       },
     ]
   }
-
   vercel_environment_variables = [
     { key = "NEXT_PUBLIC_FRONTEND_BASE_URL", value = "https://test.polar.sh" },
     { key = "NEXT_PUBLIC_ENVIRONMENT", value = "test" },
@@ -185,7 +144,26 @@ module "stack" {
     { key = "MCP_OAUTH2_CLIENT_SECRET", value = "", target = ["production", "preview"], sensitive = true },
   ]
 
+  registry_credential_id    = local.base.registry_credential_id
+  lambda_subnet_ids         = local.base.private_subnet_ids
+  lambda_security_group_ids = [local.base.lambda_security_group_id]
+
+  database = {
+    name              = local.db.planetscale.database_name
+    host              = local.db.planetscale.host
+    app_user          = local.db.planetscale.bouncer_usernames["app"]
+    read_user         = local.db.planetscale.bouncer_usernames["read"]
+    migration_user    = local.db.planetscale.migrator_role_username
+    app_role_username = local.db.planetscale.app_role_username
+  }
+
+  redis = {
+    host = local.db.redis_host
+    port = local.db.redis_port
+  }
+
   # Variables read from Parameter Store
+  render_environment_id                            = module.stack_vars.values.render_environment_id
   apple_client_id                                  = module.stack_vars.values.apple_client_id
   apple_key_id                                     = module.stack_vars.values.apple_key_id
   apple_key_value                                  = module.stack_vars.values.apple_key_value
@@ -202,9 +180,6 @@ module "stack" {
   backoffice_google_client_secret                  = module.stack_vars.values.backoffice_google_client_secret
   backoffice_google_hosted_domain                  = module.stack_vars.values.backoffice_google_hosted_domain
   customer_portal_url_overrides                    = module.stack_vars.values.customer_portal_url_overrides
-  ec2_tailscale_oauth_client_secret                = module.stack_vars.values.ec2_tailscale_oauth_client_secret
-  ghcr_auth_token                                  = module.stack_vars.values.ghcr_auth_token
-  ghcr_username                                    = module.stack_vars.values.ghcr_username
   github_client_id                                 = module.stack_vars.values.github_client_id
   github_client_secret                             = module.stack_vars.values.github_client_secret
   github_repository_benefits_app_identifier        = module.stack_vars.values.github_repository_benefits_app_identifier
@@ -216,16 +191,14 @@ module "stack" {
   google_client_secret                             = module.stack_vars.values.google_client_secret
   google_service_account_json                      = module.stack_vars.values.google_service_account_json
   grafana_cloud_aws_external_id                    = module.stack_vars.values.grafana_cloud_aws_external_id
-  grafana_cloud_prometheus_password                = module.stack_vars.values.grafana_cloud_prometheus_password
-  grafana_cloud_prometheus_url                     = module.stack_vars.values.grafana_cloud_prometheus_url
-  grafana_cloud_prometheus_username                = module.stack_vars.values.grafana_cloud_prometheus_username
+  grafana_cloud_prometheus_password                = local.db.grafana_cloud_prometheus_password
+  grafana_cloud_prometheus_url                     = local.db.grafana_cloud_prometheus_url
+  grafana_cloud_prometheus_username                = local.db.grafana_cloud_prometheus_username
   logfire_token                                    = module.stack_vars.values.logfire_token
   mintlify_assistant_api_key                       = module.stack_vars.values.mintlify_assistant_api_key
   numeral_api_key                                  = module.stack_vars.values.numeral_api_key
   planetscale_app_password                         = module.stack_vars.values.planetscale_app_password
-  planetscale_metrics_token                        = module.stack_vars.values.planetscale_metrics_token
   planetscale_migrator_password                    = module.stack_vars.values.planetscale_migrator_password
-  planetscale_organization                         = module.stack_vars.values.planetscale_organization
   protected_oauth2_client_ids                      = jsondecode(module.stack_vars.values.protected_oauth2_client_ids)
   private_backoffice_cloudflare_api_token          = module.stack_vars.values.private_backoffice_cloudflare_api_token
   private_backoffice_enabled                       = module.stack_vars.values.private_backoffice_enabled
@@ -239,7 +212,6 @@ module "stack" {
   stripe_publishable_key                           = module.stack_vars.values.stripe_publishable_key
   stripe_secret_key                                = module.stack_vars.values.stripe_secret_key
   stripe_webhook_secret                            = module.stack_vars.values.stripe_webhook_secret
-  tailscale_version                                = module.stack_vars.values.tailscale_version
   tinybird_api_token                               = module.stack_vars.values.tinybird_api_token
   tinybird_clickhouse_token                        = module.stack_vars.values.tinybird_clickhouse_token
   tinybird_clickhouse_username                     = module.stack_vars.values.tinybird_clickhouse_username

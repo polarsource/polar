@@ -57,9 +57,6 @@ async def customer_meter_organization_second(
     customer_meter = CustomerMeter(
         customer=customer_organization_second,
         meter=meter,
-        consumed_units=Decimal(0),
-        credited_units=0,
-        balance=Decimal(0),
     )
     await save_fixture(customer_meter)
     return customer_meter
@@ -80,9 +77,6 @@ async def customer_meters_with_external_ids(
         customer_meter = CustomerMeter(
             customer=customer,
             meter=meter,
-            consumed_units=Decimal(0),
-            credited_units=0,
-            balance=Decimal(0),
         )
         await save_fixture(customer_meter)
         customer_meters.append(customer_meter)
@@ -150,9 +144,6 @@ class TestListCustomerMeters:
                 CustomerMeter(
                     customer=customer,
                     meter=meter,
-                    consumed_units=Decimal(0),
-                    credited_units=0,
-                    balance=Decimal(0),
                 )
             )
 
@@ -208,20 +199,11 @@ class TestListCustomerMeters:
             save_fixture, organization=organization, email="high@example.com"
         )
 
-        # Stored columns intentionally contradict reducer totals so sorting must
-        # come from reset-aware reducer buckets, not customer_meters columns.
-        for customer_obj, stored_consumed, stored_credited in [
-            (c_low, Decimal(999), Decimal(0)),
-            (c_mid, Decimal(500), Decimal(500)),
-            (c_high, Decimal(1), Decimal(999)),
-        ]:
+        for customer_obj in (c_low, c_mid, c_high):
             await save_fixture(
                 CustomerMeter(
                     customer=customer_obj,
                     meter=meter,
-                    consumed_units=stored_consumed,
-                    credited_units=stored_credited,
-                    balance=stored_credited - stored_consumed,
                 )
             )
 
@@ -566,7 +548,6 @@ class TestCreditCustomerMeter:
             customer.id, meter.id
         )
         assert customer_meter is not None
-        assert customer_meter.activated_at is not None
 
         list_response = await client.get(
             "/v1/customer-meters/",
@@ -798,10 +779,6 @@ class TestReverseCustomerMeterCredit:
             CustomerMeter(
                 customer=customer,
                 meter=meter,
-                activated_at=four_hours_ago,
-                credited_units=5,
-                balance=Decimal(5),
-                last_balanced_event=credit,
             )
         )
         credit_id = credit.id

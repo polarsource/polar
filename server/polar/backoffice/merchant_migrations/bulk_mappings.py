@@ -298,8 +298,12 @@ def render_progress(
                             if note is not None:
                                 with tag.div(classes="text-xs text-base-content/60"):
                                     text(note)
-        with tag.a(
-            href=str(request.url_for("merchant_migrations:list")),
-            classes="btn btn-sm self-start",
-        ):
-            text("Back to migrations")
+        migration_ids = {file.migration_id for file in files}
+        if len(migration_ids) == 1:
+            href = request.url_for("merchant_migrations:detail", id=migration_ids.pop())
+            label = "Back to migration"
+        else:
+            href = request.url_for("merchant_migrations:list")
+            label = "Back to migrations"
+        with tag.a(href=str(href), classes="btn btn-sm self-start"):
+            text(label)

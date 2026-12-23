@@ -3,6 +3,7 @@
 import { toast } from '@/components/Toast/use-toast'
 import {
   useCreateFederationPolicy,
+  useListOrganizationMembers,
   useUpdateFederationPolicy,
 } from '@/hooks/queries'
 import {
@@ -27,6 +28,7 @@ import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicyCreated } from './FederationPolicyCreated'
+import { FederationPolicyMemberSelect } from './FederationPolicyMemberSelect'
 import { FederationPolicyProviderFields } from './FederationPolicyProviders'
 import { FederationPolicyScopePicker } from './FederationPolicyScopePicker'
 import { ALL_SCOPES } from './federationPolicyScopes'
@@ -36,6 +38,7 @@ import {
   FederationPolicyStepState,
 } from './FederationPolicyStep'
 import { FederationPolicySubjectInput } from './FederationPolicySubjectInput'
+import { describePolicy } from './federationPolicySubjects'
 
 type FederationPolicyFormValues = schemas['FederationPolicyCreate']
 
@@ -67,11 +70,23 @@ export const FederationPolicyForm = ({
       scopes: ALL_SCOPES.filter((scope) => policy?.scopes.includes(scope)),
     },
   })
-  const { control, handleSubmit, setError, trigger, getFieldState } = form
+  const {
+    control,
+    handleSubmit,
+    setError,
+    clearErrors,
+    trigger,
+    getFieldState,
+  } = form
   const [issuer, subject, scopes] = useWatch({
     control,
     name: ['issuer', 'subject', 'scopes'],
   })
+
+  const { data: members } = useListOrganizationMembers(organization.id)
+  const subjectLabel = isCLI
+    ? describePolicy(preset, { issuer, subject }, members?.items).title
+    : subject
 
   const createPolicy = useCreateFederationPolicy(organization.id)
   const updatePolicy = useUpdateFederationPolicy(
@@ -91,6 +106,14 @@ export const FederationPolicyForm = ({
     })
     if (error) {
       if (isSessionNotFreshError(error)) return
+      if ('error' in error && error.error === 'FederationPolicyAlreadyExists') {
+        setError('subject', {
+          message:
+            'Another policy already trusts this workload with this audience',
+        })
+        setCurrent(1)
+        return
+      }
       if (Array.isArray(error.detail)) {
         setValidationErrors(error.detail, setError)
         const invalidStep = STEP_FIELDS.findIndex((fields) =>
@@ -118,6 +141,7 @@ export const FederationPolicyForm = ({
       <FederationPolicyCreated
         preset={preset}
         policy={created}
+        subjectLabel={subjectLabel}
         onDone={onDone}
       />
     )
@@ -163,7 +187,7 @@ export const FederationPolicyForm = ({
                 : 'Which workload should Polar trust?'
             }
             hint="The identity your provider assigns to your workload"
-            summary={subject}
+            summary={subjectLabel}
             state={stateOf(1)}
             onChange={changeTo(1)}
           >
@@ -171,18 +195,35 @@ export const FederationPolicyForm = ({
               <FormField
                 control={control}
                 name="subject"
-                rules={{ required: 'Enter the workload to trust' }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FederationPolicySubjectInput
-                      key={preset.value}
-                      preset={preset}
-                      value={field.value}
-                      onChange={field.onChange}
+                rules={{
+                  required: isCLI
+                    ? 'Select a user or enter a user ID'
+                    : 'Enter the workload to trust',
+                  pattern: preset.subjectPattern,
+                }}
+                render={({ field, fieldState }) => {
+                  const inputProps = {
+                    preset,
+                    value: field.value,
+                    error: fieldState.error?.message,
+                    onChange: (value: string) => {
+                      field.onChange(value)
+                      clearErrors('subject')
+                    },
+                  }
+                  return isCLI ? (
+                    <FederationPolicyMemberSelect
+                      {...inputProps}
+                      organizationId={organization.id}
                     />
-                    <FormMessage />
-                  </FormItem>
-                )}
+                  ) : (
+                    <FederationPolicySubjectInput
+                      {...inputProps}
+                      key={preset.value}
+                      issuer={issuer}
+                    />
+                  )
+                }}
               />
               <FormField
                 control={control}

@@ -3,6 +3,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject
 from polar.benefit.grant.service import benefit_grant as benefit_grant_service
@@ -19,6 +20,7 @@ from polar.meter.aggregation import AggregationFunction, PropertyAggregation
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import (
     Customer,
+    CustomerMeter,
     Meter,
     Organization,
     Product,
@@ -65,6 +67,7 @@ class TestCycleMeterCredit:
         granted by another benefit (e.g., a one-time top-up with rollover enabled).
         """
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
 
         subscription_benefit = await create_benefit(
             save_fixture,
@@ -101,10 +104,13 @@ class TestCycleMeterCredit:
 
         customer_meter_repo = CustomerMeterRepository.from_session(session)
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
 
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         # After cycle: 50 rollover units from top-up + 100 new cycle units = 150
         assert customer_meter.balance == 150
 
@@ -118,6 +124,7 @@ class TestCycleMeterCredit:
         product: Product,
     ) -> None:
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -150,8 +157,13 @@ class TestCycleMeterCredit:
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
-        ).get_by_customer_and_meter(customer.id, meter.id)
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         # The owner's credits survive the other subscription's renewal.
         assert customer_meter.balance == 300
 
@@ -182,6 +194,7 @@ class TestMeterCreditBenefitIntegration:
         """
         # Create a meter for the organization
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
 
         # Create a meter credit benefit
         benefit = await create_benefit(
@@ -209,15 +222,48 @@ class TestMeterCreditBenefitIntegration:
         # Verify a CustomerMeter was created
         customer_meter_repo = CustomerMeterRepository.from_session(session)
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
 
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.customer_id == customer.id
         assert customer_meter.meter_id == meter.id
         assert customer_meter.credited_units == 100
         assert customer_meter.consumed_units == 0
         assert customer_meter.balance == 100
+
+    async def test_grant_skips_customer_meter_when_meter_missing(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        organization: Organization,
+        subscription: Subscription,
+    ) -> None:
+        missing_meter_id = uuid4()
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={
+                "meter_id": str(missing_meter_id),
+                "units": 100,
+                "rollover": False,
+            },
+        )
+
+        grant = await benefit_grant_service.grant_benefit(
+            session, redis, customer, benefit, subscription=subscription
+        )
+        assert grant.is_granted
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(customer.id, missing_meter_id)
+        assert customer_meter is None
 
     async def test_upgrade_balance_without_meter_reset(
         self,
@@ -237,6 +283,7 @@ class TestMeterCreditBenefitIntegration:
         balance is symmetric across an upgrade.
         """
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
 
         old_benefit = await create_benefit(
             save_fixture,
@@ -257,27 +304,36 @@ class TestMeterCreditBenefitIntegration:
             session, redis, customer, old_benefit, subscription=subscription
         )
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.balance == 100
 
         await benefit_grant_service.revoke_benefit(
             session, redis, customer, old_benefit, subscription=subscription
         )
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.balance == 0
 
         await benefit_grant_service.grant_benefit(
             session, redis, customer, new_benefit, subscription=subscription
         )
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.balance == 1000
 
     async def test_upgrade_usage_persists_mid_cycle(
@@ -346,14 +402,14 @@ class TestMeterCreditBenefitIntegration:
             metadata={"tokens": 80},
         )
         await reducer_service.rollup(session, redis, organization.id, [usage_event])
-        await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
 
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 100
         assert customer_meter.consumed_units == 80
         assert customer_meter.balance == 20
@@ -367,9 +423,12 @@ class TestMeterCreditBenefitIntegration:
         )
 
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         # credit events [+100, -100, +1000] running sum clamped at 0 → 1000
         assert customer_meter.credited_units == 1000
         # 80 units of pre-upgrade usage carry over against the new allowance
@@ -390,6 +449,7 @@ class TestRevokeMeterCredit:
         subscription: Subscription,
         meter: Meter,
     ) -> None:
+        await reducer_service.sync_meter(session, meter)
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -405,9 +465,12 @@ class TestRevokeMeterCredit:
         )
         repository = CustomerMeterRepository.from_session(session)
         customer_meter = await repository.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 200
 
         await benefit_grant_service.revoke_benefit(
@@ -416,6 +479,9 @@ class TestRevokeMeterCredit:
 
         assert order_grant.is_revoked
         assert subscription_grant.is_granted
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 100
 
         await benefit_grant_service.revoke_benefit(
@@ -423,6 +489,9 @@ class TestRevokeMeterCredit:
         )
 
         assert subscription_grant.is_revoked
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 0
 
     async def test_keeps_rollover_after_period_reset(
@@ -502,13 +571,13 @@ class TestRevokeMeterCredit:
             metadata={"tokens": 10},
         )
         await reducer_service.rollup(session, redis, organization.id, [new_usage])
-        await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 20
         assert customer_meter.balance == 10
 
@@ -516,9 +585,12 @@ class TestRevokeMeterCredit:
             session, redis, customer, benefit, subscription=subscription
         )
         customer_meter = await customer_meter_repo.get_by_customer_and_meter(
-            customer.id, meter.id
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
         )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 120
         assert customer_meter.consumed_units == 10
         assert customer_meter.balance == 110
@@ -573,6 +645,7 @@ class TestRevokeMeterCredit:
         organization: Organization,
     ) -> None:
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -583,7 +656,7 @@ class TestRevokeMeterCredit:
         grant_properties = await service.grant(benefit, customer, {})
 
         # Partial reversal reduces available non-rollover credits from 100 to 40
-        await create_event(
+        reversal_event = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
@@ -591,14 +664,20 @@ class TestRevokeMeterCredit:
             name=SystemEvent.meter_credited,
             metadata={"meter_id": str(meter.id), "units": -60, "rollover": False},
         )
+        await reducer_service.handle_system_event(session, reversal_event)
 
         revoked_properties = await service.revoke(benefit, customer, grant_properties)
         assert revoked_properties["last_credited_units"] == -40
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
-        ).get_by_customer_and_meter(customer.id, meter.id)
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 0
 
         # A second revoke with zero available credits emits no event
@@ -668,9 +747,6 @@ class TestRevokeMeterCredit:
             metadata={"tokens": 1000},
         )
         await reducer_service.rollup(session, redis, organization.id, [usage_event])
-        await customer_meter_service.update_customer_meter(
-            session, redis, customer, meter
-        )
         await benefit_grant_service.revoke_benefit(
             session,
             redis,
@@ -690,11 +766,58 @@ class TestRevokeMeterCredit:
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
-        ).get_by_customer_and_meter(customer.id, meter.id)
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == 1000
         assert customer_meter.consumed_units == 1000
         assert customer_meter.balance == 0
+
+    async def test_clamped_revoke_preserves_subsequent_credits(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
+        first_benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 100, "rollover": False},
+        )
+        second_benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.meter_credit,
+            properties={"meter_id": str(meter.id), "units": 50, "rollover": False},
+        )
+        benefit_service = BenefitMeterCreditService(session, redis)
+        grant_properties = await benefit_service.grant(first_benefit, customer, {})
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.revoke(first_benefit, customer, grant_properties)
+        await benefit_service.grant(second_benefit, customer, {})
+
+        customer_meter = await CustomerMeterRepository.from_session(
+            session
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
+
+        assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
+        assert customer_meter.consumed_units == Decimal(0)
+        assert customer_meter.credited_units == Decimal(50)
+        assert customer_meter.balance == Decimal(50)
 
     async def test_revoke_preserves_carried_overdraft(
         self,
@@ -705,13 +828,14 @@ class TestRevokeMeterCredit:
         organization: Organization,
     ) -> None:
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
             type=BenefitType.meter_credit,
             properties={"meter_id": str(meter.id), "units": 2000, "rollover": False},
         )
-        await create_event(
+        overdraft_event = await create_event(
             save_fixture,
             organization=organization,
             customer=customer,
@@ -724,6 +848,7 @@ class TestRevokeMeterCredit:
                 "reason": "overdraft",
             },
         )
+        await reducer_service.handle_system_event(session, overdraft_event)
         service = BenefitMeterCreditService(session, redis)
         grant_properties = await service.grant(benefit, customer, {})
 
@@ -732,8 +857,13 @@ class TestRevokeMeterCredit:
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
-        ).get_by_customer_and_meter(customer.id, meter.id)
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == Decimal("-123.5")
 
 
@@ -769,6 +899,7 @@ class TestProrateMeterCredit:
             current_period_end=now + timedelta(days=15),
         )
         meter = await create_meter(save_fixture, organization=organization)
+        await reducer_service.sync_meter(session, meter)
         old_benefit, new_benefit = [
             await create_benefit(
                 save_fixture,
@@ -815,8 +946,13 @@ class TestProrateMeterCredit:
 
         customer_meter = await CustomerMeterRepository.from_session(
             session
-        ).get_by_customer_and_meter(customer.id, meter.id)
+        ).get_by_customer_and_meter(
+            customer.id, meter.id, options=(joinedload(CustomerMeter.customer),)
+        )
         assert customer_meter is not None
+        await customer_meter_service.apply_reducer_units(
+            session, redis, [customer_meter]
+        )
         assert customer_meter.credited_units == expected_credited_units
 
     async def test_superseded_plan_change_still_prorates(

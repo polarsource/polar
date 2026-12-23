@@ -57,7 +57,8 @@ from polar.v2027_01.services.products import ProductsAsync, ProductsSync
 from polar.v2027_01.services.refunds import RefundsAsync, RefundsSync
 from polar.v2027_01.services.subscriptions import SubscriptionsAsync, SubscriptionsSync
 from polar.v2027_01.services.webhooks import WebhooksAsync, WebhooksSync
-from polar.v2027_01.webhooks import WebhookPayload, validate_event
+from polar.v2027_01.webhooks import _KNOWN_EVENT_TYPES, WebhookPayload, _load_payload
+from polar.webhooks import validate_event
 
 Environment = typing.Literal["production", "sandbox"]
 SERVERS: typing.Final[dict[Environment, str]] = {
@@ -136,6 +137,12 @@ class Polar(PolarSyncBase):
         self.organization_domains = OrganizationDomainsSync(self._client)
         self.custom_fields = CustomFieldsSync(self._client)
         self.event_types = EventTypesSync(self._client)
+
+    def validate_webhook(
+        self, body: str | bytes, headers: dict[str, str], secret: str
+    ) -> WebhookPayload:
+        """Verify a raw Polar webhook request and load its typed payload."""
+        return validate_event(body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload)
 
 
 class Actor(ActorBase):
@@ -353,15 +360,13 @@ class PolarAsync(PolarAsyncBase):
         Polar API. With a member, a grant to that member or to the customer counts."""
         return await self._benefit(**selectors)
 
-    async def validate_event(
+    async def validate_webhook(
         self, body: str | bytes, headers: dict[str, str], secret: str
     ) -> WebhookPayload:
-        """Verify a raw Polar webhook request and load its typed payload, like
-        `validate_event`. With Outpost, a `customer.state_changed` also updates the
-        customer's benefits before the next pull; while Redis is out of reach, the pull
-        catches up. Raises ValueError for a `customer.state_changed` from an API version
-        before 2027-01."""
-        event = validate_event(body, headers, secret)
+        """Verify a raw Polar webhook request and load its typed payload.
+        With Outpost, a `customer.state_changed` also updates the customer's benefits
+        before the next pull; while Redis is out of reach, the pull catches up."""
+        event = validate_event(body, headers, secret, _KNOWN_EVENT_TYPES, _load_payload)
         await self._apply(event)
         return event
 

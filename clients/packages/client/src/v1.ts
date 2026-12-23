@@ -2077,10 +2077,8 @@ export interface paths {
      * Delete Authenticated User
      * @description Delete the authenticated user account.
      *
-     *     A user can only be deleted if all organizations they are members of have been
-     *     deleted first. If the user has active organizations, the response will include
-     *     the list of organizations that must be deleted before the user account can be
-     *     removed.
+     *     Any active organization membership blocks deletion. The response only lists
+     *     blocking organizations the caller can access.
      *
      *     When deleted:
      *     - User's email is anonymized

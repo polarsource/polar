@@ -4,23 +4,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-import logfire
-from redis import RedisError
-from sqlalchemy import (
-    Select,
-    or_,
-    select,
-    union_all,
-)
-from sqlalchemy.exc import DBAPIError, IntegrityError, MultipleResultsFound
+from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
-from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.orm.strategy_options import contains_eager
 
 from polar.auth.models import AuthSubject, Organization, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import assert_organization_permission, get_accessible_org_ids
-from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.customer_session.service import AmbiguousExternalCustomerID
 from polar.event.repository import EventRepository
@@ -31,10 +21,7 @@ from polar.event.system import (
     build_system_event,
 )
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
-from polar.kit.db.locking import (
-    is_lock_not_available_error,
-    pg_advisory_xact_lock,
-)
+from polar.kit.db.locking import pg_advisory_xact_lock
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
@@ -76,17 +63,12 @@ class CreditBalance:
     floored at 0 since it lands at reset before the next grant.
 
     Old unclamped revokes can leave `non_rollover` or `rollover` negative, so
-    `total` floors their sum at 0 before adding `overdraft`; `raw_total` keeps
-    the plain sum to match the credit reducer.
+    `total` floors their sum at 0 before adding `overdraft`.
     """
 
     non_rollover: Decimal
     rollover: Decimal
     overdraft: Decimal = Decimal(0)
-
-    @property
-    def raw_total(self) -> Decimal:
-        return self.non_rollover + self.rollover + self.overdraft
 
     @property
     def total(self) -> Decimal:
@@ -201,11 +183,12 @@ class CustomerMeterService:
         for customer_meter, (consumed_units, credited_units) in zip(
             customer_meters, units, strict=True
         ):
-            consumed = Decimal(0) if consumed_units is None else consumed_units
-            credited = Decimal(0) if credited_units is None else credited_units
-            set_committed_value(customer_meter, "consumed_units", consumed)
-            set_committed_value(customer_meter, "credited_units", credited)
-            set_committed_value(customer_meter, "balance", credited - consumed)
+            customer_meter.consumed_units = (
+                Decimal(0) if consumed_units is None else consumed_units
+            )
+            customer_meter.credited_units = (
+                Decimal(0) if credited_units is None else credited_units
+            )
 
     async def lock_credit(
         self, session: AsyncSession, customer_id: uuid.UUID, meter_id: uuid.UUID
@@ -214,146 +197,21 @@ class CustomerMeterService:
             session, "customer_meter.credit", f"{customer_id}:{meter_id}"
         )
 
-    async def get_reducer_units(
-        self,
-        session: AsyncReadSession,
-        redis: Redis,
-        customer_meters: Sequence[tuple[Customer, uuid.UUID]],
-    ) -> Sequence[tuple[Decimal | None, Decimal | None]] | None:
-        """Each customer and meter's consumed and credited units read live from the
-        reducer, or `None` if Redis can't be read."""
-        try:
-            return await reducer_service.get_customer_meter_units(
-                session, redis, customer_meters
-            )
-        except RedisError:
-            logfire.warn(
-                "Could not read customer meter units from the reducer",
-                customer_meters=[
-                    f"{customer.id}:{meter_id}"
-                    for customer, meter_id in customer_meters
-                ],
-            )
-            return None
-
     async def update_customer(
         self, session: AsyncSession, redis: Redis, customer: Customer
     ) -> None:
-        repository = MeterRepository.from_session(session)
-        statement = (
-            repository.get_active_statement()
-            .where(Meter.organization_id == customer.organization_id)
-            .order_by(Meter.created_at.asc())
+        active_meter_ids = await reducer_service.get_active_meter_ids_for_customer(
+            session, redis, customer
         )
+        if not active_meter_ids:
+            return
 
-        updated = False
-        async for meter in repository.stream(statement):
-            _, meter_updated = await self.update_customer_meter(
-                session,
-                redis,
-                customer,
-                meter,
-                refresh_subscriptions=False,
-            )
-            updated = updated or meter_updated
-
-        if updated:
-            enqueue_job("customer.state_changed", customer.id)
-
-        if updated:
-            await self._refresh_subscription_meters(session, customer)
-
-    async def update_customer_meter(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        customer: Customer,
-        meter: Meter,
-        activate_meter: bool = False,
-        *,
-        refresh_subscriptions: bool = True,
-    ) -> tuple[CustomerMeter | None, bool]:
-        """Refreshes the customer's subscription meters too, unless
-        `refresh_subscriptions` is off for a caller that refreshes them once for
-        all the meters it updates."""
         repository = CustomerMeterRepository.from_session(session)
-        # Use FOR UPDATE NOWAIT to serialize access and ensure visibility of
-        # concurrent changes. If lock can't be acquired, the task will be retried.
-        try:
-            customer_meter = await repository.get_by_customer_and_meter_for_update(
-                customer.id, meter.id
-            )
-        except DBAPIError as e:
-            if is_lock_not_available_error(e):
-                logfire.warn(
-                    "Could not obtain lock for customer meter update, will retry",
-                    customer_id=str(customer.id),
-                    meter_id=str(meter.id),
-                )
-            raise
+        await repository.ensure_exists(customer.id, *active_meter_ids)
+        enqueue_job("customer.state_changed", customer.id)
+        await self.refresh_subscription_meters(session, customer)
 
-        if customer_meter is not None and customer_meter.activated_at is None:
-            if not activate_meter:
-                return customer_meter, False
-            customer_meter.activated_at = utc_now()
-
-        # Optimization: only look for events ingested after the maximum debounce window
-        # This avoids scanning all historical events
-        # when checking if there are new events to process.
-        ingested_at_lower_bound = (
-            utc_now() - settings.CUSTOMER_METER_UPDATE_DEBOUNCE_MAX_THRESHOLD
-        )
-
-        with logfire.span("get_latest_event"):
-            last_event = await self._get_latest_current_window_event(
-                session, customer, meter, ingested_at_lower_bound
-            )
-
-        if customer_meter is None:
-            activated_at = (
-                utc_now() if (last_event is not None or activate_meter) else None
-            )
-            customer_meter = await repository.get_or_create(
-                customer, meter, activated_at=activated_at
-            )
-
-        if last_event is None:
-            return customer_meter, False
-
-        if customer_meter.last_balanced_event_id == last_event.id:
-            return customer_meter, False
-
-        with logfire.span("get_usage"):
-            [
-                (consumed_units, credited_units)
-            ] = await reducer_service.get_customer_meter_units(
-                session, redis, [(customer, meter.id)]
-            )
-            customer_meter.consumed_units = (
-                Decimal(0) if consumed_units is None else consumed_units
-            )
-
-        with logfire.span("get_credits"):
-            if credited_units is not None:
-                customer_meter.credited_units = credited_units
-            else:
-                credit_balance = await self._get_credit_balance(
-                    session, customer, meter
-                )
-                customer_meter.credited_units = credit_balance.raw_total
-
-        customer_meter.balance = (
-            customer_meter.credited_units - customer_meter.consumed_units
-        )
-        customer_meter.last_balanced_event = last_event
-        customer_meter = await repository.update(customer_meter)
-
-        if refresh_subscriptions:
-            await self._refresh_subscription_meters(session, customer)
-
-        return customer_meter, True
-
-    async def _refresh_subscription_meters(
+    async def refresh_subscription_meters(
         self, session: AsyncSession, customer: Customer
     ) -> None:
         for subscription_id in await SubscriptionRepository.from_session(
@@ -473,7 +331,7 @@ class CustomerMeterService:
                 customer.id, meter.id
             )
             enqueue_job("customer.state_changed", customer.id)
-            await self._refresh_subscription_meters(session, customer)
+            await self.refresh_subscription_meters(session, customer)
 
         loaded = await event_repository.get_by_id_with_eager(event.id)
         assert loaded is not None
@@ -529,7 +387,6 @@ class CustomerMeterService:
                 "These credits have already been reversed."
             )
 
-        # customer_meter.balance can be stale, it only refreshes when a recent event arrives.
         credit_balance = await self._get_credit_balance(session, customer, meter)
         usage_units = await self._get_usage_units(session, customer, meter, redis=redis)
         unused_rollover, unused_non_rollover = credit_balance.unused_after(usage_units)
@@ -561,7 +418,7 @@ class CustomerMeterService:
             customer.id, meter.id
         )
         enqueue_job("customer.state_changed", customer.id)
-        await self._refresh_subscription_meters(session, customer)
+        await self.refresh_subscription_meters(session, customer)
 
         loaded = await event_repository.get_by_id_with_eager(event.id)
         assert loaded is not None
@@ -620,13 +477,6 @@ class CustomerMeterService:
         cutoff: datetime | None,
     ) -> tuple[CreditBalance, Decimal]:
         """Credits and consumed usage of the current meter window."""
-        last_event = await self._get_latest_current_window_event(
-            session, customer, meter, cutoff=cutoff
-        )
-
-        if last_event is None:
-            return CreditBalance(Decimal(0), Decimal(0)), Decimal(0)
-
         usage_units = await self._get_usage_units(
             session, customer, meter, cutoff=cutoff
         )
@@ -651,113 +501,6 @@ class CustomerMeterService:
             requested_units,
             int(credit_balance.available_for_debit(rollover=rollover)),
         )
-
-    async def _get_latest_current_window_event(
-        self,
-        session: AsyncSession,
-        customer: Customer,
-        meter: Meter,
-        ingested_at_lower_bound: datetime | None = None,
-        *,
-        cutoff: datetime | None = None,
-    ) -> Event | None:
-        """
-        Get the most recent event in the current meter window.
-        """
-        event_repository = EventRepository.from_session(session)
-        meter_reset_event = await event_repository.get_latest_meter_reset(
-            customer, meter.id, cutoff=cutoff
-        )
-
-        by_customer_id = self._build_latest_event_statement(
-            event_repository,
-            customer,
-            meter,
-            meter_reset_event,
-            by_external_id=False,
-            ingested_at_lower_bound=ingested_at_lower_bound,
-            cutoff=cutoff,
-        )
-
-        # No union required when no external_id
-        if customer.external_id is None:
-            return await event_repository.get_one_or_none(by_customer_id)
-
-        # Union optimization: query by customer_id and external_id separately,
-        # then merge results. This avoids slow BitmapOr scans that Postgres
-        # uses for OR clauses on different indexed columns.
-        by_external_id = self._build_latest_event_statement(
-            event_repository,
-            customer,
-            meter,
-            meter_reset_event,
-            by_external_id=True,
-            ingested_at_lower_bound=ingested_at_lower_bound,
-            cutoff=cutoff,
-        )
-        union_statement = union_all(by_customer_id, by_external_id)
-        union_statement = union_statement.order_by(Event.ingested_at.desc()).limit(1)
-
-        with logfire.span(
-            "Get latest current window event",
-            organization_id=str(meter.organization_id),
-            customer_id=str(customer.id),
-            external_customer_id=customer.external_id,
-            meter_id=str(meter.id),
-            meter_filter=meter.filter.model_dump_json() if meter.filter else None,
-            meter_reset_event_timestamp=(
-                meter_reset_event.timestamp.isoformat() if meter_reset_event else None
-            ),
-            ingested_at_lower_bound=ingested_at_lower_bound,
-        ):
-            result = await session.execute(
-                select(Event).from_statement(union_statement)
-            )
-            return result.scalar_one_or_none()
-
-    def _build_latest_event_statement(
-        self,
-        event_repository: EventRepository,
-        customer: Customer,
-        meter: Meter,
-        meter_reset_event: Event | None,
-        by_external_id: bool = False,
-        ingested_at_lower_bound: datetime | None = None,
-        cutoff: datetime | None = None,
-    ) -> Select[Event]:
-        """Build a LIMIT 1 statement for getting the latest event."""
-        statement = event_repository.get_base_statement().where(
-            Event.organization_id == meter.organization_id,
-        )
-
-        if by_external_id:
-            statement = statement.where(
-                Event.external_customer_id == customer.external_id,
-                event_repository.get_meter_clause(meter),
-            )
-        else:
-            statement = statement.where(
-                Event.customer_id == customer.id,
-                or_(
-                    event_repository.get_meter_clause(meter),
-                    event_repository.get_meter_system_clause(meter),
-                ),
-            )
-
-        if meter_reset_event is not None:
-            # A reset without an explicit timestamp is ingested a moment before its
-            # own timestamp, and must still fall in its window.
-            statement = statement.where(
-                Event.ingested_at
-                >= min(meter_reset_event.timestamp, meter_reset_event.ingested_at)
-            )
-
-        if cutoff is not None:
-            statement = statement.where(Event.timestamp < cutoff)
-
-        if ingested_at_lower_bound is not None:
-            statement = statement.where(Event.ingested_at >= ingested_at_lower_bound)
-        return statement.order_by(Event.ingested_at.desc()).limit(1)
 
     async def _get_usage_units(
         self,

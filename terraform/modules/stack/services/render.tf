@@ -1,16 +1,5 @@
 
 # =============================================================================
-# Registry Credential
-# =============================================================================
-
-resource "render_registry_credential" "ghcr" {
-  name       = "Registry Credentials for GHCR"
-  registry   = "GITHUB"
-  username   = var.ghcr_username
-  auth_token = var.ghcr_auth_token
-}
-
-# =============================================================================
 # Locals
 # =============================================================================
 
@@ -32,7 +21,7 @@ locals {
 # =============================================================================
 
 module "cloudflare_ips" {
-  source = "../cloudflare_ips"
+  source = "../../cloudflare_ips"
 }
 
 # =============================================================================
@@ -40,7 +29,7 @@ module "cloudflare_ips" {
 # =============================================================================
 
 module "render" {
-  source = "../render_service"
+  source = "../../render_service"
 
   environment = var.name
   private_backoffice = var.private_backoffice_enabled ? {
@@ -49,7 +38,7 @@ module "render" {
     cloudflare_api_token = var.private_backoffice_cloudflare_api_token
   } : null
   render_environment_id  = var.render_environment_id
-  registry_credential_id = render_registry_credential.ghcr.id
+  registry_credential_id = var.registry_credential_id
 
   postgres_config = local.planetscale_postgres_config
 
@@ -68,9 +57,9 @@ module "render" {
     allowed_hosts          = local.api_allowed_hosts
     cors_origins           = local.api_cors_origins
     forwarded_allow_ips    = local.forwarded_allow_ips
-    postgres_database      = module.planetscale.database_name
-    postgres_read_database = module.planetscale.database_name
-    pre_deploy_command     = "env POLAR_POSTGRES_USER=${module.planetscale.app_role_username} POLAR_POSTGRES_PORT=5432 uv run task pre_deploy"
+    postgres_database      = var.database.name
+    postgres_read_database = var.database.name
+    pre_deploy_command     = "env POLAR_POSTGRES_USER=${var.database.app_role_username} POLAR_POSTGRES_PORT=5432 uv run task pre_deploy"
     redis_db               = "1"
   })
 
@@ -78,8 +67,6 @@ module "render" {
 
   environment_groups = module.backend_environment.environment_groups
   email_from_domain  = local.backend_config.email_from_domain
-
-  depends_on = [render_registry_credential.ghcr]
 }
 
 # =============================================================================

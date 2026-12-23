@@ -172,8 +172,8 @@ importers:
   .:
     dependencies:
       mintlify:
-        specifier: ^4.3.154
-        version: 4.3.154(@types/node@24.19.2)
+        specifier: ^4.3.177
+        version: 4.3.177(@types/node@24.19.2)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -504,13 +504,13 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@mintlify/cli@4.1.153':
-    resolution: {integrity: sha512-T9lHhmUtKu9YWBToZO1Zn1uMHYMQryumeuJQjZYg5V8WjGp7kbsRdYvuPC3LbRcFu9vGdg77wPK8dG+tyfksaA==}
+  '@mintlify/cli@4.1.176':
+    resolution: {integrity: sha512-2BP37RUa8xgVDAlB1uNyHmzll+KHRCzDE7fSI9bWz1bABGHK8hqIIcHQpzi67l8e1pcLCiBDwxw916r7yeR60w==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  '@mintlify/package-builder@0.0.245':
-    resolution: {integrity: sha512-QdZk1hHM2SEKSzjlvcnuUvONxc0vp4ooS5pyfQ7QlDEBCUzCX8/2fA90Y7kJE7Q+LCpHNBdDCPh9KJYGVM0WEw==}
+  '@mintlify/package-builder@0.0.264':
+    resolution: {integrity: sha512-S84jFt+UvumoyASPVk9wdsZhMUzbi/zWDRl8d2DVBAymANkoSvCZcPRe6fSdArzPDQTu0oIQIjYlyzX+bES8iw==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -711,13 +711,13 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
-  mint@4.3.153:
-    resolution: {integrity: sha512-zQNgPeeKcUEitZF3YKB+K3zBxr/kj+JQHFS39lCcWbI7m3oUxEEScgb7WQgxzn+KMd5LoZ216STXtuM1r9L3vA==}
+  mint@4.3.176:
+    resolution: {integrity: sha512-IJbDHEcd//YMM5U1mkUZUIZMCDcdsiFkjut50E71DYZWC0uGF1d9z/j3BPMdYBc/QZ2hQ5FOjw1LVJJiLv25sg==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
-  mintlify@4.3.154:
-    resolution: {integrity: sha512-Hgs9owDfSjBPglkyZ70OLQpLvikBp++gCpForOe9KYEJFbGKtFYbKkcKwv2W4GnxlE/zXTBu+qM9hi7BMAcq7w==}
+  mintlify@4.3.177:
+    resolution: {integrity: sha512-EOUkw7Owcp2NhVJlvo9ljUv3tWjlF1cE4wS7VVP3m7yvoFqgAai9eYZ927m/j0AQ3dzsQuc6VwkwTjfgpDkGUw==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -1020,18 +1020,18 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@mintlify/cli@4.1.153(@types/node@24.19.2)':
+  '@mintlify/cli@4.1.176(@types/node@24.19.2)':
     dependencies:
       sharp: 0.35.5(@types/node@24.19.2)
     optionalDependencies:
-      '@mintlify/package-builder': 0.0.245
+      '@mintlify/package-builder': 0.0.264
       '@parcel/watcher': 2.5.1
       fsevents: 2.3.3
       keytar: 7.9.0
     transitivePeerDependencies:
       - '@types/node'
 
-  '@mintlify/package-builder@0.0.245':
+  '@mintlify/package-builder@0.0.264':
     dependencies:
       entities: 7.0.1
       esbuild: 0.25.12
@@ -1243,15 +1243,15 @@ snapshots:
   minimist@1.2.8:
     optional: true
 
-  mint@4.3.153(@types/node@24.19.2):
+  mint@4.3.176(@types/node@24.19.2):
     dependencies:
-      '@mintlify/cli': 4.1.153(@types/node@24.19.2)
+      '@mintlify/cli': 4.1.176(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
 
-  mintlify@4.3.154(@types/node@24.19.2):
+  mintlify@4.3.177(@types/node@24.19.2):
     dependencies:
-      mint: 4.3.153(@types/node@24.19.2)
+      mint: 4.3.176(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
 

@@ -1515,6 +1515,24 @@ class TestOrderSubscriptionRenewalNotification:
         notifications = await self._notifications_for(session, member)
         assert [n.type for n in notifications] == expected
 
+    async def test_replayed_trial_conversion_sends_one_notification(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        organization: Organization,
+    ) -> None:
+        order = await self._create_trial_conversion_order(
+            save_fixture, product, organization
+        )
+
+        for _ in range(2):
+            await order_subscription_renewal_notification(order.id)
+
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.type == NotificationType.maintainer_new_paid_subscription
+        assert event.dedup_key == str(order.id)
+
     async def test_member_setting_is_always_present(
         self,
         session: AsyncSession,

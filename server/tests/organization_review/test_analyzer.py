@@ -233,6 +233,33 @@ class TestBuildPromptWebsiteUnavailable:
         assert "WEBSITE UNAVAILABLE" in prompt
         assert "HIGH risk" in prompt
 
+    @pytest.mark.parametrize(
+        ("metrics", "expected"),
+        [
+            pytest.param(
+                PaymentMetrics(total_payments=2, succeeded_payments=1),
+                "so the verdict is DENY",
+                id="with_sales",
+            ),
+            pytest.param(
+                PaymentMetrics(total_payments=1, succeeded_payments=0),
+                "do not deny for this alone",
+                id="only_failed_payments",
+            ),
+            pytest.param(
+                PaymentMetrics(), "do not deny for this alone", id="no_payments"
+            ),
+        ],
+    )
+    def test_denies_only_with_sales(
+        self, review_analyzer: ReviewAnalyzer, metrics: PaymentMetrics, expected: str
+    ) -> None:
+        snapshot = _minimal_snapshot().model_copy(
+            update={"website": _make_website_data(), "metrics": metrics}
+        )
+
+        assert expected in review_analyzer._build_prompt(snapshot)
+
     def test_not_marked_when_content_was_read(
         self, review_analyzer: ReviewAnalyzer
     ) -> None:

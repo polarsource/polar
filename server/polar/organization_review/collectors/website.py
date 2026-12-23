@@ -67,6 +67,8 @@ Your final response must cover:
 - **Business description**: What the company does, core product/service
 - **Products & pricing**: What they sell and at what price points (if visible)
 - **Target audience**: Who the product is for
+- **Site status**: Whether the site is live, or only a placeholder ("coming soon", under \
+construction, a waitlist with nothing to buy or use, or a parked domain)
 
 Keep it factual and under 500 words. Skip sections with no relevant info.
 """

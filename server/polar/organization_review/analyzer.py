@@ -67,10 +67,9 @@ pricing discrepancies between website and Polar listings.
 
 **Unavailable website**: If the "Website Content" section is marked WEBSITE UNAVAILABLE, \
 we could not open or read the declared website, so nothing the organization claims can be \
-checked against it. Set PRODUCT_LEGITIMACY to HIGH, list the unavailable website as a \
-finding, set overall_risk_level to HIGH, and return DENY. The only exceptions are a prior \
-human approval, or an appeal that credibly explains it. This applies to the declared \
-website only, not to webhook or checkout URL hosts.
+checked against it. Set PRODUCT_LEGITIMACY and overall_risk_level to HIGH and list the \
+unavailable website as a finding. This applies to the declared website only, not to webhook \
+or checkout URL hosts. The verdict depends on sales, see "Sales rules" below.
 
 ### 3. Identity, Trust & History
 Evaluate the identity verification status and account completeness. \
@@ -154,8 +153,25 @@ resolved.
 - **APPROVE**: All dimensions are LOW risk, no policy violations, \
 legitimate products. Most organizations should be approved.
 - **DENY**: Clear policy violations, prior denials with re-creation, confirmed fraud \
-signals, sanctioned country, edgy payment metrics, or a declared website marked \
-WEBSITE UNAVAILABLE. Be confident before denying.
+signals, sanctioned country, edgy payment metrics, or a match on the sales rules below. \
+Be confident before denying.
+
+### Sales rules
+
+An organization has sales when "Payment Metrics" shows at least one succeeded payment.
+
+With sales, return DENY and set overall_risk_level to HIGH if ANY of these is true, unless a \
+human reviewer already approved the organization with the same concern in view:
+- The declared website is marked WEBSITE UNAVAILABLE.
+- The declared website is only a placeholder: "coming soon", under construction, a waitlist \
+with nothing to buy or use, or a parked domain. Customers are paying for something that is \
+not there yet. Set PRODUCT_LEGITIMACY to HIGH.
+- "User History" shows that the user is BLOCKED or has BLOCKED organizations. Set \
+IDENTITY_TRUST to HIGH.
+
+Without sales, do NOT deny because of an unavailable or placeholder website alone. Return \
+APPROVE if nothing else is wrong, even though an unavailable website keeps \
+overall_risk_level at HIGH.
 
 You MUST return only APPROVE or DENY. Never return any other verdict.
 
@@ -451,7 +467,8 @@ to LOW with confidence 0 unless there is a concrete identity-related red flag in
 Website leniency: If the website could be read but is under construction, not yet updated, or \
 has minor discrepancies with the stated business, do NOT treat this as a red flag. Only flag \
 the content of a website if there is a clear and obvious sign of a prohibited business. This \
-leniency does NOT cover a website marked WEBSITE UNAVAILABLE, which is HIGH risk.
+leniency does NOT cover a website marked WEBSITE UNAVAILABLE: report it as HIGH risk, but do \
+not deny a new merchant for it alone.
 
 Return only APPROVE or DENY, don't return NEEDS_HUMAN_REVIEW. This is only the first step in the review
 process.
@@ -545,7 +562,7 @@ Key areas to cover thoroughly:
 - **Policy compliance & product legitimacy**: Cross-reference products listed on Polar \
 against the organization's stated business and website. Look for mismatches suggesting \
 a disguised prohibited business. Flag high-priced items (one-time > $1,000, recurring > $500/month). \
-A website marked WEBSITE UNAVAILABLE is HIGH risk.
+A website marked WEBSITE UNAVAILABLE is HIGH risk; follow the sales rules for the verdict.
 - **Identity & account signals**:
   - Unverified identity is a red flag. Identity verification errors (e.g. "selfie_mismatch", \
 "document_expired") indicate potential fraud even if verification eventually succeeded.
@@ -963,7 +980,14 @@ class ReviewAnalyzer:
             if snapshot.website.is_unavailable:
                 parts.append(
                     "⚠ WEBSITE UNAVAILABLE: no readable content could be retrieved "
-                    "from the declared website. This is a HIGH risk."
+                    "from the declared website. This is a HIGH risk. "
+                    + (
+                        "The organization has sales, so the verdict is DENY unless "
+                        "a human already approved it with this concern in view."
+                        if metrics.succeeded_payments > 0
+                        else "The organization has no recorded sales, so do not "
+                        "deny for this alone."
+                    )
                 )
             elif snapshot.website.collector_failed:
                 parts.append(

@@ -158,7 +158,8 @@ Be confident before denying.
 
 ### Sales rules
 
-An organization has sales when "Payment Metrics" shows at least one succeeded payment.
+An organization has sales when "Payment Metrics" shows at least one succeeded payment. \
+SUBMISSION and APPEAL reviews do not include sales data: always treat them as without sales.
 
 With sales, return DENY and set overall_risk_level to HIGH if ANY of these is true, unless a \
 human reviewer already approved the organization with the same concern in view:
@@ -562,7 +563,6 @@ Key areas to cover thoroughly:
 - **Policy compliance & product legitimacy**: Cross-reference products listed on Polar \
 against the organization's stated business and website. Look for mismatches suggesting \
 a disguised prohibited business. Flag high-priced items (one-time > $1,000, recurring > $500/month). \
-A website marked WEBSITE UNAVAILABLE is HIGH risk; follow the sales rules for the verdict.
 - **Identity & account signals**:
   - Unverified identity is a red flag. Identity verification errors (e.g. "selfie_mismatch", \
 "document_expired") indicate potential fraud even if verification eventually succeeded.

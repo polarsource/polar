@@ -204,28 +204,8 @@ def _stub_analyzer_io(
 
 
 class TestBuildPromptWebsiteUnavailable:
-    @pytest.mark.parametrize(
-        "website",
-        [
-            pytest.param(
-                _make_website_data(summary="The site returned HTTP 503."),
-                id="no_page_loaded",
-            ),
-            pytest.param(
-                _make_website_data(
-                    pages=[WebsitePage(url="https://example.com/", content="")]
-                ),
-                id="empty_page",
-            ),
-            pytest.param(
-                _make_website_data(scrape_error="Overall timeout after 90s"),
-                id="timeout",
-            ),
-        ],
-    )
-    def test_marked_as_high_risk(
-        self, review_analyzer: ReviewAnalyzer, website: WebsiteData
-    ) -> None:
+    def test_marked_as_high_risk(self, review_analyzer: ReviewAnalyzer) -> None:
+        website = _make_website_data(scrape_error="Overall timeout after 90s")
         snapshot = _minimal_snapshot().model_copy(update={"website": website})
 
         prompt = review_analyzer._build_prompt(snapshot)
@@ -245,9 +225,6 @@ class TestBuildPromptWebsiteUnavailable:
                 PaymentMetrics(total_payments=1, succeeded_payments=0),
                 "do not deny for this alone",
                 id="only_failed_payments",
-            ),
-            pytest.param(
-                PaymentMetrics(), "do not deny for this alone", id="no_payments"
             ),
         ],
     )

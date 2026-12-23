@@ -2,10 +2,8 @@ import { MeteredPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
 import {
-  getMeterCreditOptions,
   formatCredits,
   getCreditPreview,
-  getCustomerVersion,
   getMeterCreditVersions,
   MeterCreditOption,
   parseCreditUnits,
@@ -19,8 +17,6 @@ const meter = (overrides: Partial<schemas['Meter']> = {}) =>
     unit: 'scalar',
     custom_label: null,
     custom_multiplier: null,
-    external_id: null,
-    is_current: true,
     created_at: '2026-01-01',
     ...overrides,
   }) as schemas['Meter']
@@ -157,62 +153,5 @@ describe('getMeterCreditVersions', () => {
   it('leaves out archived meters', () => {
     const archived = meter({ archived_at: '2026-01-01' })
     expect(getMeterCreditVersions([archived], [], [])).toEqual([])
-  })
-})
-
-describe('getMeterCreditOptions', () => {
-  const version = (
-    id: string,
-    is_current: boolean,
-    overrides: Partial<MeterCreditOption> = {},
-  ) =>
-    option({
-      meter: meter({ id, is_current, external_id: id.split('_')[0] }),
-      unitPrice: null,
-      ...overrides,
-    })
-  const versions = [
-    version('tokens_v2', true),
-    version('tokens_v1', false, { credited: 500 }),
-    version('calls_v2', true),
-    version('calls_v1', false, { unitPrice }),
-    version('exports_v2', true),
-    version('exports_v1', false),
-  ]
-
-  it('keeps the version the customer is on for each meter', () => {
-    expect(getMeterCreditOptions(versions).map((o) => o.meter.id)).toEqual([
-      'tokens_v1',
-      'calls_v1',
-      'exports_v2',
-    ])
-  })
-})
-
-describe('getCustomerVersion', () => {
-  const live = option({ meter: meter({ id: 'tokens_v2' }) })
-  const previous = option({ meter: meter({ id: 'tokens_v1' }) })
-  const error = (loc: string, msg: string) =>
-    ({
-      loc: ['body', loc],
-      msg,
-      type: 'value_error',
-    }) as schemas['ValidationError']
-
-  it('finds the version the API says the customer is on', () => {
-    const errors = [error('meter_id', 'Credit meter tokens_v1 instead.')]
-    expect(getCustomerVersion(errors, [live, previous], live.meter.id)).toBe(
-      previous,
-    )
-  })
-
-  it('ignores other validation errors', () => {
-    const errors = [
-      error('meter_id', 'Meter not found'),
-      error('units', 'Not tokens_v1'),
-    ]
-    expect(
-      getCustomerVersion(errors, [live, previous], live.meter.id),
-    ).toBeUndefined()
   })
 })

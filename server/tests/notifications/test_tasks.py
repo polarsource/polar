@@ -3,7 +3,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from itertools import product
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 from uuid import UUID
 
 import pytest
@@ -28,7 +28,10 @@ from polar.models.user_organization import (
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
 from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
-from polar.notifications.tasks.dispatch import notifications_dispatch
+from polar.notifications.tasks.dispatch import (
+    notifications_dispatch,
+    notifications_dispatched,
+)
 from polar.notifications.tasks.email import notifications_send
 from polar.notifications.tasks.prune import notifications_prune
 from polar.postgres import AsyncSession
@@ -211,7 +214,9 @@ class TestNotificationsDispatch:
         for row in rows:
             assert row.type == type
             assert row.payload == PAYLOADS[type].model_dump(mode="json")
-        assert event.dispatched_at is not None
+        assert enqueue_job_mock.call_args_list[-1] == call(
+            "notifications.dispatched", event_id=event.id
+        )
 
         assert {
             job["notification_id"]
@@ -230,45 +235,35 @@ class TestNotificationsDispatch:
         assert email_log.subject == PAYLOADS[type].subject()
         assert email_log.deduplication_key == event.dedup_key
 
-    async def test_replay_enqueues_nothing_twice(
+    async def test_replay_delivers_again_until_dispatched(
         self,
         enqueue_job_mock: MagicMock,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
         user: User,
-        user_second: User,
     ) -> None:
         await save_fixture(UserOrganization(user=user, organization=organization))
         event = await notify(
             session, organization, NotificationType.maintainer_file_flagged_malicious
         )
+        enqueue_job_mock.reset_mock()
         await notifications_dispatch(event_id=event.id)
+        jobs = enqueue_job_mock.call_args_list.copy()
         enqueue_job_mock.reset_mock()
 
+        # The jobs of the first delivery may never have reached the queue
         await notifications_dispatch(event_id=event.id)
+
+        assert enqueue_job_mock.call_args_list == jobs
+        assert len((await session.scalars(select(Notification))).all()) == 1
+
+        await notifications_dispatched(event_id=event.id)
+        enqueue_job_mock.reset_mock()
+        await notifications_dispatch(event_id=event.id)
+
+        assert await session.scalar(select(NotificationEvent.dispatched_at))
         enqueue_job_mock.assert_not_called()
-
-        # Two deliveries of the job can both read the event before either commits:
-        # only a member without a row yet is notified
-        event.dispatched_at = None
-        await save_fixture(event)
-        await save_fixture(
-            UserOrganization(user=user_second, organization=organization)
-        )
-        await notifications_dispatch(event_id=event.id)
-
-        rows = (await session.scalars(select(Notification))).all()
-        assert len(rows) == 2
-        late_row = next(row for row in rows if row.user_id == user_second.id)
-        assert enqueued_jobs(enqueue_job_mock, "notifications.push") == [
-            {"notification_id": late_row.id}
-        ]
-        assert [
-            email["to_email_addr"]
-            for email in enqueued_jobs(enqueue_job_mock, "email.send")
-        ] == [user_second.email]
-        assert event.dispatched_at is not None
 
     async def test_skips_roles_outside_the_audience(
         self,
@@ -336,15 +331,12 @@ class TestNotificationsDispatch:
         expected = await deliveries(session, enqueue_job_mock, from_event=False)
         enqueue_job_mock.reset_mock()
 
-        event = await notify(
-            session, organization, type, is_free_product=is_free_product
-        )
+        await notify(session, organization, type, is_free_product=is_free_product)
         await notifications_dispatch(
             **enqueued_jobs(enqueue_job_mock, "notifications.dispatch")[0]
         )
 
         assert await deliveries(session, enqueue_job_mock, from_event=True) == expected
-        assert event.dispatched_at is not None
 
     async def test_repeated_notify_keeps_the_first_free_product_flag(
         self,

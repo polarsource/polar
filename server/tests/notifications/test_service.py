@@ -1,3 +1,6 @@
+from dataclasses import replace
+from typing import cast
+
 import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import select
@@ -9,15 +12,19 @@ from polar.models import (
     User,
     UserOrganization,
 )
+from polar.models.user_organization import OrganizationNotificationSettings
 from polar.notifications.notification import (
+    ALL_CHANNELS,
+    NOTIFICATIONS,
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerNewPaidSubscriptionNotificationPayload,
     MaintainerNewProductSaleNotificationPayload,
     MaintainerNewTrialNotificationPayload,
     MaintainerSubscriptionCancellationNotificationPayload,
+    NotificationChannel,
     NotificationType,
 )
-from polar.notifications.service import PartialNotification
+from polar.notifications.service import PartialNotification, effective_channels
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -379,3 +386,79 @@ class TestNotify:
         enqueue_job_mock.assert_called_once_with(
             "notifications.dispatch", event_id=event.id
         )
+
+
+def _member(**settings: bool) -> UserOrganization:
+    notification_settings: OrganizationNotificationSettings = {
+        "new_order": True,
+        "new_subscription": True,
+        "chargeback_prevention": True,
+        "subscription_renewal": True,
+    }
+    return UserOrganization(notification_settings={**notification_settings, **settings})
+
+
+class TestEffectiveChannels:
+    def test_setting_on_gives_every_channel(self) -> None:
+        definition = NOTIFICATIONS[NotificationType.maintainer_subscription_renewal]
+
+        channels = effective_channels(_member(), definition, is_free_product=False)
+
+        assert channels == ALL_CHANNELS
+
+    def test_setting_off_gives_no_channel(self) -> None:
+        definition = NOTIFICATIONS[NotificationType.maintainer_new_product_sale]
+
+        channels = effective_channels(
+            _member(new_order=False), definition, is_free_product=False
+        )
+
+        assert channels == frozenset()
+
+    def test_missing_setting_gives_no_channel(self) -> None:
+        definition = NOTIFICATIONS[NotificationType.maintainer_new_product_sale]
+        member = UserOrganization(
+            notification_settings=cast(OrganizationNotificationSettings, {})
+        )
+
+        channels = effective_channels(member, definition, is_free_product=False)
+
+        assert channels == frozenset()
+
+    def test_type_without_setting_uses_default_channels(self) -> None:
+        definition = replace(
+            NOTIFICATIONS[NotificationType.maintainer_account_credits_granted],
+            default_channels=frozenset({NotificationChannel.push}),
+        )
+
+        channels = effective_channels(_member(), definition, is_free_product=False)
+
+        assert channels == {NotificationChannel.inbox, NotificationChannel.push}
+
+    def test_required_channel_wins_over_setting_off(self) -> None:
+        definition = replace(
+            NOTIFICATIONS[NotificationType.maintainer_new_product_sale],
+            required_channels=frozenset({NotificationChannel.email}),
+        )
+
+        channels = effective_channels(
+            _member(new_order=False), definition, is_free_product=False
+        )
+
+        assert channels == {NotificationChannel.inbox, NotificationChannel.email}
+
+    @pytest.mark.parametrize(
+        ("is_free_product", "expected"), [(True, frozenset()), (False, ALL_CHANNELS)]
+    )
+    def test_free_product_gives_no_channel_to_member_excluding_them(
+        self, is_free_product: bool, expected: frozenset[NotificationChannel]
+    ) -> None:
+        definition = NOTIFICATIONS[NotificationType.maintainer_new_product_sale]
+
+        channels = effective_channels(
+            _member(exclude_free_products=True),
+            definition,
+            is_free_product=is_free_product,
+        )
+
+        assert channels == expected

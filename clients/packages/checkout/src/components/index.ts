@@ -2,7 +2,6 @@
 
 import CheckoutForm from './CheckoutForm'
 import CheckoutHeroPrice from './CheckoutHeroPrice'
-import CheckoutPricing from './CheckoutPricing'
 import CheckoutPricingBreakdown from './CheckoutPricingBreakdown'
 import CheckoutProductSwitcher, {
   CheckoutProductSwitcherItemPrice,
@@ -12,13 +11,11 @@ import CheckoutSeatSelector from './CheckoutSeatSelector'
 import CheckoutUnitSelector from './CheckoutUnitSelector'
 import { LazyMarkdown } from './LazyMarkdown'
 import { MandateText } from './MandateText'
-import MeteredPricesDisplay from './MeteredPricesDisplay'
 import ProductPriceLabel from './ProductPriceLabel'
 
 export {
   CheckoutForm,
   CheckoutHeroPrice,
-  CheckoutPricing,
   CheckoutPricingBreakdown,
   CheckoutProductSwitcher,
   CheckoutProductSwitcherItemPrice,
@@ -27,6 +24,5 @@ export {
   CheckoutUnitSelector,
   LazyMarkdown,
   MandateText,
-  MeteredPricesDisplay,
   ProductPriceLabel,
 }

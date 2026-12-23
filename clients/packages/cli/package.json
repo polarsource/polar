@@ -37,8 +37,8 @@
   "author": "",
   "license": "Apache-2.0",
   "dependencies": {
-    "@effect/platform-bun": "4.2.0",
-    "@napi-rs/keyring": "2.1.2",
+    "@effect/platform-bun": "4.2.1",
+    "@napi-rs/keyring": "2.1.3",
     "@polar-sh/cli-commands": "file:../../../sdk/cli-commands",
     "@polar-sh/config": "workspace:*",
     "@polar-sh/sdk": "1.9.0",

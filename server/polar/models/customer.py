@@ -35,6 +35,7 @@ from polar.kit.address import Address, AddressType
 from polar.kit.db.models import RecordModel
 from polar.kit.encryption import EncryptedString
 from polar.kit.metadata import MetadataMixin
+from polar.models.email_lookup import email_lookup_index
 from polar.tax.tax_id import TaxID, TaxIDType
 
 if TYPE_CHECKING:
@@ -180,6 +181,7 @@ def _avatar_url_for_email(email: str) -> str:
 class Customer(MetadataMixin, RecordModel):
     __tablename__ = "customers"
     __table_args__ = (
+        email_lookup_index("ix_customers_email_lookup", "email"),
         Index(
             "ix_customers_email_not_null",
             func.lower(Column("email")),

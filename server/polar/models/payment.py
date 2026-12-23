@@ -2,7 +2,16 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, Self
 from uuid import UUID
 
-from sqlalchemy import BigInteger, ColumnElement, ForeignKey, SmallInteger, String, Uuid
+from sqlalchemy import (
+    BigInteger,
+    ColumnElement,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    Uuid,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
@@ -100,6 +109,12 @@ class PaymentStatus(StrEnum):
 
 class Payment(RecordModel):
     __tablename__ = "payments"
+    __table_args__ = (
+        Index(
+            "ix_payments_method_fingerprint",
+            text("(method_metadata ->> 'fingerprint')"),
+        ),
+    )
 
     processor: Mapped[PaymentProcessor] = mapped_column(
         StringEnum(PaymentProcessor), index=True, nullable=False

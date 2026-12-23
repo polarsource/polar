@@ -214,10 +214,6 @@ def _field(model: type[Product | Benefit]) -> str:
     return "benefits"
 
 
-def _kind(model: type[Product | Benefit]) -> str:
-    return _field(model).removesuffix("s")
-
-
 def _entries(members: CatalogMembers) -> CatalogEntries:
     return CatalogEntries(
         products={key: str(member.id) for key, member in members.products.items()},
@@ -353,9 +349,9 @@ class CatalogUniqueAggregationUnsupported(PolarError):
 
 
 class CatalogExternalIDRequired(PolarError):
-    def __init__(self, kind: str) -> None:
+    def __init__(self) -> None:
         super().__init__(
-            f"This organization versions its catalog, and this {kind} has no "
+            "This organization versions its catalog, and this item has no "
             "external ID, so it can't be changed.",
             409,
         )
@@ -376,9 +372,9 @@ class CatalogVersionNotEditable(PolarError):
 
 
 class CatalogDraftVersionExists(PolarError):
-    def __init__(self, kind: str, id: uuid.UUID) -> None:
+    def __init__(self, id: uuid.UUID) -> None:
         super().__init__(
-            f"The draft catalog already has its own version of this {kind}. "
+            "The draft catalog already has its own version of this item. "
             f"Update the one with ID {id} instead.",
             409,
         )
@@ -1156,11 +1152,10 @@ class CatalogService:
         to its draft version."""
         draft, _ = await self._draft_key(session, organization, member)
         if draft is None or member.catalog_id != draft.id:
-            model = type(member)
+            resource = _field(type(member)).replace("_", "-")
             raise CatalogVersionNotEditable(
-                f"Only the draft version of a {_kind(model)} can be changed. Create "
-                f"its next version with POST /v1/{_field(model)}/ and the same "
-                "external ID instead."
+                "Only the draft version can be changed. Create the next version "
+                f"with POST /v1/{resource}/ and the same external ID instead."
             )
 
     async def assert_not_in_draft(
@@ -1178,7 +1173,7 @@ class CatalogService:
         members = await self.get_members(session, organization, draft)
         version = getattr(members, _field(model)).get(key)
         if version is not None and version.catalog_id == draft.id:
-            raise CatalogDraftVersionExists(_kind(model), version.id)
+            raise CatalogDraftVersionExists(version.id)
 
     async def add_to_draft(
         self,
@@ -1206,8 +1201,7 @@ class CatalogService:
         draft, key = await self._draft_key(session, organization, member)
         if not member.is_current and (draft is None or member.catalog_id != draft.id):
             raise CatalogVersionNotEditable(
-                f"This is an earlier version of the {_kind(type(member))}. Delete "
-                "its current version instead."
+                "This is an earlier version. Delete the current version instead."
             )
         await self._update_draft(
             session,
@@ -1234,7 +1228,7 @@ class CatalogService:
         await session.refresh(member, {"is_current", "catalog_id"})
         draft = await repository.get_draft(organization.id)
         if member.external_id is None:
-            raise CatalogExternalIDRequired(_kind(type(member)))
+            raise CatalogExternalIDRequired()
         return draft, member.external_id
 
     async def _update_draft(

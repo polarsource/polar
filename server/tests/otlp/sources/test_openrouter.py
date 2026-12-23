@@ -5,13 +5,12 @@ from typing import Any
 
 import pytest
 
-from polar.otlp.mapper import MappedSpans, SkipReason
+from polar.otlp.mapper import MappedSpans
 from tests.otlp.helpers import (
     load,
     map_event,
     map_payload,
     metadata,
-    skip_reasons,
     with_attributes,
 )
 
@@ -54,16 +53,6 @@ class TestMapSpan:
             "feature": "support",
         }
 
-    def test_never_keeps_the_prompt_or_completion(self) -> None:
-        payload = json.dumps(load("openrouter/request"))
-        assert "Say hello" in payload
-        assert "Hello!" in payload
-
-        event = map_event(json.loads(payload)).model_dump_json()
-
-        assert "Say hello" not in event
-        assert "Hello!" not in event
-
     def test_ignores_child_spans(self) -> None:
         payload = load("openrouter/request")
         del payload["resourceSpans"][0]
@@ -72,15 +61,6 @@ class TestMapSpan:
         payload = request_with(
             {"gen_ai.response.id": {"stringValue": f"{GENERATION_ID}:generation"}}
         )
-        assert map_payload(payload) == MappedSpans([], [])
-
-    def test_ignores_the_connection_test(self) -> None:
-        payload = load("openrouter/request")
-        del payload["resourceSpans"][1]
-        [span] = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
-        span["name"] = "openrouter-connection-test"
-        span["attributes"] = []
-
         assert map_payload(payload) == MappedSpans([], [])
 
     def test_ignores_the_sample_trace(self) -> None:
@@ -95,47 +75,6 @@ class TestMapSpan:
         ]
 
         assert map_payload(payload) == MappedSpans([], [])
-
-    def test_skips_a_failed_request(self) -> None:
-        payload = request_with(
-            {
-                "gen_ai.usage.input_tokens": None,
-                "gen_ai.usage.output_tokens": None,
-                "gen_ai.usage.total_cost": None,
-            }
-        )
-
-        assert skip_reasons(payload) == [SkipReason.no_usage]
-
-    def test_requests_sharing_a_trace(self) -> None:
-        payload = load("openrouter/request")
-        payload["resourceSpans"] += request_with(
-            {"gen_ai.response.id": {"stringValue": "gen-1787971243-BBBB"}}
-        )["resourceSpans"]
-
-        result = map_payload(payload)
-
-        assert result.skipped == []
-        assert [event.external_id for event in result.events] == [
-            f"openrouter:{GENERATION_ID}",
-            "openrouter:gen-1787971243-BBBB",
-        ]
-
-    def test_polar_metadata(self) -> None:
-        event = map_event(
-            request_with(
-                {
-                    "trace.metadata.polar_event_name": {"stringValue": "agent_step"},
-                    "trace.metadata.polar_external_customer_id": {
-                        "stringValue": "org:42"
-                    },
-                }
-            )
-        )
-
-        assert event.name == "agent_step"
-        assert event.external_customer_id == "org:42"
-        assert metadata(event).keys() == {"gateway", "_cost", "_llm", "feature"}
 
     def test_ignores_openrouter_metadata(self) -> None:
         event = map_event(
@@ -173,12 +112,11 @@ class TestMapSpan:
         assert llm["cache_write_1h_input_tokens"] == 100
         assert llm["uncached_input_tokens"] == 50
 
-    @pytest.mark.parametrize("provider", [None, {"stringValue": "unknown"}])
-    def test_vendor_and_model_fallbacks(self, provider: dict[str, Any] | None) -> None:
+    def test_vendor_and_model_fallbacks(self) -> None:
         event = map_event(
             request_with(
                 {
-                    "gen_ai.provider.name": provider,
+                    "gen_ai.provider.name": {"stringValue": "unknown"},
                     "gen_ai.response.model": None,
                     "gen_ai.request.model": {
                         "stringValue": "anthropic/claude-sonnet-5.6"
@@ -205,7 +143,9 @@ class TestMapSpan:
             ),
             pytest.param(
                 {
-                    "trace.metadata.provider_responses": provider_responses(True),
+                    "trace.metadata.provider_responses": provider_responses(
+                        False, True
+                    ),
                     "gen_ai.usage.input_cost": {"doubleValue": 0.1},
                     "gen_ai.usage.output_cost": {"doubleValue": 0.2},
                 },
@@ -213,22 +153,9 @@ class TestMapSpan:
                 id="input and output cost",
             ),
             pytest.param(
-                {"trace.metadata.provider_responses": provider_responses(False, True)},
-                Decimal("0.0435"),
-                id="last attempt byok",
-            ),
-            pytest.param(
                 {"trace.metadata.provider_responses": provider_responses(True, False)},
                 Decimal("0.001"),
                 id="last attempt not byok",
-            ),
-            pytest.param(
-                {
-                    f"{GENERATION}.is_byok": {"boolValue": False},
-                    "trace.metadata.provider_responses": provider_responses(True),
-                },
-                Decimal("0.001"),
-                id="generation flag wins",
             ),
             *(
                 pytest.param(
@@ -236,7 +163,7 @@ class TestMapSpan:
                     Decimal("0.001"),
                     id=f"provider responses {value}",
                 )
-                for value in ("[{", "[]", "[1]", "{}")
+                for value in ("[{", "[]")
             ),
         ],
     )

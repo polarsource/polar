@@ -51,7 +51,7 @@
   "devDependencies": {
     "@effect/tsgo": "catalog:",
     "@opentelemetry/otlp-transformer": "^0.302.0",
-    "@opentelemetry/resources": "^2.12.1",
+    "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-metrics": "^2.12.1",
     "@opentelemetry/sdk-trace": "^2.12.1",
     "@polar-sh/oxlint-config": "workspace:*",

@@ -970,10 +970,9 @@ class ReducerService:
     ) -> tuple[list[tuple[datetime, Decimal]], Decimal]:
         """Time-bucketed quantities and overall total for the meter.
 
-        `identities=None` aggregates across all customers from cold Postgres buckets
-        only (Redis hot buckets are keyed per customer identity). Non-empty
-        `identities` merges the two trailing hot slots; an empty sequence returns
-        zero quantities.
+        Both filtered (`identities` provided) and unfiltered (`identities=None`)
+        queries merge cold Postgres buckets with the two trailing Redis hot
+        slots; an empty `identities` sequence returns zero quantities.
         """
         if identities is not None:
             identities = list(dict.fromkeys(identities))
@@ -984,17 +983,19 @@ class ReducerService:
         hot_buckets: list[HotBucket] = []
         cold_before: datetime | None = None
 
-        if reducer is not None and identities:
+        if reducer is not None and (identities is None or identities):
             current_start = get_reducer_bucket_start(utc_now())
             previous_start = current_start - REDUCER_BUCKET_SIZE
-            cold_before = previous_start
-            hot_buckets = await self._get_meter_hot_buckets(
-                repository,
-                redis,
-                reducer,
-                (previous_start, current_start),
-                identities,
-            )
+            hot_slots = (previous_start, current_start)
+            if identities is not None:
+                cold_before = previous_start
+                hot_buckets = await self._get_meter_hot_buckets(
+                    repository, redis, reducer, hot_slots, identities
+                )
+            else:
+                hot_buckets, cold_before = await self._get_unfiltered_meter_hot_buckets(
+                    redis, reducer, hot_slots
+                )
 
         return await repository.get_meter_quantities(
             reducer,
@@ -1007,6 +1008,23 @@ class ReducerService:
             cold_before=cold_before,
             customer_aggregation_function=customer_aggregation_function,
         )
+
+    async def _get_unfiltered_meter_hot_buckets(
+        self,
+        redis: Redis,
+        reducer: Reducer,
+        hot_slots: Sequence[datetime],
+    ) -> tuple[list[HotBucket], datetime | None]:
+        try:
+            return await redis_store.get_all_existing_bucket_totals(
+                redis, reducer.id, reducer.aggregation.func, hot_slots
+            )
+        except RedisError:
+            log.warning(
+                "Could not read unfiltered meter quantities hot buckets from Redis",
+                reducer_id=str(reducer.id),
+            )
+            return [], None
 
     async def _get_meter_hot_buckets(
         self,

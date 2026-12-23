@@ -1,0 +1,34 @@
+sdk/generator/python/template/src/polar/outpost/client.py
+  h_6aa6f5c50f181e 431,1813,1817,1831-1833,1870,1941-1942,1944,1949-1950,1963-1986,1988,1990-1994,2013-2017,2021,2028
+sdk/generator/python/template/tests/outpost/test_client.py
+  h_6aa6f5c50f181e 277,439-441,2189-2212,2668-2738
+sdk/generator/redis/outpost/apply_snapshot.lua
+  h_6aa6f5c50f181e 1,6-93,109-208,216-219,222-223,268,276-277,284-285,287
+sdk/generator/typescript/template/src/outpost/client.test.ts
+  h_6aa6f5c50f181e 134,316,434,1270-1276,1279-1280,1283-1289,1291-1292,1296-1297,1663-1696,2444-2445
+sdk/generator/typescript/template/src/outpost/client.ts
+  h_6aa6f5c50f181e 199,216,518,1476,1481,1491-1492,1519,1528,1587-1589,1597,1600-1601,1612-1644,1648-1655,1658,1665
+sdk/python/src/polar/outpost/client.py
+  h_6aa6f5c50f181e 617,622-709,725-824,832-835,838-839,884,892-893,900-901,903,1134,2548,2552,2564-2566,2604,2675-2676,2678,2683-2684,2697-2720,2722,2724-2728,2747-2751,2755,2762
+sdk/python/tests/outpost/test_client.py
+  h_6aa6f5c50f181e 281,443-445,2219-2242,2709-2779
+sdk/typescript/src/outpost/client.test.ts
+  h_6aa6f5c50f181e 142,328,446,1313-1319,1322-1323,1326-1332,1334-1335,1339-1340,1744-1785,2550-2551
+sdk/typescript/src/outpost/client.ts
+  h_6aa6f5c50f181e 215,232-235,532,1547,1552,1562-1563,1590,1599,1658-1660,1668,1671-1672,1683-1715,1719-1726,1729,1736
+sdk/typescript/src/outpost/scripts.ts
+  h_6aa6f5c50f181e 241,246-333,349-448,456-459,462-463,508,516-517,524-525,527
+server/packages/sdk/src/polar_sdk/outpost/client.py
+  h_6aa6f5c50f181e 617,622-709,725-824,832-835,838-839,884,892-893,900-901,903,1134,2548,2552,2564-2566,2604,2675-2676,2678,2683-2684,2697-2720,2722,2724-2728,2747-2751,2755,2762
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8c79d5d51d0d16ec23312105c70779edff1bf20b",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

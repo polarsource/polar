@@ -56,10 +56,12 @@ class NotificationsService:
         self,
         session: AsyncSession,
         user_id: UUID,
+        organization_id: UUID,
         notif: PartialNotification,
     ) -> bool:
         notification = Notification(
             user_id=user_id,
+            organization_id=organization_id,
             type=notif.type,
             payload=notif.payload.model_dump(mode="json"),
         )
@@ -111,6 +113,7 @@ class NotificationsService:
             await self.send_to_user(
                 session=session,
                 user_id=member.user_id,
+                organization_id=org_id,
                 notif=notif,
             )
 

@@ -12,10 +12,12 @@ export interface SubjectParts {
 }
 
 export const buildSubject = ({ path, kind, name }: SubjectParts) => {
-  if (!path.trim() || !name.trim()) return ''
+  const repository = path.trim()
+  const ref = name.trim()
+  if (!repository || !ref) return ''
   return kind === 'environment'
-    ? `repo:${path}:environment:${name}`
-    : `repo:${path}:ref:refs/heads/${name}`
+    ? `repo:${repository}:environment:${ref}`
+    : `repo:${repository}:ref:refs/heads/${ref}`
 }
 
 export const parseSubject = (subject: string): SubjectParts | null => {

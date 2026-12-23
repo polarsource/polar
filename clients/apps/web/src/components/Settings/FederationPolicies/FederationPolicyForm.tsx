@@ -43,8 +43,6 @@ import { FederationPolicySubjectInput } from './FederationPolicySubjectInput'
 
 type FederationPolicyFormValues = schemas['FederationPolicyCreate']
 
-const USER_ID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-
 const STEP_FIELDS = [['issuer'], ['subject', 'audience']] as const
 
 export const FederationPolicyForm = ({
@@ -73,7 +71,14 @@ export const FederationPolicyForm = ({
       scopes: ALL_SCOPES.filter((scope) => policy?.scopes.includes(scope)),
     },
   })
-  const { control, handleSubmit, setError, trigger, getFieldState } = form
+  const {
+    control,
+    handleSubmit,
+    setError,
+    clearErrors,
+    trigger,
+    getFieldState,
+  } = form
   const [issuer, subject, scopes] = useWatch({
     control,
     name: ['issuer', 'subject', 'scopes'],
@@ -103,7 +108,26 @@ export const FederationPolicyForm = ({
     })
     if (error) {
       if (isSessionNotFreshError(error)) return
+      if ('error' in error && error.error === 'FederationPolicyAlreadyExists') {
+        setError('subject', {
+          message:
+            'Another policy already trusts this workload with this audience',
+        })
+        setCurrent(1)
+        return
+      }
       if (Array.isArray(error.detail)) {
+        if (
+          error.detail.some(
+            ({ loc }) => loc[1] === 'scopes' && loc[2] !== undefined,
+          )
+        ) {
+          setError('scopes', {
+            message:
+              "Some of these scopes aren't available. Reload the page and try again.",
+          })
+          return
+        }
         setValidationErrors(error.detail, setError)
         const invalidStep = STEP_FIELDS.findIndex((fields) =>
           fields.some((field) => getFieldState(field).invalid),
@@ -188,32 +212,41 @@ export const FederationPolicyForm = ({
                   required: isCLI
                     ? 'Select a user or enter a user ID'
                     : 'Enter the workload to trust',
-                  pattern: isCLI
-                    ? {
-                        value: USER_ID_PATTERN,
-                        message: 'Enter a valid user ID',
-                      }
-                    : undefined,
+                  pattern: preset.subjectPattern && {
+                    value: preset.subjectPattern,
+                    message:
+                      preset.subjectPatternMessage ??
+                      'Enter the workload to trust',
+                  },
                 }}
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <FormItem>
                     {isCLI ? (
-                      <FederationPolicyMemberSelect
-                        organizationId={organization.id}
-                        preset={preset}
-                        value={field.value}
-                        onChange={field.onChange}
-                      />
+                      <>
+                        <FederationPolicyMemberSelect
+                          organizationId={organization.id}
+                          preset={preset}
+                          value={field.value}
+                          onChange={(userId) => {
+                            field.onChange(userId)
+                            clearErrors('subject')
+                          }}
+                        />
+                        <FormMessage />
+                      </>
                     ) : (
                       <FederationPolicySubjectInput
                         key={preset.value}
                         preset={preset}
                         issuer={issuer}
                         value={field.value}
-                        onChange={field.onChange}
+                        error={fieldState.error?.message}
+                        onChange={(value) => {
+                          field.onChange(value)
+                          clearErrors('subject')
+                        }}
                       />
                     )}
-                    <FormMessage />
                   </FormItem>
                 )}
               />

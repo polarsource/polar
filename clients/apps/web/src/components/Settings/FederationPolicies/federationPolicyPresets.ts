@@ -33,6 +33,8 @@ export interface FederationPolicyPreset {
   subjectLabel: string
   subjectPlaceholder: string
   subjectDescription?: string
+  subjectPattern?: RegExp
+  subjectPatternMessage?: string
 }
 
 export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
@@ -47,6 +49,9 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: 'repo:acme@1234/app@5678:environment:production',
     subjectDescription:
       'repo:OWNER@ID/REPO@ID:environment:NAME for a deployment environment, or repo:OWNER@ID/REPO@ID:ref:refs/heads/BRANCH for a branch. Repositories created before July 2026 use OWNER/REPO.',
+    // Subjects customized on GitHub may not start with repo:, so those pass.
+    subjectPattern: /^(?!repo:)|^repo:[^\s/:@]+(@\d+)?\/[^\s/:@]+(@\d+)?(:|$)/,
+    subjectPatternMessage: 'Use OWNER@ID/REPO@ID or OWNER/REPO, not a URL',
   },
   {
     value: 'vercel',
@@ -77,6 +82,9 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
       'In IAM → Account settings, under outbound identity federation.',
     subjectLabel: 'IAM role ARN',
     subjectPlaceholder: 'arn:aws:iam::123456789012:role/billing-worker',
+    subjectPattern: /^\s*arn:aws[a-z-]*:iam::\d{12}:role\/\S+\s*$/,
+    subjectPatternMessage:
+      'Enter a role ARN, like arn:aws:iam::123456789012:role/billing-worker',
   },
   {
     value: 'google',
@@ -89,6 +97,8 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: '112233445566778899000',
     subjectDescription:
       'The numeric unique ID of the service account your workload runs as, not its email.',
+    subjectPattern: /^\s*\d+\s*$/,
+    subjectPatternMessage: 'Enter the numeric unique ID, not the email',
   },
   {
     value: 'cli',
@@ -101,6 +111,8 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: 'Select a user',
     subjectDescription:
       'Apps they run locally can call Polar using their CLI login.',
+    subjectPattern: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+    subjectPatternMessage: 'Enter a valid user ID',
   },
   {
     value: 'custom',

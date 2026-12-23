@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { FEDERATION_POLICY_PRESETS } from './federationPolicyPresets'
 import { describeSubject } from './federationPolicySubjects'
 
 it.each([
@@ -30,4 +31,19 @@ it.each([
 
 it('leaves a subject it cannot parse alone', () => {
   expect(describeSubject('github', 'repo:acme/app:pull_request')).toBeNull()
+})
+
+it.each([
+  ['github', 'repo:acme@1234/app@5678:environment:prod', true],
+  ['github', 'repo:acme/app:pull_request', true],
+  ['github', 'repository_owner:acme', true],
+  ['github', 'repo:https://github.com/acme/app:environment:prod', false],
+  ['github', 'repo:app:environment:prod', false],
+  ['aws', 'arn:aws:iam::123456789012:role/service/billing-worker', true],
+  ['aws', 'arn:aws:sts::123456789012:assumed-role/worker/session', false],
+  ['google', '112233445566778899000', true],
+  ['google', 'worker@acme.iam.gserviceaccount.com', false],
+] as const)('checks the format of the %s subject %s', (value, subject, ok) => {
+  const preset = FEDERATION_POLICY_PRESETS.find((p) => p.value === value)
+  expect(preset?.subjectPattern?.test(subject)).toBe(ok)
 })

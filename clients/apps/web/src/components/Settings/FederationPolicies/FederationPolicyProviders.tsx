@@ -140,12 +140,13 @@ export const FederationPolicyProviderFields = ({
   onChange: (preset: FederationPolicyPreset) => void
 }) => {
   const { currentUser } = useAuth()
-  const { control, setValue, getValues } =
+  const { control, setValue, getValues, clearErrors } =
     useFormContext<schemas['FederationPolicyCreate']>()
 
   const onPickProvider = (next: FederationPolicyPreset) => {
     if (next.value === preset.value) return
     onChange(next)
+    clearErrors()
     setValue('issuer', next.issuer ?? next.issuerPrefix ?? '')
     setValue('subject', next.value === 'cli' ? (currentUser?.id ?? '') : '')
     if (next.value === 'cli' || preset.value === 'cli') {
@@ -201,6 +202,7 @@ export const FederationPolicyProviderFields = ({
                       preset.issuerPrefix,
                     )
                     field.onChange(issuer)
+                    clearErrors('issuer')
                     const subject = parseVercelSubject(getValues('subject'))
                     if (preset.value === 'vercel' && subject) {
                       setValue(

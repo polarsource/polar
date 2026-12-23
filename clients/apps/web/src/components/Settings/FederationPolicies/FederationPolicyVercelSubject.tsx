@@ -6,6 +6,7 @@ import { useState } from 'react'
 import {
   LabeledInput,
   Placeholder,
+  SubjectError,
   SubjectPreview,
 } from './FederationPolicySubjectFields'
 import {
@@ -16,10 +17,12 @@ import {
 export const FederationPolicyVercelSubject = ({
   team,
   value,
+  error,
   onChange,
 }: {
   team: string
   value: string
+  error?: string
   onChange: (subject: string) => void
 }) => {
   const [fields, setFields] = useState(
@@ -39,6 +42,11 @@ export const FederationPolicyVercelSubject = ({
     )
   }
 
+  const projectError =
+    error && !fields.project.trim() ? 'Enter the project' : undefined
+  const environmentError =
+    error && !fields.environment.trim() ? 'Enter the environment' : undefined
+
   return (
     <Box flexDirection="column" gap="l">
       <LabeledInput
@@ -46,6 +54,7 @@ export const FederationPolicyVercelSubject = ({
         label="Project"
         value={fields.project}
         placeholder="storefront"
+        error={projectError}
         description={
           <Text variant="caption" color="muted">
             The project&apos;s name in Vercel.
@@ -58,6 +67,7 @@ export const FederationPolicyVercelSubject = ({
         label="Environment"
         value={fields.environment}
         placeholder="production"
+        error={environmentError}
         description={
           <Text variant="caption" color="muted">
             production, preview, development or the slug of a custom
@@ -72,6 +82,9 @@ export const FederationPolicyVercelSubject = ({
         :environment:
         <Placeholder value={fields.environment} placeholder="environment" />
       </SubjectPreview>
+      {!projectError && !environmentError && (
+        <SubjectError>{error}</SubjectError>
+      )}
     </Box>
   )
 }

@@ -1,7 +1,7 @@
 import { CONFIG } from '@/utils/config'
 import { schemas } from '@polar-sh/client'
 import { TooltipProvider } from '@polar-sh/orbit'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { FederationPolicyForm } from './FederationPolicyForm'
 import { getFederationPolicyPreset } from './federationPolicyPresets'
@@ -92,6 +92,76 @@ const renderPolicy = (subject: string) => {
     />,
   )
 }
+
+const renderNew = () =>
+  render(<FederationPolicyForm organization={organization} onDone={vi.fn()} />)
+
+const submitGitHubPolicy = async () => {
+  renderNew()
+  fireEvent.click(screen.getByText('Continue'))
+  fireEvent.change(await screen.findByLabelText('Repository'), {
+    target: { value: 'acme/app' },
+  })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Environment' }), {
+    target: { value: 'production' },
+  })
+  fireEvent.click(screen.getByText('Continue'))
+  fireEvent.click(await screen.findByText('Select all'))
+  fireEvent.click(screen.getByText('Add policy'))
+}
+
+it('asks to reload when the API rejects a single scope', async () => {
+  create.mockResolvedValue({
+    error: {
+      detail: [{ type: 'enum', loc: ['body', 'scopes', 0], msg: 'Raw' }],
+    },
+  })
+  await submitGitHubPolicy()
+  expect(
+    await screen.findByText(/Some of these scopes aren't available/),
+  ).toBeVisible()
+})
+
+it('returns to the workload when a policy already trusts it', async () => {
+  create.mockResolvedValue({
+    error: { error: 'FederationPolicyAlreadyExists', detail: 'Raw' },
+  })
+  await submitGitHubPolicy()
+  const message = await screen.findByText(/Another policy already trusts/)
+  expect(message).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Repository'), {
+    target: { value: 'acme/other' },
+  })
+  await waitFor(() => expect(message).not.toBeInTheDocument())
+})
+
+it('marks the workload input that is missing or malformed until it is edited', async () => {
+  renderNew()
+  fireEvent.click(screen.getByText('Continue'))
+  const repository = await screen.findByLabelText('Repository')
+  fireEvent.change(repository, {
+    target: { value: 'https://github.com/acme/app' },
+  })
+  fireEvent.click(screen.getByText('Continue'))
+  expect(await screen.findByText('Enter the environment')).toBeVisible()
+  expect(repository).toHaveAccessibleDescription(/not a URL/)
+
+  const environment = screen.getByRole('textbox', { name: 'Environment' })
+  fireEvent.change(environment, { target: { value: 'production' } })
+  await waitFor(() => expect(environment).toBeValid())
+  fireEvent.click(screen.getByText('Continue'))
+  await waitFor(() => expect(repository).toBeInvalid())
+  expect(environment).toBeValid()
+})
+
+it('drops the issuer error when the provider changes', async () => {
+  renderNew()
+  fireEvent.click(screen.getByText('Vercel'))
+  fireEvent.click(screen.getByText('Continue'))
+  const message = await screen.findByText('The team slug is missing or invalid')
+  fireEvent.click(screen.getByText('AWS'))
+  await waitFor(() => expect(message).not.toBeInTheDocument())
+})
 
 it('selects the team member a saved CLI policy trusts', () => {
   renderPolicy(OTHER)

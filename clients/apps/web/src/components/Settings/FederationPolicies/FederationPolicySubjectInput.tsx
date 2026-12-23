@@ -17,6 +17,7 @@ import { FederationPolicyPreset } from './federationPolicyPresets'
 import {
   LabeledInput,
   Placeholder,
+  SubjectError,
   SubjectPreview,
 } from './FederationPolicySubjectFields'
 import {
@@ -63,11 +64,13 @@ export const FederationPolicySubjectInput = ({
   preset,
   issuer,
   value,
+  error,
   onChange,
 }: {
   preset: FederationPolicyPreset
   issuer: string
   value: string
+  error?: string
   onChange: (subject: string) => void
 }) => {
   const [parts, setParts] = useState(() =>
@@ -86,6 +89,7 @@ export const FederationPolicySubjectInput = ({
       <FederationPolicyVercelSubject
         team={vercelTeam}
         value={value}
+        error={error}
         onChange={onChange}
       />
     )
@@ -99,6 +103,7 @@ export const FederationPolicySubjectInput = ({
           label={preset.subjectLabel}
           value={value}
           placeholder={preset.subjectPlaceholder}
+          error={error}
           onChange={onChange}
         />
         {preset.subjectDescription && (
@@ -115,6 +120,16 @@ export const FederationPolicySubjectInput = ({
   }
   const byEnvironment = parts.kind === 'environment'
 
+  const path = parts.path.trim()
+  const pathError = !path
+    ? 'Enter the repository'
+    : preset.subjectPattern?.test(`repo:${path}`)
+      ? undefined
+      : preset.subjectPatternMessage
+  const repositoryError = error ? pathError : undefined
+  const nameError =
+    error && !parts.name.trim() ? `Enter the ${parts.kind}` : undefined
+
   return (
     <Box flexDirection="column" gap="l">
       <LabeledInput
@@ -122,6 +137,7 @@ export const FederationPolicySubjectInput = ({
         label="Repository"
         value={parts.path}
         placeholder="acme@1234/storefront@5678"
+        error={repositoryError}
         description={
           <Box alignItems="center" gap="m" flexWrap="wrap">
             <Text variant="caption" color="muted">
@@ -155,9 +171,16 @@ export const FederationPolicySubjectInput = ({
               onChange={(event) => update({ name: event.target.value })}
               autoComplete="off"
               spellCheck={false}
+              aria-invalid={!!nameError}
+              aria-describedby={
+                nameError ? 'federation-policy-ref-error' : undefined
+              }
             />
           </Box>
         </Box>
+        <SubjectError id="federation-policy-ref-error">
+          {nameError}
+        </SubjectError>
       </Box>
       <SubjectPreview subject={value}>
         repo:
@@ -168,6 +191,7 @@ export const FederationPolicySubjectInput = ({
           placeholder={byEnvironment ? 'name' : 'branch'}
         />
       </SubjectPreview>
+      {!repositoryError && !nameError && <SubjectError>{error}</SubjectError>}
     </Box>
   )
 }

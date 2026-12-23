@@ -1313,6 +1313,7 @@ class TestCreate:
         assert checkout.product_price == price
         assert checkout.product == product
         assert checkout.subscription == subscription
+        assert checkout.authorized_customer_id == customer.id
         assert (
             checkout.payment_processor_metadata["customer_session_client_secret"]
             == "STRIPE_CUSTOMER_SESSION_SECRET"
@@ -2067,6 +2068,7 @@ class TestCreate:
         )
 
         assert checkout.customer == customer_external_id
+        assert checkout.authorized_customer_id == customer_external_id.id
         assert checkout.customer_email == customer_external_id.email
         assert checkout.customer_name == customer_external_id.name
         assert checkout.customer_billing_address == customer_external_id.billing_address

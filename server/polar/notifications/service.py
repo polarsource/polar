@@ -7,6 +7,7 @@ from pydantic import BaseModel, TypeAdapter
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
+from polar.auth.permission import roles_with_permission
 from polar.email.sender import enqueue_email_template
 from polar.kit.extensions.sqlalchemy import sql
 from polar.kit.utils import utc_now
@@ -202,15 +203,17 @@ class NotificationsService:
         members = await user_organization_service.list_by_org(
             session, event.organization_id
         )
-        recipients = {
-            member.user_id: (member, channels)
-            for member in members
-            if (
-                channels := effective_channels(
-                    member, definition, is_free_product=event.is_free_product
-                )
+        if definition.audience is not None:
+            roles = roles_with_permission(definition.audience)
+            members = [member for member in members if member.role in roles]
+
+        recipients = {}
+        for member in members:
+            channels = effective_channels(
+                member, definition, is_free_product=event.is_free_product
             )
-        }
+            if channels:
+                recipients[member.user_id] = (member, channels)
 
         repository = NotificationRepository.from_session(session)
         inserted = await repository.insert_for_event(event, recipients.keys())

@@ -8,7 +8,6 @@ const asId = (value: unknown): string | undefined =>
 const resolveResourcePath = (
   event: schemas['SystemEvent'],
   organizationSlug: string,
-  canViewDisputes: boolean,
 ): string | undefined => {
   const base = `/dashboard/${organizationSlug}`
   const metadata = event.metadata as Record<string, unknown>
@@ -46,7 +45,7 @@ const resolveResourcePath = (
     }
     case 'balance': {
       const disputeId = asId(metadata.dispute_id)
-      if (disputeId && canViewDisputes) {
+      if (disputeId) {
         return `${base}/sales/disputes/${disputeId}`
       }
       const orderId = asId(metadata.order_id)
@@ -60,13 +59,10 @@ const resolveResourcePath = (
 export const resolveTimelineEventHref = (
   event: schemas['Event'],
   organizationSlug: string,
-  canViewDisputes: boolean,
 ): string => {
   const fallback = buildEventDashboardPath(organizationSlug, event.id)
   if (event.source !== 'system') {
     return fallback
   }
-  return (
-    resolveResourcePath(event, organizationSlug, canViewDisputes) ?? fallback
-  )
+  return resolveResourcePath(event, organizationSlug) ?? fallback
 }

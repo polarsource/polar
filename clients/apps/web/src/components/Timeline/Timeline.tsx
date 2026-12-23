@@ -1,6 +1,5 @@
 'use client'
 
-import { useHasPermission } from '@/hooks/permissions'
 import { useEvents } from '@/hooks/queries/events'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
@@ -72,10 +71,6 @@ export const Timeline = ({
   viewAllHref,
   emptyMessage = 'Events will appear here.',
 }: TimelineProps) => {
-  const canViewDisputes = useHasPermission(
-    organizationId,
-    'organization:manage',
-  )
   const [expandedFolds, setExpandedFolds] = useState<Set<string>>(new Set())
 
   const events = useEvents(organizationId, {
@@ -195,7 +190,6 @@ export const Timeline = ({
                 event={segment.item.event}
                 entry={segment.item.entry}
                 organizationSlug={organizationSlug}
-                canViewDisputes={canViewDisputes}
               />
             )
           }
@@ -216,7 +210,6 @@ export const Timeline = ({
                       event={item.event}
                       entry={item.entry}
                       organizationSlug={organizationSlug}
-                      canViewDisputes={canViewDisputes}
                     />
                   ))}
                   <Box

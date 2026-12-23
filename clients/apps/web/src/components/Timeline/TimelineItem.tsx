@@ -23,17 +23,15 @@ interface TimelineItemProps {
   event: schemas['Event']
   entry: TimelineEntry
   organizationSlug: string
-  canViewDisputes: boolean
 }
 
 export const TimelineItem = ({
   event,
   entry,
   organizationSlug,
-  canViewDisputes,
 }: TimelineItemProps) => (
   <Link
-    href={resolveTimelineEventHref(event, organizationSlug, canViewDisputes)}
+    href={resolveTimelineEventHref(event, organizationSlug)}
     className="block"
   >
     <Box

@@ -14,8 +14,6 @@ import { Box } from '@polar-sh/orbit/Box'
 import { ArrowUpRight, Download } from '@polar-sh/orbit/icons'
 import { useState } from 'react'
 
-// `gross_margin` is a running total since the customer's first order, whatever
-// the range, so profit is `cashflow` and the margin is worked out from it.
 const METRICS = [
   { key: 'revenue', label: 'Revenue' },
   { key: 'costs', label: 'Costs' },

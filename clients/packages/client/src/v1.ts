@@ -697,6 +697,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/customer-portal/customer-session/select': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Customer Portal.Customer Session.Select */
+    post: operations['customer_portal:customer-session:customer_portal.customer_session.select']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/customer-portal/downloadables/': {
     parameters: {
       query?: never
@@ -24082,16 +24099,6 @@ export interface components {
      */
     CustomerSelectionRequiredResponse: {
       /**
-       * Error
-       * @default customer_selection_required
-       */
-      error: string
-      /**
-       * Detail
-       * @default Multiple customers found for this email. Please select one.
-       */
-      detail: string
-      /**
        * Customers
        * @description List of customers to choose from.
        */
@@ -24225,11 +24232,6 @@ export interface components {
        * Format: email
        */
       email: string
-      /**
-       * Customer Id
-       * @description Optional customer ID for disambiguation when multiple customers share the same email.
-       */
-      customer_id?: string | null
       /** Cf-Turnstile-Response */
       'cf-turnstile-response': string
     }
@@ -24237,6 +24239,14 @@ export interface components {
     CustomerSessionEmailOTPVerify: {
       /** Code */
       code: string
+    }
+    /** CustomerSessionSelect */
+    CustomerSessionSelect: {
+      /**
+       * Customer Id
+       * Format: uuid4
+       */
+      customer_id: string
     }
     /**
      * CustomerSortProperty
@@ -52439,6 +52449,15 @@ export interface operations {
           'application/json': unknown
         }
       }
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvalidAuthenticationSession']
+        }
+      }
       /** @description Turnstile verification failed */
       403: {
         headers: {
@@ -52446,15 +52465,6 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['NotPermitted']
-        }
-      }
-      /** @description Multiple customers found for this email. */
-      409: {
-        headers: {
-          [name: string]: unknown
-        }
-        content: {
-          'application/json': components['schemas']['CustomerSelectionRequiredResponse']
         }
       }
       /** @description Validation Error */
@@ -52487,10 +52497,56 @@ export interface operations {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['CustomerSessionCodeAuthenticateResponse']
+          'application/json':
+            | components['schemas']['CustomerSessionCodeAuthenticateResponse']
+            | components['schemas']['CustomerSelectionRequiredResponse']
         }
       }
       /** @description Invalid or expired verification code, or invalid authentication session. */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json':
+            | components['schemas']['CustomerSessionCodeInvalidOrExpired']
+            | components['schemas']['InvalidAuthenticationSession']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'customer_portal:customer-session:customer_portal.customer_session.select': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CustomerSessionSelect']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CustomerSessionCodeAuthenticateResponse']
+        }
+      }
+      /** @description Unauthorized */
       401: {
         headers: {
           [name: string]: unknown

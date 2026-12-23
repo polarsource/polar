@@ -24,7 +24,11 @@ import {
 } from '@polar-sh/ui/components/ui/form'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback } from 'react'
+import { useState } from 'react'
+import {
+  RadioGroup,
+  RadioGroupItem,
+} from '@polar-sh/ui/components/ui/radio-group'
 import { useForm, useWatch, useFormState } from 'react-hook-form'
 import { PortalAuthHeader, PortalAuthShell } from '../PortalShell'
 
@@ -36,43 +40,118 @@ const ClientPage = ({
   returnTo?: string
 }) => {
   const router = useRouter()
-  const form = useForm<{ code: string }>()
+  const form = useForm<{ code: string }>({ defaultValues: { code: '' } })
+  const [customers, setCustomers] = useState<
+    schemas['CustomerSelectionOption'][]
+  >([])
+  const [selectedCustomerId, setSelectedCustomerId] = useState('')
   const { errors } = useFormState({ control: form.control })
   const { control, handleSubmit, setError } = form
   const sessionRequest = useCustomerPortalSessionAuthenticate(api)
 
   const code = useWatch({ control, name: 'code', defaultValue: '' })
 
-  const onSubmit = useCallback(
-    async ({ code }: { code: string }) => {
-      const { data, error } = await sessionRequest.mutateAsync({ code })
+  const requestURL = {
+    pathname: `${getCustomerPortalPath(organization.slug)}/request`,
+    query: returnTo ? { return_to: returnTo } : undefined,
+  }
 
-      if (error && error?.detail) {
-        if (typeof error.detail === 'string') {
-          setError('root', { message: error.detail })
-        } else {
-          setValidationErrors(error.detail, setError)
-        }
-        return
+  const onSubmit = async (
+    body:
+      | schemas['CustomerSessionEmailOTPVerify']
+      | schemas['CustomerSessionSelect'],
+  ) => {
+    const { data, error } = await sessionRequest.mutateAsync(body)
+
+    if (error?.detail) {
+      if (typeof error.detail === 'string') {
+        setError('root', { message: error.detail })
+      } else {
+        setValidationErrors(error.detail, setError)
       }
+      return
+    }
 
-      if (!data) {
-        setError('root', { message: 'Invalid verification code' })
-        return
-      }
+    if (!data) {
+      setError('root', { message: 'Invalid verification code' })
+      return
+    }
 
-      // Drop everything cached before rendering the new session.
-      getQueryClient().clear()
+    if ('customers' in data) {
+      form.reset()
+      setCustomers(data.customers)
+      return
+    }
 
-      const redirectURL = new URL(
-        getPortalSignInRedirect(organization.slug, returnTo),
-        window.location.origin,
-      )
-      redirectURL.searchParams.set('customer_session_token', data.token)
-      router.push(redirectURL.toString())
-    },
-    [sessionRequest, setError, router, organization, returnTo],
-  )
+    // Drop everything cached before rendering the new session.
+    getQueryClient().clear()
+
+    const redirectURL = new URL(
+      getPortalSignInRedirect(organization.slug, returnTo),
+      window.location.origin,
+    )
+    redirectURL.searchParams.set('customer_session_token', data.token)
+    router.push(redirectURL.toString())
+  }
+
+  if (customers.length > 0) {
+    return (
+      <PortalAuthShell organization={organization}>
+        <PortalAuthHeader
+          title="Select an account"
+          description="Multiple accounts are associated with this email. Select the account you want to access."
+        />
+        <RadioGroup
+          aria-label="Accounts"
+          value={selectedCustomerId}
+          onValueChange={setSelectedCustomerId}
+          disabled={sessionRequest.isPending}
+        >
+          {customers.map((customer) => (
+            <Box
+              as="label"
+              key={customer.id}
+              htmlFor={customer.id}
+              display="flex"
+              alignItems="center"
+              columnGap="m"
+              padding="l"
+              borderRadius="l"
+              borderWidth={1}
+              borderStyle="solid"
+              borderColor="border-primary"
+              backgroundColor={{
+                base: 'background-primary',
+                hover: 'background-secondary',
+              }}
+              cursor="pointer"
+              transitionProperty="colors"
+              transitionDuration="fast"
+            >
+              <RadioGroupItem value={customer.id} id={customer.id} />
+              <Box as="span" flex={1} color="text-primary">
+                {customer.name || 'Unnamed account'}
+              </Box>
+            </Box>
+          ))}
+        </RadioGroup>
+        {errors.root && (
+          <PortalText tone="danger">{errors.root.message}</PortalText>
+        )}
+        <Box alignItems="center" columnGap="l" justifyContent="end">
+          <Link href={requestURL}>Back</Link>
+          <Button
+            size="lg"
+            loading={sessionRequest.isPending}
+            disabled={sessionRequest.isPending || !selectedCustomerId}
+            onClick={() => onSubmit({ customer_id: selectedCustomerId })}
+          >
+            Continue
+          </Button>
+        </Box>
+      </PortalAuthShell>
+    )
+  }
 
   return (
     <PortalAuthShell organization={organization}>
@@ -82,8 +161,11 @@ const ClientPage = ({
           description="Enter the verification code we sent to your email address."
         />
         <Form {...form}>
-          <form
-            className="flex w-full flex-col gap-y-6"
+          <Box
+            as="form"
+            width="100%"
+            flexDirection="column"
+            rowGap="xl"
             onSubmit={handleSubmit(onSubmit)}
           >
             <FormField
@@ -129,7 +211,6 @@ const ClientPage = ({
             <Button
               type="submit"
               size="lg"
-              className="w-full"
               loading={sessionRequest.isPending}
               disabled={sessionRequest.isPending || code.length !== 6}
             >
@@ -138,17 +219,11 @@ const ClientPage = ({
 
             <PortalText tone="secondary" className="text-sm">
               Didn&apos;t get a code?{' '}
-              <Link
-                href={{
-                  pathname: `${getCustomerPortalPath(organization.slug)}/request`,
-                  query: returnTo ? { return_to: returnTo } : undefined,
-                }}
-                className="underline hover:no-underline"
-              >
+              <Link href={requestURL} className="underline hover:no-underline">
                 Request a new one
               </Link>
             </PortalText>
-          </form>
+          </Box>
         </Form>
       </Box>
     </PortalAuthShell>

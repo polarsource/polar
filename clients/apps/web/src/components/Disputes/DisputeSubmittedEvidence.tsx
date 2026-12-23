@@ -52,14 +52,24 @@ export const DisputeSubmittedEvidence = ({
     ({ id, messageId }) =>
       !fieldAttachmentIds.has(id) && messageId === counterMessageId,
   )
+  const explanation = thread?.messages.find(
+    ({ id }) => id === counterMessageId,
+  )?.body
 
-  if (items.length === 0 && otherFiles.length === 0) return null
+  if (!explanation && items.length === 0 && otherFiles.length === 0) return null
 
   return (
     <ContextCard>
       <Text variant="heading-xxs" as="h3">
         Your evidence
       </Text>
+      {explanation && (
+        <EvidenceItem
+          title="Your explanation"
+          text={explanation}
+          attachments={[]}
+        />
+      )}
       {items.map(({ field, text, attachment_id }) => (
         <EvidenceItem
           key={field}

@@ -193,6 +193,42 @@ class TestCaseQueue:
         assert "10 days left" in detail.text
         assert customer.display_name in detail.text
 
+    async def test_closing_the_chat_puts_a_dispute_back_on_polar(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        enqueue_job_mock: MagicMock,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        await support_case_service.post_message(
+            session,
+            case,
+            author_kind=SupportCaseMessageAuthorKind.merchant,
+            body="my evidence",
+            audience=[SupportCaseAudience.merchant],
+        )
+
+        async def waiting_on_polar() -> tuple[bool, bool]:
+            page = await backoffice_client.get(f"/support-cases/{case.id}")
+            queue = await backoffice_client.get(
+                "/support-cases/disputes?status=needs_action"
+            )
+            return "Waiting on Polar" in page.text, str(case.id) in queue.text
+
+        assert await waiting_on_polar() == (True, True)
+
+        await backoffice_client.post(
+            f"/support-cases/{case.id}/reply", data={"body": "One more file?"}
+        )
+        assert await waiting_on_polar() == (False, False)
+
+        await backoffice_client.post(f"/support-cases/{case.id}/close-chat")
+        assert await waiting_on_polar() == (True, True)
+
     async def test_dispute_waiting_on_the_merchant_says_so_instead_of_needs_response(
         self,
         backoffice_client: httpx2.AsyncClient,

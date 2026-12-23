@@ -32,12 +32,37 @@ export const disputeStatusValues = Object.keys(
   DisputeStatusDisplayTitle,
 ) as schemas['DisputeStatus'][]
 
+// A dispute stays `needs_response` until Polar submits to the bank, so once the
+// merchant has responded it is shown and filtered as under review.
+export const getDisputeStatusParams = (status: DisputeStatusFilter) => {
+  switch (status) {
+    case 'any':
+      return {}
+    case 'needs_response':
+      return { dispute_status: status, merchant_responded: false }
+    case 'under_review':
+      return {
+        dispute_status: ['needs_response' as const, status],
+        merchant_responded: true,
+      }
+    default:
+      return { dispute_status: status }
+  }
+}
+
 export const getDisputeDisplayStatus = (
   dispute: schemas['Dispute'],
-): { title: string; color: StatusColor } => ({
-  title: DisputeStatusDisplayTitle[dispute.status],
-  color: DisputeStatusDisplayColor[dispute.status],
-})
+  merchantResponded: boolean,
+): { title: string; color: StatusColor } => {
+  const status =
+    dispute.status === 'needs_response' && merchantResponded
+      ? 'under_review'
+      : dispute.status
+  return {
+    title: DisputeStatusDisplayTitle[status],
+    color: DisputeStatusDisplayColor[status],
+  }
+}
 
 export const DisputeReasonDisplay: Record<string, string> = {
   bank_cannot_process: 'Bank cannot process',
@@ -194,6 +219,17 @@ export const getDisputeCounterMessageId = (
   thread: schemas['SupportCaseThread'] | undefined,
 ): string | undefined =>
   thread?.messages.find(({ author_kind }) => author_kind === 'merchant')?.id
+
+// What was said after the merchant's response, which has its own place.
+export const getDisputeChatMessages = (
+  thread: schemas['SupportCaseThread'] | undefined,
+) => {
+  const counterMessageId = getDisputeCounterMessageId(thread)
+  return (thread?.messages ?? []).filter(
+    ({ id, type, author_kind }) =>
+      type === 'chat' && author_kind !== 'system' && id !== counterMessageId,
+  )
+}
 
 const RESPONSE_WARNING_DAYS = 7
 const RESPONSE_DANGER_DAYS = 3

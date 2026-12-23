@@ -16,7 +16,13 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
+from sqlalchemy.orm import (
+    Mapped,
+    declared_attr,
+    mapped_column,
+    query_expression,
+    relationship,
+)
 
 from polar.kit.db.models import RecordModel
 from polar.kit.extensions.sqlalchemy.types import StringEnum
@@ -95,6 +101,7 @@ class SupportCaseMessageType(StrEnum):
     dispute_won = "dispute_won"
     dispute_lost = "dispute_lost"
     dispute_prevented = "dispute_prevented"
+    dispute_chat_closed = "dispute_chat_closed"
     # the merchant's decision on a dispute (records the lifecycle in the thread)
     merchant_accepted = "merchant_accepted"
     # Polar conceding a dispute for the merchant, under their threshold
@@ -228,6 +235,9 @@ class DisputeSupportCase(SupportCase):
     evidence: Mapped[dict[str, Any] | None] = mapped_column(
         JSONB, nullable=True, default=None
     )
+
+    # Only set by queries that ask for it (the merchant's case list).
+    merchant_responded: Mapped[bool | None] = query_expression()
 
     @declared_attr
     def dispute(cls) -> Mapped["Dispute"]:

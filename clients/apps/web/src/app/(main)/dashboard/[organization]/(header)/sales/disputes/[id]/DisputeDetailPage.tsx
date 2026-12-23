@@ -11,9 +11,10 @@ import { useDispute } from '@/hooks/queries/disputes'
 import { useSupportCase } from '@/hooks/queries/org'
 import { useOrder } from '@/hooks/queries/orders'
 import { buildCustomerDashboardPath } from '@/utils/customer'
+import { getDisputeChatMessages } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
-import { Text } from '@polar-sh/orbit'
+import { Alert, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
 import { LoaderCircle as Loader2 } from '@polar-sh/orbit/icons'
@@ -94,50 +95,36 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
     notFound()
   }
 
-  const hasResponded =
-    dispute.status === 'under_review' ||
-    (thread?.messages ?? []).some(
-      (message) => message.author_kind === 'merchant',
-    )
+  const merchantResponded = thread?.merchant_responded ?? false
   const resolution = RESOLUTION[dispute.status]
 
-  let body: React.ReactNode
-  let bodyClassName: string | undefined
+  const chatMessages = getDisputeChatMessages(thread)
+  const awaitingReply =
+    thread?.chat_open && chatMessages.at(-1)?.author_kind === 'platform'
+
+  let banner: React.ReactNode
   if (dispute.closed) {
-    body = (
-      <Box flexDirection="column" rowGap="xl">
-        <ShadowBox className="flex flex-col gap-2">
-          <h2 className="text-lg">{resolution?.title ?? 'Dispute closed'}</h2>
-          {resolution && <Text color="muted">{resolution.description}</Text>}
-        </ShadowBox>
-        {dispute.case_id && hasResponded && (
-          <DisputeConversation
-            organization={organization}
-            caseId={dispute.case_id}
-          />
-        )}
-      </Box>
+    banner = (
+      <ShadowBox className="flex flex-col gap-2">
+        <h2 className="text-lg">{resolution?.title ?? 'Dispute closed'}</h2>
+        {resolution && <Text color="muted">{resolution.description}</Text>}
+      </ShadowBox>
     )
-  } else if (hasResponded && dispute.case_id) {
-    bodyClassName = 'min-h-0 flex-1'
-    body = (
-      <DisputeConversation
-        organization={organization}
-        caseId={dispute.case_id}
-        fillHeight
+  } else if (awaitingReply) {
+    banner = <Alert title="We've sent you a message. Please reply below." />
+  } else if (dispute.status === 'under_review') {
+    banner = (
+      <Alert title="Evidence submitted to the bank. We'll let you know when they've decided." />
+    )
+  } else if (merchantResponded) {
+    banner = (
+      <Alert
+        title="Evidence being reviewed by us. We'll reach out if we need anything else."
+        description="We'll submit it to the bank before the deadline, usually in the last few days. You don't need to do anything else."
       />
     )
   } else {
-    body = (
-      <Box flexDirection="column" rowGap="2xl">
-        <DisputeBanner dispute={dispute} organization={organization} />
-        <DisputeTimeline
-          dispute={dispute}
-          order={order}
-          messages={thread?.messages ?? []}
-        />
-      </Box>
-    )
+    banner = <DisputeBanner dispute={dispute} organization={organization} />
   }
 
   return (
@@ -155,7 +142,10 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
                 {formatCurrency('standard')(dispute.amount, dispute.currency)}{' '}
                 {dispute.currency.toUpperCase()}
               </Text>
-              <DisputeCountdownBadge dispute={dispute} />
+              <DisputeCountdownBadge
+                dispute={dispute}
+                merchantResponded={merchantResponded}
+              />
             </Box>
             {order && (
               <Text color="muted">
@@ -186,9 +176,17 @@ const DisputeDetailPage = ({ organization, disputeId }: Props) => {
           </DisputeContextView>
         ) : undefined
       }
-      className={bodyClassName}
     >
-      {body}
+      <Box flexDirection="column" rowGap="2xl">
+        {banner}
+        {dispute.case_id && chatMessages.length > 0 && (
+          <DisputeConversation
+            organization={organization}
+            caseId={dispute.case_id}
+          />
+        )}
+        <DisputeTimeline dispute={dispute} order={order} thread={thread} />
+      </Box>
     </DashboardBody>
   )
 }

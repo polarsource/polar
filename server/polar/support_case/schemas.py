@@ -49,6 +49,9 @@ class SupportCaseListItemBase(IDSchema, TimestampedSchema): ...
 class DisputeSupportCaseListItem(SupportCaseListItemBase):
     type: Literal[SupportCaseType.dispute]
     dispute: Dispute = Field(description="The dispute this case handles.")
+    merchant_responded: bool = Field(
+        description="Whether the merchant has responded, or the evidence is submitted."
+    )
 
 
 class ReviewAppealSupportCaseListItem(SupportCaseListItemBase):
@@ -94,6 +97,12 @@ class SupportCaseThread(Schema):
     attachments: list[SupportCaseAttachment]
     evidence: list[SupportCaseEvidence]
     is_open: bool
+    merchant_responded: bool = Field(
+        description="Whether the merchant has responded, or the evidence is submitted."
+    )
+    chat_open: bool = Field(
+        description="Whether the merchant can write in the dispute's chat."
+    )
 
 
 class SupportCaseMessageCreateBase(Schema):
@@ -228,4 +237,9 @@ class SupportCaseListParams(QuerySchema):
         None,
         title="DisputeStatus Filter",
         description="Filter dispute cases by the linked dispute's status.",
+    )
+    merchant_responded: bool | None = Field(
+        None,
+        title="MerchantResponded Filter",
+        description="Filter by whether the merchant has responded.",
     )

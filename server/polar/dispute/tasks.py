@@ -27,8 +27,6 @@ from polar.models import Dispute, Organization
 from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
-    SupportCaseAudience,
-    SupportCaseMessageAuthorKind,
     SupportCaseMessageType,
 )
 from polar.observability.task_logging import LoggableField
@@ -38,9 +36,7 @@ from polar.receipt.service import receipt as receipt_service
 from polar.support_case.repository import (
     DisputeSupportCaseRepository,
     SupportCaseMessageRepository,
-    SupportCaseRepository,
 )
-from polar.support_case.service import support_case as support_case_service
 from polar.support_case.tasks import SupportCaseDoesNotExist, store_case_file
 from polar.user_organization.service import (
     user_organization as user_organization_service,
@@ -54,7 +50,6 @@ from polar.worker import (
     enqueue_job,
 )
 
-from .dispute_case import DISPUTE_GREETING
 from .dispute_case import dispute_case as dispute_case_service
 from .evidence_pack import evidence_filename
 from .evidence_pack import evidence_pack as evidence_pack_service
@@ -73,27 +68,7 @@ from .service import dispute as dispute_service
     priority=TaskPriority.LOW,
 )
 async def post_dispute_greeting(case_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    """Post the automated greeting after the merchant's first dispute reply."""
-    session = SQLAlchemyMiddleware.get()
-    case = await SupportCaseRepository.from_session(session).get_by_id(case_id)
-    if case is None:
-        return
-
-    message_repository = SupportCaseMessageRepository.from_session(session)
-    if not await message_repository.is_open(case_id):
-        return
-
-    existing = await message_repository.list_by_case(case_id, visible_to=None)
-    if any(message.body == DISPUTE_GREETING for message in existing):
-        return
-
-    await support_case_service.post_message(
-        session,
-        case,
-        author_kind=SupportCaseMessageAuthorKind.system,
-        body=DISPUTE_GREETING,
-        audience=[SupportCaseAudience.merchant],
-    )
+    """Does nothing: kept so jobs queued before the greeting was removed don't fail."""
 
 
 @actor(

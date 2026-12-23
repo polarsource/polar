@@ -552,6 +552,7 @@ export const useReplyToSupportCase = () =>
     onSuccess: async (result, { caseId }) => {
       if (result.error) return
       getQueryClient().invalidateQueries({ queryKey: ['supportCase', caseId] })
+      getQueryClient().invalidateQueries({ queryKey: ['supportCases'] })
     },
   })
 

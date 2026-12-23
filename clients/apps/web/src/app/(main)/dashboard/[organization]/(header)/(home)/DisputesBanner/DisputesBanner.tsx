@@ -3,7 +3,10 @@
 import { useNow } from '@/components/Events/TimestampDetails'
 import { useHasPermission } from '@/hooks/permissions'
 import { useSupportCases } from '@/hooks/queries/supportCases'
-import { getDisputeResponseDeadline } from '@/utils/dispute'
+import {
+  getDisputeResponseDeadline,
+  getDisputeStatusParams,
+} from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { ACTION_REQUIRED_STATUS, DisputesAlert } from './DisputesAlert'
 
@@ -24,7 +27,7 @@ export const DisputesBanner = ({ organization }: Props) => {
     organization.id,
     {
       type: 'dispute',
-      dispute_status: ACTION_REQUIRED_STATUS,
+      ...getDisputeStatusParams(ACTION_REQUIRED_STATUS),
       sorting: ['created_at'],
       limit: 100,
     },

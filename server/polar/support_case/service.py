@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, with_expression
 
 from polar.auth.models import AuthSubject, Organization, User
 from polar.kit.pagination import PaginationParams
@@ -79,6 +79,7 @@ class SupportCaseService:
         organization_id: Sequence[UUID] | None = None,
         type: Sequence[SupportCaseType] | None = None,
         dispute_status: Sequence[DisputeStatus] | None = None,
+        merchant_responded: bool | None = None,
         pagination: PaginationParams,
         sorting: list[Sorting[SupportCaseSortProperty]],
     ) -> tuple[Sequence[SupportCase], int]:
@@ -98,10 +99,14 @@ class SupportCaseService:
                     select(Dispute.id).where(Dispute.status.in_(dispute_status))
                 )
             )
+        responded = SupportCaseMessageRepository.merchant_responded_expression()
+        if merchant_responded is not None:
+            statement = statement.where(responded.is_(merchant_responded))
         statement = statement.options(
+            with_expression(DisputeSupportCase.merchant_responded, responded),
             joinedload(DisputeSupportCase.dispute)
             .joinedload(Dispute.order)
-            .options(joinedload(Order.customer), joinedload(Order.organization))
+            .options(joinedload(Order.customer), joinedload(Order.organization)),
         )
         statement = repository.apply_sorting(statement, sorting)
         return await repository.paginate(

@@ -3,6 +3,11 @@ from typing import Annotated
 from fastapi import Depends, Query
 from fastapi.responses import RedirectResponse
 
+from polar.dispute.dispute_case import (
+    AlreadyRespondedError,
+    ChatClosedError,
+    is_chat_open,
+)
 from polar.dispute.dispute_case import dispute_case as dispute_case_service
 from polar.exceptions import (
     PolarError,
@@ -33,6 +38,7 @@ from polar.postgres import (
 from polar.routing import APIRouter
 
 from . import auth, sorting
+from .repository import SupportCaseMessageRepository
 from .schemas import (
     DisputeSupportCaseMessageCreate,
     ReviewAppealSupportCaseMessageCreate,
@@ -90,6 +96,7 @@ async def list_support_cases(
         organization_id=filters.organization_id,
         type=filters.type,
         dispute_status=filters.dispute_status,
+        merchant_responded=filters.merchant_responded,
         pagination=pagination,
         sorting=sorting,
     )
@@ -125,10 +132,15 @@ async def get_support_case(
     attachments = await support_case_service.list_attachments(
         session, case, visible_to=SupportCaseAudience.merchant
     )
+    merchant_responded = await SupportCaseMessageRepository.from_session(
+        session
+    ).has_merchant_responded(case.id)
     return SupportCaseThread.model_validate(
         {
             "case": case,
             "is_open": is_open,
+            "merchant_responded": merchant_responded,
+            "chat_open": is_open and merchant_responded and is_chat_open(messages),
             "messages": messages,
             "attachments": attachments,
             "evidence": (
@@ -149,8 +161,14 @@ async def get_support_case(
         201: {"description": "Reply posted."},
         404: SupportCaseNotFound,
         409: {
-            "description": "The case is closed, or its type does not accept replies.",
-            "model": CaseClosedError.schema() | CaseRepliesNotSupportedError.schema(),
+            "description": (
+                "The case is closed, its type does not accept replies, or the "
+                "dispute has a response and its chat is closed."
+            ),
+            "model": CaseClosedError.schema()
+            | CaseRepliesNotSupportedError.schema()
+            | AlreadyRespondedError.schema()
+            | ChatClosedError.schema(),
         },
     },
 )

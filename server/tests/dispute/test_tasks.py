@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock, call
 import pytest
 from pytest_mock import MockerFixture
 
-from polar.dispute.dispute_case import DISPUTE_GREETING
 from polar.dispute.tasks import (
     attach_evidence_pack,
     attach_receipt,
@@ -13,7 +12,6 @@ from polar.dispute.tasks import (
     enqueue_response_reminders,
     notify_opened,
     notify_status_changed,
-    post_dispute_greeting,
     send_response_reminder,
 )
 from polar.kit.utils import utc_now
@@ -37,7 +35,6 @@ from polar.postgres import AsyncSession
 from polar.support_case.repository import (
     DisputeSupportCaseRepository,
     SupportCaseAttachmentRepository,
-    SupportCaseMessageRepository,
 )
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -48,7 +45,6 @@ from tests.fixtures.random_objects import (
     create_payment,
 )
 
-_post_dispute_greeting = post_dispute_greeting.__wrapped__  # type: ignore[attr-defined]
 _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-defined]
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
 _attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
@@ -85,63 +81,6 @@ async def _dispute(
         )
         await save_fixture(message)
     return dispute
-
-
-@pytest.mark.anyio
-class TestPostDisputeGreeting:
-    async def test_posts_greeting(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-        product: Product,
-    ) -> None:
-        case = await create_dispute_case(save_fixture, organization, customer, product)
-        mocker.patch(
-            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
-            return_value=session,
-        )
-
-        await _post_dispute_greeting(case.id)
-        await session.flush()
-
-        messages = await SupportCaseMessageRepository.from_session(
-            session
-        ).list_by_case(case.id, visible_to=None)
-        greetings = [
-            message for message in messages if message.body == DISPUTE_GREETING
-        ]
-        assert len(greetings) == 1
-        assert greetings[0].author_kind == SupportCaseMessageAuthorKind.system
-
-    async def test_idempotent(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-        product: Product,
-    ) -> None:
-        case = await create_dispute_case(save_fixture, organization, customer, product)
-        mocker.patch(
-            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
-            return_value=session,
-        )
-
-        await _post_dispute_greeting(case.id)
-        await _post_dispute_greeting(case.id)
-        await session.flush()
-
-        messages = await SupportCaseMessageRepository.from_session(
-            session
-        ).list_by_case(case.id, visible_to=None)
-        greetings = [
-            message for message in messages if message.body == DISPUTE_GREETING
-        ]
-        assert len(greetings) == 1
 
 
 @pytest.mark.anyio

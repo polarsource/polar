@@ -13,7 +13,7 @@ from uuid import UUID
 from fastapi import Request
 from tagflow import attr, classes, tag, text
 
-from polar.dispute.dispute_case import EVIDENCE_FILES_MAX_SIZE
+from polar.dispute.dispute_case import EVIDENCE_FILES_MAX_SIZE, is_chat_open
 from polar.dispute.evidence import (
     DisputeEvidenceField,
     DisputeEvidenceKind,
@@ -170,6 +170,7 @@ _EVENT_TITLES: dict[SupportCaseMessageType, str] = {
     SupportCaseMessageType.dispute_won: "Dispute won",
     SupportCaseMessageType.dispute_lost: "Dispute lost",
     SupportCaseMessageType.dispute_prevented: "Dispute prevented",
+    SupportCaseMessageType.dispute_chat_closed: "Chat closed",
     SupportCaseMessageType.merchant_accepted: "Merchant accepted the dispute",
     SupportCaseMessageType.dispute_auto_accept_scheduled: "Auto-accept scheduled",
     SupportCaseMessageType.dispute_auto_accept_canceled: "Auto-accept canceled",
@@ -205,6 +206,7 @@ _EVENT_NODES: dict[SupportCaseMessageType, tuple[str, str]] = {
         "icon-shield-check",
         "bg-success text-success-content",
     ),
+    SupportCaseMessageType.dispute_chat_closed: ("icon-square", _MUTED_NODE),
     SupportCaseMessageType.merchant_accepted: ("icon-x", _MUTED_NODE),
     SupportCaseMessageType.dispute_auto_accept_scheduled: ("icon-clock", _MUTED_NODE),
     SupportCaseMessageType.dispute_auto_accept_canceled: ("icon-undo-2", _MUTED_NODE),
@@ -408,9 +410,20 @@ class SupportCaseSection:
             if message.audience
             and message.author_kind != SupportCaseMessageAuthorKind.system
         ]
-        return bool(visible) and (
-            visible[-1].author_kind != SupportCaseMessageAuthorKind.platform
-        )
+        if not visible:
+            return False
+        if visible[-1].type == SupportCaseMessageType.dispute_chat_closed:
+            opened_at = max(
+                message.created_at
+                for message in messages
+                if message.type == SupportCaseMessageType.opened
+            )
+            return any(
+                message.author_kind == SupportCaseMessageAuthorKind.merchant
+                and message.created_at > opened_at
+                for message in messages
+            )
+        return visible[-1].author_kind != SupportCaseMessageAuthorKind.platform
 
     def _case_title(self) -> str:
         if self.dispute is None:
@@ -978,7 +991,26 @@ class SupportCaseSection:
             self._panel_header("icon-messages-square", "Conversation")
             with tag.div(classes="px-4 py-6"):
                 self._render_timeline(request, messages)
+                if is_open and self.dispute is not None:
+                    self._render_chat_state(request, case, is_chat_open(messages))
             self._render_composer(request, case, is_open)
+
+    def _render_chat_state(
+        self, request: Request, case: SupportCase, chat_open: bool
+    ) -> None:
+        with tag.div(
+            classes="flex items-center justify-between gap-4 mt-10 "
+            "text-sm text-base-content/60"
+        ):
+            if not chat_open:
+                text("Sending a message opens the chat for the merchant.")
+                return
+            text("The chat is open.")
+            close_url = self._with_return_to(
+                str(request.url_for("support_cases:close_chat", case_id=case.id))
+            )
+            with button(size="sm", outline=True, hx_post=close_url):
+                text("Close chat")
 
     def _render_timeline(
         self, request: Request, messages: Sequence[SupportCaseMessage]

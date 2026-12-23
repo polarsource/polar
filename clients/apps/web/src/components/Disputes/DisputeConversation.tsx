@@ -43,11 +43,9 @@ const SupportAvatar = () => (
 export const DisputeConversation = ({
   organization,
   caseId,
-  fillHeight = false,
 }: {
   organization: schemas['Organization']
   caseId: string
-  fillHeight?: boolean
 }) => {
   const { data: thread } = useSupportCase(caseId)
   const reply = useReplyToSupportCase()
@@ -64,7 +62,12 @@ export const DisputeConversation = ({
     (chatMessage: ChatMessage) => {
       const message = messageById.get(chatMessage.id)
       if (!message) return undefined
-      if (message.type === 'opened' || message.type === 'closed') {
+      if (
+        message.id === counterMessageId ||
+        message.type === 'opened' ||
+        message.type === 'closed' ||
+        message.type === 'dispute_chat_closed'
+      ) {
         return null
       }
       if (message.type !== 'chat') {
@@ -76,20 +79,23 @@ export const DisputeConversation = ({
       }
       return undefined
     },
-    [messageById],
+    [messageById, counterMessageId],
   )
 
   return (
     <Chat
       title="Polar support chat"
-      fillHeight={fillHeight}
       messages={chatMessages}
       attachments={laterAttachments}
-      isOpen={thread?.is_open ?? true}
+      isOpen={thread?.chat_open ?? false}
       selfAvatar={<MerchantAvatar organization={organization} />}
       otherAvatar={<SupportAvatar />}
       renderMessage={renderMessage}
-      closedNotice="This dispute is closed."
+      closedNotice={
+        thread?.is_open && !thread.merchant_responded
+          ? 'Respond to the dispute to answer.'
+          : 'This chat is closed.'
+      }
       emptyState={
         <div className="flex max-w-xs flex-col items-center gap-2 text-center">
           <MessageCircle className="dark:text-polar-600 h-8 w-8 text-gray-300" />

@@ -2,9 +2,9 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import aliased, joinedload
 
 from polar.auth.models import (
     AuthSubject,
@@ -26,6 +26,8 @@ from polar.kit.repository.base import (
     RepositorySoftDeletionIDMixin,
     RepositorySoftDeletionMixin,
 )
+from polar.models import Dispute
+from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
     ReviewAppealSupportCase,
@@ -197,9 +199,10 @@ class SupportCaseMessageRepository(
         reply. Defined by exclusion (not ``platform``) so it stays correct for
         any participant kind. Internal notes, lifecycle events (empty audience)
         and automated ``system`` messages are ignored, so they don't clear it.
+        Closing a dispute's chat hands a responded dispute back to the platform.
         """
-        latest_author = (
-            select(SupportCaseMessage.author_kind)
+        latest = (
+            select(SupportCaseMessage)
             .where(
                 SupportCaseMessage.case_id == SupportCase.id,
                 func.cardinality(SupportCaseMessage.audience) > 0,
@@ -207,9 +210,56 @@ class SupportCaseMessageRepository(
             )
             .order_by(SupportCaseMessage.created_at.desc())
             .limit(1)
+        )
+        latest_type = latest.with_only_columns(SupportCaseMessage.type)
+        latest_author = latest.with_only_columns(SupportCaseMessage.author_kind)
+        return or_(
+            latest_author.scalar_subquery() != SupportCaseMessageAuthorKind.platform,
+            and_(
+                latest_type.scalar_subquery()
+                == SupportCaseMessageType.dispute_chat_closed,
+                SupportCaseMessageRepository.merchant_responded_expression(),
+            ),
+        )
+
+    @staticmethod
+    def merchant_responded_expression() -> ColumnElement[bool]:
+        """True when the merchant has written since the case was last opened, or
+        when the evidence is already with the bank."""
+        opened = aliased(SupportCaseMessage)
+        last_opened_at = (
+            select(func.max(opened.created_at))
+            .where(
+                opened.case_id == SupportCaseMessage.case_id,
+                opened.type == SupportCaseMessageType.opened,
+            )
             .scalar_subquery()
         )
-        return latest_author != SupportCaseMessageAuthorKind.platform
+        dispute = aliased(Dispute)
+        with_the_bank = (
+            select(dispute.id)
+            .where(
+                dispute.id == DisputeSupportCase.dispute_id,
+                dispute.status == DisputeStatus.under_review,
+            )
+            .exists()
+        )
+        responded = (
+            select(SupportCaseMessage.id)
+            .where(
+                SupportCaseMessage.case_id == SupportCase.id,
+                SupportCaseMessage.author_kind == SupportCaseMessageAuthorKind.merchant,
+                SupportCaseMessage.created_at > last_opened_at,
+            )
+            .exists()
+        )
+        return or_(responded, with_the_bank)
+
+    async def has_merchant_responded(self, case_id: UUID) -> bool:
+        statement = select(self.merchant_responded_expression()).where(
+            SupportCase.id == case_id
+        )
+        return bool(await self.session.scalar(statement))
 
 
 class SupportCaseParticipantRepository(

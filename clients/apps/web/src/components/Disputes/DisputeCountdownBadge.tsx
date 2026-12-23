@@ -8,12 +8,15 @@ import { useState } from 'react'
 
 export const DisputeCountdownBadge = ({
   dispute,
+  merchantResponded,
 }: {
   dispute: schemas['Dispute']
+  merchantResponded: boolean
 }) => {
   const [now] = useState(() => new Date())
 
-  const awaitingResponse = dispute.status === 'needs_response'
+  const awaitingResponse =
+    dispute.status === 'needs_response' && !merchantResponded
 
   if (awaitingResponse && dispute.evidence_due_by) {
     if (dispute.past_due) {
@@ -32,6 +35,6 @@ export const DisputeCountdownBadge = ({
     return <Status status={label} color="yellow" size="small" />
   }
 
-  const { title, color } = getDisputeDisplayStatus(dispute)
+  const { title, color } = getDisputeDisplayStatus(dispute, merchantResponded)
   return <Status status={title} color={color} size="small" />
 }

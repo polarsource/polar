@@ -9736,6 +9736,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** AlreadyRespondedError */
+    AlreadyRespondedError: {
+      /**
+       * Error
+       * @example AlreadyRespondedError
+       * @constant
+       */
+      error: 'AlreadyRespondedError'
+      /** Detail */
+      detail: string
+    }
     /** AmbiguousExternalBenefitID */
     AmbiguousExternalBenefitID: {
       /**
@@ -15805,6 +15816,17 @@ export interface components {
       detail: {
         [key: string]: unknown
       }[]
+    }
+    /** ChatClosedError */
+    ChatClosedError: {
+      /**
+       * Error
+       * @example ChatClosedError
+       * @constant
+       */
+      error: 'ChatClosedError'
+      /** Detail */
+      detail: string
     }
     /**
      * Checkout
@@ -27115,6 +27137,11 @@ export interface components {
       type: 'dispute'
       /** @description The dispute this case handles. */
       dispute: components['schemas']['Dispute']
+      /**
+       * Merchant Responded
+       * @description Whether the merchant has responded, or the evidence is submitted.
+       */
+      merchant_responded: boolean
     }
     /**
      * DisputeSupportCaseMessageCreate
@@ -44625,6 +44652,7 @@ export interface components {
       | 'dispute_won'
       | 'dispute_lost'
       | 'dispute_prevented'
+      | 'dispute_chat_closed'
       | 'merchant_accepted'
       | 'dispute_auto_accept_scheduled'
       | 'dispute_auto_accept_canceled'
@@ -44645,6 +44673,16 @@ export interface components {
       evidence: components['schemas']['SupportCaseEvidence'][]
       /** Is Open */
       is_open: boolean
+      /**
+       * Merchant Responded
+       * @description Whether the merchant has responded, or the evidence is submitted.
+       */
+      merchant_responded: boolean
+      /**
+       * Chat Open
+       * @description Whether the merchant can write in the dispute's chat.
+       */
+      chat_open: boolean
     }
     /**
      * SupportCaseType
@@ -66139,6 +66177,8 @@ export interface operations {
           | components['schemas']['DisputeStatus']
           | components['schemas']['DisputeStatus'][]
           | null
+        /** @description Filter by whether the merchant has responded. */
+        merchant_responded?: boolean | null
         /** @description Page number, defaults to 1. */
         page?: number
         /** @description Size of a page, defaults to 10. Maximum is 100. */
@@ -66247,7 +66287,7 @@ export interface operations {
           'application/json': components['schemas']['ResourceNotFound']
         }
       }
-      /** @description The case is closed, or its type does not accept replies. */
+      /** @description The case is closed, its type does not accept replies, or the dispute has a response and its chat is closed. */
       409: {
         headers: {
           [name: string]: unknown
@@ -66256,6 +66296,8 @@ export interface operations {
           'application/json':
             | components['schemas']['CaseClosedError']
             | components['schemas']['CaseRepliesNotSupportedError']
+            | components['schemas']['AlreadyRespondedError']
+            | components['schemas']['ChatClosedError']
         }
       }
       /** @description Validation Error */
@@ -83684,6 +83726,7 @@ export const supportCaseMessageTypeValues: ReadonlyArray<
   'dispute_won',
   'dispute_lost',
   'dispute_prevented',
+  'dispute_chat_closed',
   'merchant_accepted',
   'dispute_auto_accept_scheduled',
   'dispute_auto_accept_canceled',

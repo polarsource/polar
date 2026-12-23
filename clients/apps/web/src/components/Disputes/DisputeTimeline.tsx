@@ -1,6 +1,9 @@
 'use client'
 
-import { getDisputeReasonExplanation } from '@/utils/dispute'
+import {
+  getDisputeCounterMessageId,
+  getDisputeReasonExplanation,
+} from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -61,12 +64,17 @@ const EVENT_META: Partial<
   },
   dispute_auto_accept_canceled: {
     title: 'Auto-accept canceled',
-    description: 'You replied, so this dispute stays with you.',
+    description: 'You responded, so this dispute stays with you.',
   },
   dispute_auto_accepted: {
     title: 'Polar accepted the dispute',
     description: 'Conceded under the threshold you set.',
   },
+}
+
+const EVIDENCE_SENT = {
+  title: 'You submitted your evidence',
+  description: 'Polar received it.',
 }
 
 const dueDescription = (dispute: schemas['Dispute'], now: Date): string => {
@@ -81,7 +89,7 @@ const dueDescription = (dispute: schemas['Dispute'], now: Date): string => {
 const buildSteps = (
   dispute: schemas['Dispute'],
   order: schemas['Order'] | undefined,
-  messages: schemas['SupportCaseMessage'][],
+  thread: schemas['SupportCaseThread'] | undefined,
   now: Date,
 ): TimelineStep[] => {
   const steps: TimelineStep[] = []
@@ -107,25 +115,31 @@ const buildSteps = (
     state: 'complete',
   })
 
-  const sortedMessages = [...messages].sort((a, b) =>
+  const counterMessageId = getDisputeCounterMessageId(thread)
+  const sortedMessages = [...(thread?.messages ?? [])].sort((a, b) =>
     a.created_at.localeCompare(b.created_at),
   )
 
   for (const message of sortedMessages) {
-    const meta = EVENT_META[message.type]
+    const meta =
+      message.id === counterMessageId ? EVIDENCE_SENT : EVENT_META[message.type]
     if (!meta) continue
     steps.push({
       key: message.id,
       title: meta.title,
       date: message.created_at,
       // The scheduled event names a deadline, so it carries its own copy.
-      description: message.body || meta.description,
+      description:
+        meta === EVIDENCE_SENT
+          ? meta.description
+          : message.body || meta.description,
       state: 'complete',
     })
   }
 
   const awaitingResponse =
-    dispute.status === 'needs_response' || dispute.status === 'early_warning'
+    !thread?.merchant_responded &&
+    (dispute.status === 'needs_response' || dispute.status === 'early_warning')
 
   if (awaitingResponse) {
     steps.push({
@@ -143,14 +157,14 @@ const buildSteps = (
 export const DisputeTimeline = ({
   dispute,
   order,
-  messages,
+  thread,
 }: {
   dispute: schemas['Dispute']
   order?: schemas['Order']
-  messages: schemas['SupportCaseMessage'][]
+  thread?: schemas['SupportCaseThread']
 }) => {
   const [now] = useState(() => new Date())
-  const steps = buildSteps(dispute, order, messages, now).reverse()
+  const steps = buildSteps(dispute, order, thread, now).reverse()
 
   return (
     <Box flexDirection="column" rowGap="l">

@@ -2,11 +2,13 @@
 
 import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { useDispute } from '@/hooks/queries/disputes'
+import { useSupportCase } from '@/hooks/queries/org'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { LoaderCircle as Loader2 } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { DisputeRespondView } from './DisputeRespondView'
 
 interface Props {
@@ -16,8 +18,11 @@ interface Props {
 
 const DisputeRespondPage = ({ organization, disputeId }: Props) => {
   const { data: dispute, isLoading } = useDispute(disputeId)
+  const { data: thread, isLoading: threadLoading } = useSupportCase(
+    dispute?.case_id ?? undefined,
+  )
 
-  if (isLoading) {
+  if (isLoading || threadLoading) {
     return (
       <DashboardBody>
         <Box alignItems="center" justifyContent="center" paddingVertical="3xl">
@@ -72,6 +77,10 @@ const DisputeRespondPage = ({ organization, disputeId }: Props) => {
         </Box>
       </DashboardBody>
     )
+  }
+
+  if (thread?.merchant_responded) {
+    redirect(`/dashboard/${organization.slug}/sales/disputes/${dispute.id}`)
   }
 
   return <DisputeRespondView organization={organization} dispute={dispute} />

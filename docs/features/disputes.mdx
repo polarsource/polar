@@ -51,7 +51,7 @@ Disputes appear under **Sales → Disputes**. Filter them by status. Each disput
 - Click **Accept dispute** to concede it.
 - Click **Counter dispute** to contest it. Pick why you should win (**The cardholder withdrew the dispute**, **The cardholder was refunded**, **The purchase was made by the rightful cardholder** or **Other**), explain why the payment is legitimate in at least 20 characters, and upload supporting evidence such as messages with the customer.
 
-Polar submits your evidence to the card network and the dispute moves to **Under Review** (`under_review`). The dispute page keeps a timeline and a support chat with Polar.
+You can respond once. The dashboard then shows **Under Review**, while the API `status` stays `needs_response` until Polar submits your evidence to the card network. The dispute page shows your evidence and a timeline.
 
 ### Accept small disputes automatically
 
@@ -59,7 +59,7 @@ Polar submits your evidence to the card network and the dispute moves to **Under
   Auto-accept is in preview. Access is granted per organization. Contact [support](/support) to request it.
 </Note>
 
-Under **Settings → Disputes**, turn on **Accept small disputes** and set **Up to**, in whole dollars up to $100. Polar accepts disputes below that amount for you one day after they open, unless you reply first. Disputes in other currencies are converted. The disputed amount and the processor's dispute fee are still deducted.
+Under **Settings → Disputes**, turn on **Accept small disputes** and set **Up to**, in whole dollars up to $100. Polar accepts disputes below that amount for you one day after they open, unless you counter first. Disputes in other currencies are converted. The disputed amount and the processor's dispute fee are still deducted.
 
 ## List and get disputes over the API
 

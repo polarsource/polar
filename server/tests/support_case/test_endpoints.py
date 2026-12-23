@@ -2,11 +2,11 @@ from typing import Any
 
 import pytest
 from httpx2 import AsyncClient
-from pytest_mock import MockerFixture
 from sqlalchemy import select
 
-from polar.dispute.dispute_case import DISPUTE_GREETING_DELAY_MS
-from polar.models import Customer, Organization, Product
+from polar.dispute.dispute_case import dispute_case as dispute_case_service
+from polar.models import BackofficeUser, Customer, Organization, Product
+from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
     DisputeWinReason,
@@ -352,42 +352,6 @@ class TestReplyToSupportCase:
         )
         assert response.status_code == 422
 
-    @pytest.mark.auth
-    async def test_dispute_first_reply_enqueues_greeting(
-        self,
-        client: AsyncClient,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-        product: Product,
-        user_organization: UserOrganization,
-    ) -> None:
-        case = await create_dispute_case(save_fixture, organization, customer, product)
-        enqueue = mocker.patch("polar.dispute.dispute_case.enqueue_job")
-
-        await client.post(
-            f"/v1/support-cases/{case.id}/messages",
-            json={"type": "dispute", "body": "my evidence"},
-        )
-        enqueue.assert_any_call(
-            "dispute.post_dispute_greeting",
-            case_id=case.id,
-            delay=DISPUTE_GREETING_DELAY_MS,
-        )
-
-        enqueue.reset_mock()
-        await client.post(
-            f"/v1/support-cases/{case.id}/messages",
-            json={"type": "dispute", "body": "one more thing"},
-        )
-        greeting_calls = [
-            call
-            for call in enqueue.call_args_list
-            if call.args and call.args[0] == "dispute.post_dispute_greeting"
-        ]
-        assert greeting_calls == []
-
 
 async def create_dispute_case_with_reason(
     save_fixture: SaveFixture,
@@ -462,8 +426,19 @@ class TestReplyToDisputeCaseWithEvidence:
         ]
 
     @pytest.mark.auth
-    async def test_later_reply_adds_to_evidence(
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            pytest.param(
+                {"evidence": [{"field": "cancellation_rebuttal", "text": "Again."}]},
+                id="evidence",
+            ),
+            pytest.param({"win_reason": "cardholder_withdrew"}, id="win reason"),
+        ],
+    )
+    async def test_second_submission_rejected(
         self,
+        extra: dict[str, Any],
         client: AsyncClient,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -475,22 +450,25 @@ class TestReplyToDisputeCaseWithEvidence:
         case = await create_dispute_case_with_reason(
             save_fixture, organization, customer, product, "subscription_canceled"
         )
-        for field in ("cancellation_rebuttal", "cancellation_policy_disclosure"):
-            response = await client.post(
-                f"/v1/support-cases/{case.id}/messages",
-                json={
-                    "type": "dispute",
-                    "body": "More evidence.",
-                    "evidence": [{"field": field, "text": field}],
-                },
-            )
-            assert response.status_code == 201
-
-        assert await get_case_evidence(session, case) == {
-            "cancellation_rebuttal": {"text": "cancellation_rebuttal"},
-            "cancellation_policy_disclosure": {
-                "text": "cancellation_policy_disclosure"
+        url = f"/v1/support-cases/{case.id}/messages"
+        first = await client.post(
+            url,
+            json={
+                "type": "dispute",
+                "body": "My evidence.",
+                "evidence": [{"field": "cancellation_rebuttal", "text": "First."}],
             },
+        )
+        assert first.status_code == 201
+
+        second = await client.post(
+            url, json={"type": "dispute", "body": "My evidence.", **extra}
+        )
+
+        assert second.status_code == 409
+        assert second.json()["error"] == "AlreadyRespondedError"
+        assert await get_case_evidence(session, case) == {
+            "cancellation_rebuttal": {"text": "First."}
         }
 
     @pytest.mark.auth
@@ -765,6 +743,131 @@ class TestListSupportCases:
             params={"type": "dispute", "dispute_status": "won"},
         )
         assert other.json()["pagination"]["total_count"] == 0
+
+    @pytest.mark.auth
+    async def test_filters_by_merchant_responded(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        waiting = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            payment_processor_id="waiting",
+        )
+        responded = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            payment_processor_id="responded",
+        )
+        reopened = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            payment_processor_id="reopened",
+        )
+        for case in (responded, reopened):
+            response = await client.post(
+                f"/v1/support-cases/{case.id}/messages",
+                json={"type": "dispute", "body": "my evidence"},
+            )
+            assert response.status_code == 201
+        await dispute_case_service.reopen(session, reopened)
+        with_the_bank = await create_dispute_case(
+            save_fixture,
+            organization,
+            customer,
+            product,
+            payment_processor_id="with_the_bank",
+        )
+        with_the_bank.dispute.status = DisputeStatus.under_review
+        await save_fixture(with_the_bank.dispute)
+
+        async def listed(**params: Any) -> dict[str, bool]:
+            response = await client.get(
+                "/v1/support-cases/", params={"type": "dispute", **params}
+            )
+            return {
+                item["id"]: item["merchant_responded"]
+                for item in response.json()["items"]
+            }
+
+        assert await listed(merchant_responded=True) == {
+            str(responded.id): True,
+            str(with_the_bank.id): True,
+        }
+        assert await listed(merchant_responded=False) == {
+            str(waiting.id): False,
+            str(reopened.id): False,
+        }
+        assert len(await listed()) == 4
+
+        for case, status in ((waiting, 201), (reopened, 201), (responded, 409)):
+            response = await client.post(
+                f"/v1/support-cases/{case.id}/messages",
+                json={"type": "dispute", "body": "my evidence"},
+            )
+            assert response.status_code == status
+
+    @pytest.mark.auth
+    async def test_dispute_chat_opens_and_closes(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case(save_fixture, organization, customer, product)
+        staff = BackofficeUser(email="staff@example.com")
+        await save_fixture(staff)
+
+        async def reply(**extra: Any) -> int:
+            response = await client.post(
+                f"/v1/support-cases/{case.id}/messages",
+                json={"type": "dispute", "body": "hello", **extra},
+            )
+            return response.status_code
+
+        async def chat_open() -> bool:
+            response = await client.get(f"/v1/support-cases/{case.id}")
+            return response.json()["chat_open"]
+
+        async def staff_writes(audience: list[SupportCaseAudience]) -> None:
+            await support_case_service.post_message(
+                session,
+                case,
+                author_kind=SupportCaseMessageAuthorKind.platform,
+                body="hi",
+                audience=audience,
+            )
+
+        assert await reply(win_reason="cardholder_withdrew") == 201
+        await staff_writes([])
+        assert await chat_open() is False
+        assert await reply() == 409
+
+        await staff_writes([SupportCaseAudience.merchant])
+        assert await chat_open() is True
+        assert await reply() == 201
+        assert await reply() == 201
+        assert await reply(win_reason="cardholder_withdrew") == 409
+
+        await dispute_case_service.close_chat(session, case, user=staff)
+        assert await chat_open() is False
+        assert await reply() == 409
 
     @pytest.mark.auth
     async def test_type_filter_excludes_appeals(

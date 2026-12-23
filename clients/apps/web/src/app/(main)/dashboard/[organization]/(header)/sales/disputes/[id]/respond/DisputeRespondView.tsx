@@ -211,7 +211,16 @@ export const DisputeRespondView = ({ organization, dispute }: Props) => {
               </Accordion>
             </DisputeFormSection>
 
-            <Box flexDirection="row" justifyContent="end" columnGap="m">
+            <Box
+              flexDirection="row"
+              alignItems="center"
+              justifyContent="end"
+              flexWrap="wrap"
+              gap="m"
+            >
+              <Text color="muted">
+                You can only submit once, so check that everything is included.
+              </Text>
               <Link href={disputePath}>
                 <Button type="button" variant="ghost">
                   Cancel

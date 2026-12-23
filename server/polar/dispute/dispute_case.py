@@ -4,7 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
-from polar.models import Dispute, File, Organization, User
+from polar.models import BackofficeUser, Dispute, File, Organization, User
 from polar.models.support_case import (
     DisputeSupportCase,
     SupportCaseAttachment,
@@ -27,15 +27,6 @@ from polar.support_case.schemas import (
 from polar.support_case.service import support_case as support_case_service
 from polar.worker import enqueue_job
 
-DISPUTE_GREETING = (
-    "Thanks for submitting your response. The Polar team will review your evidence "
-    "and submit it to the card network on your behalf. We'll keep you posted "
-    "here as the dispute progresses, or reach out if we need more information."
-)
-# A small delay so the automated greeting doesn't land instantly after the
-# merchant's reply (which looks a bit wonky)
-DISPUTE_GREETING_DELAY_MS = 2000
-
 EVIDENCE_FILE_MIME_TYPES = frozenset({"application/pdf", "image/jpeg", "image/png"})
 EVIDENCE_FILES_MAX_SIZE = 4_500_000
 
@@ -51,6 +42,37 @@ class CaseAlreadyExistsError(DisputeCaseError):
 class CaseClosedError(DisputeCaseError):
     def __init__(self, case_id: UUID) -> None:
         super().__init__(f"Case {case_id} is closed.", 409)
+
+
+class AlreadyRespondedError(DisputeCaseError):
+    def __init__(self, case_id: UUID) -> None:
+        super().__init__(f"Case {case_id} already has the merchant's response.", 409)
+
+
+class ChatClosedError(DisputeCaseError):
+    def __init__(self, case_id: UUID) -> None:
+        super().__init__(f"The chat on case {case_id} is closed.", 409)
+
+
+def is_chat_open(messages: Sequence[SupportCaseMessage]) -> bool:
+    """Whether the merchant can write in the dispute's chat.
+
+    Polar opens it by writing to the merchant, and closes it again with a
+    ``dispute_chat_closed`` event. ``messages`` are oldest first.
+    """
+    for message in reversed(messages):
+        if message.type in {
+            SupportCaseMessageType.dispute_chat_closed,
+            SupportCaseMessageType.opened,
+        }:
+            return False
+        if (
+            message.type == SupportCaseMessageType.chat
+            and message.author_kind == SupportCaseMessageAuthorKind.platform
+            and SupportCaseAudience.merchant in message.audience
+        ):
+            return True
+    return False
 
 
 class DisputeCaseService:
@@ -124,6 +146,22 @@ class DisputeCaseService:
             audience=[SupportCaseAudience.merchant],
         )
 
+    async def close_chat(
+        self, session: AsyncSession, case: DisputeSupportCase, *, user: BackofficeUser
+    ) -> None:
+        """End the conversation with the merchant. The case itself stays open."""
+        repository = SupportCaseMessageRepository.from_session(session)
+        if not is_chat_open(await repository.list_by_case(case.id)):
+            return
+        await support_case_service.post_message(
+            session,
+            case,
+            type=SupportCaseMessageType.dispute_chat_closed,
+            author_kind=SupportCaseMessageAuthorKind.platform,
+            author_user=user,
+            audience=[SupportCaseAudience.merchant],
+        )
+
     async def accept(
         self,
         session: AsyncSession,
@@ -168,9 +206,8 @@ class DisputeCaseService:
                 "This dispute is below the threshold you set, so we plan to "
                 f"accept it on your behalf on {deadline:%d %B %Y at %H:%M} UTC. "
                 "You lose the disputed amount and the dispute fee, and the "
-                "dispute closes. To handle it yourself instead, reply here "
-                "before then — any reply stops us, and you can still accept it "
-                "later from the dispute page."
+                "dispute closes. To handle it yourself instead, counter the "
+                "dispute before then."
             ),
             audience=[SupportCaseAudience.merchant],
         )
@@ -192,7 +229,7 @@ class DisputeCaseService:
             type=SupportCaseMessageType.dispute_auto_accept_canceled,
             author_kind=SupportCaseMessageAuthorKind.system,
             body=(
-                "You replied, so this dispute stays with you. We won't accept "
+                "You responded, so this dispute stays with you. We won't accept "
                 "it on your behalf."
             ),
             audience=[SupportCaseAudience.merchant],
@@ -211,13 +248,22 @@ class DisputeCaseService:
     ) -> SupportCaseMessage:
         """Post a reply to the dispute thread, optionally carrying files.
 
-        This is the merchant ↔ support conversation channel: the merchant's
-        evidence and any back-and-forth live here as ``chat`` messages, which
-        support reviews and submits to the processor. ``reply.win_reason``
-        records the merchant's stated grounds for contesting, set on their
-        counter.
+        The merchant's first reply is their one response, with the evidence and
+        explanation that support reviews and submits to the processor.
+        ``reply.win_reason`` records their stated grounds for contesting. After
+        that they can only write while Polar has the chat open.
         """
         await self._assert_open(session, case)
+
+        message_repository = SupportCaseMessageRepository.from_session(session)
+        if (
+            author_kind == SupportCaseMessageAuthorKind.merchant
+            and await message_repository.has_merchant_responded(case.id)
+        ):
+            if reply.win_reason is not None or reply.evidence:
+                raise AlreadyRespondedError(case.id)
+            if not is_chat_open(await message_repository.list_by_case(case.id)):
+                raise ChatClosedError(case.id)
 
         if reply.win_reason is not None:
             case.win_reason = reply.win_reason
@@ -225,12 +271,6 @@ class DisputeCaseService:
 
         if reply.evidence:
             case.evidence = self._merge_evidence(case, reply.evidence, files)
-
-        message_repository = SupportCaseMessageRepository.from_session(session)
-        is_first_merchant_reply = (
-            author_kind == SupportCaseMessageAuthorKind.merchant
-            and not await message_repository.has_merchant_message(case.id)
-        )
 
         audience = [] if internal else [SupportCaseAudience.merchant]
         message = await support_case_service.post_message(
@@ -253,13 +293,6 @@ class DisputeCaseService:
 
         if author_kind == SupportCaseMessageAuthorKind.merchant:
             await self.cancel_auto_accept(session, case)
-
-        if is_first_merchant_reply:
-            enqueue_job(
-                "dispute.post_dispute_greeting",
-                case_id=case.id,
-                delay=DISPUTE_GREETING_DELAY_MS,
-            )
 
         return message
 

@@ -10,6 +10,7 @@ import {
   type DisputeStatusFilter,
   getDisputeDisplayStatus,
   getDisputeReasonDisplay,
+  getDisputeStatusParams,
 } from '@/utils/dispute'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
@@ -52,16 +53,18 @@ const DisputesPage = ({ organization }: Props) => {
   const { data: supportCases, isLoading } = useSupportCases(organization.id, {
     ...getAPIParams(pagination, sorting),
     type: 'dispute',
-    dispute_status: status === 'any' ? undefined : [status],
+    ...getDisputeStatusParams(status),
   })
 
   const disputes = (supportCases?.items ?? []).flatMap((item) =>
-    item.type === 'dispute' ? [item.dispute] : [],
+    item.type === 'dispute'
+      ? [{ ...item.dispute, merchantResponded: item.merchant_responded }]
+      : [],
   )
   const rowCount = supportCases?.pagination.total_count ?? 0
   const pageCount = supportCases?.pagination.max_page ?? 1
 
-  const columns: DataTableColumnDef<schemas['Dispute']>[] = [
+  const columns: DataTableColumnDef<(typeof disputes)[number]>[] = [
     {
       accessorKey: 'customer',
       enableSorting: false,
@@ -81,7 +84,10 @@ const DisputesPage = ({ organization }: Props) => {
         <DataTableColumnHeader column={column} title="Status" />
       ),
       cell: ({ row: { original: dispute } }) => {
-        const { title, color } = getDisputeDisplayStatus(dispute)
+        const { title, color } = getDisputeDisplayStatus(
+          dispute,
+          dispute.merchantResponded,
+        )
         return <Status status={title} color={color} size="small" />
       },
     },
@@ -114,7 +120,7 @@ const DisputesPage = ({ organization }: Props) => {
         <DataTableColumnHeader column={column} title="Respond by" />
       ),
       cell: ({ row: { original: dispute } }) => {
-        if (!dispute.evidence_due_by) {
+        if (!dispute.evidence_due_by || dispute.merchantResponded) {
           return <Text color="muted">—</Text>
         }
         if (dispute.past_due) {

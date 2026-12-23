@@ -11,6 +11,7 @@ from sqlalchemy.orm import joinedload
 from tagflow import classes, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
+from polar.dispute.dispute_case import dispute_case as dispute_case_service
 from polar.dispute.evidence import DisputeEvidenceField
 from polar.dispute.repository import DisputeRepository
 from polar.file.service import file as file_service
@@ -496,6 +497,24 @@ async def reply_case(
                 message_id=message.id,
             )
 
+    return _detail_redirect(request, case_id, return_to)
+
+
+@router.post(
+    "/{case_id}/close-chat", name="support_cases:close_chat", response_model=None
+)
+async def close_dispute_chat(
+    request: Request,
+    case_id: UUID4,
+    return_to: Annotated[str | None, Query()] = None,
+    session: AsyncSession = Depends(get_db_session),
+    user_session: BackofficeUserSession = Depends(get_admin),
+) -> HXRedirectResponse:
+    """Stop the merchant from writing on a dispute until staff write again."""
+    case = await SupportCaseRepository.from_session(session).get_by_id(case_id)
+    if not isinstance(case, DisputeSupportCase):
+        raise HTTPException(status_code=404, detail="Support case not found")
+    await dispute_case_service.close_chat(session, case, user=user_session.user)
     return _detail_redirect(request, case_id, return_to)
 
 

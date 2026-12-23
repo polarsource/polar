@@ -1,45 +1,66 @@
 import {
   useInboxNotifications,
-  type InboxFilter,
+  type InboxFilters,
+  type InboxNotification,
 } from '@/hooks/queries/notifications'
-import { EmptyState } from '@/components/Shared/EmptyState'
-import { useAuth } from '@/hooks/auth'
 import { Alert, Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { Bell, Check } from '@polar-sh/orbit/icons'
-import { PopoverClose } from '@polar-sh/ui/components/ui/popover'
-import Link from 'next/link'
+import { useEffect } from 'react'
+import { groupByDay } from './groupByDay'
+import { NotificationListEmpty } from './NotificationListEmpty'
 import { NotificationRow } from './NotificationRow'
 
 export const NotificationList = ({
-  filter,
-  onViewAll,
+  filters,
+  variant,
+  showOrganization,
+  organizationName,
   settingsHref,
+  onViewAll,
+  onNavigate,
 }: {
-  filter: InboxFilter
-  onViewAll: () => void
+  filters: InboxFilters
+  variant: 'popover' | 'page'
+  showOrganization: boolean
+  organizationName?: string
   settingsHref: string | undefined
+  onViewAll?: () => void
+  onNavigate?: () => void
 }) => {
-  const { userOrganizations } = useAuth()
   const {
     data,
+    dataUpdatedAt,
     isError,
     refetch,
     hasNextPage,
     fetchNextPage,
+    isFetching,
     isFetchingNextPage,
     isFetchNextPageError,
-  } = useInboxNotifications(filter)
+  } = useInboxNotifications(filters)
+  const notifications = data?.pages.flatMap((page) => page.items) ?? []
+  const isEmpty = notifications.length === 0
+  const isRefilling = !!data && isEmpty && hasNextPage && !isFetchNextPageError
 
-  if (!data) {
-    return isError ? (
+  useEffect(() => {
+    if (isRefilling && !isFetching) {
+      fetchNextPage()
+    }
+  }, [isRefilling, isFetching, fetchNextPage])
+
+  if (!data && isError) {
+    return (
       <Alert
         variant="danger"
         title="Couldn't load notifications."
         description="Check your connection and try again."
         actions={[{ text: 'Retry', onClick: () => refetch() }]}
       />
-    ) : (
+    )
+  }
+
+  if (!data || isRefilling) {
+    return (
       <Box
         flexDirection="column"
         role="status"
@@ -60,57 +81,55 @@ export const NotificationList = ({
     )
   }
 
-  const notifications = data.pages.flatMap((page) => page.items)
-
-  if (notifications.length === 0 && !hasNextPage) {
-    return filter === 'unread' ? (
-      <EmptyState
-        bordered={false}
-        icon={<Check aria-hidden="true" />}
-        title="You're all caught up"
-        description="No unread notifications."
-        actions={[
-          {
-            text: 'View all',
-            children: 'View all',
-            variant: 'ghost',
-            size: 'sm',
-            onClick: onViewAll,
-          },
-        ]}
+  if (isEmpty && !hasNextPage) {
+    return (
+      <NotificationListEmpty
+        filters={filters}
+        organizationName={organizationName}
+        settingsHref={settingsHref}
+        onViewAll={onViewAll}
+        onNavigate={onNavigate}
       />
-    ) : (
-      <Box flexDirection="column" alignItems="center" paddingBottom="xl">
-        <EmptyState
-          bordered={false}
-          icon={<Bell aria-hidden="true" />}
-          title="No notifications yet"
-          description="Sales and account alerts show up here."
-        />
-        {settingsHref && (
-          <PopoverClose asChild>
-            <Link href={settingsHref} className="underline">
-              <Text as="span">Notification settings</Text>
-            </Link>
-          </PopoverClose>
-        )}
-      </Box>
     )
   }
 
+  const renderRows = (items: InboxNotification[]) => (
+    <Box as="ul" flexDirection="column">
+      {items.map((notification) => (
+        <NotificationRow
+          key={notification.id}
+          notification={notification}
+          showOrganization={showOrganization}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </Box>
+  )
+
   return (
-    <>
-      <Box as="ul" flexDirection="column">
-        {notifications.map((notification) => (
-          <NotificationRow
-            key={notification.id}
-            notification={notification}
-            showOrganization={userOrganizations.length > 1}
-          />
-        ))}
-      </Box>
-      {hasNextPage && (
-        <Box justifyContent="center" padding="s">
+    <Box flexDirection="column" rowGap="l">
+      {variant === 'popover'
+        ? renderRows(notifications)
+        : groupByDay(notifications, new Date(dataUpdatedAt)).map(
+            ({ day, items }) => (
+              <Box as="section" key={day} flexDirection="column" rowGap="xs">
+                <Box
+                  paddingHorizontal="s"
+                  paddingBottom="s"
+                  borderBottomWidth={1}
+                  borderStyle="solid"
+                  borderColor="border-primary"
+                >
+                  <Text variant="caption" color="muted" as="h2">
+                    {day}
+                  </Text>
+                </Box>
+                {renderRows(items)}
+              </Box>
+            ),
+          )}
+      {hasNextPage && (variant === 'page' || isEmpty) && (
+        <Box justifyContent="center">
           <Button
             variant="ghost"
             size="sm"
@@ -123,6 +142,6 @@ export const NotificationList = ({
           </Button>
         </Box>
       )}
-    </>
+    </Box>
   )
 }

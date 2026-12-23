@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { PolarError } from "./base";
+import { isReadOnlyError } from "./outpost/errors";
 
 export const DEFAULT_TIMEOUT = {{ redis_constants.timeout }};
 const REDIS_RECONNECT_DELAY = {{ redis_constants.reconnect_delay }};
@@ -31,6 +32,7 @@ export const createRedis = (url: string): Redis => {
     connectTimeout: DEFAULT_TIMEOUT,
     commandTimeout: DEFAULT_TIMEOUT,
     retryStrategy: reconnectDelay,
+    reconnectOnError: isReadOnlyError,
   });
   redis.on("error", () => {});
   return redis;

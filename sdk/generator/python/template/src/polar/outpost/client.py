@@ -41,6 +41,7 @@ from {{ module_name }}._redis import (
     back_off,
     connect_redis,
     extend_lock,
+    is_read_only,
     release_lock,
     take_lock,
 )
@@ -186,7 +187,10 @@ def _raise_redis_unavailable(
     async def wrapper(self: "Outpost", /, *args: _P.args, **kwargs: _P.kwargs) -> _R:
         try:
             return await method(self, *args, **kwargs)
-        except (RedisConnectionError, RedisTimeoutError) as error:
+        except RedisError as error:
+            lost = isinstance(error, (RedisConnectionError, RedisTimeoutError))
+            if not lost and not is_read_only(error):
+                raise
             self._lose_redis(error)
             raise UnavailableRedisError() from error
 
@@ -211,7 +215,7 @@ def _is_transient_error(error: BaseException) -> bool:
             RedisConnectionError,
             RedisTimeoutError,
         ),
-    )
+    ) or is_read_only(error)
 
 
 # Shared by every Outpost SDK: sdk/generator/redis/constants.toml says what each one
@@ -940,6 +944,8 @@ class Outpost:
     def _fail_unless_transient(self, error: Exception) -> None:
         if not _is_transient_error(error):
             self._fail(error)
+        elif is_read_only(error):
+            self._lose_redis(error)
 
     def _fail(self, error: Exception) -> None:
         if not isinstance(error, PolarOutpostError):
@@ -966,6 +972,7 @@ class Outpost:
         async def ignore(error: Exception) -> None:
             pass
 
+        await redis.connection_pool.disconnect(inuse_connections=False)
         await Retry(RedisReconnectBackoff(), -1).call_with_retry(redis.ping, ignore)
         self._redis_available = True
 

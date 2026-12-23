@@ -72,7 +72,7 @@ from polar.outpost.state import _number, consumed_units, decode_state
 from polar.outpost.telemetry import SAMPLE_RATE_ATTRIBUTE, TELEMETRY_ENV
 from polar.v2026_04 import PolarAsync
 from polar.v2027_01.webhooks import WebhookPayload
-from tests.redis import _cost, _fake_redis_pool
+from tests.redis import READ_ONLY_ERRORS, _cost, _fake_redis_pool, fail_over
 
 _ids = itertools.count(1)
 TIMESTAMP = "2026-10-12T12:00:00Z"
@@ -3510,6 +3510,7 @@ async def test_fails_to_start_when_polar_refuses_outpost(
         (AuthorizationError("Access denied"), False),
         (ValueError("Invalid snapshot"), False),
         (ResponseError("Invalid command"), False),
+        *((error, True) for error in READ_ONLY_ERRORS),
         (
             ExceptionGroup(
                 "mixed", [RedisTimeoutError("Timeout"), ValueError("Invalid snapshot")]
@@ -4146,7 +4147,7 @@ async def test_unknown_customer_reads_its_value_once_created(
     url, _ = redis_connection
     snapshots["external:alice:tokens"] = {**ALICE_SNAPSHOT, "customer_exists": False}
     snapshots["external:alice:credits"] = {**ALICE_CREDITS, "customer_exists": False}
-    async with Outpost(url, client=polar_client) as outpost:
+    async with Outpost(url, client=polar_client, snapshot_timeout=2) as outpost:
         read = functools.partial(
             outpost.meter, meter_id="meter", external_customer_id="alice"
         )
@@ -4236,6 +4237,51 @@ async def test_redis_errors_raise_outpost_errors(
                     await anyio.sleep(0.05)
     assert meter is not None
     assert meter.balance == 7
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", READ_ONLY_ERRORS)
+@pytest.mark.parametrize("runs_into", ["write", "pull"])
+async def test_follows_a_failover(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    error: ResponseError,
+    runs_into: str,
+) -> None:
+    url, _ = redis_connection
+    event: EventInput = {
+        "name": "call",
+        "external_customer_id": "alice",
+        "external_id": "event",
+        "metadata": {"tokens": 5},
+    }
+    async with Outpost(url, client=polar_client) as outpost:
+        fail_over(outpost._require_redis(), error)
+        if runs_into == "write":
+            with pytest.raises(UnavailableRedisError):
+                await outpost.track(event)
+        else:
+            await outpost._pull()
+        with anyio.fail_after(2):
+            while not outpost.connected:
+                await anyio.sleep(0.01)
+        await outpost.track(event)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("error", READ_ONLY_ERRORS)
+async def test_reconnects_after_a_failover_a_task_group_runs_into(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    error: ResponseError,
+) -> None:
+    url, _ = redis_connection
+    async with Outpost(url, client=polar_client) as outpost:
+        outpost._fail_unless_transient(ExceptionGroup("snapshots", [error]))
+        assert not outpost.connected
+        with anyio.fail_after(2):
+            while not outpost.connected:
+                await anyio.sleep(0.01)
 
 
 @pytest.mark.anyio
@@ -4605,8 +4651,8 @@ async def test_lets_the_readers_of_a_cold_customer_wait_on_its_fetch_then_read_i
             "delay": 0.08,
         }
     async with (
-        Outpost(url, client=polar_client) as first,
-        Outpost(url, client=polar_client) as second,
+        Outpost(url, client=polar_client, snapshot_timeout=2) as first,
+        Outpost(url, client=polar_client, snapshot_timeout=2) as second,
     ):
 
         async def read() -> None:

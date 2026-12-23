@@ -7,7 +7,7 @@ from uuid import UUID
 
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4, BeforeValidator, ValidationError
-from starlette.datastructures import UploadFile
+from starlette.datastructures import FormData, UploadFile
 from tagflow import attr, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
@@ -29,7 +29,6 @@ from polar.merchant_migration.repository import (
     MerchantMigrationRecordRepository,
     MerchantMigrationRepository,
 )
-from polar.merchant_migration.service import PaymentMethodMappingImport
 from polar.merchant_migration.service import (
     merchant_migration as merchant_migration_service,
 )
@@ -39,6 +38,7 @@ from polar.models.merchant_migration import (
     MerchantMigrationStep,
 )
 from polar.models.merchant_migration_record import MerchantMigrationRecordStatus
+from polar.organization.repository import OrganizationRepository
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -547,6 +547,41 @@ async def card_mapping_import_progress(
     bulk_mappings.render_progress(request, import_id, files, attempts=attempts + 1)
 
 
+async def _start_payment_method_mapping_import(
+    request: Request,
+    session: AsyncReadSession,
+    redis: Redis,
+    migration: MerchantMigration,
+    form_data: FormData,
+    label: str,
+) -> None:
+    """Checking every card with Stripe can take longer than a request may run,
+    so the import runs as a job that also completes the step."""
+    mapping_file = form_data.get("payment_method_mapping")
+    if not isinstance(mapping_file, UploadFile):
+        raise PaymentMethodMappingCSVError(
+            "Upload Stripe's payment method mapping CSV."
+        )
+    contents = await bulk_mappings.read_payment_method_mapping(mapping_file)
+    await merchant_migration_service.check_payment_method_mapping(
+        session, migration, contents
+    )
+    organization = await OrganizationRepository.from_session(session).get_by_id(
+        migration.organization_id, include_deleted=True, include_blocked=True
+    )
+    assert organization is not None
+    file = CardMappingImportFile(
+        mapping_file.filename or "mapping.csv",
+        migration.id,
+        organization.display_name,
+    )
+    import_id = await merchant_migration_service.start_card_mapping_import(
+        redis, [(file, contents)]
+    )
+    with modal(f"Complete: {label}", open=True):
+        bulk_mappings.render_progress(request, import_id, [file], attempts=0)
+
+
 async def _get_migration(
     session: AsyncReadSession, id: UUID4, *, for_update: bool = False
 ) -> MerchantMigration:
@@ -883,30 +918,23 @@ async def complete_step(
     id: UUID4,
     key: str,
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> HXRedirectResponse | None:
     migration = await _get_migration(session, id, for_update=request.method == "POST")
     step = _get_step(migration, key)
     current = current_pan_step(migration)
     inputs = step_inputs(migration, key)
+    label = PAN_STEP_LABELS.get(key, key)
     mapping_errors: Sequence[str] = []
-    skipped = PaymentMethodMappingImport()
 
     if request.method == "POST":
         form_data = await request.form()
         try:
             if key == STEP_STRIPE_COPY and current is not None and current.key == key:
-                mapping_file = form_data.get("payment_method_mapping")
-                if not isinstance(mapping_file, UploadFile):
-                    raise PaymentMethodMappingCSVError(
-                        "Upload Stripe's payment method mapping CSV."
-                    )
-                contents = await bulk_mappings.read_payment_method_mapping(mapping_file)
-                async with session.begin_nested():
-                    skipped = (
-                        await merchant_migration_service.import_payment_method_mappings(
-                            session, migration, contents
-                        )
-                    )
+                await _start_payment_method_mapping_import(
+                    request, session, redis, migration, form_data, label
+                )
+                return None
             await merchant_migration_service.complete_pan_step_as_ops(
                 session,
                 migration,
@@ -916,27 +944,9 @@ async def complete_step(
         except PaymentMethodMappingCSVError as e:
             mapping_errors = [str(e)]
         else:
-            await add_toast(
-                request,
-                f"Completed “{PAN_STEP_LABELS.get(key, key)}”",
-                variant="success",
-            )
-            if skipped.not_migrated_customers:
-                await add_toast(
-                    request,
-                    f"{skipped.not_migrated_customers} cards skipped: those "
-                    "customers aren't part of this migration.",
-                )
-            if skipped.unknown_customers:
-                await add_toast(
-                    request,
-                    f"{skipped.unknown_customers} customers in the mapping aren't in "
-                    "this organization's source data; their cards were skipped.",
-                    variant="warning",
-                )
+            await add_toast(request, f"Completed “{label}”", variant="success")
             return _detail_redirect(request, id)
 
-    label = PAN_STEP_LABELS.get(key, key)
     with modal(f"Complete: {label}", open=True):
         with tag.form(
             hx_post=str(

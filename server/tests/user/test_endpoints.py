@@ -3,9 +3,9 @@ from httpx2 import AsyncClient
 
 from polar.auth.models import AuthSubject
 from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
-from polar.auth.scope import READ_ONLY_SCOPES
+from polar.auth.scope import READ_ONLY_SCOPES, Scope
 from polar.kit.utils import utc_now
-from polar.models import Organization, User, UserOrganization
+from polar.models import OAuth2Token, Organization, User, UserOrganization
 from polar.models.organization import OrganizationStatus
 from polar.models.user_organization import OrganizationRole
 from polar.version import V2026_10, V2027_01
@@ -230,6 +230,63 @@ class TestDeleteUser:
         assert len(json["blocking_organizations"]) == 1
         assert json["blocking_organizations"][0]["id"] == str(organization.id)
         assert json["blocking_organizations"][0]["slug"] == organization.slug
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.user_write}))
+    @pytest.mark.parametrize("member_of_selected_org", [True, False])
+    async def test_blocked_deletion_only_lists_selected_organizations(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        organization_second: Organization,
+        member_of_selected_org: bool,
+    ) -> None:
+        auth_subject.session = OAuth2Token()
+        auth_subject.organization_ids = frozenset({organization_second.id})
+        expected_organizations = []
+        if member_of_selected_org:
+            await save_fixture(
+                UserOrganization(
+                    user=auth_subject.subject, organization=organization_second
+                )
+            )
+            expected_organizations.append(
+                {
+                    "id": str(organization_second.id),
+                    "slug": organization_second.slug,
+                    "name": organization_second.name,
+                }
+            )
+
+        response = await client.delete("/v1/users/me")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["deleted"] is False
+        assert json["blocked_reasons"] == ["has_active_organizations"]
+        assert json["blocking_organizations"] == expected_organizations
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.user_write}))
+    async def test_blocked_deletion_hides_sso_org_from_unrestricted_oauth_token(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        auth_subject.session = OAuth2Token()
+        organization.sso_enforced = True
+        await save_fixture(organization)
+
+        response = await client.delete("/v1/users/me")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["deleted"] is False
+        assert json["blocked_reasons"] == ["has_active_organizations"]
+        assert json["blocking_organizations"] == []
 
     @pytest.mark.auth
     async def test_with_deleted_organization(

@@ -53,6 +53,7 @@ from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_active_subscription,
+    create_checkout_trial,
     create_payment_method,
     create_product,
     create_product_unit_based,
@@ -361,6 +362,29 @@ class TestUpdate:
             )
 
         assert subscription.product == product_recurring_free_price
+
+    async def test_email_matched_trial_cannot_change_to_paid_plan_with_default(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        product_second: Product,
+        customer: Customer,
+    ) -> None:
+        customer.default_payment_method = await create_payment_method(
+            save_fixture, customer
+        )
+        await save_fixture(customer)
+        subscription = await create_checkout_trial(
+            save_fixture, product=product, customer=customer
+        )
+
+        with pytest.raises(PaymentMethodRequired):
+            await customer_subscription_service.update(
+                session,
+                subscription,
+                updates=CustomerSubscriptionUpdateProduct(product_id=product_second.id),
+            )
 
     @pytest.mark.parametrize(
         ("trial_payment_setup_required", "trial_interval_count", "allowed"),

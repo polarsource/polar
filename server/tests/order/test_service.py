@@ -156,6 +156,7 @@ from tests.fixtures.random_objects import (
     create_billing_entry,
     create_canceled_subscription,
     create_checkout,
+    create_checkout_trial,
     create_custom_field,
     create_customer,
     create_discount,
@@ -2912,6 +2913,60 @@ class TestCreateSubscriptionOrder:
                 call("order.confirmation_email", order.id)
             )
             == 1
+        )
+
+    @pytest.mark.parametrize("payment_mode", [PaymentMode.sync, PaymentMode.background])
+    async def test_email_matched_trial_cannot_collect_from_default_after_conversion(
+        self,
+        mocker: MockerFixture,
+        calculate_tax_mock: MagicMock,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+        payment_mode: PaymentMode,
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("FR"))
+        customer.default_payment_method = await create_payment_method(
+            save_fixture, customer
+        )
+        await save_fixture(customer)
+        subscription = await create_checkout_trial(
+            save_fixture, product=product, customer=customer
+        )
+        subscription.status = SubscriptionStatus.active
+        await save_fixture(subscription)
+        price = product.prices[0]
+        assert is_fixed_price(price)
+        await create_billing_entry(
+            save_fixture,
+            type=BillingEntryType.cycle,
+            customer=customer,
+            product_price=price,
+            amount=price.price_amount,
+            currency=price.price_currency,
+            subscription=subscription,
+        )
+        trigger_payment = mocker.patch.object(order_service, "trigger_payment")
+
+        create_order = order_service.create_subscription_order(
+            session,
+            subscription,
+            OrderBillingReasonInternal.subscription_cycle_after_trial,
+            payment_mode=payment_mode,
+        )
+        if payment_mode == PaymentMode.sync:
+            with pytest.raises(PaymentFailed) as exc_info:
+                await create_order
+            assert exc_info.value.reason == PaymentFailedReason.missing_payment_method
+        else:
+            order = await create_order
+            assert order.next_payment_attempt_at is not None
+        trigger_payment.assert_not_called()
+        assert all(
+            job.args[0] != "order.trigger_payment"
+            for job in enqueue_job_mock.call_args_list
         )
 
     async def test_missing_payment_method_emits_order_updated_with_dunning_state(
@@ -6050,6 +6105,38 @@ class TestProcessDunningOrder:
 @pytest.mark.anyio
 class TestScheduleRetryForPastDueOrders:
     """Test scheduling dunning retries when a customer saves a new payment method."""
+
+    async def test_skips_email_matched_trial(
+        self,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        subscription = await create_checkout_trial(
+            save_fixture, product=product, customer=customer
+        )
+        subscription.status = SubscriptionStatus.past_due
+        subscription.past_due_at = utc_now()
+        await save_fixture(subscription)
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            next_payment_attempt_at=None,
+        )
+        payment_method = await create_payment_method(save_fixture, customer)
+
+        await order_service.schedule_retry_for_past_due_orders(
+            session, customer, payment_method
+        )
+
+        enqueue_job_mock.assert_not_called()
+        await session.refresh(subscription)
+        assert subscription.payment_method_id is None
 
     @time_machine.travel("2024-01-15T12:00:00Z", tick=False)
     async def test_schedules_retry_for_past_due_no_next_attempt(

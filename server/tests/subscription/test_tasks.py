@@ -48,6 +48,7 @@ from tests.fixtures.random_objects import (
     create_active_subscription,
     create_benefit,
     create_benefit_grant,
+    create_checkout_trial,
     create_discount,
     create_product,
     create_subscription,
@@ -742,6 +743,53 @@ class TestSubscriptionCycle:
             cutoff=previous_period_end.isoformat(),
             period_start=trial_start.isoformat(),
         )
+
+    @pytest.mark.parametrize(
+        ("authorized", "pinned", "expected_status"),
+        [
+            (False, False, SubscriptionStatus.trial_ended),
+            (True, False, SubscriptionStatus.active),
+            (False, True, SubscriptionStatus.active),
+        ],
+    )
+    async def test_checkout_trial_conversion(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        payment_method: PaymentMethod,
+        authorized: bool,
+        pinned: bool,
+        expected_status: SubscriptionStatus,
+    ) -> None:
+        enqueue_job_mock = mocker.patch("polar.subscription.service.enqueue_job")
+        customer.billing_address = Address(country=CountryAlpha2("FR"))
+        customer.default_payment_method = payment_method
+        await save_fixture(customer)
+        subscription = await create_checkout_trial(
+            save_fixture,
+            product=product,
+            customer=customer,
+            authorized=authorized,
+            payment_method=payment_method if pinned else None,
+            scheduler_locked_at=utc_now(),
+        )
+        trial_end = subscription.trial_end
+        assert trial_end is not None
+        session.expunge_all()
+
+        with time_machine.travel(trial_end, tick=False):
+            await subscription_cycle(subscription.id)
+
+        updated = await session.get(Subscription, subscription.id)
+        assert updated is not None
+        assert updated.status == expected_status
+        assert any(
+            job.args[0] == "order.create_subscription_order"
+            for job in enqueue_job_mock.call_args_list
+        ) == (expected_status == SubscriptionStatus.active)
 
     async def test_multi_period_lag_raises_and_halts(
         self,

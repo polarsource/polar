@@ -1440,6 +1440,35 @@ async def create_trialing_subscription(
     )
 
 
+async def create_checkout_trial(
+    save_fixture: SaveFixture,
+    *,
+    product: Product,
+    customer: Customer,
+    authorized: bool = False,
+    payment_method: PaymentMethod | None = None,
+    scheduler_locked_at: datetime | None = None,
+) -> Subscription:
+    checkout = await create_checkout(
+        save_fixture,
+        products=[product],
+        customer=customer,
+        status=CheckoutStatus.succeeded,
+    )
+    subscription = await create_trialing_subscription(
+        save_fixture,
+        product=product,
+        customer=customer,
+        payment_method=payment_method,
+        scheduler_locked_at=scheduler_locked_at,
+    )
+    checkout.trial_end = subscription.trial_end
+    checkout.authorized_customer_id = customer.id if authorized else None
+    subscription.checkout = checkout
+    await save_fixture(subscription)
+    return subscription
+
+
 async def create_active_subscription(
     save_fixture: SaveFixture,
     *,

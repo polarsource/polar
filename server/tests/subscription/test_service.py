@@ -140,6 +140,7 @@ from tests.fixtures.random_objects import (
     create_benefit_grant,
     create_canceled_subscription,
     create_checkout,
+    create_checkout_trial,
     create_customer,
     create_customer_seat,
     create_discount,
@@ -9524,6 +9525,35 @@ async def test_send_trial_conversion_reminder_email_formats_long_date(
 
 @pytest.mark.anyio
 class TestSendTrialConversionReminderEmail:
+    async def test_email_matched_trial_requires_payment_method(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        customer.billing_address = Address(country=CountryAlpha2("FR"))
+        customer.default_payment_method = await create_payment_method(
+            save_fixture, customer
+        )
+        await save_fixture(customer)
+        subscription = await create_checkout_trial(
+            save_fixture, product=product, customer=customer
+        )
+
+        await subscription_service.send_trial_conversion_reminder_email(
+            session, subscription
+        )
+
+        email = enqueue_email_mock.call_args[0][0]
+        assert isinstance(email, SubscriptionTrialPaymentMethodRequiredEmail)
+        assert email.props.payment_method_required is True
+        assert email.props.requires_reactivation is True
+        assert enqueue_email_mock.call_args.kwargs["subject"] == (
+            f"Your {product.name} trial is ending soon"
+        )
+
     async def test_without_payment_method(
         self,
         enqueue_email_mock: MagicMock,
@@ -10254,6 +10284,26 @@ class TestUpdatePaymentMethodFromRetry:
 
 @pytest.mark.anyio
 class TestUpdatePaymentMethodFromNewDefault:
+    async def test_does_not_pin_default_to_email_matched_trial(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        subscription = await create_checkout_trial(
+            save_fixture, product=product, customer=customer
+        )
+        payment_method = await create_payment_method(save_fixture, customer)
+
+        await subscription_service.update_payment_method_from_new_default(
+            session, customer, payment_method
+        )
+
+        await session.flush()
+        await session.refresh(subscription)
+        assert subscription.payment_method_id is None
+
     async def test_single_payable_subscription(
         self,
         session: AsyncSession,

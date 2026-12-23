@@ -12,6 +12,7 @@ from polar.config import settings
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
 from polar.models import (
+    Customer,
     Notification,
     Order,
     Organization,
@@ -43,6 +44,7 @@ from polar.order.tasks import (
 from polar.subscription.repository import SubscriptionRepository
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_checkout_trial,
     create_customer,
     create_order,
     create_payment,
@@ -743,6 +745,50 @@ class TestProcessStalePaymentLock:
 
 @pytest.mark.anyio
 class TestTriggerPayment:
+    @pytest.mark.parametrize(
+        ("authorized", "pinned"), [(False, False), (True, False), (False, True)]
+    )
+    async def test_queued_trial_charge_checks_payment_method(
+        self,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        mocker: MockerFixture,
+        authorized: bool,
+        pinned: bool,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        customer.default_payment_method = payment_method
+        await save_fixture(customer)
+        subscription = await create_checkout_trial(
+            save_fixture,
+            product=product,
+            customer=customer,
+            authorized=authorized,
+            payment_method=payment_method if pinned else None,
+        )
+        subscription.status = SubscriptionStatus.active
+        await save_fixture(subscription)
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle_after_trial,
+        )
+        create_intent = mocker.patch(
+            "polar.order.service.stripe_service.create_payment_intent",
+            return_value=MagicMock(status="succeeded", id="pi_test_success"),
+        )
+
+        await trigger_payment(order.id, payment_method.id, "subscription_cycle")
+
+        if authorized or pinned:
+            create_intent.assert_called_once()
+        else:
+            create_intent.assert_not_called()
+
     async def test_trigger_payment_success(
         self,
         save_fixture: SaveFixture,

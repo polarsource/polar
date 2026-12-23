@@ -83,7 +83,7 @@ const CopyRepositoryIdCommand = () => {
   )
 }
 
-const LabeledInput = ({
+export const LabeledInput = ({
   id,
   label,
   value,

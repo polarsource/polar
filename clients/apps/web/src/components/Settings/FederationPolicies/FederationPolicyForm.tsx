@@ -43,6 +43,8 @@ import { FederationPolicySubjectInput } from './FederationPolicySubjectInput'
 
 type FederationPolicyFormValues = schemas['FederationPolicyCreate']
 
+const USER_ID_PATTERN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
 const STEP_FIELDS = [['issuer'], ['subject', 'audience']] as const
 
 export const FederationPolicyForm = ({
@@ -184,8 +186,14 @@ export const FederationPolicyForm = ({
                 name="subject"
                 rules={{
                   required: isCLI
-                    ? 'Select a team member'
+                    ? 'Select a team member or enter a user ID'
                     : 'Enter the workload to trust',
+                  pattern: isCLI
+                    ? {
+                        value: USER_ID_PATTERN,
+                        message: 'Enter a valid user ID',
+                      }
+                    : undefined,
                 }}
                 render={({ field }) => (
                   <FormItem>

@@ -8,13 +8,18 @@ import { getFederationPolicyPreset } from './federationPolicyPresets'
 import { FederationPolicySnippet } from './FederationPolicySnippet'
 
 const organization = { id: 'org-id' } as schemas['Organization']
+const { ME, OTHER, OUTSIDER } = vi.hoisted(() => ({
+  ME: 'ad662d9e-06a5-4142-bc8a-13aa64603cb7',
+  OTHER: '5b0c6f0e-3f0b-4d53-9a53-0f3f6f5a1c11',
+  OUTSIDER: 'c1f7a7de-93c4-4d0e-8f43-6c1d7f0b2a22',
+}))
 const create = vi.fn()
 
 vi.mock('@/utils/config', () => ({
   CONFIG: { BASE_URL: 'https://sandbox-api.polar.sh', IS_SANDBOX: true },
 }))
 vi.mock('@/hooks', () => ({
-  useAuth: () => ({ currentUser: { id: 'user-id' } }),
+  useAuth: () => ({ currentUser: { id: ME } }),
 }))
 vi.mock('@/hooks/queries', () => ({
   useCreateFederationPolicy: () => ({ mutateAsync: create }),
@@ -22,8 +27,8 @@ vi.mock('@/hooks/queries', () => ({
   useListOrganizationMembers: () => ({
     data: {
       items: [
-        { user_id: 'user-id', email: 'me@acme.com', avatar_url: null },
-        { user_id: 'other-user', email: 'other@acme.com', avatar_url: null },
+        { user_id: ME, email: 'me@acme.com', avatar_url: null },
+        { user_id: OTHER, email: 'other@acme.com', avatar_url: null },
       ],
     },
   }),
@@ -48,7 +53,7 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   expect(await screen.findByLabelText('Team member')).toHaveTextContent(
     'me@acme.com (you)',
   )
-  expect(screen.getByText('User ID: user-id')).toBeVisible()
+  expect(screen.getByText(`User ID: ${ME}`)).toBeVisible()
   expect(screen.getByLabelText('Audience')).toHaveValue(CONFIG.BASE_URL)
   expect(screen.getByLabelText('Audience')).toHaveAttribute('readonly')
   fireEvent.click(screen.getByText('Continue'))
@@ -64,7 +69,7 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   expect(create).toHaveBeenCalledWith({
     issuer: CONFIG.BASE_URL,
     audience: CONFIG.BASE_URL,
-    subject: 'user-id',
+    subject: ME,
     scopes: ['products:read'],
   })
   fireEvent.click(screen.getByText('Python'))
@@ -73,10 +78,7 @@ it('defaults the CLI to the signed-in user and shows both SDKs after creation', 
   expect(python).toHaveTextContent('environment="sandbox"')
 })
 
-it.each([
-  ['other-user', 'other@acme.com'],
-  ['former-member', 'former-member'],
-])('keeps %s selected when another user edits the policy', (subject, label) => {
+const renderPolicy = (subject: string) => {
   const policy = {
     issuer: CONFIG.BASE_URL,
     subject,
@@ -90,7 +92,36 @@ it.each([
       onDone={vi.fn()}
     />,
   )
-  expect(screen.getByLabelText('Team member')).toHaveTextContent(label)
+}
+
+it('selects the team member a saved CLI policy trusts', () => {
+  renderPolicy(OTHER)
+  expect(screen.getByLabelText('Team member')).toHaveTextContent(
+    'other@acme.com',
+  )
+})
+
+it('shows the user ID of a saved CLI policy that trusts a non-member', () => {
+  renderPolicy(OUTSIDER)
+  expect(screen.getByLabelText('User ID')).toHaveValue(OUTSIDER)
+})
+
+it('trusts a user ID entered by hand once it is valid', async () => {
+  Element.prototype.scrollIntoView = vi.fn()
+  renderPolicy(ME)
+  fireEvent.keyDown(screen.getByLabelText('Team member'), { key: 'Enter' })
+  fireEvent.keyDown(screen.getByRole('option', { name: 'Someone else' }), {
+    key: 'Enter',
+  })
+  const input = screen.getByLabelText('User ID')
+  expect(input).toHaveValue('')
+  fireEvent.change(input, { target: { value: 'not-an-id' } })
+  fireEvent.click(screen.getByText('Continue'))
+  expect(await screen.findByText('Enter a valid user ID')).toBeVisible()
+  fireEvent.change(input, { target: { value: ` ${OUTSIDER.toUpperCase()} ` } })
+  fireEvent.click(screen.getByText('Continue'))
+  expect(await screen.findByText('What can it access?')).toBeVisible()
+  expect(screen.getByText(OUTSIDER)).toBeVisible()
 })
 
 it('quotes a custom audience in both SDKs', () => {

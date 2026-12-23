@@ -1,14 +1,59 @@
+from collections.abc import Mapping
 from datetime import datetime, timedelta
+from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
+from pytest_mock import MockerFixture
 from sqlalchemy import select
 
+from polar.email.tasks import email_send
 from polar.kit.utils import utc_now
-from polar.models import Notification, NotificationEvent, Organization, User
+from polar.models import (
+    EmailLog,
+    Notification,
+    NotificationEvent,
+    Organization,
+    User,
+    UserOrganization,
+)
 from polar.notifications.notification import NotificationType
+from polar.notifications.service import notifications as notifications_service
+from polar.notifications.tasks.dispatch import notifications_dispatch
 from polar.notifications.tasks.prune import notifications_prune
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.notifications.payloads import PAYLOADS
+
+
+@pytest.fixture
+def enqueue_job_mock(mocker: MockerFixture) -> MagicMock:
+    mock = mocker.patch("polar.notifications.service.enqueue_job")
+    mocker.patch("polar.email.sender.enqueue_job", new=mock)
+    return mock
+
+
+def enqueued_jobs(enqueue_job_mock: MagicMock, actor: str) -> list[Mapping[str, Any]]:
+    return [
+        call.kwargs for call in enqueue_job_mock.call_args_list if call.args == (actor,)
+    ]
+
+
+async def notify(
+    session: AsyncSession,
+    organization: Organization,
+    type: NotificationType,
+    *,
+    is_free_product: bool = False,
+) -> NotificationEvent:
+    await notifications_service.notify(
+        session,
+        organization,
+        PAYLOADS[type],
+        dedup_key="key-1",
+        is_free_product=is_free_product,
+    )
+    return (await session.scalars(select(NotificationEvent))).one()
 
 
 async def create_event(
@@ -77,3 +122,48 @@ class TestNotificationsPrune:
         assert set(events) == {retained.id}
         rows = await session.scalars(select(Notification.id))
         assert set(rows) == {retained_row.id, legacy_row.id}
+
+
+@pytest.mark.anyio
+class TestNotificationsDispatch:
+    async def test_delivers_to_every_member(
+        self,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+        user_second: User,
+    ) -> None:
+        for member in (user, user_second):
+            await save_fixture(UserOrganization(user=member, organization=organization))
+        type = NotificationType.maintainer_file_flagged_malicious
+        event = await notify(session, organization, type)
+
+        await notifications_dispatch(event_id=event.id)
+
+        rows = (await session.scalars(select(Notification))).all()
+        assert {(row.user_id, row.event_id, row.organization_id) for row in rows} == {
+            (member.id, event.id, organization.id) for member in (user, user_second)
+        }
+        for row in rows:
+            assert row.type == type
+            assert row.payload == PAYLOADS[type].model_dump(mode="json")
+        assert event.dispatched_at is not None
+
+        assert {
+            job["notification_id"]
+            for job in enqueued_jobs(enqueue_job_mock, "notifications.push")
+        } == {row.id for row in rows}
+        emails = enqueued_jobs(enqueue_job_mock, "email.send")
+        assert sorted(email["to_email_addr"] for email in emails) == sorted(
+            [user.email, user_second.email]
+        )
+
+        await email_send(**emails[0])
+
+        email_log = (await session.scalars(select(EmailLog))).one()
+        assert email_log.to_email_addr == emails[0]["to_email_addr"]
+        assert email_log.email_template == PAYLOADS[type].template_name()
+        assert email_log.subject == PAYLOADS[type].subject()
+        assert email_log.deduplication_key == event.dedup_key

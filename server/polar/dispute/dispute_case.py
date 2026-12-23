@@ -151,6 +151,8 @@ class DisputeCaseService:
     ) -> None:
         """End the conversation with the merchant. The case itself stays open."""
         repository = SupportCaseMessageRepository.from_session(session)
+        if not await self.is_open(session, case):
+            return
         if not is_chat_open(await repository.list_by_case(case.id)):
             return
         await support_case_service.post_message(

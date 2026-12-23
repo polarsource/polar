@@ -13,9 +13,11 @@ from polar.models.support_case import (
     DisputeWinReason,
     SupportCaseAudience,
     SupportCaseMessageAuthorKind,
+    SupportCaseMessageType,
 )
 from polar.models.user_organization import OrganizationRole, UserOrganization
 from polar.postgres import AsyncSession
+from polar.support_case.repository import SupportCaseMessageRepository
 from polar.support_case.service import support_case as support_case_service
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
@@ -881,6 +883,14 @@ class TestListSupportCases:
         await dispute_case_service.close_chat(session, case, user=staff)
         assert await chat_open() is False
         assert await reply() == 409
+
+        await staff_writes([SupportCaseAudience.merchant])
+        await dispute_case_service.close(session, case)
+        await dispute_case_service.close_chat(session, case, user=staff)
+        messages = await SupportCaseMessageRepository.from_session(
+            session
+        ).list_by_case(case.id)
+        assert messages[-1].type == SupportCaseMessageType.closed
 
     @pytest.mark.auth
     async def test_type_filter_excludes_appeals(

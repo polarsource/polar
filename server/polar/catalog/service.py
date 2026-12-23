@@ -33,6 +33,7 @@ from polar.models import (
     Organization,
     Platform,
     Product,
+    ProductBenefit,
     ProductMedia,
 )
 from polar.models.catalog import CatalogStatus
@@ -1267,9 +1268,7 @@ class CatalogService:
                 current.custom_fields, new.custom_fields, removed.custom_fields
             ),
         )
-        copies = await self._repoint_benefits(
-            session, organization, live_members, current, members
-        )
+        copies = await self._repoint_benefits(session, live_members, current, members)
         removals = CatalogRemovals(
             products=live_members.products.keys() - members.products.keys(),
             benefits=live_members.benefits.keys() - members.benefits.keys(),
@@ -1297,7 +1296,6 @@ class CatalogService:
     async def _repoint_benefits(
         self,
         session: AsyncSession,
-        organization: Organization,
         live: CatalogMembers,
         current: CatalogMembers,
         members: CatalogMembers,
@@ -1321,40 +1319,36 @@ class CatalogService:
             return []
 
         repository = ProductRepository.from_session(session)
-        drafted = {
-            product.id
-            for key, product in members.products.items()
-            if key not in live.products or live.products[key].id != product.id
-        }
+        live_ids = {product.id for product in live.products.values()}
         granting = {
-            product.id
-            for product in await repository.get_current_by_benefits(
-                organization.id, [*replaced, *removed]
+            product.id: key
+            for key, product in members.products.items()
+            if any(
+                benefit.id in replaced or benefit.id in removed
+                for benefit in product.benefits
             )
         }
         copies: builtins.list[Product] = []
         for product in await repository.get_all(
             repository.get_base_statement()
-            .where(Product.id.in_(drafted | granting))
+            .where(Product.id.in_(granting))
             .options(undefer(Product.is_deletable), *repository.get_eager_options())
         ):
-            if product.id not in drafted:
-                key = product.external_id
-                # The draft has its own version of the key, or removes it.
-                if key is None or members.products.get(key) is not product:
-                    continue
+            if product.id in live_ids:
+                key = granting[product.id]
                 product = copy_product(product)
                 session.add(product)
                 members.products[key] = product
                 copies.append(product)
-            product.product_benefits = [
-                product_benefit
-                for product_benefit in product.product_benefits
-                if product_benefit.benefit.id not in removed
-            ]
+            granted: dict[uuid.UUID, ProductBenefit] = {}
             for product_benefit in product.product_benefits:
-                if product_benefit.benefit.id in replaced:
-                    product_benefit.benefit = replaced[product_benefit.benefit.id]
+                benefit = product_benefit.benefit
+                benefit = replaced.get(benefit.id, benefit)
+                # The product may already grant the draft's version too.
+                if benefit.id not in removed and benefit.id not in granted:
+                    product_benefit.benefit = benefit
+                    granted[benefit.id] = product_benefit
+            product.product_benefits = list(granted.values())
         await session.flush()
         return copies
 

@@ -1404,7 +1404,7 @@ class TestCatalogVersioning:
         )
         response = await client.post(
             f"/v1/products/{response.json()['id']}/benefits",
-            json={"benefits": [str(benefit_organization.id)]},
+            json={"benefits": [str(benefit_organization.id), version["id"]]},
         )
 
         assert response.status_code == 200

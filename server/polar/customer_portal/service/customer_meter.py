@@ -1,7 +1,6 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.strategy_options import contains_eager
 
 from polar.auth.models import AuthSubject, Customer, Member
@@ -31,13 +30,9 @@ class CustomerMeterService:
         ),
     ) -> tuple[Sequence[CustomerMeter], int]:
         repository = CustomerMeterRepository.from_session(session)
-        statement = (
-            repository.get_readable_statement(auth_subject)
-            .join(CustomerMeter.meter)
-            .options(
-                contains_eager(CustomerMeter.meter),
-                joinedload(CustomerMeter.customer).joinedload(Customer.organization),
-            )
+        statement = repository.get_readable_statement(auth_subject).options(
+            contains_eager(CustomerMeter.meter),
+            contains_eager(CustomerMeter.customer).joinedload(Customer.organization),
         )
 
         if meter_id is not None:
@@ -66,8 +61,10 @@ class CustomerMeterService:
             repository.get_readable_statement(auth_subject)
             .where(CustomerMeter.id == id)
             .options(
-                joinedload(CustomerMeter.meter),
-                joinedload(CustomerMeter.customer).joinedload(Customer.organization),
+                contains_eager(CustomerMeter.meter),
+                contains_eager(CustomerMeter.customer).joinedload(
+                    Customer.organization
+                ),
             )
         )
         customer_meter = await repository.get_one_or_none(statement)

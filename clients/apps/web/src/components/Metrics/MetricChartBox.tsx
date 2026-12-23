@@ -26,6 +26,7 @@ import React, { useCallback, useMemo } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { Modal } from '@polar-sh/orbit'
 import { useModal } from '../Modal/useModal'
+import { exportMetric } from './exportMetric'
 import MetricChart from './MetricChart'
 import { ShareChartModal } from './ShareChartModal'
 
@@ -124,25 +125,9 @@ const MetricChartBox = ({
     [onHoverPeriodChange],
   )
 
-  const handleExport = useCallback(() => {
-    if (!data || !selectedMetric) return
-
-    const rows = [
-      ['Timestamp', selectedMetric.display_name],
-      ...data.periods.map((period) => [
-        period.timestamp.toISOString(),
-        String(period[metric] ?? ''),
-      ]),
-    ]
-    const csv = rows.map((row) => row.map((v) => `"${v}"`).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `polar-${metric}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }, [data, metric, selectedMetric])
+  const handleExport = () => {
+    if (data && selectedMetric) exportMetric(data, metric)
+  }
 
   const hoveredPeriod = useMemo(() => {
     if (!data || hoveredPeriodIndex == null) return null

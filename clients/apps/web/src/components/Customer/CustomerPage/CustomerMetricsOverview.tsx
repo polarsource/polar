@@ -1,12 +1,17 @@
 'use client'
 
 import { formatDay } from '@/components/Events/timestampFormat'
+import { exportMetric } from '@/components/Metrics/exportMetric'
 import MetricChart from '@/components/Metrics/MetricChart'
-import { type ParsedMetricPeriod, useMetrics } from '@/hooks/queries'
+import { ShareChartModal } from '@/components/Metrics/ShareChartModal'
+import { useModal } from '@/components/Modal/useModal'
+import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
+import { type ParsedMetricsResponse, useMetrics } from '@/hooks/queries'
 import { getFormattedMetricValue, getTimestampFormatter } from '@/utils/metrics'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Modal, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import { ArrowUpRight, Download } from '@polar-sh/orbit/icons'
 import { useState } from 'react'
 
 // `gross_margin` is a running total since the customer's first order, whatever
@@ -32,6 +37,22 @@ const withRangeMargin = <T extends Partial<Record<MetricKey, number | null>>>(
     : 0,
 })
 
+const withRangeProfit = (
+  data: ParsedMetricsResponse,
+): ParsedMetricsResponse => ({
+  periods: data.periods.map(withRangeMargin),
+  totals: withRangeMargin(data.totals),
+  metrics: {
+    ...data.metrics,
+    ...Object.fromEntries(
+      METRICS.map(({ key, label }) => [
+        key,
+        data.metrics[key] && { ...data.metrics[key], display_name: label },
+      ]),
+    ),
+  },
+})
+
 interface CustomerMetricsOverviewProps {
   organization: schemas['Organization']
   customer: schemas['Customer']
@@ -45,7 +66,7 @@ export const CustomerMetricsOverview = ({
   dateRange,
   interval,
 }: CustomerMetricsOverviewProps) => {
-  const { data } = useMetrics({
+  const { data: metricsData } = useMetrics({
     ...dateRange,
     interval,
     organization_id: organization.id,
@@ -55,12 +76,14 @@ export const CustomerMetricsOverview = ({
   const [selected, setSelected] = useState<MetricKey>('revenue')
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
 
-  const periods: ParsedMetricPeriod[] = (data?.periods ?? []).map(
-    withRangeMargin,
-  )
-  const hovered = hoveredIndex === null ? undefined : periods[hoveredIndex]
-  const values = hovered ?? (data && withRangeMargin(data.totals))
+  const { isShown: isShareShown, show: showShare, hide: hideShare } = useModal()
+
+  const data = metricsData && withRangeProfit(metricsData)
+  const hovered =
+    hoveredIndex === null ? undefined : data?.periods[hoveredIndex]
+  const values = hovered ?? data?.totals
   const selectedMetric = data?.metrics[selected]
+  const customerName = customer.name ?? customer.email ?? undefined
 
   const format = (key: MetricKey) => {
     const metric = data?.metrics[key]
@@ -101,15 +124,37 @@ export const CustomerMetricsOverview = ({
           ))}
         </div>
         <Box flexDirection="column" padding="xl">
-          <Text color="muted" tabularNums>
-            {hovered
-              ? getTimestampFormatter(interval)(hovered.timestamp)
-              : `${formatDay(dateRange.startDate)} – ${formatDay(dateRange.endDate)}`}
-          </Text>
+          <Box alignItems="center" justifyContent="between" minHeight={28}>
+            <Text color="muted" tabularNums>
+              {hovered
+                ? getTimestampFormatter(interval)(hovered.timestamp)
+                : `${formatDay(dateRange.startDate)} – ${formatDay(dateRange.endDate)}`}
+            </Text>
+            {data && (
+              <ToolbarActionsMenu
+                groups={[
+                  [
+                    {
+                      key: 'share',
+                      label: 'Share chart',
+                      icon: <ArrowUpRight />,
+                      onSelect: showShare,
+                    },
+                    {
+                      key: 'export',
+                      label: 'Export',
+                      icon: <Download />,
+                      onSelect: () => exportMetric(data, selected),
+                    },
+                  ],
+                ]}
+              />
+            )}
+          </Box>
           <Box display="block" height={CHART_HEIGHT} minWidth={0}>
-            {selectedMetric && (
+            {data && selectedMetric && (
               <MetricChart
-                data={periods}
+                data={data.periods}
                 interval={interval}
                 metric={selectedMetric}
                 height={CHART_HEIGHT}
@@ -119,6 +164,22 @@ export const CustomerMetricsOverview = ({
           </Box>
         </Box>
       </div>
+      {data && (
+        <Modal
+          title={`Share ${customerName ? `${customerName} ` : ''}${selectedMetric?.display_name} Metric`}
+          className="lg:w-fit!"
+          isShown={isShareShown}
+          hide={hideShare}
+          modalContent={
+            <ShareChartModal
+              data={data}
+              interval={interval}
+              metric={selected}
+              context={customerName}
+            />
+          }
+        />
+      )}
     </div>
   )
 }

@@ -21,9 +21,7 @@ from polar.kit.db.models import RecordModel
 from polar.kit.math import polar_round
 
 if TYPE_CHECKING:
-    from .account_credit import AccountCredit
     from .organization import Organization
-    from .user import User
 
 
 type FeeBasisPoints = int
@@ -72,19 +70,6 @@ class Account(RecordModel):
     credit_balance: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
 
     @declared_attr
-    def users(cls) -> Mapped[list["User"]]:
-        return relationship(
-            "User",
-            lazy="raise",
-            back_populates="account",
-            foreign_keys="[User.account_id]",
-        )
-
-    @declared_attr
-    def all_organizations(cls) -> Mapped[list["Organization"]]:
-        return relationship("Organization", lazy="raise", back_populates="account")
-
-    @declared_attr
     def organizations(cls) -> Mapped[list["Organization"]]:
         return relationship(
             "Organization",
@@ -94,10 +79,6 @@ class Account(RecordModel):
             ),
             viewonly=True,
         )
-
-    @declared_attr
-    def credits(cls) -> Mapped[list["AccountCredit"]]:
-        return relationship("AccountCredit", lazy="raise", back_populates="account")
 
     @property
     def payout_interval(self) -> timedelta:

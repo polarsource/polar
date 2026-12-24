@@ -185,6 +185,7 @@ class DisputeTransactionService(BaseTransactionService):
         elif dispute.status == "lost":
             await self._create_reversal_balances(
                 session,
+                dispute=dispute,
                 payment_transaction=payment_transaction,
                 dispute_amount=-dispute_transaction.amount,
             )
@@ -196,7 +197,10 @@ class DisputeTransactionService(BaseTransactionService):
 
         try:
             await self._create_dispute_fees_balances(
-                session, payment_transaction=payment_transaction, dispute_fees=all_fees
+                session,
+                dispute=dispute,
+                payment_transaction=payment_transaction,
+                dispute_fees=all_fees,
             )
         except NotBalancedPaymentTransaction:
             log.warning(
@@ -286,6 +290,7 @@ class DisputeTransactionService(BaseTransactionService):
         self,
         session: AsyncSession,
         *,
+        dispute: Dispute,
         payment_transaction: Transaction,
         dispute_amount: int,
     ) -> list[tuple[Transaction, Transaction]]:
@@ -306,6 +311,7 @@ class DisputeTransactionService(BaseTransactionService):
                     session,
                     balance_transactions=balance_transactions_couple,
                     amount=balance_dispute_amount,
+                    dispute=dispute,
                 )
             )
 
@@ -315,6 +321,7 @@ class DisputeTransactionService(BaseTransactionService):
         self,
         session: AsyncSession,
         *,
+        dispute: Dispute,
         payment_transaction: Transaction,
         dispute_fees: list[Transaction],
     ) -> list[tuple[Transaction, Transaction]]:
@@ -325,6 +332,7 @@ class DisputeTransactionService(BaseTransactionService):
             raise NotBalancedPaymentTransaction(payment_transaction)
         return await platform_fee_transaction_service.create_dispute_fees_balances(
             session,
+            dispute=dispute,
             dispute_fees=dispute_fees,
             balance_transactions=balance_transactions_couples[0],
         )

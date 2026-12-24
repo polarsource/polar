@@ -294,6 +294,7 @@ class TestCreateDispute:
             incoming_balance_1.id,
         ]
         assert first_call[1]["amount"] == dispute.amount * 0.75
+        assert first_call[1]["dispute"] == dispute
 
         second_call = (
             balance_transaction_service_mock.create_reversal_balance.call_args_list[1]
@@ -303,9 +304,11 @@ class TestCreateDispute:
             incoming_balance_2.id,
         ]
         assert second_call[1]["amount"] == dispute.amount * 0.25
+        assert second_call[1]["dispute"] == dispute
 
         create_dispute_fees_mock.assert_awaited_once()
         create_dispute_fees_balances_mock.assert_awaited_once()
+        assert create_dispute_fees_balances_mock.call_args[1]["dispute"] == dispute
 
     async def test_valid_won(
         self,
@@ -430,6 +433,7 @@ class TestCreateDispute:
         assert create_dispute_fees_mock.call_count == 2
 
         create_dispute_fees_balances_mock.assert_awaited_once()
+        assert create_dispute_fees_balances_mock.call_args[1]["dispute"] == dispute
 
     async def test_valid_won_different_settlement_currency(
         self,
@@ -589,6 +593,7 @@ class TestCreateDispute:
         assert create_dispute_fees_mock.call_count == 2
 
         create_dispute_fees_balances_mock.assert_awaited_once()
+        assert create_dispute_fees_balances_mock.call_args[1]["dispute"] == dispute
 
     async def test_valid_lost_different_settlement_currency(
         self,
@@ -741,6 +746,7 @@ class TestCreateDispute:
             incoming_balance_1.id,
         ]
         assert first_call[1]["amount"] == payment_transaction.amount * 0.75
+        assert first_call[1]["dispute"] == dispute
 
         second_call = (
             balance_transaction_service_mock.create_reversal_balance.call_args_list[1]
@@ -750,6 +756,8 @@ class TestCreateDispute:
             incoming_balance_2.id,
         ]
         assert second_call[1]["amount"] == payment_transaction.amount * 0.25
+        assert second_call[1]["dispute"] == dispute
 
         create_dispute_fees_mock.assert_awaited_once()
         create_dispute_fees_balances_mock.assert_awaited_once()
+        assert create_dispute_fees_balances_mock.call_args[1]["dispute"] == dispute

@@ -5,7 +5,15 @@ import structlog
 from polar.account.repository import AccountRepository
 from polar.kit.utils import generate_uuid
 from polar.logging import Logger
-from polar.models import Account, IssueReward, Order, Pledge, Refund, Transaction
+from polar.models import (
+    Account,
+    Dispute,
+    IssueReward,
+    Order,
+    Pledge,
+    Refund,
+    Transaction,
+)
 from polar.models.transaction import PlatformFeeType, TransactionType
 from polar.postgres import AsyncSession
 from polar.worker import enqueue_job
@@ -126,6 +134,7 @@ class BalanceTransactionService(BaseTransactionService):
         outgoing_incurred_by: Transaction | None = None,
         incoming_incurred_by: Transaction | None = None,
         refund: Refund | None = None,
+        dispute: Dispute | None = None,
     ) -> tuple[Transaction, Transaction]:
         currency = "usd"  # FIXME: Main Polar currency
 
@@ -157,6 +166,7 @@ class BalanceTransactionService(BaseTransactionService):
             balance_reversal_transaction=incoming,
             incurred_by_transaction=outgoing_incurred_by,
             refund=refund,
+            dispute=dispute,
         )
         incoming_reversal = Transaction(
             id=generate_uuid(),
@@ -175,6 +185,7 @@ class BalanceTransactionService(BaseTransactionService):
             balance_reversal_transaction=outgoing,
             incurred_by_transaction=incoming_incurred_by,
             refund=refund,
+            dispute=dispute,
         )
 
         session.add(outgoing_reversal)

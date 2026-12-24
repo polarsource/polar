@@ -21,7 +21,15 @@ from polar.kit.address import Address, CountryAlpha2
 from polar.kit.db.postgres import AsyncSessionMaker
 from polar.kit.utils import utc_now
 from polar.locker import Locker
-from polar.models import Account, Organization, Payout, Transaction, User
+from polar.models import (
+    Account,
+    Customer,
+    Organization,
+    Payment,
+    Payout,
+    Transaction,
+    User,
+)
 from polar.models.organization import (
     STATUS_CAPABILITIES,
     OrganizationStatus,
@@ -424,6 +432,34 @@ class TestCreate:
         assert payout.account_amount == 10000 - payout.fees_amount
 
         payout_transaction_service_mock.create.assert_called_once()
+
+    async def test_recent_refund_reduces_available_balance(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        locker: Locker,
+        organization: Organization,
+        user: User,
+        account: Account,
+        customer: Customer,
+        payment: Payment,
+    ) -> None:
+        await create_payout_account(save_fixture, organization, user)
+        order = await ro.create_order(save_fixture, customer=customer)
+        refund = await ro.create_refund(save_fixture, order, payment)
+
+        await create_balance_transaction(save_fixture, account=account)
+        await create_transaction(
+            save_fixture,
+            account=account,
+            amount=-10000,
+            account_currency="usd",
+            created_at=utc_now() - timedelta(days=1),
+            refund=refund,
+        )
+
+        with pytest.raises(InsufficientBalance):
+            await payout_service.create(session, locker, organization)
 
     async def test_valid_different_currencies(
         self,

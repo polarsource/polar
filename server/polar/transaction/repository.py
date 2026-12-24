@@ -35,12 +35,15 @@ class TransactionRepository(
                 or_(
                     # Balance transactions that are either :
                     # * Ready to be paid out (after the payout delay)
+                    # * From a refund or dispute: that money has already left
                     # * Payout fees we just incurred (we need to pay them out immediately)
                     and_(
                         Transaction.type == TransactionType.balance,
                         or_(
                             Transaction.created_at + Account.payout_transaction_delay
                             <= func.now(),
+                            Transaction.refund_id.is_not(None),
+                            Transaction.dispute_id.is_not(None),
                             Transaction.platform_fee_type.in_(
                                 PlatformFeeType.payout_fee_types()
                             ),

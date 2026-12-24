@@ -111,7 +111,7 @@ class TransactionService(BaseTransactionService):
                         0,
                     ),
                 ),
-                # Available balance (payouts + aged non-payouts)
+                # Available balance (payouts + refunds and disputes + aged transactions)
                 cast(
                     type[int],
                     func.coalesce(
@@ -126,6 +126,8 @@ class TransactionService(BaseTransactionService):
                                 Transaction.platform_fee_type.in_(
                                     PlatformFeeType.payout_fee_types()
                                 ),
+                                Transaction.refund_id.is_not(None),
+                                Transaction.dispute_id.is_not(None),
                                 Transaction.created_at
                                 + Account.payout_transaction_delay
                                 <= func.now(),
@@ -170,6 +172,8 @@ class TransactionService(BaseTransactionService):
                         PlatformFeeType.payout_fee_types()
                     ),
                 ),
+                Transaction.refund_id.is_(None),
+                Transaction.dispute_id.is_(None),
                 released_at > func.now(),
             )
             .group_by(release_day)

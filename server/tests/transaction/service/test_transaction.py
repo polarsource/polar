@@ -5,12 +5,24 @@ import pytest
 from polar.auth.models import AuthSubject
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
-from polar.models import Account, Transaction, User, UserOrganization
+from polar.models import (
+    Account,
+    Customer,
+    Payment,
+    Transaction,
+    User,
+    UserOrganization,
+)
 from polar.models.transaction import PlatformFeeType, TransactionType
 from polar.postgres import AsyncSession
 from polar.transaction.service.transaction import transaction as transaction_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.random_objects import (
+    create_dispute,
+    create_order,
+    create_refund,
+)
 from tests.transaction.conftest import create_transaction
 
 
@@ -288,3 +300,71 @@ class TestGetSummary:
         assert summary.held_balance.next_release_at is None
         assert summary.held_balance.next_release_amount == 0
         assert summary.held_balance.fully_available_at == now + timedelta(days=5)
+
+    async def test_refund_and_dispute_not_held(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        account: Account,
+        customer: Customer,
+        payment: Payment,
+    ) -> None:
+        now = utc_now()
+        yesterday = now - timedelta(days=1)
+        order = await create_order(save_fixture, customer=customer)
+        refund = await create_refund(save_fixture, order, payment)
+        dispute = await create_dispute(save_fixture, order, payment)
+
+        await create_transaction(
+            save_fixture,
+            account=account,
+            amount=20000,
+            account_currency="usd",
+            created_at=now - timedelta(days=10),
+        )
+        await create_transaction(
+            save_fixture,
+            account=account,
+            amount=-10000,
+            account_currency="usd",
+            created_at=yesterday,
+            refund=refund,
+        )
+        await create_transaction(
+            save_fixture,
+            account=account,
+            amount=500,
+            account_currency="usd",
+            created_at=yesterday,
+            refund=refund,
+            platform_fee_type=PlatformFeeType.payment,
+        )
+        await create_transaction(
+            save_fixture,
+            account=account,
+            amount=-5000,
+            account_currency="usd",
+            created_at=yesterday,
+            dispute=dispute,
+        )
+        await create_transaction(
+            save_fixture,
+            account=account,
+            amount=1000,
+            account_currency="usd",
+            created_at=now - timedelta(days=2),
+        )
+        await create_transaction(
+            save_fixture,
+            account=account,
+            amount=-50,
+            account_currency="usd",
+            created_at=now - timedelta(days=2),
+            platform_fee_type=PlatformFeeType.payment,
+        )
+
+        summary = await transaction_service.get_summary(session, account)
+
+        assert summary.available_balance.amount == 20000 - 10000 + 500 - 5000
+        assert summary.held_balance.amount == 1000 - 50
+        assert summary.held_balance.next_release_amount == 1000 - 50

@@ -2,8 +2,8 @@ from collections.abc import Sequence
 from itertools import batched
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, or_, select, update
-from sqlalchemy.orm import selectinload
+from sqlalchemy import Select, and_, case, func, or_, select, update
+from sqlalchemy.orm import aliased, selectinload
 
 from polar.kit.repository import (
     Options,
@@ -13,6 +13,20 @@ from polar.kit.repository import (
 )
 from polar.models import Account, Order, Payment, Transaction
 from polar.models.transaction import PlatformFeeType, TransactionType
+
+original_balance = aliased(Transaction, name="original_balance")
+payout_release_at = case(
+    (
+        or_(
+            Transaction.payout_transaction_id.is_not(None),
+            original_balance.payout_transaction_id.is_not(None),
+            Transaction.platform_fee_type == PlatformFeeType.dispute,
+        ),
+        func.now(),
+    ),
+    else_=func.coalesce(original_balance.created_at, Transaction.created_at)
+    + Account.payout_transaction_delay,
+)
 
 
 class TransactionRepository(
@@ -28,6 +42,10 @@ class TransactionRepository(
         statement = (
             select(Transaction.id)
             .join(Account, Account.id == Transaction.account_id)
+            .outerjoin(
+                original_balance,
+                original_balance.id == Transaction.balance_reversal_transaction_id,
+            )
             .where(
                 ~Transaction.is_deleted,
                 Transaction.account_id == account,
@@ -39,8 +57,7 @@ class TransactionRepository(
                     and_(
                         Transaction.type == TransactionType.balance,
                         or_(
-                            Transaction.created_at + Account.payout_transaction_delay
-                            <= func.now(),
+                            payout_release_at <= func.now(),
                             Transaction.platform_fee_type.in_(
                                 PlatformFeeType.payout_fee_types()
                             ),

@@ -14,7 +14,7 @@ from polar.kit.schemas import MultipleQueryFilter
 from polar.kit.utils import utc_now
 from polar.kit.versioning import QuerySchema
 from polar.models import Account, Order, Transaction
-from polar.models.transaction import TransactionType
+from polar.models.transaction import PlatformFeeType, TransactionType
 
 from .repository import TransactionRepository
 
@@ -84,7 +84,12 @@ def _status(transaction: Transaction, now: datetime, delay: timedelta | None) ->
         return "available"
     if not delay:
         return "available"
-    available_at = transaction.created_at + delay
+    original = transaction.balance_reversal_transaction
+    if transaction.platform_fee_type == PlatformFeeType.dispute or (
+        original is not None and original.payout_transaction_id is not None
+    ):
+        return "available"
+    available_at = (original or transaction).created_at + delay
     if available_at <= now:
         return "available"
     return "pending"
@@ -182,6 +187,9 @@ async def generate_csv(
             selectinload(Transaction.order).selectinload(Order.product),
             selectinload(Transaction.payment_transaction),
             selectinload(Transaction.payout_transaction),
+            selectinload(Transaction.balance_reversal_transaction).load_only(
+                Transaction.created_at, Transaction.payout_transaction_id
+            ),
         )
     )
     if type is not None:

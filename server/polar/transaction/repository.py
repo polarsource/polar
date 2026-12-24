@@ -1,10 +1,13 @@
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from datetime import datetime
 from itertools import batched
+from typing import cast
 from uuid import UUID
 
-from sqlalchemy import Select, and_, case, func, or_, select, update
-from sqlalchemy.orm import aliased, selectinload
+from sqlalchemy import Select, case, func, or_, select, update
+from sqlalchemy.orm import aliased, join, selectinload
 
+from polar.config import settings
 from polar.kit.repository import (
     Options,
     RepositoryBase,
@@ -14,19 +17,28 @@ from polar.kit.repository import (
 from polar.models import Account, Order, Payment, Transaction
 from polar.models.transaction import PlatformFeeType, TransactionType
 
-original_balance = aliased(Transaction, name="original_balance")
-payout_release_at = case(
+_original_balance = aliased(Transaction, name="_original_balance")
+_balances = join(Transaction, Account, Account.id == Transaction.account_id).outerjoin(
+    _original_balance,
+    _original_balance.id == Transaction.balance_reversal_transaction_id,
+)
+_payout_release_at = case(
     (
         or_(
+            Transaction.type.in_(
+                (TransactionType.payout, TransactionType.payout_reversal)
+            ),
+            Transaction.platform_fee_type.in_(PlatformFeeType.payout_fee_types()),
             Transaction.payout_transaction_id.is_not(None),
-            original_balance.payout_transaction_id.is_not(None),
+            _original_balance.payout_transaction_id.is_not(None),
             Transaction.platform_fee_type == PlatformFeeType.dispute,
         ),
         func.now(),
     ),
-    else_=func.coalesce(original_balance.created_at, Transaction.created_at)
+    else_=func.coalesce(_original_balance.created_at, Transaction.created_at)
     + Account.payout_transaction_delay,
 )
+_available = _payout_release_at <= func.now()
 
 
 class TransactionRepository(
@@ -36,36 +48,71 @@ class TransactionRepository(
 ):
     model = Transaction
 
+    async def get_balance_totals(self, account_id: UUID) -> tuple[int, int, int]:
+        statement = (
+            select(
+                cast(type[int], func.coalesce(func.sum(Transaction.amount), 0)),
+                cast(
+                    type[int],
+                    func.coalesce(
+                        func.sum(Transaction.amount).filter(
+                            Transaction.type == TransactionType.payout
+                        ),
+                        0,
+                    ),
+                ),
+                cast(
+                    type[int],
+                    func.coalesce(func.sum(Transaction.amount).filter(_available), 0),
+                ),
+            )
+            .select_from(_balances)
+            .where(Transaction.account_id == account_id)
+        )
+        return (await self.session.execute(statement)).one()._tuple()
+
+    async def get_held_releases(
+        self, account_id: UUID
+    ) -> Sequence[tuple[datetime, int, int]]:
+        release_day = func.date_trunc("day", _payout_release_at)
+        statement = (
+            select(
+                cast(type[datetime], func.max(_payout_release_at)),
+                cast(type[int], func.sum(Transaction.amount)),
+                cast(type[int], func.sum(Transaction.account_amount)),
+            )
+            .select_from(_balances)
+            .where(Transaction.account_id == account_id, ~_available)
+            .group_by(release_day)
+            .having(func.sum(Transaction.amount) != 0)
+            .order_by(release_day)
+        )
+        return (await self.session.execute(statement)).tuples().all()
+
+    async def stream_with_availability(
+        self, statement: Select[Transaction]
+    ) -> AsyncIterator[tuple[Transaction, bool]]:
+        result = await self.session.stream(
+            statement.select_from(_balances).add_columns(_available),
+            execution_options={"yield_per": settings.DATABASE_STREAM_YIELD_PER},
+        )
+        async for transaction, available in result:
+            yield transaction, available
+
     async def set_unpaid_transactions_payout(
         self, account: UUID, payout_transaction_id: UUID
     ) -> None:
         statement = (
             select(Transaction.id)
-            .join(Account, Account.id == Transaction.account_id)
-            .outerjoin(
-                original_balance,
-                original_balance.id == Transaction.balance_reversal_transaction_id,
-            )
+            .select_from(_balances)
             .where(
                 ~Transaction.is_deleted,
                 Transaction.account_id == account,
                 Transaction.payout_transaction_id.is_(None),
-                or_(
-                    # Balance transactions that are either :
-                    # * Ready to be paid out (after the payout delay)
-                    # * Payout fees we just incurred (we need to pay them out immediately)
-                    and_(
-                        Transaction.type == TransactionType.balance,
-                        or_(
-                            payout_release_at <= func.now(),
-                            Transaction.platform_fee_type.in_(
-                                PlatformFeeType.payout_fee_types()
-                            ),
-                        ),
-                    ),
-                    # Payout reversal transactions should always be included
-                    Transaction.type == TransactionType.payout_reversal,
+                Transaction.type.in_(
+                    (TransactionType.balance, TransactionType.payout_reversal)
                 ),
+                _available,
             )
             .order_by(Transaction.created_at, Transaction.id)
             # No key changes: allow concurrent foreign-key references.

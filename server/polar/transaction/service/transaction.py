@@ -25,6 +25,7 @@ from polar.models.organization import Organization
 from polar.models.transaction import PlatformFeeType, TransactionType
 from polar.postgres import AsyncReadSession, AsyncSession
 
+from ..repository import original_balance, payout_release_at
 from ..schemas import (
     TransactionsBalance,
     TransactionsHeldBalance,
@@ -126,9 +127,7 @@ class TransactionService(BaseTransactionService):
                                 Transaction.platform_fee_type.in_(
                                     PlatformFeeType.payout_fee_types()
                                 ),
-                                Transaction.created_at
-                                + Account.payout_transaction_delay
-                                <= func.now(),
+                                payout_release_at <= func.now(),
                             )
                         ),
                         0,
@@ -136,6 +135,10 @@ class TransactionService(BaseTransactionService):
                 ),
             )
             .join(Account, Account.id == Transaction.account_id)
+            .outerjoin(
+                original_balance,
+                original_balance.id == Transaction.balance_reversal_transaction_id,
+            )
             .where(Transaction.account_id == account.id)
         )
 
@@ -150,15 +153,18 @@ class TransactionService(BaseTransactionService):
             payout_amount = 0
             available_amount = 0
 
-        released_at = Transaction.created_at + Account.payout_transaction_delay
-        release_day = func.date_trunc("day", released_at)
+        release_day = func.date_trunc("day", payout_release_at)
         held_statement = (
             select(
-                cast(type[datetime], func.max(released_at)),
+                cast(type[datetime], func.max(payout_release_at)),
                 cast(type[int], func.sum(Transaction.amount)),
                 cast(type[int], func.sum(Transaction.account_amount)),
             )
             .join(Account, Account.id == Transaction.account_id)
+            .outerjoin(
+                original_balance,
+                original_balance.id == Transaction.balance_reversal_transaction_id,
+            )
             .where(
                 Transaction.account_id == account.id,
                 Transaction.type.not_in(
@@ -170,9 +176,10 @@ class TransactionService(BaseTransactionService):
                         PlatformFeeType.payout_fee_types()
                     ),
                 ),
-                released_at > func.now(),
+                payout_release_at > func.now(),
             )
             .group_by(release_day)
+            .having(func.sum(Transaction.amount) != 0)
             .order_by(release_day)
         )
 

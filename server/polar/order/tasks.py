@@ -524,10 +524,6 @@ async def process_stale_payment_lock(
         )
         return
 
-    if await payment_repository.has_pending_sepa_debit_for_order(order.id):
-        log.info("SEPA debit still pending, keeping payment lock", order_id=order.id)
-        return
-
     stripe_customer_id = order.customer.stripe_customer_id
     if (
         stripe_customer_id is not None

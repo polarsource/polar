@@ -13,8 +13,8 @@ class CustomerSessionEmailOTP(RecordModel):
     expires_at: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
 
-    identity_id: Mapped[UUID] = mapped_column(
-        Uuid, ForeignKey("members.id", ondelete="cascade"), nullable=False, index=True
+    identity_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("members.id", ondelete="cascade"), nullable=True, index=True
     )
 
     authentication_session_id: Mapped[UUID] = mapped_column(

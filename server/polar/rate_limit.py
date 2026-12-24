@@ -64,7 +64,7 @@ _AUTHENTICATION_RULES: dict[str, Sequence[Rule]] = {
     "^/v1/auth/backup-codes": [
         Rule(minute=6, hour=12, block_time=900, zone="auth-backup-codes"),
     ],
-    "^/v1/customer-portal/customer-session/(start|email-otp)": [
+    "^/v1/customer-portal/customer-session/(start|email-otp|select)": [
         Rule(minute=6, hour=12, block_time=900, zone="customer-session-login"),
     ],
 }
@@ -146,7 +146,7 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         ),
     ],
     "^/v1/feedbacks/": [
-        Rule(hour=5, block_time=3600, zone="feedback-submit"),
+        Rule(group=RateLimitGroup.web, hour=5, zone="feedback-submit"),
     ],
     # Product name check validation in the dashboard product creation flow
     "^/v1/products/name-check": [

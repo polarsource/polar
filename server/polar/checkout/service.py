@@ -681,6 +681,7 @@ class CheckoutService:
         )
 
         if checkout.customer is not None:
+            checkout.authorized_customer = checkout.customer
             prefill_attributes: tuple[str, ...] = (
                 "email",
                 "billing_name",
@@ -1152,7 +1153,13 @@ class CheckoutService:
     ) -> Checkout:
         errors: list[ValidationError] = []
         try:
-            checkout = await self._update_checkout_tax(session, checkout)
+            checkout = await self._update_checkout_tax(
+                session,
+                checkout,
+                is_shared_payment_token=isinstance(
+                    checkout_confirm, CheckoutConfirmSharedPaymentToken
+                ),
+            )
         except TaxCalculationLogicalError as e:
             billing_address = checkout.customer_billing_address
             log.warning(
@@ -1332,7 +1339,7 @@ class CheckoutService:
         if checkout.payment_processor == PaymentProcessor.stripe:
             async with self._create_or_update_customer(
                 session, auth_subject, checkout
-            ) as (customer, generate_customer_session):
+            ) as customer:
                 checkout.customer = customer
                 stripe_customer_id = customer.stripe_customer_id
                 assert stripe_customer_id is not None
@@ -1345,17 +1352,11 @@ class CheckoutService:
                 # prevention *before* creating any payment intent, so we never charge
                 # or set up a customer we're about to reject. The card fingerprint is
                 # read from the confirmation token's payment method preview.
-                payment_method_fingerprint: str | None = None
-                if (
-                    confirmation_token is not None
-                    and confirmation_token.payment_method_preview is not None
-                ):
-                    payment_method_fingerprint = get_fingerprint(
-                        typing.cast(
-                            stripe_lib.PaymentMethod,
-                            confirmation_token.payment_method_preview,
-                        )
-                    )
+                payment_method_fingerprint = (
+                    get_fingerprint(confirmation_token.payment_method_preview)
+                    if confirmation_token is not None
+                    else None
+                )
 
                 if (
                     checkout.discount is not None
@@ -1547,11 +1548,13 @@ class CheckoutService:
 
         checkout.status = CheckoutStatus.confirmed
         session.add(checkout)
+        await session.flush()
 
         await self._after_checkout_updated(session, checkout)
 
         assert checkout.customer is not None
-        if generate_customer_session:
+        # An email match persists across retries but never authorizes portal access.
+        if checkout.is_customer_authorized:
             (
                 customer_session_token,
                 _,
@@ -3018,7 +3021,11 @@ class CheckoutService:
         )
 
     async def _update_checkout_tax(
-        self, session: AsyncSession, checkout: Checkout
+        self,
+        session: AsyncSession,
+        checkout: Checkout,
+        *,
+        is_shared_payment_token: bool = False,
     ) -> Checkout:
         is_tax_applicable = True
         tax_code = TaxCode.general_electronically_supplied_services
@@ -3031,7 +3038,10 @@ class CheckoutService:
 
         checkout.net_amount = checkout.amount - checkout.discount_amount
 
-        if not (checkout.is_payment_form_required and is_tax_applicable):
+        is_tax_required = checkout.is_payment_form_required or (
+            is_shared_payment_token and checkout.has_trial_charge
+        )
+        if not (is_tax_required and is_tax_applicable):
             checkout.tax_amount = 0
             checkout.tax_processor_id = None
             return checkout
@@ -3552,12 +3562,11 @@ class CheckoutService:
         session: AsyncSession,
         auth_subject: AuthSubject[User | Anonymous],
         checkout: Checkout,
-    ) -> AsyncGenerator[tuple[Customer, bool]]:
+    ) -> AsyncGenerator[Customer]:
         repository = CustomerRepository.from_session(session)
 
         created = False
         customer = checkout.customer
-        generate_customer_session = True
 
         if customer is not None and customer.is_deleted:
             raise CheckoutCustomerDeleted(checkout)
@@ -3584,10 +3593,6 @@ class CheckoutService:
                     user_metadata={},
                 )
                 created = True
-            else:
-                # Don't automatically create a session for customer associated by email.
-                # Could be a malicious user trying to take over an existing customer's account by using their email
-                generate_customer_session = False
 
         stripe_customer_id = customer.stripe_customer_id
         customer_name = checkout.customer_billing_name or checkout.customer_name
@@ -3638,12 +3643,13 @@ class CheckoutService:
                 await member_service.create_owner_member(
                     session, customer, checkout.organization
                 )
-                yield customer, generate_customer_session
+                checkout.authorized_customer = customer
+                yield customer
         else:
             customer = await repository.update(customer, flush=True)
             if name_populated:
                 await member_service.sync_owner(session, customer)
-            yield customer, generate_customer_session
+            yield customer
 
     async def _after_checkout_created(
         self, session: AsyncSession, checkout: Checkout

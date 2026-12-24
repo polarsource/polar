@@ -9,6 +9,7 @@ from sqlalchemy import select
 from polar.auth.models import AuthSubject
 from polar.config import settings
 from polar.customer_portal.schemas.order import (
+    CustomerOrderPay,
     CustomerOrderPayConfirmationToken,
     CustomerOrderPayPaymentMethod,
     CustomerOrderPayWithoutCredentials,
@@ -17,12 +18,20 @@ from polar.customer_portal.service.order import CustomerOrderSortProperty
 from polar.customer_portal.service.order import customer_order as customer_order_service
 from polar.enums import PaymentProcessor
 from polar.exceptions import PaymentNotReady, PolarRequestValidationError
+from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.address import AddressInput
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
-from polar.models import Customer, DiscountRedemption, Order, Organization, Product
+from polar.models import (
+    Customer,
+    Discount,
+    DiscountRedemption,
+    Order,
+    Organization,
+    Product,
+)
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.order import OrderStatus
 from polar.models.subscription import SubscriptionStatus
@@ -32,8 +41,12 @@ from polar.tax.calculation import InvalidTaxIDError
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_checkout,
     create_discount,
+    create_discount_redemption,
     create_order,
+    create_payment,
+    create_payment_method,
     create_product,
     create_subscription,
 )
@@ -312,6 +325,7 @@ class TestPay:
             max_redemptions=1,
         )
         undiscounted_amount = draft_order.due_amount
+        get_token = mocker.patch.object(stripe_service, "get_confirmation_token")
         submit = mocker.patch(
             "polar.order.service.stripe_service.create_payment_intent",
             return_value=stripe_lib.PaymentIntent.construct_from(
@@ -343,6 +357,7 @@ class TestPay:
         assert discount.redemptions_count == 1
         assert submit.call_args.kwargs["amount"] == order.due_amount
         assert order.due_amount < undiscounted_amount
+        get_token.assert_not_awaited()
 
     async def test_rechecks_discount_applied_to_draft(
         self,
@@ -385,6 +400,11 @@ class TestPay:
         draft_order: Order,
         mocker: MockerFixture,
     ) -> None:
+        mocker.patch.object(
+            stripe_service,
+            "get_confirmation_token",
+            side_effect=stripe_lib.StripeError("Unavailable"),
+        )
         discount = await create_discount(
             save_fixture,
             type=DiscountType.percentage,
@@ -427,6 +447,113 @@ class TestPay:
 
         assert exc_info.value.errors()[0]["loc"] == ("body", "discount_code")
         submit.assert_not_awaited()
+
+    @pytest.fixture
+    async def redeemed_discount(
+        self,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer_second: Customer,
+        product: Product,
+    ) -> Discount:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            duration=DiscountDuration.once,
+            organization=organization,
+            basis_points=2500,
+            code="ORDER25",
+            max_redemptions_per_customer=1,
+        )
+        checkout = await create_checkout(
+            save_fixture, products=[product], customer=customer_second
+        )
+        checkout.customer_email = customer_second.email
+        await save_fixture(checkout)
+        await create_payment(
+            save_fixture,
+            organization,
+            checkout=checkout,
+            method_metadata={"fingerprint": "previous_card"},
+        )
+        await create_discount_redemption(
+            save_fixture, discount=discount, checkout=checkout
+        )
+        return discount
+
+    @pytest.mark.parametrize(
+        ("source", "fingerprint", "error_field"),
+        [
+            ("saved", "previous_card", "discount_code"),
+            ("new", "previous_card", "discount_code"),
+            ("other_customer", "previous_card", "payment_method_id"),
+            ("saved", "different_card", None),
+            ("new", "different_card", None),
+            ("saved", None, None),
+            ("new", None, None),
+        ],
+    )
+    async def test_draft_discount_limit_by_payment_fingerprint(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        draft_order: Order,
+        customer_second: Customer,
+        redeemed_discount: Discount,
+        source: str,
+        fingerprint: str | None,
+        error_field: str | None,
+        mocker: MockerFixture,
+    ) -> None:
+        address = AddressInput.model_validate({"country": "FR"})
+        order_pay: CustomerOrderPay
+        if source == "new":
+            mocker.patch.object(
+                stripe_service,
+                "get_confirmation_token",
+                return_value=stripe_lib.ConfirmationToken.construct_from(
+                    {"payment_method_preview": {"card": {"fingerprint": fingerprint}}},
+                    None,
+                ),
+            )
+            order_pay = CustomerOrderPayConfirmationToken(
+                billing_address=address,
+                discount_code=redeemed_discount.code,
+                payment_processor=PaymentProcessor.stripe,
+                confirmation_token_id="ctoken_test",
+            )
+        else:
+            method = await create_payment_method(
+                save_fixture,
+                customer_second if source == "other_customer" else draft_order.customer,
+                method_metadata={"fingerprint": fingerprint},
+            )
+            order_pay = CustomerOrderPayPaymentMethod(
+                billing_address=address,
+                discount_code=redeemed_discount.code,
+                payment_method_id=method.id,
+            )
+        submit = mocker.patch.object(
+            stripe_service,
+            "create_payment_intent",
+            return_value=stripe_lib.PaymentIntent.construct_from(
+                {"id": "pi_test", "status": "requires_action", "client_secret": None},
+                None,
+            ),
+        )
+
+        if error_field is not None:
+            with pytest.raises(PolarRequestValidationError) as exc_info:
+                await customer_order_service.pay(session, draft_order, order_pay)
+            assert exc_info.value.errors()[0]["loc"] == ("body", error_field)
+            submit.assert_not_awaited()
+            assert draft_order.status == OrderStatus.draft
+            await session.refresh(redeemed_discount, {"redemptions_count"})
+            assert redeemed_discount.redemptions_count == 1
+        else:
+            await customer_order_service.pay(session, draft_order, order_pay)
+            submit.assert_awaited_once()
+            assert redeemed_discount.redemptions_count == 2
 
     @pytest.mark.parametrize("status", [OrderStatus.paid, OrderStatus.void])
     async def test_rejects_closed_order(

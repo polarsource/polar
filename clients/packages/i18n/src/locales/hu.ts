@@ -209,6 +209,7 @@ export default {
         activationDeleted: 'Licenckulcs aktiválás törölve',
         activationDeletedDescription: 'Aktiválás sikeresen törölve',
         activationDeactivationFailed: 'Aktiválás deaktiválása sikertelen',
+        copyFailed: 'Másolás sikertelen',
       },
       slackSharedChannel: {
         connected: 'Csatlakoztatva a Slack munkaterületedhez.',

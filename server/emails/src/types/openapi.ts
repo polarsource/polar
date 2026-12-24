@@ -1044,10 +1044,7 @@ export interface components {
        * @description Polar Slack integration linked to this benefit.
        */
       slack_integration_id: string
-      /**
-       * Channel Name Template
-       * @description Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata.
-       */
+      /** Channel Name Template */
       channel_name_template: string
       /**
        * Private
@@ -1202,7 +1199,7 @@ export interface components {
       /** Code Lifetime Minutes */
       code_lifetime_minutes: number
       /** Url */
-      url: string
+      url: string | null
       /** Domain */
       domain: string
     }

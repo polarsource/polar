@@ -40,6 +40,7 @@ from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
 from polar.customer.repository import CustomerRepository
+from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.event.repository import EventRepository
 from polar.event.schemas import EventCreateExternalCustomer, EventsIngest
@@ -308,10 +309,10 @@ async def carry_meters(
                 ),
                 redis=redis,
             )
+        customer_meter_repository = CustomerMeterRepository.from_session(session)
         for customer in (source, target):
-            await customer_meter_service.update_customer_meter(
-                session, redis, customer, meter, activate_meter=True
-            )
+            await customer_meter_repository.ensure_exists(customer.id, meter.id)
+            await customer_meter_service.refresh_subscription_meters(session, customer)
         typer.echo(
             f"meter {meter.name} ({aggregation.func}): workspace used {own}, "
             f"carried {carried} usage and {credited} credits, "

@@ -8950,6 +8950,30 @@
             "description": "Filter products with a metered price on one of these meters."
           },
           {
+            "name": "custom_field_slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CustomFieldSlug Filter",
+              "description": "Filter products with one of these custom fields attached."
+            },
+            "description": "Filter products with one of these custom fields attached."
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -11010,6 +11034,54 @@
               "description": "Filter by order status."
             },
             "description": "Filter by order status."
+          },
+          {
+            "name": "billing_reason",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OrderBillingReason"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderBillingReason"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "BillingReason Filter",
+              "description": "Filter by billing reason."
+            },
+            "description": "Filter by billing reason."
+          },
+          {
+            "name": "custom_field_slug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CustomFieldSlug Filter",
+              "description": "Only include orders with a value for one of these custom fields."
+            },
+            "description": "Only include orders with a value for one of these custom fields."
           },
           {
             "name": "query",
@@ -39032,7 +39104,7 @@
             "maxLength": 80,
             "minLength": 1,
             "title": "Channel Name Template",
-            "description": "Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata."
+            "description": "The channel name template supports {customer_name}, {customer_email_local}, {customer_email_domain} (acme for admin@acme.com), and {metadata.<key>} for any value stored in customer user metadata."
           },
           "private": {
             "type": "boolean",
@@ -73646,6 +73718,11 @@
       },
       "PaymentRecoveryOrder": {
         "properties": {
+          "type": {
+            "type": "string",
+            "const": "payment_recovery_order",
+            "title": "Type"
+          },
           "due_amount": {
             "type": "integer",
             "title": "Due Amount"
@@ -73667,6 +73744,7 @@
         },
         "type": "object",
         "required": [
+          "type",
           "due_amount",
           "currency",
           "status",

@@ -1,4 +1,5 @@
 import { AppealCaseUnreadBadge } from '@/components/Organization/HumanReviewCase/AppealCaseUnreadBadge'
+import { useHasPermission } from '@/hooks/permissions'
 import { PolarHog, usePostHog } from '@/hooks/posthog'
 import { ManagedAsCodeNavIndicator } from './ManagedAsCodeNavIndicator'
 import {
@@ -137,14 +138,24 @@ export const useDashboardRoutes = (
   org?: schemas['Organization'],
   allowAll?: boolean,
 ): RouteWithActive[] => {
-  return useResolveRoutes((org) => dashboardRoutesList(org), org, allowAll)
+  const canViewDisputes = useHasPermission(org?.id, 'organization:manage')
+  return useResolveRoutes(
+    (org) => dashboardRoutesList(org, canViewDisputes),
+    org,
+    allowAll,
+  )
 }
 
 export const useGeneralRoutes = (
   org?: schemas['Organization'],
   allowAll?: boolean,
 ): RouteWithActive[] => {
-  return useResolveRoutes((org) => generalRoutesList(org), org, allowAll)
+  const canViewDisputes = useHasPermission(org?.id, 'organization:manage')
+  return useResolveRoutes(
+    (org) => generalRoutesList(org, canViewDisputes),
+    org,
+    allowAll,
+  )
 }
 
 export const useOrganizationRoutes = (
@@ -163,7 +174,10 @@ export const useAccountRoutes = (): RouteWithActive[] => {
 
 // internals below
 
-const generalRoutesList = (org?: schemas['Organization']): Route[] => [
+const generalRoutesList = (
+  org: schemas['Organization'] | undefined,
+  canViewDisputes: boolean,
+): Route[] => [
   {
     id: 'home',
     title: 'Overview',
@@ -278,6 +292,7 @@ const generalRoutesList = (org?: schemas['Organization']): Route[] => [
         title: 'Disputes',
         link: `/dashboard/${org?.slug}/sales/disputes`,
         icon: <GavelOutlined fontSize="inherit" />,
+        if: canViewDisputes,
       },
     ],
   },
@@ -285,9 +300,10 @@ const generalRoutesList = (org?: schemas['Organization']): Route[] => [
 
 const dashboardRoutesList = (
   org: schemas['Organization'] | undefined,
+  canViewDisputes: boolean,
 ): Route[] => [
   ...accountRoutesList(),
-  ...generalRoutesList(org),
+  ...generalRoutesList(org, canViewDisputes),
   ...organizationRoutesList(org),
 ]
 

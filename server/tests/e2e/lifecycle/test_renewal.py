@@ -10,12 +10,16 @@ Uses time_machine to control time so the scheduler's cron job picker logic is
 exercised with realistic time progression instead of manual date manipulation.
 """
 
+import uuid
+
 import pytest
 import time_machine
 from httpx2 import AsyncClient
 
 from polar.kit.db.postgres import AsyncSession
 from polar.models import Organization, Product
+from polar.models.order import OrderBillingReasonInternal
+from polar.order.tasks import create_subscription_order
 from tests.e2e.conftest import E2E_AUTH
 from tests.e2e.infra import DrainFn, SchedulerSimulator, StripeSimulator
 from tests.e2e.purchase.conftest import complete_purchase
@@ -143,3 +147,65 @@ class TestRenewal:
             if o["billing_reason"] == "subscription_cycle"
         ]
         assert len(cycle_orders) == (1 if expect_renewal else 0)
+
+    @E2E_AUTH
+    async def test_revoke_during_grace_period_does_not_charge(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        stripe_sim: StripeSimulator,
+        drain: DrainFn,
+        scheduler_sim: SchedulerSimulator,
+        organization: Organization,
+        monthly_product: Product,
+    ) -> None:
+        with time_machine.travel(PURCHASE_DATE, tick=False):
+            await complete_purchase(
+                client,
+                session,
+                stripe_sim,
+                drain,
+                organization,
+                monthly_product,
+                amount=1500,
+            )
+
+        stripe_sim.mock.create_payment_intent.reset_mock()
+
+        with time_machine.travel(RENEWAL_DATE, tick=False):
+            assert await scheduler_sim.get_due_count() == 1
+
+            async def _drain_defer_order(**_kwargs: object) -> object:
+                return await drain(ignored_actors={"order.create_subscription_order"})
+
+            await scheduler_sim.trigger_due_cycles(_drain_defer_order)  # type: ignore[arg-type]
+
+        response = await client.get("/v1/subscriptions/")
+        assert response.status_code == 200
+        sub = response.json()["items"][0]
+        assert sub["current_period_start"].startswith("2024-02-15")
+        sub_id = sub["id"]
+
+        with time_machine.travel("2024-02-15T12:05:00Z", tick=False):
+            response = await client.delete(f"/v1/subscriptions/{sub_id}")
+            assert response.status_code == 200
+            assert response.json()["ended_at"] is not None
+            await drain()
+
+        with time_machine.travel("2024-02-15T12:15:01Z", tick=False):
+            await create_subscription_order(
+                uuid.UUID(sub_id),
+                OrderBillingReasonInternal.subscription_cycle,
+                cutoff="2024-02-15T12:00:00+00:00",
+            )
+            await drain()
+
+        assert not stripe_sim.mock.create_payment_intent.called
+        response = await client.get("/v1/orders/", params={"limit": 10})
+        assert response.status_code == 200
+        cycle_orders = [
+            o
+            for o in response.json()["items"]
+            if o["billing_reason"] == "subscription_cycle"
+        ]
+        assert len(cycle_orders) == 0

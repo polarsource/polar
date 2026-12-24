@@ -1,6 +1,7 @@
 import hashlib
 import json
 import uuid
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -13,12 +14,13 @@ from polar.meter.aggregation import AggregationFunction
 from polar.models import Reducer
 from polar.redis import Redis
 
-from .types import EMPTY_SUMMARY, BucketId, UsageSummary
+from .types import EMPTY_SUMMARY, BucketId, CustomerIdentity, HotBucket, UsageSummary
 
 log: Logger = structlog.get_logger()
 
 REDUCER_BUCKET_TTL = timedelta(days=1)
 UNIQUE_REDUCER_BUCKET_TTL = timedelta(hours=1)
+SLOT_IDENTITIES_TTL = timedelta(hours=1)
 # Cap per-slot hot sets to protect `noeviction` Valkey from high-cardinality bursts.
 # Known trade-off: live reads (`get_customer_meter_units`, `get_pending_usage`)
 # undercount a 5-minute hot slot past this cap until `sync_bucket` recomputes the
@@ -93,6 +95,31 @@ def get_reducer_bucket_key(
     return key
 
 
+# Unfiltered reads can't SCAN Valkey, so each slot keeps a set of its active identities.
+def get_reducer_slot_identities_key(
+    reducer_id: uuid.UUID,
+    bucket_start: datetime,
+) -> str:
+    return f"reducer_bucket_identities:{reducer_id}:{int(bucket_start.timestamp())}"
+
+
+# Raw external_customer_id (unlike hashed bucket keys) so SQL can join Customer.external_id.
+def _encode_identity(identity: CustomerIdentity) -> str:
+    customer_id, external_customer_id = identity
+    return json.dumps(
+        [str(customer_id) if customer_id is not None else None, external_customer_id],
+        separators=(",", ":"),
+    )
+
+
+def _decode_identity(raw: str | bytes) -> CustomerIdentity:
+    customer_id, external_customer_id = json.loads(raw)
+    return (
+        uuid.UUID(customer_id) if customer_id is not None else None,
+        external_customer_id,
+    )
+
+
 async def add_to_buckets(
     redis: Redis,
     contributions: Mapping[BucketId, Sequence[tuple[datetime, Any]]],
@@ -102,12 +129,19 @@ async def add_to_buckets(
     """Adds timestamped contributions to their hot buckets in one round trip."""
     ttl = int(REDUCER_BUCKET_TTL.total_seconds())
     unique_ttl = int(UNIQUE_REDUCER_BUCKET_TTL.total_seconds())
+    slot_identities_ttl = int(SLOT_IDENTITIES_TTL.total_seconds())
     dispatched_unique: list[tuple[int, Reducer, bool]] = []
+    slot_identities: dict[tuple[uuid.UUID, datetime], list[CustomerIdentity]] = (
+        defaultdict(list)
+    )
     async with redis.pipeline(transaction=False) as pipe:
         for bucket_id, entries in contributions.items():
             if not entries:
                 continue
             reducer, bucket_start, customer_id, external_customer_id = bucket_id
+            slot_identities[(reducer.id, bucket_start)].append(
+                (customer_id, external_customer_id)
+            )
             key = get_reducer_bucket_key(
                 reducer.id, bucket_start, customer_id, external_customer_id
             )
@@ -160,6 +194,10 @@ async def add_to_buckets(
                     )
                 case _:
                     assert_never(func)
+        for (reducer_id, bucket_start), identities in slot_identities.items():
+            slot_key = get_reducer_slot_identities_key(reducer_id, bucket_start)
+            await pipe.sadd(slot_key, *(_encode_identity(i) for i in identities))
+            await pipe.expire(slot_key, slot_identities_ttl, nx=True)
         results = await pipe.execute()
 
     for idx, reducer, truncated in dispatched_unique:
@@ -186,7 +224,7 @@ async def get_bucket_totals(
     return totals
 
 
-async def get_many_bucket_totals(
+async def _fetch_many_bucket_totals(
     redis: Redis,
     requests: Sequence[
         tuple[
@@ -196,9 +234,7 @@ async def get_many_bucket_totals(
             Sequence[tuple[uuid.UUID | None, str | None]],
         ]
     ],
-) -> list[list[UsageSummary]]:
-    """`get_bucket_totals` of each reducer, function, bucket starts and identities,
-    in one round trip."""
+) -> list[list[UsageSummary | None]]:
     async with redis.pipeline(transaction=False) as pipe:
         for reducer_id, func, bucket_starts, identities in requests:
             for bucket_start in bucket_starts:
@@ -227,11 +263,97 @@ async def get_many_bucket_totals(
 
     return [
         [
-            _parse_bucket_total(func, next(results)) or EMPTY_SUMMARY
+            _parse_bucket_total(func, next(results))
             for _ in range(len(bucket_starts) * len(identities))
         ]
         for _, func, bucket_starts, identities in requests
     ]
+
+
+async def _get_existing_bucket_totals_by_slot(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    func: AggregationFunction,
+    identities_by_slot: Mapping[datetime, Sequence[CustomerIdentity]],
+) -> list[HotBucket]:
+    requests = [
+        (reducer_id, func, (slot,), slot_identities)
+        for slot, slot_identities in identities_by_slot.items()
+        if slot_identities
+    ]
+    if not requests:
+        return []
+    raw_groups = await _fetch_many_bucket_totals(redis, requests)
+    return [
+        (slot, cid, ext_id, summary)
+        for (_, _, (slot,), slot_ids), raw_group in zip(
+            requests, raw_groups, strict=True
+        )
+        for (cid, ext_id), summary in zip(slot_ids, raw_group, strict=True)
+        if summary is not None
+    ]
+
+
+async def get_all_existing_bucket_totals(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    func: AggregationFunction,
+    bucket_starts: Sequence[datetime],
+) -> tuple[list[HotBucket], datetime | None]:
+    """Present hot buckets for every active identity in `bucket_starts`, and
+    the earliest slot with recorded identities (or `None` if none had any)."""
+    async with redis.pipeline(transaction=False) as pipe:
+        for bucket_start in bucket_starts:
+            await pipe.smembers(
+                get_reducer_slot_identities_key(reducer_id, bucket_start)
+            )
+        raw_sets = await pipe.execute()
+
+    identities_by_slot = {
+        bucket_start: [_decode_identity(member) for member in raw]
+        for bucket_start, raw in zip(bucket_starts, raw_sets, strict=True)
+        if raw
+    }
+    if not identities_by_slot:
+        return [], None
+    # Returning the earliest active slot lets an absent previous slot read from Postgres without double-counting.
+    return (
+        await _get_existing_bucket_totals_by_slot(
+            redis, reducer_id, func, identities_by_slot
+        ),
+        min(identities_by_slot),
+    )
+
+
+async def get_existing_bucket_totals(
+    redis: Redis,
+    reducer_id: uuid.UUID,
+    func: AggregationFunction,
+    bucket_starts: Sequence[datetime],
+    identities: Sequence[tuple[uuid.UUID | None, str | None]],
+) -> list[HotBucket]:
+    """Present `(bucket_start, customer_id, external_customer_id, summary)` entries,
+    omitting absent Redis keys while preserving stored zero values."""
+    return await _get_existing_bucket_totals_by_slot(
+        redis, reducer_id, func, dict.fromkeys(bucket_starts, identities)
+    )
+
+
+async def get_many_bucket_totals(
+    redis: Redis,
+    requests: Sequence[
+        tuple[
+            uuid.UUID,
+            AggregationFunction,
+            Sequence[datetime],
+            Sequence[tuple[uuid.UUID | None, str | None]],
+        ]
+    ],
+) -> list[list[UsageSummary]]:
+    """`get_bucket_totals` of each reducer, function, bucket starts and identities,
+    in one round trip."""
+    raw = await _fetch_many_bucket_totals(redis, requests)
+    return [[summary or EMPTY_SUMMARY for summary in group] for group in raw]
 
 
 def _parse_bucket_total(func: AggregationFunction, raw: Any) -> UsageSummary | None:

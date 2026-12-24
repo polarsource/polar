@@ -19,19 +19,19 @@
     "commander": "^15.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-email": "^6.11.19"
+    "react-email": "^6.11.20"
   },
   "devDependencies": {
-    "@react-email/ui": "^6.11.19",
-    "@types/node": "^24.19.4",
-    "@types/react": "^19.3.3",
+    "@react-email/ui": "^6.11.20",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@yao-pkg/pkg": "^6.26.3",
     "openapi-typescript": "^7.13.0",
-    "oxfmt": "^0.82.0",
-    "tsdown": "0.23.9",
+    "oxfmt": "^0.83.0",
+    "tsdown": "0.23.10",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.98.0",
     "@typescript/native": "npm:typescript@7.0.2"
   },
   "pkg": {

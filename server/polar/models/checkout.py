@@ -298,6 +298,16 @@ class Checkout(
     def customer(cls) -> Mapped[Customer | None]:
         return relationship(Customer, lazy="raise")
 
+    authorized_customer_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+
+    @declared_attr
+    def authorized_customer(cls) -> Mapped[Customer | None]:
+        return relationship(
+            Customer,
+            lazy="raise",
+            primaryjoin="foreign(Checkout.authorized_customer_id) == Customer.id",
+        )
+
     is_business_customer: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
@@ -474,6 +484,13 @@ class Checkout(
     @property
     def url(self) -> str:
         return settings.generate_frontend_url(f"/checkout/{self.client_secret}")
+
+    @property
+    def is_customer_authorized(self) -> bool:
+        return (
+            self.customer_id is not None
+            and self.authorized_customer_id == self.customer_id
+        )
 
     @property
     def customer_session_token(self) -> str | None:

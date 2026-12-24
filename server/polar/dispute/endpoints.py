@@ -99,7 +99,10 @@ async def accept(
         raise ResourceNotFound()
 
     await assert_resource_permission(
-        session, auth_subject, dispute.payment, OrganizationPermission.sales_manage
+        session,
+        auth_subject,
+        dispute.payment,
+        OrganizationPermission.organization_manage,
     )
 
     return await dispute_service.accept(session, dispute)

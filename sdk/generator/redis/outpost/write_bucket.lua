@@ -1,10 +1,20 @@
+-- A last reducer's entry is 'l:', the event's timestamp and its value: the latest counts, the
+-- greatest value on a tie, as on Polar.
+local function is_after(entry, other)
+    if not other then return true end
+    local at, value = string.match(entry, '^l:(%-?%d+):(.+)$')
+    local other_at, other_value = string.match(other, '^l:(%-?%d+):(.+)$')
+    at, other_at = tonumber(at), tonumber(other_at)
+    return at > other_at or (at == other_at and tonumber(value) > tonumber(other_value))
+end
 local bucket = 'bucket:' .. ARGV[1] .. ':'
 local pending = 'pending:' .. ARGV[1] .. ':'
--- ARGV[2] is the event's value: a number, 'u:' and the hash of a unique value, or nothing
--- when it only counts.
+-- ARGV[2] is the event's value: a number, 'u:' and the hash of a unique value, a last reducer's
+-- entry, or nothing when it only counts.
 local unique = string.sub(ARGV[2], 1, 2) == 'u:'
-local value = not unique and ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
-assert(unique or ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge),
+local last = string.sub(ARGV[2], 1, 2) == 'l:'
+local value = ARGV[2] ~= '' and tonumber(ARGV[2]) or nil
+assert(unique or last or ARGV[2] == '' or (value and value == value and math.abs(value) ~= math.huge),
     'Invalid value')
 -- An event Polar already settled, KEYS[3], counts nothing tracked again.
 if redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1 then
@@ -35,6 +45,9 @@ for _, prefix in ipairs({bucket, pending}) do
                 redis.call('HSET', KEYS[1], prefix .. func, ARGV[2])
             end
         end
+    end
+    if last and is_after(ARGV[2], redis.call('HGET', KEYS[1], prefix .. 'last')) then
+        redis.call('HSET', KEYS[1], prefix .. 'last', ARGV[2])
     end
 end
 -- Events nobody confirms are forgotten an hour after the last write to their bucket. A state

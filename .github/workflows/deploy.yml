@@ -134,7 +134,7 @@ jobs:
         id: test-enabled
         run: |
           set -euo pipefail
-          enabled="$(grep -oE '^[[:space:]]*test_enabled[[:space:]]*=[[:space:]]*(true|false)' terraform/test/main.tf \
+          enabled="$(grep -oE '^[[:space:]]*test_enabled[[:space:]]*=[[:space:]]*(true|false)' terraform/test/services/main.tf \
             | grep -oE '(true|false)$' \
             | head -1 || true)"
           echo "enabled=${enabled:-false}" >> "$GITHUB_OUTPUT"

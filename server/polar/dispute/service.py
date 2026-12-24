@@ -113,7 +113,7 @@ class DisputeService:
     ) -> tuple[Sequence[Dispute], int]:
         repository = DisputeRepository.from_session(session)
         org_ids = await get_accessible_org_ids(
-            session, auth_subject, permission=OrganizationPermission.sales_read
+            session, auth_subject, permission=OrganizationPermission.organization_manage
         )
         statement = repository.get_statement_by_org_ids(org_ids).options(
             *repository.get_eager_options()
@@ -142,7 +142,7 @@ class DisputeService:
     ) -> Dispute | None:
         repository = DisputeRepository.from_session(session)
         org_ids = await get_accessible_org_ids(
-            session, auth_subject, permission=OrganizationPermission.sales_read
+            session, auth_subject, permission=OrganizationPermission.organization_manage
         )
         statement = (
             repository.get_statement_by_org_ids(org_ids)

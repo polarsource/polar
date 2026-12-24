@@ -17,19 +17,22 @@ export const IS_HOSTED_API = CONFIG.BASE_URL in HOSTED_CLI_ENVIRONMENTS
 
 export const POLAR_CLI_FLAG = `--${HOSTED_CLI_ENVIRONMENTS[CONFIG.BASE_URL] ?? 'local'}`
 
+export const VERCEL_ISSUER_PREFIX = 'https://oidc.vercel.com/'
+
 export interface FederationPolicyPreset {
   value: FederationPolicyPresetValue
   label: string
   runs: string
   explainer: string
   issuer?: string
-  issuerPattern?: RegExp
-  issuerPatternMessage?: string
+  issuerPrefix?: string
+  issuerPattern?: { value: RegExp; message: string }
   issuerPlaceholder?: string
   issuerDescription?: string
   subjectLabel: string
   subjectPlaceholder: string
   subjectDescription?: string
+  subjectPattern?: { value: RegExp; message: string }
 }
 
 export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
@@ -44,6 +47,11 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: 'repo:acme@1234/app@5678:environment:production',
     subjectDescription:
       'repo:OWNER@ID/REPO@ID:environment:NAME for a deployment environment, or repo:OWNER@ID/REPO@ID:ref:refs/heads/BRANCH for a branch. Repositories created before July 2026 use OWNER/REPO.',
+    // Subjects customized on GitHub may not start with repo:, so those pass.
+    subjectPattern: {
+      value: /^(?!repo:)|^repo:[^\s/:@]+(@\d+)?\/[^\s/:@]+(@\d+)?(:|$)/,
+      message: 'Use OWNER@ID/REPO@ID or OWNER/REPO, not a URL',
+    },
   },
   {
     value: 'vercel',
@@ -51,15 +59,15 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     runs: 'Functions and builds',
     explainer:
       'Each Vercel team has its own issuer. Set OIDC federation to Team in your project’s security settings.',
-    issuerPattern: /^https:\/\/oidc\.vercel\.com\/[a-z0-9-]+$/,
-    issuerPatternMessage:
-      'Enter https://oidc.vercel.com/ followed by your team slug',
+    issuerPrefix: VERCEL_ISSUER_PREFIX,
+    issuerPattern: {
+      value: /^https:\/\/oidc\.vercel\.com\/[a-z0-9-]+$/,
+      message: 'The team slug is missing or invalid',
+    },
     issuerPlaceholder: 'https://oidc.vercel.com/acme',
-    issuerDescription: 'https://oidc.vercel.com/ followed by your team slug.',
+    issuerDescription: 'Add your Vercel team slug at the end.',
     subjectLabel: 'Subject',
     subjectPlaceholder: 'owner:acme:project:storefront:environment:production',
-    subjectDescription:
-      'owner:TEAM:project:PROJECT:environment:ENVIRONMENT, where ENVIRONMENT is production, preview or development.',
   },
   {
     value: 'aws',
@@ -67,13 +75,20 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     runs: 'EC2, Lambda, ECS',
     explainer:
       'Each AWS account has its own issuer. Turn on outbound identity federation under IAM → Account settings, then paste the issuer URL it shows.',
-    issuerPattern: /^https:\/\/[0-9a-f-]+\.tokens\.sts\.global\.api\.aws$/,
-    issuerPatternMessage: 'Enter the issuer URL from IAM → Account settings',
+    issuerPattern: {
+      value: /^https:\/\/[0-9a-f-]+\.tokens\.sts\.global\.api\.aws$/,
+      message: 'Enter the issuer URL from IAM → Account settings',
+    },
     issuerPlaceholder: 'https://abc12345-….tokens.sts.global.api.aws',
     issuerDescription:
       'In IAM → Account settings, under outbound identity federation.',
     subjectLabel: 'IAM role ARN',
     subjectPlaceholder: 'arn:aws:iam::123456789012:role/billing-worker',
+    subjectPattern: {
+      value: /^\s*arn:aws[a-z-]*:iam::\d{12}:role\/\S+\s*$/,
+      message:
+        'Enter a role ARN, like arn:aws:iam::123456789012:role/billing-worker',
+    },
   },
   {
     value: 'google',
@@ -86,6 +101,10 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     subjectPlaceholder: '112233445566778899000',
     subjectDescription:
       'The numeric unique ID of the service account your workload runs as, not its email.',
+    subjectPattern: {
+      value: /^\s*\d+\s*$/,
+      message: 'Enter the numeric unique ID, not the email',
+    },
   },
   {
     value: 'cli',
@@ -94,9 +113,14 @@ export const FEDERATION_POLICY_PRESETS: FederationPolicyPreset[] = [
     explainer:
       'Use your saved Polar CLI session to authenticate your app during local development.',
     issuer: CONFIG.BASE_URL,
-    subjectLabel: 'Polar user ID',
-    subjectPlaceholder: 'User ID from your CLI session',
-    subjectDescription: `Defaults to your Polar user ID. Run polar auth identity ${POLAR_CLI_FLAG} to check the subject of your CLI session.`,
+    subjectLabel: 'Polar user',
+    subjectPlaceholder: 'Select a user',
+    subjectDescription:
+      'Apps they run locally can call Polar using their CLI login.',
+    subjectPattern: {
+      value: /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,
+      message: 'Enter a valid user ID',
+    },
   },
   {
     value: 'custom',
@@ -116,5 +140,6 @@ export const getFederationPolicyPreset = (
   issuer: string,
 ): FederationPolicyPreset =>
   FEDERATION_POLICY_PRESETS.find(
-    (preset) => preset.issuer === issuer || preset.issuerPattern?.test(issuer),
+    (preset) =>
+      preset.issuer === issuer || preset.issuerPattern?.value.test(issuer),
   ) ?? FEDERATION_POLICY_PRESETS[FEDERATION_POLICY_PRESETS.length - 1]

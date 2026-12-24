@@ -4,9 +4,18 @@
 local BATCH = 1000
 local mode = ARGV[1]
 -- An entry is the event's value, or nothing when it only counts. A unique value's entry, 'u:'
--- and its hash, is no number.
+-- and its hash, is no number, nor is a last reducer's.
 local function value_of(entry)
     return entry ~= '' and tonumber(entry) or nil
+end
+-- A last reducer's entry is 'l:', the event's timestamp and its value: the latest counts, the
+-- greatest value on a tie, as on Polar.
+local function is_after(entry, other)
+    if not other then return true end
+    local at, value = string.match(entry, '^l:(%-?%d+):(.+)$')
+    local other_at, other_value = string.match(other, '^l:(%-?%d+):(.+)$')
+    at, other_at = tonumber(at), tonumber(other_at)
+    return at > other_at or (at == other_at and tonumber(value) > tonumber(other_value))
 end
 -- Each event of a unique value counts under it: the settled ones come off.
 local function take_off(state, prefix, uniques)
@@ -62,10 +71,10 @@ local function settle(state, pending_key, start, ids, settled_key)
     local gone, seen, uniques = {}, {}, {}
     local removed, sum = 0, 0
     local unique = false
-    local current = redis.call('HMGET', state, pending .. 'min', pending .. 'max')
-    local min, max = tonumber(current[1]), tonumber(current[2])
+    local current = redis.call('HMGET', state, pending .. 'min', pending .. 'max', pending .. 'last')
+    local min, max, latest = tonumber(current[1]), tonumber(current[2]), current[3]
     local extremum = false
-    local removed_min, removed_max
+    local removed_min, removed_max, removed_last
     for offset = 1, #ids, BATCH do
         local last = math.min(offset + BATCH - 1, #ids)
         local entries = redis.call('HMGET', pending_key, unpack(ids, offset, last))
@@ -79,6 +88,9 @@ local function settle(state, pending_key, start, ids, settled_key)
                 if string.sub(entry, 1, 2) == 'u:' then
                     unique = true
                     uniques[entry] = (uniques[entry] or 0) + 1
+                elseif string.sub(entry, 1, 2) == 'l:' then
+                    if is_after(entry, removed_last) then removed_last = entry end
+                    if entry == latest then extremum = true end
                 elseif value then
                     sum = sum + value
                     removed_min = not removed_min and value or math.min(removed_min, value)
@@ -101,28 +113,33 @@ local function settle(state, pending_key, start, ids, settled_key)
         redis.call('HINCRBYFLOAT', state, pending .. 'sum', -sum)
     end
     if count <= 0 then
-        redis.call('HDEL', state, pending .. 'count', pending .. 'sum', pending .. 'min', pending .. 'max')
+        redis.call('HDEL', state, pending .. 'count', pending .. 'sum', pending .. 'min', pending .. 'max',
+            pending .. 'last')
         local cutoff = redis.call('HGET', state, 'cold_until')
         -- Polar counts the whole bucket once it is cold: the local copy has nothing left to add.
         if cutoff and tonumber(start) < tonumber(cutoff) then
-            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
+            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max',
+                bucket .. 'last')
             if unique then drop_uniques(state, bucket) end
         end
     elseif extremum then
         -- Extrema cannot be decremented: read them off the events still pending.
-        min, max = nil, nil
+        min, max, latest = nil, nil, nil
         for _, entry in ipairs(redis.call('HVALS', pending_key)) do
             local value = value_of(entry)
             if value then
                 if not min or value < min then min = value end
                 if not max or value > max then max = value end
+            elseif string.sub(entry, 1, 2) == 'l:' and is_after(entry, latest) then
+                latest = entry
             end
         end
-        for func, value in pairs({min = min, max = max}) do
+        for func, value in pairs({min = min, max = max, last = latest}) do
             redis.call('HSET', state, pending .. func, tostring(value))
         end
         if not min then redis.call('HDEL', state, pending .. 'min') end
         if not max then redis.call('HDEL', state, pending .. 'max') end
+        if not latest then redis.call('HDEL', state, pending .. 'last') end
     end
     if mode == 'ack' then
         redis.call('HINCRBY', state, confirmed .. 'count', removed)
@@ -133,25 +150,31 @@ local function settle(state, pending_key, start, ids, settled_key)
                 confirmed .. 'min', low and math.min(low, removed_min) or removed_min,
                 confirmed .. 'max', high and math.max(high, removed_max) or removed_max)
         end
+        if removed_last and is_after(removed_last, redis.call('HGET', state, confirmed .. 'last')) then
+            redis.call('HSET', state, confirmed .. 'last', removed_last)
+        end
     elseif mode == 'reject' and hot then
         local remaining = tonumber(redis.call('HINCRBY', state, bucket .. 'count', -removed))
         if unique then take_off(state, bucket, uniques) end
         if remaining <= 0 then
-            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max')
+            redis.call('HDEL', state, bucket .. 'count', bucket .. 'sum', bucket .. 'min', bucket .. 'max',
+                bucket .. 'last')
         elseif not unique then
             redis.call('HINCRBYFLOAT', state, bucket .. 'sum', -sum)
             local legacy = remaining - count > tonumber(redis.call('HGET', state, confirmed .. 'count') or '0')
-            for _, func in ipairs({'min', 'max'}) do
-                local removed_edge = func == 'min' and removed_min or removed_max
-                if removed_edge and removed_edge == tonumber(redis.call('HGET', state, bucket .. func)) then
+            for func, removed_edge in pairs({min = removed_min, max = removed_max, last = removed_last}) do
+                local stored = redis.call('HGET', state, bucket .. func)
+                if removed_edge == (tonumber(stored) or stored) then
                     if legacy then
                         -- Older SDKs did not keep confirmed extrema. Let the read fall back until the bucket seals.
                         redis.call('HSET', state, invalid .. func, '1')
                     else
                         local edges = redis.call('HMGET', state, confirmed .. func, pending .. func)
-                        local a, b = tonumber(edges[1]), tonumber(edges[2])
+                        local a, b = tonumber(edges[1]) or edges[1], tonumber(edges[2]) or edges[2]
                         local edge
-                        if a and b then
+                        if a and b and func == 'last' then
+                            edge = is_after(a, b) and a or b
+                        elseif a and b then
                             edge = func == 'min' and math.min(a, b) or math.max(a, b)
                         else
                             edge = a or b

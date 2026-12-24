@@ -4,9 +4,9 @@ from pydantic import MISSING, UUID4, AfterValidator, Field, StringConstraints
 from pydantic.json_schema import SkipJsonSchema
 
 from polar.kit.schemas import Schema
-from polar.kit.versioning import Omissible, Version
+from polar.kit.versioning import Omissible, Version, VersionedJsonSchema
 from polar.models.benefit import BenefitType
-from polar.version import V2026_10
+from polar.version import V2026_10, V2027_01
 
 from ..base.schemas import (
     BenefitBase,
@@ -33,13 +33,31 @@ class BenefitSlackSharedChannelProperties(Schema):
     slack_integration_id: UUID4 = Field(
         description="Polar Slack integration linked to this benefit.",
     )
-    channel_name_template: ChannelNameTemplate = Field(
-        description=(
-            "Template for the channel name. Supports placeholders: "
-            "{customer_name}, {customer_email_local}, and {metadata.<key>} "
-            "for any value stored in customer user metadata."
+    channel_name_template: Annotated[
+        ChannelNameTemplate,
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": (
+                    "The channel name template supports {customer_name}, "
+                    "{customer_email_local}, {customer_email_domain} (acme for admin@acme.com), "
+                    "and {metadata.<key>} for any value stored in customer user metadata."
+                ),
+            },
+            starting_from=V2027_01,
         ),
-    )
+        VersionedJsonSchema(
+            lambda schema: {
+                **schema,
+                "description": (
+                    "Template for the channel name. Supports placeholders: "
+                    "{customer_name}, {customer_email_local}, and {metadata.<key>} "
+                    "for any value stored in customer user metadata."
+                ),
+            },
+            up_to=V2026_10,
+        ),
+    ]
     private: bool = Field(
         default=True,
         description="Create the channel as private (recommended).",

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import UUID4, AfterValidator, AliasChoices, AliasPath, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
@@ -83,6 +83,7 @@ class CustomerOrder(OrderBase):
 class PaymentRecoveryOrder(Schema):
     """Unpaid order details available with a payment recovery token."""
 
+    type: Literal["payment_recovery_order"]
     due_amount: int
     currency: str
     status: OrderStatus
@@ -91,6 +92,7 @@ class PaymentRecoveryOrder(Schema):
     @classmethod
     def from_order(cls, order: Order) -> "PaymentRecoveryOrder":
         return cls(
+            type="payment_recovery_order",
             due_amount=order.due_amount,
             currency=order.currency,
             status=order.status,

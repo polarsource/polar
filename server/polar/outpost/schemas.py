@@ -154,6 +154,9 @@ class Snapshot(Schema):
     max: float | None
     # Base64-encoded concatenated sorted 16-byte hashes for unique reducers, null otherwise.
     unique_hashes: str | None
+    # The latest value and its event's timestamp for last reducers, null otherwise.
+    last: float | None
+    last_at: EpochMicroseconds | None
 
 
 class GrantedBenefit(Schema):

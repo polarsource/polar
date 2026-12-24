@@ -16,13 +16,6 @@ class CustomerSessionAuthenticationStart(Schema):
 
 class CustomerSessionEmailOTPRequest(Schema):
     email: EmailStrDNS
-    customer_id: UUID4 | None = Field(
-        default=None,
-        description=(
-            "Optional customer ID for disambiguation when multiple customers "
-            "share the same email."
-        ),
-    )
     turnstile_token: str = Field(alias="cf-turnstile-response")
 
 
@@ -35,6 +28,10 @@ class CustomerCustomerSession(Schema):
     return_url: str | None
 
 
+class CustomerSessionSelect(Schema):
+    customer_id: UUID4
+
+
 class CustomerSelectionOption(IDSchema):
     """Minimal customer information for disambiguation selection."""
 
@@ -44,8 +41,6 @@ class CustomerSelectionOption(IDSchema):
 class CustomerSelectionRequiredResponse(Schema):
     """Response when multiple customers match the email."""
 
-    error: str = "customer_selection_required"
-    detail: str = "Multiple customers found for this email. Please select one."
     customers: list[CustomerSelectionOption] = Field(
         description="List of customers to choose from."
     )

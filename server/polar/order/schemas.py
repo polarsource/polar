@@ -587,6 +587,21 @@ class OrderListParams(QuerySchema):
     status: MultipleQueryFilter[OrderStatus] | None = Field(
         None, title="Status Filter", description="Filter by order status."
     )
+    billing_reason: Annotated[
+        MultipleQueryFilter[OrderBillingReason] | None,
+        Version(starting_from=V2027_01),
+    ] = Field(
+        None, title="BillingReason Filter", description="Filter by billing reason."
+    )
+    custom_field_slug: Annotated[
+        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="CustomFieldSlug Filter",
+        description=(
+            "Only include orders with a value for one of these custom fields."
+        ),
+    )
     query: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
         None,
         description="Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.",

@@ -19,6 +19,7 @@ import { getDefaultEndDate, getDefaultStartDate } from '../utils'
 export default function CostsEventsTable({
   organization,
   spanId,
+  customerIds,
   events,
   eventTypes,
   hasNextPage,
@@ -26,6 +27,7 @@ export default function CostsEventsTable({
 }: {
   organization: schemas['Organization']
   spanId?: schemas['EventTypeWithStats']['id']
+  customerIds: string[] | null
   events: schemas['Event'][]
   eventTypes: schemas['EventTypeWithStats'][]
   hasNextPage: boolean
@@ -56,6 +58,7 @@ export default function CostsEventsTable({
       end_date: endDateISOString,
       interval: 'month',
       aggregate_fields: ['_cost.amount'],
+      customer_id: customerIds,
     },
     !!spanId,
   )

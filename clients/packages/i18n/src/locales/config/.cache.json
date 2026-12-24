@@ -209,7 +209,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "fr": {
     "checkout.footer.poweredBy": "Powered by",
@@ -421,7 +422,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "sv": {
     "checkout.footer.poweredBy": "Powered by",
@@ -633,7 +635,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "es": {
     "checkout.footer.poweredBy": "Powered by",
@@ -845,7 +848,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "de": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1057,7 +1061,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "hu": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1261,7 +1266,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "it": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1465,7 +1471,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "ko": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1669,7 +1676,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "pt": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1873,7 +1881,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "pt-PT": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2077,7 +2086,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "ja": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2281,7 +2291,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "tr": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2485,7 +2496,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "pl": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2689,7 +2701,8 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   },
   "zh-TW": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2893,6 +2906,7 @@
     "checkout.loading.confirmFailed": "Something went wrong, please try again.",
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
-    "checkout.benefits.downloadables.signInAgain": "Sign in again"
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
   }
 }

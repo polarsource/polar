@@ -163,7 +163,15 @@ class TestGetSummary:
         first = await create_transaction(
             save_fixture, account=account, type=TransactionType.payout, amount=-5000
         )
-        await repository.set_unpaid_transactions_payout(account.id, first.id)
+        await repository.set_transactions_payout(
+            [
+                transaction_id
+                for transaction_id, _ in (
+                    await repository.get_payable_transactions_for_update(account.id)
+                )
+            ],
+            first.id,
+        )
         assert [
             row.id
             for row in await repository.get_all_paid_transactions_by_payout(first.id)
@@ -187,7 +195,15 @@ class TestGetSummary:
             type=TransactionType.payout,
             amount=-(2000 + net),
         )
-        await repository.set_unpaid_transactions_payout(account.id, second.id)
+        await repository.set_transactions_payout(
+            [
+                transaction_id
+                for transaction_id, _ in (
+                    await repository.get_payable_transactions_for_update(account.id)
+                )
+            ],
+            second.id,
+        )
         assert {
             row.id
             for row in await repository.get_all_paid_transactions_by_payout(second.id)

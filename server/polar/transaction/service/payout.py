@@ -1,4 +1,5 @@
-from collections.abc import Iterable
+from collections.abc import Sequence
+from uuid import UUID
 
 from polar.enums import PayoutAccountType
 from polar.kit.utils import generate_uuid
@@ -20,7 +21,8 @@ class PayoutTransactionService(BaseTransactionService):
         self,
         session: AsyncSession,
         payout: Payout,
-        fees_balances: Iterable[tuple[Transaction, Transaction]],
+        fees_balances: Sequence[tuple[Transaction, Transaction]],
+        paid_transaction_ids: Sequence[UUID],
     ) -> Transaction:
         account = payout.account
         transaction = Transaction(
@@ -56,8 +58,9 @@ class PayoutTransactionService(BaseTransactionService):
         transaction = await repository.create(transaction, flush=True)
 
         transaction_repository = TransactionRepository.from_session(session)
-        await transaction_repository.set_unpaid_transactions_payout(
-            account.id, transaction.id
+        await transaction_repository.set_transactions_payout(
+            [*paid_transaction_ids, *(outgoing.id for outgoing, _ in fees_balances)],
+            transaction.id,
         )
 
         return transaction

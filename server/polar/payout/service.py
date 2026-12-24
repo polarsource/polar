@@ -422,8 +422,15 @@ class PayoutService:
 
             payout_account = organization.get_ready_payout_account()
 
-            summary = await transaction_service.get_summary(session, account)
-            balance_amount = summary.available_balance.amount
+            # The payout amount must come from the exact rows we link to it,
+            # so transactions written concurrently can't slip in between.
+            transaction_repository = TransactionRepository.from_session(session)
+            payable_transactions = (
+                await transaction_repository.get_payable_transactions_for_update(
+                    account.id
+                )
+            )
+            balance_amount = sum(amount for _, amount in payable_transactions)
             minimum_amount = settings.get_minimum_payout(
                 payout_account.currency, payout_account.country
             )
@@ -464,7 +471,10 @@ class PayoutService:
                 )
             )
             transaction = await payout_transaction_service.create(
-                session, payout, payout_fees_balances
+                session,
+                payout,
+                payout_fees_balances,
+                [transaction_id for transaction_id, _ in payable_transactions],
             )
 
             if payout.currency != payout.account_currency:

@@ -126,7 +126,16 @@ class TestCreate:
             save_fixture, session, account=account, payout_account=payout_account
         )
 
-        transaction = await payout_transaction_service.create(session, payout, fees)
+        payable_transactions = await TransactionRepository.from_session(
+            session
+        ).get_payable_transactions_for_update(account.id)
+
+        transaction = await payout_transaction_service.create(
+            session,
+            payout,
+            fees,
+            [transaction_id for transaction_id, _ in payable_transactions],
+        )
 
         assert transaction.account == account
         assert transaction.processor == Processor.stripe

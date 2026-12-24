@@ -89,6 +89,7 @@ catalog:
   'zod': ^4.6.7
 
 overrides:
+  'parse5@>=7 <8.1.1': '^8.1.1'
   'css-select@>=5 <7': '^7.0.0'
   'domutils@>=1 <4.1.0': '^4.1.0'
   'css-what@>=2 <8.1.0': '^8.1.0'

@@ -681,6 +681,7 @@ class CheckoutService:
         )
 
         if checkout.customer is not None:
+            checkout.authorized_customer = checkout.customer
             prefill_attributes: tuple[str, ...] = (
                 "email",
                 "billing_name",
@@ -1338,7 +1339,7 @@ class CheckoutService:
         if checkout.payment_processor == PaymentProcessor.stripe:
             async with self._create_or_update_customer(
                 session, auth_subject, checkout
-            ) as (customer, generate_customer_session):
+            ) as customer:
                 checkout.customer = customer
                 stripe_customer_id = customer.stripe_customer_id
                 assert stripe_customer_id is not None
@@ -1547,11 +1548,13 @@ class CheckoutService:
 
         checkout.status = CheckoutStatus.confirmed
         session.add(checkout)
+        await session.flush()
 
         await self._after_checkout_updated(session, checkout)
 
         assert checkout.customer is not None
-        if generate_customer_session:
+        # An email match persists across retries but never authorizes portal access.
+        if checkout.is_customer_authorized:
             (
                 customer_session_token,
                 _,
@@ -3559,12 +3562,11 @@ class CheckoutService:
         session: AsyncSession,
         auth_subject: AuthSubject[User | Anonymous],
         checkout: Checkout,
-    ) -> AsyncGenerator[tuple[Customer, bool]]:
+    ) -> AsyncGenerator[Customer]:
         repository = CustomerRepository.from_session(session)
 
         created = False
         customer = checkout.customer
-        generate_customer_session = True
 
         if customer is not None and customer.is_deleted:
             raise CheckoutCustomerDeleted(checkout)
@@ -3591,10 +3593,6 @@ class CheckoutService:
                     user_metadata={},
                 )
                 created = True
-            else:
-                # Don't automatically create a session for customer associated by email.
-                # Could be a malicious user trying to take over an existing customer's account by using their email
-                generate_customer_session = False
 
         stripe_customer_id = customer.stripe_customer_id
         customer_name = checkout.customer_billing_name or checkout.customer_name
@@ -3645,12 +3643,13 @@ class CheckoutService:
                 await member_service.create_owner_member(
                     session, customer, checkout.organization
                 )
-                yield customer, generate_customer_session
+                checkout.authorized_customer = customer
+                yield customer
         else:
             customer = await repository.update(customer, flush=True)
             if name_populated:
                 await member_service.sync_owner(session, customer)
-            yield customer, generate_customer_session
+            yield customer
 
     async def _after_checkout_created(
         self, session: AsyncSession, checkout: Checkout

@@ -126,6 +126,8 @@ class TestAnonymizeExpired:
             },
         )
         checkout.customer_name = "John Doe"
+        if customer is not None:
+            checkout.authorized_customer_id = customer.id
         checkout.customer_email = "john@example.com"
         checkout.customer_ip_address = "1.2.3.4"
         checkout.customer_signals = {
@@ -163,6 +165,7 @@ class TestAnonymizeExpired:
         assert anonymized == 1
         await session.refresh(checkout)
         assert checkout.customer_id is None
+        assert checkout.authorized_customer_id is None
         assert checkout.external_customer_id is None
         assert checkout.customer_name is None
         assert checkout.customer_email is None

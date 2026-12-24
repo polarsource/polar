@@ -158,6 +158,7 @@ class CheckoutRepository(
             .values(
                 {
                     Checkout.customer_id: null(),
+                    Checkout.authorized_customer_id: null(),
                     Checkout.external_customer_id: null(),
                     Checkout.customer_name: null(),
                     Checkout.customer_email: null(),

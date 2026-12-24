@@ -1796,6 +1796,8 @@ class TestClientConfirm:
 
         json = response.json()
         assert "customer_session_token" in json
+        assert "authorized_customer_id" not in json
+        assert "is_customer_authorized" not in json
         assert "customer_signals" not in json
 
         repository = CheckoutRepository.from_session(session)
@@ -1805,6 +1807,46 @@ class TestClientConfirm:
             "ip_address": "127.0.0.1",
             "ip_country": None,
         }
+
+    async def test_email_match_stays_unauthorized_after_cancel(
+        self,
+        api_prefix: str,
+        client: AsyncClient,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        checkout_open: Checkout,
+        customer: Customer,
+    ) -> None:
+        stripe_service_mock.create_payment_intent.return_value = SimpleNamespace(
+            id="pi_test", client_secret="secret", status="requires_action"
+        )
+        stripe_service_mock.cancel_payment_intent.return_value = SimpleNamespace(
+            status="canceled"
+        )
+        url = f"{api_prefix}/client/{checkout_open.client_secret}"
+        payload = {
+            "customer_email": customer.email,
+            "customer_billing_address": {"country": "FR"},
+            "confirmation_token_id": "ctoken_first",
+        }
+
+        response = await client.post(f"{url}/confirm", json=payload)
+        assert response.status_code == 200
+        assert response.json()["customer_id"] == str(customer.id)
+        assert response.json()["customer_session_token"] is None
+
+        session.expunge_all()
+        response = await client.post(f"{url}/cancel-payment")
+        assert response.status_code == 200
+        assert response.json()["status"] == "open"
+
+        session.expunge_all()
+        response = await client.post(
+            f"{url}/confirm", json={"confirmation_token_id": "ctoken_retry"}
+        )
+        assert response.status_code == 200
+        assert response.json()["customer_id"] == str(customer.id)
+        assert response.json()["customer_session_token"] is None
 
     async def test_confirm_with_discount_code(
         self,

@@ -55,6 +55,12 @@ from polar.transaction.repository import (
 from polar.transaction.service.payout import (
     PayoutTransactionService,
 )
+from polar.transaction.service.payout import (
+    payout_transaction as real_payout_transaction_service,
+)
+from polar.transaction.service.platform_fee import (
+    platform_fee_transaction as platform_fee_transaction_service,
+)
 from tests.fixtures import random_objects as ro
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -424,6 +430,65 @@ class TestCreate:
         assert payout.account_amount == 10000 - payout.fees_amount
 
         payout_transaction_service_mock.create.assert_called_once()
+
+    async def test_concurrent_debit_left_for_next_payout(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        locker: Locker,
+        organization: Organization,
+        user: User,
+        account: Account,
+    ) -> None:
+        mocker.patch(
+            "polar.payout.service.payout_transaction_service",
+            new=real_payout_transaction_service,
+        )
+        await create_payout_account(save_fixture, organization, user)
+        released_sale = await create_balance_transaction(save_fixture, account=account)
+
+        concurrent_refunds: list[Transaction] = []
+        create_payout_fees_balances = (
+            platform_fee_transaction_service.create_payout_fees_balances
+        )
+
+        async def create_payout_fees_balances_with_concurrent_refund(
+            *args: object, **kwargs: object
+        ) -> object:
+            refund_balance = await create_transaction(
+                save_fixture, account=account, amount=-1000, account_currency="usd"
+            )
+            refund_balance.balance_reversal_transaction = released_sale
+            await save_fixture(refund_balance)
+            concurrent_refunds.append(refund_balance)
+            return await create_payout_fees_balances(*args, **kwargs)  # type: ignore[arg-type]
+
+        mocker.patch.object(
+            platform_fee_transaction_service,
+            "create_payout_fees_balances",
+            side_effect=create_payout_fees_balances_with_concurrent_refund,
+        )
+
+        payout = await payout_service.create(session, locker, organization)
+
+        payout_transaction_repository = PayoutTransactionRepository.from_session(
+            session
+        )
+        payout_transaction = await payout_transaction_repository.get_by_payout_id(
+            payout.id
+        )
+        assert payout_transaction is not None
+        paid_sum, _ = await payout_transaction_repository.get_paid_transactions_sum(
+            payout_transaction.id
+        )
+        assert paid_sum == payout.amount
+
+        [concurrent_refund] = concurrent_refunds
+        await session.refresh(
+            concurrent_refund, attribute_names=["payout_transaction_id"]
+        )
+        assert concurrent_refund.payout_transaction_id is None
 
     async def test_valid_different_currencies(
         self,

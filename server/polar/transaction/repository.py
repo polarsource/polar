@@ -36,11 +36,11 @@ class TransactionRepository(
 ):
     model = Transaction
 
-    async def set_unpaid_transactions_payout(
-        self, account: UUID, payout_transaction_id: UUID
-    ) -> None:
+    async def get_payable_transactions_for_update(
+        self, account: UUID
+    ) -> Sequence[tuple[UUID, int]]:
         statement = (
-            select(Transaction.id)
+            select(Transaction.id, Transaction.amount)
             .join(Account, Account.id == Transaction.account_id)
             .outerjoin(
                 original_balance,
@@ -71,7 +71,12 @@ class TransactionRepository(
             # No key changes: allow concurrent foreign-key references.
             .with_for_update(of=Transaction, key_share=True)
         )
-        transaction_ids = (await self.session.scalars(statement)).all()
+        result = await self.session.execute(statement)
+        return result.tuples().all()
+
+    async def set_transactions_payout(
+        self, transaction_ids: Sequence[UUID], payout_transaction_id: UUID
+    ) -> None:
         for batch in batched(transaction_ids, 500):
             update_statement = (
                 update(Transaction)

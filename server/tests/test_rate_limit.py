@@ -32,6 +32,7 @@ _AUTHENTICATION_PATHS = [
     "/v1/customer-portal/customer-session/start",
     "/v1/customer-portal/customer-session/email-otp/request",
     "/v1/customer-portal/customer-session/email-otp/verify",
+    "/v1/customer-portal/customer-session/select",
 ]
 
 

@@ -47,7 +47,6 @@ class CustomerSessionEmailOTPFactor(SQLAlchemyEmailOTPFactor):
     async def request(
         self,
         email: str,
-        customer_id: uuid.UUID | None,
         authentication_session: AuthenticationSession,
     ) -> None:
         organization_id = uuid.UUID(authentication_session.context["organization_id"])
@@ -58,13 +57,14 @@ class CustomerSessionEmailOTPFactor(SQLAlchemyEmailOTPFactor):
         if not organization.slug:
             return
 
-        member = await customer_session_service.get_member(
-            self.session, email, organization, customer_id
+        members = await customer_session_service.get_or_create_members(
+            self.session, email, organization
         )
+        member = members[0] if len(members) == 1 else None
         code, email_otp = await self.create(
-            email=member.email,
+            email=member.email if member else email,
             authentication_session_id=authentication_session.id,
-            identity_id=member.id,
+            identity_id=member.id if member else None,
         )
 
         delta = email_otp.expires_at - int(utc_now().timestamp())

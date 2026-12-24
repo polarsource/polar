@@ -1,5 +1,5 @@
 import uuid
-from dataclasses import dataclass
+from collections.abc import Sequence
 
 import structlog
 
@@ -17,14 +17,6 @@ from polar.models import (
 from polar.postgres import AsyncSession
 
 log = structlog.get_logger()
-
-
-@dataclass
-class CustomerOption:
-    """Minimal customer info for disambiguation."""
-
-    id: uuid.UUID
-    name: str | None
 
 
 class CustomerSessionError(PolarError): ...
@@ -52,31 +44,14 @@ class CustomerSessionCodeInvalidOrExpired(CustomerSessionError):
         )
 
 
-class CustomerSelectionRequired(CustomerSessionError):
-    """Raised when multiple customers match the email and selection is needed."""
-
-    def __init__(self, customers: list[CustomerOption]) -> None:
-        self.customers = customers
-        super().__init__(
-            "Multiple customers found for this email. Please select one.",
-            status_code=409,
-        )
-
-
 class CustomerSessionService:
-    async def get_member(
+    async def get_or_create_members(
         self,
         session: AsyncSession,
         email: str,
         organization: Organization,
-        customer_id: uuid.UUID | None,
-    ) -> Member:
-        """
-        Member-based lookup with disambiguation.
-
-        Looks up members by email and handles the case where multiple members
-        share the same email.
-        """
+    ) -> Sequence[Member]:
+        """Resolve portal members, creating a missing owner only at login request."""
         member_repository = MemberRepository.from_session(session)
         members = await member_repository.list_by_email_and_organization(
             email, organization.id
@@ -99,21 +74,23 @@ class CustomerSessionService:
         if not members:
             raise CustomerDoesNotExist(email, organization)
 
-        if customer_id is not None:
-            target_member = next(
-                (m for m in members if m.customer_id == customer_id), None
-            )
-            if target_member is None:
-                raise CustomerDoesNotExist(email, organization)
-            return target_member
+        return members
 
-        if len(members) == 1:
-            return members[0]
-
-        customer_options = [
-            CustomerOption(id=m.customer.id, name=m.customer.name) for m in members
-        ]
-        raise CustomerSelectionRequired(customer_options)
+    async def get_member_for_selection(
+        self,
+        session: AsyncSession,
+        email: str,
+        organization_id: uuid.UUID,
+        customer_id: uuid.UUID,
+    ) -> Member:
+        member_repository = MemberRepository.from_session(session)
+        members = await member_repository.list_by_email_and_organization(
+            email, organization_id
+        )
+        for member in members:
+            if member.customer_id == customer_id:
+                return member
+        raise CustomerSessionCodeInvalidOrExpired()
 
     def send_code(
         self,

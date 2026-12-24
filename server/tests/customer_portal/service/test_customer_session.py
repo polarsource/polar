@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from polar.customer_portal.service.customer_session import (
     CustomerDoesNotExist,
-    CustomerSelectionRequired,
+    CustomerSessionCodeInvalidOrExpired,
 )
 from polar.customer_portal.service.customer_session import (
     customer_session as customer_session_service,
@@ -44,8 +44,8 @@ class TestGetMemberLegacyOrg:
             save_fixture, organization=organization, email="test@example.com"
         )
 
-        member = await customer_session_service.get_member(
-            session, "test@example.com", organization, None
+        (member,) = await customer_session_service.get_or_create_members(
+            session, "test@example.com", organization
         )
 
         assert member.customer.id == customer.id
@@ -59,8 +59,8 @@ class TestGetMemberLegacyOrg:
     ) -> None:
         """Test that non-existent email raises CustomerDoesNotExist (legacy path)."""
         with pytest.raises(CustomerDoesNotExist) as exc_info:
-            await customer_session_service.get_member(
-                session, "nonexistent@example.com", organization, None
+            await customer_session_service.get_or_create_members(
+                session, "nonexistent@example.com", organization
             )
 
         assert exc_info.value.email == "nonexistent@example.com"
@@ -78,8 +78,8 @@ class TestGetMemberLegacyOrg:
         )
 
         # Try with uppercase email
-        member = await customer_session_service.get_member(
-            session, "USER@EXAMPLE.COM", organization, None
+        (member,) = await customer_session_service.get_or_create_members(
+            session, "USER@EXAMPLE.COM", organization
         )
 
         assert member.customer.id == customer.id
@@ -95,8 +95,8 @@ class TestGetMemberLegacyOrg:
         await save_fixture(organization)
 
         with pytest.raises(CustomerDoesNotExist) as exc_info:
-            await customer_session_service.get_member(
-                session, "nonexistent@example.com", organization, None
+            await customer_session_service.get_or_create_members(
+                session, "nonexistent@example.com", organization
             )
 
         assert exc_info.value.email == "nonexistent@example.com"
@@ -124,8 +124,8 @@ class TestGetMemberLegacyOrg:
         )
         await save_fixture(member)
 
-        member = await customer_session_service.get_member(
-            session, "single@example.com", organization, None
+        (member,) = await customer_session_service.get_or_create_members(
+            session, "single@example.com", organization
         )
 
         # Access customer via relationship (customer_id not set until flush)
@@ -155,26 +155,25 @@ class TestGetMemberLegacyOrg:
         await save_fixture(member)
 
         # Try with uppercase email
-        member = await customer_session_service.get_member(
-            session, "USER@EXAMPLE.COM", organization, None
+        (member,) = await customer_session_service.get_or_create_members(
+            session, "USER@EXAMPLE.COM", organization
         )
 
         assert member.customer.id == customer.id
 
         # Try with mixed case email
-        member2 = await customer_session_service.get_member(
-            session, "User@Example.Com", organization, None
+        (member2,) = await customer_session_service.get_or_create_members(
+            session, "User@Example.Com", organization
         )
 
         assert member2.customer.id == customer.id
 
-    async def test_multiple_members_no_customer_id_raises_selection_required(
+    async def test_multiple_members_returned_for_shared_email(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        """Test that multiple members without customer_id raises CustomerSelectionRequired."""
         organization.feature_settings = {"member_model_enabled": True}
         await save_fixture(organization)
 
@@ -210,20 +209,13 @@ class TestGetMemberLegacyOrg:
         await save_fixture(member1)
         await save_fixture(member2)
 
-        with pytest.raises(CustomerSelectionRequired) as exc_info:
-            await customer_session_service.get_member(
-                session, shared_email, organization, None
-            )
-
-        assert len(exc_info.value.customers) == 2
-        customer_ids = {c.id for c in exc_info.value.customers}
-        assert customer1.id in customer_ids
-        assert customer2.id in customer_ids
-
-        # Verify customer names are included
-        customer_names = {c.name for c in exc_info.value.customers}
-        assert "Customer One" in customer_names
-        assert "Customer Two" in customer_names
+        members = await customer_session_service.get_or_create_members(
+            session, shared_email, organization
+        )
+        assert {m.customer.id: m.customer.name for m in members} == {
+            customer1.id: "Customer One",
+            customer2.id: "Customer Two",
+        }
 
     async def test_multiple_members_with_valid_customer_id_returns_member(
         self,
@@ -267,27 +259,26 @@ class TestGetMemberLegacyOrg:
         await save_fixture(member2)
 
         # Select customer1
-        member = await customer_session_service.get_member(
-            session, shared_email, organization, customer_id=customer1.id
+        member = await customer_session_service.get_member_for_selection(
+            session, shared_email, organization.id, customer_id=customer1.id
         )
 
         assert member.customer.id == customer1.id
         assert member.email == shared_email
 
         # Select customer2
-        member2 = await customer_session_service.get_member(
-            session, shared_email, organization, customer_id=customer2.id
+        member2 = await customer_session_service.get_member_for_selection(
+            session, shared_email, organization.id, customer_id=customer2.id
         )
 
         assert member2.customer.id == customer2.id
 
-    async def test_multiple_members_with_invalid_customer_id_raises_does_not_exist(
+    async def test_rejects_unknown_customer_id(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        """Test that multiple members with invalid customer_id raises CustomerDoesNotExist."""
         organization.feature_settings = {"member_model_enabled": True}
         await save_fixture(organization)
 
@@ -317,12 +308,12 @@ class TestGetMemberLegacyOrg:
         # Try with a non-existent customer ID
         fake_customer_id = uuid.uuid4()
 
-        with pytest.raises(CustomerDoesNotExist):
-            await customer_session_service.get_member(
-                session, shared_email, organization, customer_id=fake_customer_id
+        with pytest.raises(CustomerSessionCodeInvalidOrExpired):
+            await customer_session_service.get_member_for_selection(
+                session, shared_email, organization.id, customer_id=fake_customer_id
             )
 
-    async def test_customer_id_for_different_org_raises_does_not_exist(
+    async def test_rejects_customer_id_for_different_org(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -330,7 +321,6 @@ class TestGetMemberLegacyOrg:
         account: Account,
         user: User,
     ) -> None:
-        """Test that customer_id from different org raises CustomerDoesNotExist."""
         organization.feature_settings = {"member_model_enabled": True}
         await save_fixture(organization)
 
@@ -354,11 +344,11 @@ class TestGetMemberLegacyOrg:
         )
 
         # Try to use customer from other org
-        with pytest.raises(CustomerDoesNotExist):
-            await customer_session_service.get_member(
+        with pytest.raises(CustomerSessionCodeInvalidOrExpired):
+            await customer_session_service.get_member_for_selection(
                 session,
                 "shared@example.com",
-                organization,
+                organization.id,
                 customer_id=other_customer.id,
             )
 
@@ -386,8 +376,8 @@ class TestGetMemberLegacyOrg:
         await save_fixture(member)
 
         # Graceful fallback: auto-creates a new owner member since customer exists
-        member = await customer_session_service.get_member(
-            session, "deleted@example.com", organization, None
+        (member,) = await customer_session_service.get_or_create_members(
+            session, "deleted@example.com", organization
         )
         assert member is not None
 
@@ -414,8 +404,8 @@ class TestGetMemberLegacyOrg:
         await save_fixture(member)
 
         # Request with member email should work
-        member = await customer_session_service.get_member(
-            session, "member@example.com", organization, None
+        (member,) = await customer_session_service.get_or_create_members(
+            session, "member@example.com", organization
         )
 
         assert member.customer.id == customer.id
@@ -424,8 +414,8 @@ class TestGetMemberLegacyOrg:
 
         # Request with customer email should now auto-create an owner member
         # (graceful fallback finds the customer and creates a new owner member)
-        member2 = await customer_session_service.get_member(
-            session, "customer@example.com", organization, None
+        (member2,) = await customer_session_service.get_or_create_members(
+            session, "customer@example.com", organization
         )
         assert member2 is not None
         assert member2.customer.id == customer.id
@@ -450,8 +440,8 @@ class TestGetMemberMemberEnabledOrgGracefulFallback:
         )
 
         # No member created manually — the fallback should create it
-        member = await customer_session_service.get_member(
-            session, "existing@example.com", organization, None
+        (member,) = await customer_session_service.get_or_create_members(
+            session, "existing@example.com", organization
         )
 
         assert member is not None
@@ -478,8 +468,8 @@ class TestGetMemberMemberEnabledOrgGracefulFallback:
         await save_fixture(organization)
 
         with pytest.raises(CustomerDoesNotExist):
-            await customer_session_service.get_member(
-                session, "nobody@example.com", organization, None
+            await customer_session_service.get_or_create_members(
+                session, "nobody@example.com", organization
             )
 
 

@@ -126,11 +126,9 @@ export const useCustomerPortalSessionRequest = (
   useMutation({
     mutationFn: async ({
       email,
-      customer_id,
       turnstileToken,
     }: {
       email: string
-      customer_id?: string
       turnstileToken: string
     }) => {
       const start = await api.POST(
@@ -147,7 +145,6 @@ export const useCustomerPortalSessionRequest = (
         {
           body: {
             email,
-            ...(customer_id && { customer_id }),
             'cf-turnstile-response': turnstileToken,
           },
         },
@@ -157,39 +154,48 @@ export const useCustomerPortalSessionRequest = (
 
 export const useCustomerPortalSessionAuthenticate = (api: Client) =>
   useMutation({
-    mutationFn: ({ code }: { code: string }) =>
-      api
-        .POST('/v1/customer-portal/customer-session/email-otp/verify', {
-          body: { code },
-        })
-        .then((res) => {
-          if (res.response.status === 429) {
-            return {
-              data: undefined,
-              error: {
-                detail: 'Too many attempts. Please try again in 15 minutes.',
-              },
-              response: res.response,
-            }
-          }
+    mutationFn: async (
+      body:
+        | schemas['CustomerSessionEmailOTPVerify']
+        | schemas['CustomerSessionSelect'],
+    ) => {
+      const res =
+        'code' in body
+          ? await api.POST(
+              '/v1/customer-portal/customer-session/email-otp/verify',
+              { body },
+            )
+          : await api.POST('/v1/customer-portal/customer-session/select', {
+              body,
+            })
 
-          if (
-            res.error &&
-            'error' in res.error &&
-            res.error.error === 'InvalidAuthenticationSession'
-          ) {
-            return {
-              data: undefined,
-              error: {
-                detail:
-                  'This code has expired or was requested from another browser. Please request a new one.',
-              },
-              response: res.response,
-            }
-          }
+      if (res.response.status === 429) {
+        return {
+          data: undefined,
+          error: {
+            detail: 'Too many attempts. Please try again in 15 minutes.',
+          },
+          response: res.response,
+        }
+      }
 
-          return res
-        }),
+      if (
+        res.error &&
+        'error' in res.error &&
+        res.error.error === 'InvalidAuthenticationSession'
+      ) {
+        return {
+          data: undefined,
+          error: {
+            detail:
+              'This code has expired or was requested from another browser. Please request a new one.',
+          },
+          response: res.response,
+        }
+      }
+
+      return res
+    },
   })
 
 export const useCustomerPortalSession = (api: Client, token: string) =>

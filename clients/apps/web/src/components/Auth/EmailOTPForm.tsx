@@ -1,6 +1,7 @@
 'use client'
 
 import { RateLimitAlert } from '@/components/Auth/RateLimitAlert'
+import { TurnstileChallenge } from '@/components/Auth/TurnstileChallenge'
 import { useRateLimitCooldown } from '@/components/Auth/useRateLimitCooldown'
 import { useAuthSessionStart, useEmailOTPRequest } from '@/hooks'
 import { usePostHog, type EventName } from '@/hooks/posthog'
@@ -51,6 +52,7 @@ const EmailOTPForm = ({
   const cooldown = useRateLimitCooldown()
   const {
     containerRef: turnstileContainerRef,
+    interactionRequired,
     render: renderTurnstile,
     execute: executeTurnstile,
     getToken: getTurnstileToken,
@@ -171,7 +173,10 @@ const EmailOTPForm = ({
               )
             }}
           />
-          <div ref={turnstileContainerRef} />
+          <TurnstileChallenge
+            containerRef={turnstileContainerRef}
+            interactionRequired={interactionRequired}
+          />
 
           <Button
             type="submit"

@@ -535,6 +535,8 @@ class MerchantMigrationRecordRepository(
 
         Narrower than ``count_by_type_and_status`` on purpose: the listing needs
         one number per row, not a 20-cell breakdown of a table that only grows.
+        Benefits are left out: a file the source refused is the merchant's to
+        upload, and their benefits step lists it.
         """
         if not migration_ids:
             return {}
@@ -546,6 +548,7 @@ class MerchantMigrationRecordRepository(
             .where(
                 MerchantMigrationRecord.merchant_migration_id.in_(migration_ids),
                 MerchantMigrationRecord.status == MerchantMigrationRecordStatus.failed,
+                MerchantMigrationRecord.type != MerchantMigrationRecordType.benefit,
                 MerchantMigrationRecord.deleted_at.is_(None),
             )
             .group_by(MerchantMigrationRecord.merchant_migration_id)
@@ -608,13 +611,16 @@ class MerchantMigrationRecordRepository(
         migration_id: UUID,
         status: MerchantMigrationRecordStatus,
         *,
+        benefits: bool,
         limit: int,
     ) -> Sequence[MerchantMigrationRecord]:
+        is_benefit = MerchantMigrationRecord.type == MerchantMigrationRecordType.benefit
         statement = (
             self.get_base_statement()
             .where(
                 MerchantMigrationRecord.merchant_migration_id == migration_id,
                 MerchantMigrationRecord.status == status,
+                is_benefit if benefits else ~is_benefit,
             )
             .order_by(
                 MerchantMigrationRecord.type,

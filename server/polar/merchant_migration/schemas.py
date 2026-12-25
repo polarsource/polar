@@ -592,6 +592,13 @@ class MerchantMigrationBenefit(Schema):
         description="Imported products that get this benefit."
     )
     benefit_id: UUID4 | None = Field(description="The Polar benefit, once created.")
+    missing_files: Sequence[str] = Field(
+        description=(
+            "File downloads only: the files the source refused to serve and the "
+            "Polar benefit still lacks, for the merchant to upload by hand. All "
+            "of them when the benefit couldn't be created."
+        )
+    )
     for_one_time: bool = Field(
         description="Buyers of one-time products have it on the source."
     )
@@ -620,6 +627,16 @@ class MerchantMigrationBenefitsCreate(Schema):
             "Also give one-time buyers the benefits of what they bought, "
             "keeping their license keys."
         ),
+    )
+
+
+class MerchantMigrationMissingFileAdd(Schema):
+    id: str = Field(description="`id` of the benefit in the list.")
+    file_id: UUID4 = Field(
+        description=(
+            "An uploaded downloadable file named like one of the benefit's "
+            "`missing_files`."
+        )
     )
 
 

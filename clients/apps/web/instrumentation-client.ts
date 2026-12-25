@@ -6,6 +6,7 @@ import { CONFIG } from '@/utils/config'
 import {
   dataCollection,
   isExtensionTokenExpiredRejection,
+  isInjectedFetchWrapperRejection,
   isInjectedScriptError,
 } from '@/utils/sentry'
 import { redactClaimTokens } from '@/utils/telemetry'
@@ -65,6 +66,7 @@ Sentry.init({
 
     if (
       isInjectedScriptError(event) ||
+      isInjectedFetchWrapperRejection(event) ||
       isExtensionTokenExpiredRejection(event)
     ) {
       return null

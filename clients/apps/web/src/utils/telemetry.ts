@@ -55,3 +55,11 @@ export const redactEmailParams = <T>(value: T): T =>
       .replace(EMAIL_PARAM, '$1{email}')
       .replace(ENCODED_EMAIL_PARAM, '$1{email}'),
   )
+
+// Session tokens, checkout client secrets, one-time link tokens and Stripe
+// intent secrets. Encoding never hides them, as their prefixes are URL-safe.
+const SECRET_TOKEN =
+  /(?:polar_(?:ac|cev|cst|c|ev|mst|oi|st)_|(?:pi|seti)_[A-Za-z0-9]+_secret_)[A-Za-z0-9]+/g
+
+export const redactSecretTokens = <T>(value: T): T =>
+  redactStrings(value, (text) => text.replace(SECRET_TOKEN, '{token}'))

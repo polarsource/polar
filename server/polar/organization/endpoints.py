@@ -1153,7 +1153,9 @@ async def validate_website(
     "/{id}/plans",
     response_model=Sequence[OrganizationPlan],
     summary="List Available Plans",
-    responses={404: OrganizationNotFound},
+    responses={
+        404: {"model": ResourceNotFound.schema() | PolarSelfNotConfigured.schema()},
+    },
     tags=[APITag.private],
 )
 async def list_plans(
@@ -1165,6 +1167,8 @@ async def list_plans(
     The free plan is synthesized (no underlying Polar product); selecting it in
     the UI cancels the active subscription instead of creating one.
     """
+    if not polar_self_service.is_configured:
+        raise PolarSelfNotConfigured()
     async with create_task_group() as tg:
         products = tg.create_task(polar_self_service.list_plans())
         subscription = tg.create_task(

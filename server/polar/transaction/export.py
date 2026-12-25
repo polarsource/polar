@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from enum import StrEnum
 from zoneinfo import ZoneInfo
 
@@ -11,7 +11,6 @@ from sqlalchemy.orm import selectinload
 from polar.kit.csv import IterableCSVWriter
 from polar.kit.db.postgres import AsyncReadSession
 from polar.kit.schemas import MultipleQueryFilter
-from polar.kit.utils import utc_now
 from polar.kit.versioning import QuerySchema
 from polar.models import Account, Order, Transaction
 from polar.models.transaction import TransactionType
@@ -77,17 +76,10 @@ def _description_type(transaction: Transaction) -> str:
     return transaction.type
 
 
-def _status(transaction: Transaction, now: datetime, delay: timedelta | None) -> str:
+def _status(transaction: Transaction, available: bool) -> str:
     if transaction.payout_transaction_id:
         return "paid_out"
-    if transaction.type == TransactionType.payout:
-        return "available"
-    if not delay:
-        return "available"
-    available_at = transaction.created_at + delay
-    if available_at <= now:
-        return "available"
-    return "pending"
+    return "available" if available else "pending"
 
 
 def _datetime(value: datetime | None, tz: ZoneInfo) -> str | None:
@@ -104,8 +96,7 @@ def _paid_out_at(transaction: Transaction, tz: ZoneInfo) -> str | None:
 def _row(
     transaction: Transaction,
     tz: ZoneInfo,
-    now: datetime,
-    delay: timedelta | None,
+    available: bool,
 ) -> dict[TransactionExportColumn, str | float | None]:
     order = transaction.order
     payment = transaction.payment_transaction
@@ -130,7 +121,7 @@ def _row(
         TransactionExportColumn.fees: transaction.incurred_amount / factor,
         TransactionExportColumn.net_amount: transaction.net_amount / factor,
         TransactionExportColumn.currency: transaction.currency,
-        TransactionExportColumn.status: _status(transaction, now, delay),
+        TransactionExportColumn.status: _status(transaction, available),
         TransactionExportColumn.paid_out_at: _paid_out_at(transaction, tz),
         TransactionExportColumn.invoice_number: (
             order.invoice_number if order is not None else None
@@ -169,8 +160,6 @@ async def generate_csv(
         tuple(TRANSACTION_EXPORT_HEADERS[column] for column in export_columns)
     )
 
-    delay = account.payout_transaction_delay
-    now = utc_now()
     repository = TransactionRepository.from_session(session)
     statement = (
         repository.get_base_statement()
@@ -194,8 +183,8 @@ async def generate_csv(
         statement = statement.where(Transaction.created_at <= created_before)
     statement = statement.order_by(Transaction.created_at.desc())
 
-    async for transaction in repository.stream(statement):
-        row = _row(transaction, timezone, now, delay)
+    async for transaction, available in repository.stream_with_availability(statement):
+        row = _row(transaction, timezone, available)
         yield csv_writer.getrow(tuple(row[column] for column in export_columns))
 
 

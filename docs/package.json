@@ -12,7 +12,7 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "packageManager": "pnpm@12.8.0",
+  "packageManager": "pnpm@12.25.1",
   "dependencies": {
     "mintlify": "^4.3.177",
     "react": "^19.3.1",

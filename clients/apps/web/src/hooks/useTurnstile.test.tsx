@@ -3,9 +3,15 @@ import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTurnstile } from './useTurnstile'
 
+const capture = vi.hoisted(() => vi.fn())
+
+vi.mock('@/hooks/posthog', () => ({
+  usePostHog: () => ({ capture }),
+}))
+
 interface RenderOptions {
   callback?: (token: string) => void
-  'error-callback'?: () => void
+  'error-callback'?: (errorCode: string) => void
   'expired-callback'?: () => void
   'timeout-callback'?: () => void
   'before-interactive-callback'?: () => void
@@ -82,8 +88,18 @@ describe('useTurnstile', () => {
     act(() => turnstile.execute())
 
     const failed = turnstile.getToken()
-    act(() => renderOptions['error-callback']!())
+    act(() => renderOptions['error-callback']!('300030'))
     await expect(failed).resolves.toBeNull()
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      'global:user:turnstile:fail',
+      {
+        action: 'test-action',
+        reason: 'error',
+        error_code: '300030',
+        interactive: false,
+        pending_submit: true,
+      },
+    )
 
     const token = turnstile.getToken()
     expect(turnstileMock.execute).toHaveBeenCalledTimes(2)
@@ -92,17 +108,62 @@ describe('useTurnstile', () => {
     await expect(token).resolves.toBe('token-2')
   })
 
-  it('times out when the challenge never settles', async () => {
+  it.each([
+    { reason: 'timeout', scriptLoaded: true, interactive: false },
+    { reason: 'timeout', scriptLoaded: true, interactive: true },
+    { reason: 'script_not_loaded', scriptLoaded: false, interactive: false },
+  ])(
+    'gives up after 15s and records $reason (interactive: $interactive)',
+    async ({ reason, scriptLoaded, interactive }) => {
+      vi.useFakeTimers()
+      try {
+        if (!scriptLoaded) {
+          Reflect.deleteProperty(window, 'turnstile')
+        }
+        render(<Harness />)
+
+        const token = turnstile.getToken()
+        if (interactive) {
+          act(() => renderOptions['before-interactive-callback']!())
+          act(() => renderOptions['after-interactive-callback']!())
+        }
+        await act(async () => {
+          vi.advanceTimersByTime(14999)
+        })
+        expect(capture).not.toHaveBeenCalled()
+        await act(async () => {
+          vi.advanceTimersByTime(1)
+        })
+
+        await expect(token).resolves.toBeNull()
+        expect(capture).toHaveBeenCalledExactlyOnceWith(
+          'global:user:turnstile:fail',
+          {
+            action: 'test-action',
+            reason,
+            error_code: null,
+            interactive,
+            pending_submit: true,
+          },
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  it('records no timeout once the form is gone', async () => {
     vi.useFakeTimers()
     try {
-      render(<Harness />)
+      const { unmount } = render(<Harness />)
 
-      const token = turnstile.getToken()
+      void turnstile.getToken()
+      unmount()
       await act(async () => {
         vi.advanceTimersByTime(15000)
       })
 
-      await expect(token).resolves.toBeNull()
+      expect(capture).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }
@@ -166,6 +227,16 @@ describe('useTurnstile', () => {
 
       await expect(failed).resolves.toBeNull()
       expect(turnstile.interactionRequired).toBe(false)
+      expect(capture).toHaveBeenCalledExactlyOnceWith(
+        'global:user:turnstile:fail',
+        {
+          action: 'test-action',
+          reason: 'interaction_timeout',
+          error_code: null,
+          interactive: true,
+          pending_submit: true,
+        },
+      )
 
       const token = turnstile.getToken()
       expect(turnstileMock.execute).toHaveBeenCalledTimes(2)

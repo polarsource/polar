@@ -1,5 +1,6 @@
 'use client'
 
+import { usePostHog } from '@/hooks/posthog'
 import { CONFIG } from '@/utils/config'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -10,7 +11,7 @@ interface TurnstileRenderOptions {
   execution?: 'render' | 'execute'
   size?: 'normal' | 'flexible' | 'compact'
   callback?: (token: string) => void
-  'error-callback'?: () => boolean
+  'error-callback'?: (errorCode: string) => boolean
   'expired-callback'?: () => void
   'timeout-callback'?: () => void
   'before-interactive-callback'?: () => void
@@ -59,6 +60,24 @@ export const useTurnstile = (action: string) => {
     interactionRequiredRef.current = required
     setInteractionRequired(required)
   }, [])
+  const interactiveRef = useRef(false)
+  const { capture } = usePostHog()
+
+  const captureFailure = useCallback(
+    (
+      reason: 'error' | 'timeout' | 'script_not_loaded' | 'interaction_timeout',
+      errorCode: string | null = null,
+    ) => {
+      capture('global:user:turnstile:fail', {
+        action,
+        reason,
+        error_code: errorCode,
+        interactive: interactiveRef.current,
+        pending_submit: waitersRef.current.length > 0,
+      })
+    },
+    [action, capture],
+  )
 
   const settleToken = useCallback((token: string | null) => {
     clearTimeout(timeoutRef.current)
@@ -73,15 +92,20 @@ export const useTurnstile = (action: string) => {
   const startTimeout = useCallback(() => {
     clearTimeout(timeoutRef.current)
     if (waitersRef.current.length > 0 && !interactionRequiredRef.current) {
-      timeoutRef.current = setTimeout(() => settleToken(null), TOKEN_TIMEOUT_MS)
+      timeoutRef.current = setTimeout(() => {
+        const { turnstile } = window as TurnstileWindow
+        captureFailure(turnstile ? 'timeout' : 'script_not_loaded')
+        settleToken(null)
+      }, TOKEN_TIMEOUT_MS)
     }
-  }, [settleToken])
+  }, [captureFailure, settleToken])
 
   const reset = useCallback(() => {
     const turnstile = (window as TurnstileWindow).turnstile
     const widgetId = widgetIdRef.current
     tokenRef.current = null
     executedRef.current = false
+    interactiveRef.current = false
     updateInteractionRequired(false)
     if (turnstile && widgetId) {
       turnstile.reset(widgetId)
@@ -109,17 +133,20 @@ export const useTurnstile = (action: string) => {
       // the next getToken() instead of letting that one wait out the timeout.
       // Returning true tells Turnstile the error is handled, so it doesn't
       // rethrow it as an uncaught TurnstileError.
-      'error-callback': () => {
+      'error-callback': (errorCode) => {
+        captureFailure('error', errorCode)
         settleToken(null)
         reset()
         return true
       },
       'expired-callback': reset,
       'timeout-callback': () => {
+        captureFailure('interaction_timeout')
         settleToken(null)
         reset()
       },
       'before-interactive-callback': () => {
+        interactiveRef.current = true
         clearTimeout(timeoutRef.current)
         updateInteractionRequired(true)
       },
@@ -134,7 +161,14 @@ export const useTurnstile = (action: string) => {
       executedRef.current = true
       turnstile.execute(widgetIdRef.current)
     }
-  }, [action, settleToken, startTimeout, reset, updateInteractionRequired])
+  }, [
+    action,
+    captureFailure,
+    settleToken,
+    startTimeout,
+    reset,
+    updateInteractionRequired,
+  ])
 
   useEffect(() => {
     render()
@@ -148,6 +182,7 @@ export const useTurnstile = (action: string) => {
       clearTimeout(timeoutRef.current)
       widgetIdRef.current = null
       executedRef.current = false
+      interactiveRef.current = false
       interactionRequiredRef.current = false
       tokenRef.current = null
       waitersRef.current = []

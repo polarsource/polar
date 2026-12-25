@@ -32,6 +32,7 @@ from polar.checkout.service import (
     AlreadyActiveSubscriptionError,
     CheckoutCustomerDeleted,
     CheckoutCustomerExternalIdMismatch,
+    DiscountNoLongerRedeemable,
     DiscountRedemptionLimitReached,
     EmbedHostNotAllowed,
     ExpiredCheckoutError,
@@ -7159,6 +7160,50 @@ class TestConfirm:
                     }
                 ),
             )
+
+    async def test_discount_global_limit_reached(
+        self,
+        save_fixture: SaveFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Anonymous],
+        organization: Organization,
+        product: Product,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.fixed,
+            amounts={"usd": 1000},
+            duration=DiscountDuration.once,
+            organization=organization,
+            max_redemptions=1,
+        )
+        prior_checkout = await create_checkout(
+            save_fixture, products=[product], discount=discount
+        )
+        await create_discount_redemption(
+            save_fixture, discount=discount, checkout=prior_checkout
+        )
+        checkout = await create_checkout(
+            save_fixture, products=[product], discount=discount
+        )
+
+        with pytest.raises(DiscountNoLongerRedeemable):
+            await checkout_service.confirm(
+                session,
+                auth_subject,
+                checkout,
+                CheckoutConfirmStripe.model_validate(
+                    {
+                        "confirmation_token_id": "CONFIRMATION_TOKEN_ID",
+                        "customer_name": "Customer Name",
+                        "customer_email": "customer@example.com",
+                        "customer_billing_address": {"country": "FR"},
+                    }
+                ),
+            )
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
 
     async def test_discount_per_customer_limit_reached_by_fingerprint(
         self,

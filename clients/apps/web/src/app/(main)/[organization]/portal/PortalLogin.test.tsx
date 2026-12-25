@@ -7,10 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AuthenticatePage from './authenticate/AuthenticatePage'
 import RequestPage from './request/RequestPage'
 
+const getToken = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+
 vi.mock('@/hooks/useTurnstile', () => ({
   TURNSTILE_SCRIPT_URL: 'https://example.com/turnstile.js',
   useTurnstile: () => ({
-    getToken: async () => 'turnstile-token',
+    getToken,
     reset: vi.fn(),
   }),
 }))
@@ -39,6 +41,7 @@ const enterCode = () => {
 
 describe('Portal email verification', () => {
   beforeEach(() => {
+    getToken.mockReset().mockResolvedValue('turnstile-token')
     server.use(
       http.get(`${base}/introspect`, () => apiError(401, 'Unauthorized')),
     )
@@ -70,6 +73,27 @@ describe('Portal email verification', () => {
       email: 'shared@example.com',
       'cf-turnstile-response': 'turnstile-token',
     })
+  })
+
+  it('locks the email while Turnstile holds up the submit', async () => {
+    let settleToken: (token: string | null) => void = () => {}
+    getToken.mockReturnValue(
+      new Promise((resolve) => {
+        settleToken = resolve
+      }),
+    )
+    renderWithProviders(
+      <RequestPage organization={organization} email="shared@example.com" />,
+    )
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    expect(input.readOnly).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Access my purchases' }))
+    await waitFor(() => expect(input.readOnly).toBe(true))
+
+    settleToken(null)
+    await screen.findByText('Verification failed. Please try again.')
+    expect(input.readOnly).toBe(false)
   })
 
   it('never renders account names from an unverified request', async () => {

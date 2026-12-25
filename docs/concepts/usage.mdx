@@ -45,7 +45,7 @@ Events are immutable: once ingested, they can't be changed or deleted.
 A meter defines which events count and how to add them up:
 
 - A **filter** selects events, for example `name` equals `ai_usage`.
-- An **aggregation** turns them into a number: count, sum, average, minimum or maximum of a metadata property.
+- An **aggregation** turns them into a number: count, sum, average, minimum, maximum or latest value of a metadata property.
 
 For example, a meter that filters on `ai_usage` and sums `total_tokens` gives you the tokens each customer used in a period.
 

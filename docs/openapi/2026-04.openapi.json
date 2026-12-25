@@ -17865,11 +17865,19 @@
             }
           },
           "409": {
-            "description": "Stripe already refunded the payment at its own expense.",
+            "description": "Stripe already refunded the payment at its own expense, or a previous refund to the payment method failed.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RefundPaymentAlreadyRefundedByStripe"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RefundPaymentAlreadyRefundedByStripe"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RefundPreviouslyFailed"
+                    }
+                  ],
+                  "title": "Response 409 Refunds:Create"
                 }
               }
             }
@@ -79593,6 +79601,28 @@
         ],
         "title": "IntrospectTokenRequest",
         "type": "object"
+      },
+      "RefundPreviouslyFailed": {
+        "properties": {
+          "error": {
+            "type": "string",
+            "const": "RefundPreviouslyFailed",
+            "title": "Error",
+            "examples": [
+              "RefundPreviouslyFailed"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "title": "RefundPreviouslyFailed"
       }
     },
     "securitySchemes": {

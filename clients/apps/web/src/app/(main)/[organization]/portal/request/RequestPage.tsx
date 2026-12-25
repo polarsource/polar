@@ -140,6 +140,7 @@ const ClientPage = ({
                           placeholder="Email address"
                           autoComplete="email"
                           {...field}
+                          readOnly={loading}
                           onFocus={executeTurnstile}
                         />
                       </FormControl>

@@ -165,6 +165,7 @@ const EmailOTPForm = ({
                       autoComplete="off"
                       data-1p-ignore
                       {...field}
+                      readOnly={loading}
                       onFocus={executeTurnstile}
                     />
                   </FormControl>

@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { InputHTMLAttributes, PropsWithChildren, ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -131,5 +131,15 @@ describe('EmailOTPForm', () => {
     act(() => scriptState.onLoad?.())
 
     expect(turnstile.render).toHaveBeenCalledTimes(1)
+  })
+
+  it('locks the email while Turnstile holds up the submit', async () => {
+    render(<EmailOTPForm authenticationSession={null} />)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+    expect(input.readOnly).toBe(false)
+
+    fireEvent.submit(input.form!)
+
+    await waitFor(() => expect(input.readOnly).toBe(true))
   })
 })

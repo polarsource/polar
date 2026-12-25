@@ -113,7 +113,7 @@ describe('useTurnstile', () => {
     { reason: 'timeout', scriptLoaded: true, interactive: true },
     { reason: 'script_not_loaded', scriptLoaded: false, interactive: false },
   ])(
-    'gives up after 60s and records $reason (interactive: $interactive)',
+    'gives up after 15s and records $reason (interactive: $interactive)',
     async ({ reason, scriptLoaded, interactive }) => {
       vi.useFakeTimers()
       try {
@@ -128,7 +128,7 @@ describe('useTurnstile', () => {
           act(() => renderOptions['after-interactive-callback']!())
         }
         await act(async () => {
-          vi.advanceTimersByTime(59999)
+          vi.advanceTimersByTime(14999)
         })
         expect(capture).not.toHaveBeenCalled()
         await act(async () => {
@@ -160,7 +160,7 @@ describe('useTurnstile', () => {
       void turnstile.getToken()
       unmount()
       await act(async () => {
-        vi.advanceTimersByTime(60000)
+        vi.advanceTimersByTime(15000)
       })
 
       expect(capture).not.toHaveBeenCalled()
@@ -212,7 +212,7 @@ describe('useTurnstile', () => {
       act(() => renderOptions['before-interactive-callback']!())
       act(() => renderOptions['after-interactive-callback']!())
       await act(async () => {
-        vi.advanceTimersByTime(60000)
+        vi.advanceTimersByTime(15000)
       })
 
       await expect(token).resolves.toBeNull()

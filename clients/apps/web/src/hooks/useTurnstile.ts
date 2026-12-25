@@ -44,7 +44,7 @@ const TURNSTILE_SITE_KEY =
 // The challenge runs in the background, so a submit may land before a token
 // exists. Give up rather than leaving the form spinning forever, except while
 // the visitor has a checkbox to tick: Turnstile times that out itself.
-const TOKEN_TIMEOUT_MS = 60000
+const TOKEN_TIMEOUT_MS = 15000
 
 export const useTurnstile = (action: string) => {
   const containerRef = useRef<HTMLDivElement>(null)

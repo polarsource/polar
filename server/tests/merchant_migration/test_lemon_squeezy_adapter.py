@@ -230,6 +230,11 @@ ROUTES: dict[str, dict[str, Any]] = {
 }
 
 
+ONCE_DISCOUNT = {
+    "data": {"type": "discounts", "id": "30", "attributes": {"duration": "once"}}
+}
+
+
 def _renewal(
     invoice_id: str, discount_total: int, created_at: str, **overrides: Any
 ) -> dict[str, Any]:
@@ -936,6 +941,43 @@ class TestExtract:
                 )
             }
         )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.discount_source_ids == ["30"]
+
+    @pytest.mark.parametrize(
+        ("overrides", "discount_source_ids"),
+        [
+            pytest.param({}, [], id="first payment made"),
+            pytest.param(
+                {"status": "on_trial", "trial_ends_at": "2026-12-15T00:00:00Z"},
+                ["30"],
+                id="on trial",
+            ),
+        ],
+    )
+    async def test_once_coupon_only_covers_the_first_payment(
+        self, overrides: dict[str, Any], discount_source_ids: list[str]
+    ) -> None:
+        adapter, _ = _adapter(
+            {
+                "/v1/discounts/30": ONCE_DISCOUNT,
+                "/v1/subscriptions": _page(
+                    [_subscription(**overrides)], included=[ORDER]
+                ),
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [subscription] = [r for r in records if isinstance(r, CanonicalSubscription)]
+        assert subscription.discount_source_ids == discount_source_ids
+        assert subscription.has_discount is bool(discount_source_ids)
+
+    async def test_coupon_that_cannot_be_read_is_kept(self) -> None:
+        adapter, _ = _adapter({"/v1/discounts/30": [httpx2.Response(403, json={})]})
 
         records = [record async for record in adapter.extract()]
 

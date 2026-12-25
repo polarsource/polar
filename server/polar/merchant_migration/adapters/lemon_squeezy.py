@@ -169,6 +169,7 @@ class LemonSqueezyAdapter:
         self._retrieved_orders: dict[str, dict[str, Any] | None] = {}
         self._variant_exists: dict[str, bool] = {}
         self._latest_renewals: dict[str, dict[str, Any] | None] = {}
+        self._discount_durations: dict[str, str | None] = {}
 
     async def _request(
         self, method: str, path: str, params: dict[str, Any] | None = None
@@ -692,11 +693,22 @@ class LemonSqueezyAdapter:
         discounts_by_order: dict[str, list[dict[str, Any]]],
     ) -> list[dict[str, Any]]:
         """The redemptions of the subscription's first order, unless its coupon
-        no longer takes money off. The latest renewal says so: a coupon that ran
-        out, or that was deleted since, charges the full price there."""
+        no longer takes money off. A `once` coupon only covers the first payment,
+        so it is spent unless the trial is still running. For the others the
+        latest renewal says so: a coupon that ran out, or that was deleted since,
+        charges the full price there."""
         redemptions = discounts_by_order.get(
             str(subscription["attributes"]["order_id"]), []
         )
+        if subscription["attributes"]["status"] != "on_trial":
+            redemptions = [
+                redemption
+                for redemption in redemptions
+                if await self._discount_duration(
+                    str(redemption["attributes"]["discount_id"])
+                )
+                != CanonicalDiscountDuration.once
+            ]
         if not redemptions:
             return []
         latest_renewal = await self._latest_renewal(subscription["id"])
@@ -705,6 +717,19 @@ class LemonSqueezyAdapter:
         ):
             return []
         return redemptions
+
+    async def _discount_duration(self, discount_id: str) -> str | None:
+        """None when the discount can't be read, such as a deleted one."""
+        if discount_id not in self._discount_durations:
+            response = await self._request("GET", f"/discounts/{discount_id}")
+            if response.is_client_error and response.status_code != 429:
+                self._discount_durations[discount_id] = None
+            else:
+                response.raise_for_status()
+                self._discount_durations[discount_id] = response.json()["data"][
+                    "attributes"
+                ]["duration"]
+        return self._discount_durations[discount_id]
 
     async def _latest_renewal(self, subscription_id: str) -> dict[str, Any] | None:
         if subscription_id not in self._latest_renewals:

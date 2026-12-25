@@ -113,14 +113,9 @@ describe('redactEmailParams', () => {
 describe('redactSecretTokens', () => {
   it.each([
     [
-      'customer session token',
-      '/acme/portal?customer_session_token=polar_cst_abc123&id=1',
-      '/acme/portal?customer_session_token={token}&id=1',
-    ],
-    [
-      'member session token',
-      '/acme/portal?member_session_token=polar_mst_abc123',
-      '/acme/portal?member_session_token={token}',
+      'portal session tokens',
+      '/portal?customer_session_token=polar_cst_abc&member_session_token=polar_mst_def&id=1',
+      '/portal?customer_session_token={token}&member_session_token={token}&id=1',
     ],
     [
       'encoded return_to',

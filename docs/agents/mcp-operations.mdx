@@ -3,7 +3,7 @@ title: "MCP operations"
 description: "Look up the name of a Polar MCP operation, the API request behind it, and whether it needs API version 2027-01."
 ---
 
-The [Polar MCP server](/integrate/mcp) can call 119 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
+The [Polar MCP server](/integrate/mcp) can call 121 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
 
 Operations are named `{resource}_{action}`, like `customers_get_state_external`. The [Polar CLI](/integrate/cli/resources) uses the same names: `customers_get_state_external` is `polar customers get_state_external`, and `customers_members_list` is `polar customers members list`.
 
@@ -55,6 +55,7 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | `products_list` | `GET /v1/products/` | List products. |
 | `products_create` | `POST /v1/products/` | Create a product. |
 | `products_get` | `GET /v1/products/{id}` | Get a product by ID. |
+| `products_get_external` † | `GET /v1/products/external/{external_id}` | Get a product by external ID. |
 | `products_update` | `PATCH /v1/products/{id}` | Update a product. |
 | `products_delete` | `DELETE /v1/products/{id}` | Delete a product that has no orders, subscriptions, trials or discounts. Archive it otherwise. |
 | `products_update_benefits` | `POST /v1/products/{id}/benefits` | Update benefits granted by a product. |
@@ -66,6 +67,7 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | `benefits_list` | `GET /v1/benefits/` | List benefits. |
 | `benefits_create` | `POST /v1/benefits/` | Create a benefit, for example license keys, file downloads or Discord access. |
 | `benefits_get` | `GET /v1/benefits/{id}` | Get a benefit by ID. |
+| `benefits_get_external` † | `GET /v1/benefits/external/{external_id}` | Get a benefit by external ID. |
 | `benefits_update` | `PATCH /v1/benefits/{id}` | Update a benefit. |
 | `benefits_delete` | `DELETE /v1/benefits/{id}` | Delete a benefit and revoke every grant of it. |
 | `benefits_files` | `GET /v1/benefits/{id}/files` | List the downloadable files for a benefit with their download statistics. |

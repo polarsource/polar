@@ -48,7 +48,7 @@ class TestFindSubscriptions:
         subscription = await self._moved(
             save_fixture, organization, product, customer, discount
         )
-        full_price = subscription.amount
+        discounted_amount = subscription.amount
 
         [found] = await find_subscriptions(session, lock=True)
 
@@ -62,7 +62,7 @@ class TestFindSubscriptions:
         found.discount = None
         await session.flush()
         assert found.discount_applied_at is None
-        assert found.amount > full_price
+        assert found.amount > discounted_amount
         assert await find_subscriptions(session) == []
 
     async def test_ignores_stripe_migrations(
@@ -178,20 +178,19 @@ class TestFindSubscriptions:
         subscription.discount_applied_at = subscription.current_period_end
         await save_fixture(subscription)
         migration = MerchantMigration(
-            organization_id=organization.id,
+            organization=organization,
             source_platform=platform,
             step=MerchantMigrationStep.completed,
         )
         await save_fixture(migration)
-        record = await stage_subscription_record(
+        await stage_subscription_record(
             save_fixture,
             migration,
             organization,
             subscription,
             cutover_status=MerchantMigrationCutoverStatus.moved,
+            discount_source_ids=["30"],
         )
-        record.canonical = {**record.canonical, "discount_source_ids": ["30"]}
-        await save_fixture(record)
         await save_fixture(
             MerchantMigrationRecord(
                 merchant_migration=migration,

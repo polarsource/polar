@@ -34,8 +34,7 @@ from uuid import UUID
 
 import typer
 from rich.console import Console
-from rich.table import Table
-from sqlalchemy import Select, and_, select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import aliased
 
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
@@ -62,9 +61,13 @@ console = Console()
 configure_script_console_logging()
 
 
-def spent_discounts_statement(
-    *, organization_ids: Sequence[UUID] = (), skip: Sequence[UUID] = ()
-) -> Select[Subscription]:
+async def find_subscriptions(
+    session: AsyncSession,
+    *,
+    organization_ids: Sequence[UUID] = (),
+    skip: Sequence[UUID] = (),
+    lock: bool = False,
+) -> Sequence[Subscription]:
     subscription_record = aliased(MerchantMigrationRecord)
     discount_record = aliased(MerchantMigrationRecord)
     statement = (
@@ -114,17 +117,6 @@ def spent_discounts_statement(
         statement = statement.where(Subscription.organization_id.in_(organization_ids))
     if skip:
         statement = statement.where(Subscription.id.not_in(skip))
-    return statement
-
-
-async def find_subscriptions(
-    session: AsyncSession,
-    *,
-    organization_ids: Sequence[UUID] = (),
-    skip: Sequence[UUID] = (),
-    lock: bool = False,
-) -> Sequence[Subscription]:
-    statement = spent_discounts_statement(organization_ids=organization_ids, skip=skip)
     if lock:
         statement = statement.with_for_update(of=Subscription)
     result = await session.execute(statement)
@@ -132,19 +124,16 @@ async def find_subscriptions(
 
 
 def _print(subscriptions: Sequence[Subscription]) -> None:
-    table = Table(
-        "Subscription", "Organization", "Discount", "Next renewal", "Cancels then"
-    )
+    # One plain line each: a table cuts the ids off in a one-off job's logs, and
+    # these lines are the only record of which discounts were removed.
     for subscription in subscriptions:
-        assert subscription.discount is not None
-        table.add_row(
-            str(subscription.id),
-            str(subscription.organization_id),
-            subscription.discount.name,
-            subscription.current_period_end.isoformat(),
-            "yes" if subscription.cancel_at_period_end else "no",
+        typer.echo(
+            f"subscription={subscription.id} "
+            f"organization={subscription.organization_id} "
+            f"discount={subscription.discount_id} "
+            f"next_renewal={subscription.current_period_end.isoformat()} "
+            f"cancels_then={'yes' if subscription.cancel_at_period_end else 'no'}"
         )
-    console.print(table)
 
 
 @cli.command()

@@ -25,6 +25,7 @@ from polar.enums import RecurringInterval, TaxBehavior
 from polar.kit.concurrency import create_task_group
 from polar.kit.http import TLS13_CONTEXT, retry_after_seconds
 from polar.kit.schemas import Schema
+from polar.kit.utils import utc_now
 from polar.logging import Logger
 
 from ..canonical import (
@@ -700,7 +701,9 @@ class LemonSqueezyAdapter:
         redemptions = discounts_by_order.get(
             str(subscription["attributes"]["order_id"]), []
         )
-        if subscription["attributes"]["status"] != "on_trial":
+        # Off the date: a trial cancelled while it runs reads `cancelled`.
+        trial_end = parse_datetime(subscription["attributes"].get("trial_ends_at"))
+        if trial_end is None or trial_end <= utc_now():
             redemptions = [
                 redemption
                 for redemption in redemptions

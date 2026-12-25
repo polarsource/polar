@@ -923,7 +923,7 @@ class SubscriptionCutover:
         if (
             self.migration.source_platform
             != MerchantMigrationSourcePlatform.lemon_squeezy
-            or source.status == CanonicalSubscriptionStatus.trialing
+            or self._trial_end(source) is not None
         ):
             return source, staged
         records = await self.record_repository.list_discount_records(

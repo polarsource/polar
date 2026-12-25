@@ -952,9 +952,22 @@ class TestExtract:
         [
             pytest.param({}, [], id="first payment made"),
             pytest.param(
-                {"status": "on_trial", "trial_ends_at": "2026-12-15T00:00:00Z"},
+                {"status": "on_trial", "trial_ends_at": "2099-12-15T00:00:00Z"},
                 ["30"],
                 id="on trial",
+            ),
+            pytest.param(
+                {
+                    "status": "cancelled",
+                    "cancelled": True,
+                    "trial_ends_at": "2099-12-15T00:00:00Z",
+                    "ends_at": "2099-12-15T00:00:00Z",
+                },
+                ["30"],
+                id="cancelled during the trial",
+            ),
+            pytest.param(
+                {"trial_ends_at": "2026-11-15T00:00:00Z"}, [], id="trial over"
             ),
         ],
     )

@@ -281,6 +281,82 @@ class TestCreate(StripeRefund):
         assert updated_order.refunded_amount == 0
         assert updated_order.refunded_tax_amount == 0
 
+    async def test_retry_after_error_reuses_idempotency_key(
+        self,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, payment, transaction = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        stripe_service_mock.create_refund.side_effect = [
+            stripe_lib.APIConnectionError("Connection lost"),
+            build_stripe_refund(amount=375, charge_id=payment.processor_id),
+        ]
+
+        with pytest.raises(stripe_lib.APIConnectionError):
+            await refund_service.create(
+                session,
+                order,
+                amount=300,
+                tax_amount=75,
+                reason=RefundReason.service_disruption,
+            )
+        refund = await refund_service.create(
+            session,
+            order,
+            amount=300,
+            tax_amount=75,
+            reason=RefundReason.service_disruption,
+        )
+
+        expected_key = f"polar:refund:{order.id}:0:300:75"
+        first_call, second_call = stripe_service_mock.create_refund.call_args_list
+        assert first_call.kwargs["idempotency_key"] == expected_key
+        assert second_call.kwargs["idempotency_key"] == expected_key
+        assert first_call.kwargs["metadata"] == second_call.kwargs["metadata"]
+        assert str(refund.id) == first_call.kwargs["metadata"]["refund_id"]
+        assert refund.id.version == 4
+
+    async def test_new_idempotency_key_after_recorded_refund(
+        self,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, payment, transaction = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        await create_refund(save_fixture, order, payment, amount=300, tax_amount=75)
+        stripe_service_mock.create_refund.return_value = build_stripe_refund(
+            amount=375, charge_id=payment.processor_id
+        )
+
+        await refund_service.create(
+            session,
+            order,
+            amount=300,
+            tax_amount=75,
+            reason=RefundReason.service_disruption,
+        )
+
+        assert stripe_service_mock.create_refund.call_args.kwargs[
+            "idempotency_key"
+        ] == (f"polar:refund:{order.id}:1:300:75")
+
     @pytest.mark.parametrize(
         (
             "initial_balance",

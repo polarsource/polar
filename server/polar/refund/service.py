@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from collections.abc import Sequence
 from typing import Any, Literal
@@ -125,6 +126,11 @@ class MissingRelatedDispute(RefundError):
         self.related_dispute_id = related_dispute_id
         message = f"Refund {id} is missing related dispute {related_dispute_id}"
         super().__init__(message)
+
+
+def _attempt_refund_id(attempt_key: str) -> UUID:
+    digest = hashlib.sha256(attempt_key.encode()).digest()
+    return uuid.UUID(bytes=digest[:16], version=4)
 
 
 class RefundService:
@@ -276,8 +282,13 @@ class RefundService:
         if payment_transaction is None:
             raise RefundPaymentTransactionNotFound(payment.id)
 
+        repository = RefundRepository.from_session(session)
+        attempt_key = await self._get_attempt_key(
+            repository, order, amount=amount, tax_amount=tax_amount
+        )
+
         refund = Refund(
-            id=uuid.uuid4(),
+            id=_attempt_refund_id(attempt_key),
             status=RefundStatus.pending,
             reason=reason,
             comment=comment,
@@ -310,6 +321,7 @@ class RefundService:
                     amount=refund.total_amount,
                     reason=RefundReason.to_stripe(reason),
                     metadata=stripe_metadata,
+                    idempotency_key=attempt_key,
                 )
             except stripe_lib.InvalidRequestError as e:
                 if e.code == "charge_already_refunded":
@@ -332,12 +344,22 @@ class RefundService:
         else:
             raise NotImplementedError()
 
-        repository = RefundRepository.from_session(session)
         refund = await repository.create(refund, flush=True)
 
         await self._on_created(session, refund)
 
         return refund
+
+    async def _get_attempt_key(
+        self,
+        repository: RefundRepository,
+        order: Order,
+        *,
+        amount: int,
+        tax_amount: int,
+    ) -> str:
+        refund_count = await repository.count_by_order(order.id)
+        return f"polar:refund:{order.id}:{refund_count}:{amount}:{tax_amount}"
 
     async def upsert_from_stripe(
         self, session: AsyncSession, stripe_refund: stripe_lib.Refund

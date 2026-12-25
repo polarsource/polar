@@ -37,6 +37,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.discount import DiscountDuration
+from polar.models.merchant_migration import MerchantMigrationSourcePlatform
 from polar.models.merchant_migration_record import (
     MerchantMigrationCutoverStatus,
     MerchantMigrationRecordStatus,
@@ -52,6 +53,7 @@ from polar.worker import JobQueueManager
 from .adapters import SourceAdapter
 from .benefits import kept_key_properties, queue_kept_key_state
 from .canonical import (
+    CanonicalDiscountDuration,
     CanonicalProduct,
     CanonicalSubscription,
     CanonicalSubscriptionAddOn,
@@ -256,6 +258,17 @@ def _imported_discount_at(
     if not discount.is_repetition_expired(applied_at, renewal):
         return ImportedDiscount(skip=_DISCOUNT_END_UNREPRESENTABLE)
     return ImportedDiscount(discount=discount, applied_at=applied_at)
+
+
+def _without_discounts(
+    subscription: CanonicalSubscription, source_ids: set[str]
+) -> CanonicalSubscription:
+    kept = [
+        source_id
+        for source_id in subscription.discount_source_ids
+        if source_id not in source_ids
+    ]
+    return replace(subscription, discount_source_ids=kept, has_discount=bool(kept))
 
 
 def _add_on_terms(subscription: CanonicalSubscription) -> tuple[str, int] | None:
@@ -864,6 +877,7 @@ class SubscriptionCutover:
             # Raising would stall the chain, so it stops at this record instead.
             return _UNREADABLE
         if isinstance(staged, CanonicalSubscription):
+            source, staged = await self._without_spent_discounts(source, staged)
             if staged.price_source_id != source.price_source_id:
                 return _PLAN_CHANGED
             if _add_on_terms(staged) != _add_on_terms(source):
@@ -900,6 +914,30 @@ class SubscriptionCutover:
             )
         }
 
+    async def _without_spent_discounts(
+        self, source: CanonicalSubscription, staged: CanonicalSubscription
+    ) -> tuple[CanonicalSubscription, CanonicalSubscription]:
+        """Both sides without the ``once`` coupons Lemon Squeezy already used up on
+        the first payment. Subscriptions staged by an older import, or during
+        their trial, still list them."""
+        if (
+            self.migration.source_platform
+            != MerchantMigrationSourcePlatform.lemon_squeezy
+            or self._trial_end(source) is not None
+        ):
+            return source, staged
+        records = await self.record_repository.list_discount_records(
+            self.migration.organization_id, staged.discount_source_ids
+        )
+        spent = {
+            record.source_id
+            for record in records
+            if record.canonical.get("duration") == CanonicalDiscountDuration.once
+        }
+        if not spent:
+            return source, staged
+        return _without_discounts(source, spent), _without_discounts(staged, spent)
+
     def _discount_changed(
         self,
         source: CanonicalSubscription,
@@ -921,6 +959,7 @@ class SubscriptionCutover:
         staged: CanonicalSubscription,
         product: Product,
     ) -> ImportedDiscount:
+        source, staged = await self._without_spent_discounts(source, staged)
         importable = await self._importable_discount_source_ids(
             staged.discount_source_ids
         )

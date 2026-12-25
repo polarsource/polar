@@ -353,6 +353,7 @@ async def stage_subscription_record(
     price_source_id: str = "price_1",
     currency: str | None = "usd",
     cutover_status: MerchantMigrationCutoverStatus | None = None,
+    discount_source_ids: list[str] | None = None,
 ) -> MerchantMigrationRecord:
     """An imported subscription in the ledger: what the cutover reads."""
     record = MerchantMigrationRecord(
@@ -368,6 +369,7 @@ async def stage_subscription_record(
                 source_id=source_id,
                 price_source_id=price_source_id,
                 currency=currency,
+                discount_source_ids=discount_source_ids,
             )
         ),
     )

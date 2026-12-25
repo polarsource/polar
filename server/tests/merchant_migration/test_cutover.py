@@ -17,6 +17,7 @@ from polar.member.repository import MemberRepository
 from polar.merchant_migration.canonical import (
     CanonicalAccount,
     CanonicalCollectionMethod,
+    CanonicalDiscountDuration,
     CanonicalLicenseKey,
     CanonicalLicenseKeyActivation,
     CanonicalPaymentMethod,
@@ -314,6 +315,30 @@ async def pending_record(
     )
     await save_fixture(pending)
     return pending
+
+
+@pytest.fixture
+async def lemon_squeezy_once_discount(
+    save_fixture: SaveFixture,
+    migration: MerchantMigration,
+    organization: Organization,
+) -> None:
+    migration.source_platform = MerchantMigrationSourcePlatform.lemon_squeezy
+    await save_fixture(migration)
+    discount = await _percentage_discount(
+        save_fixture, organization, duration=DiscountDuration.once
+    )
+    await stage_discount_record(
+        save_fixture,
+        migration,
+        organization,
+        target_id=discount.id,
+        canonical=serialize(
+            canonical_discount(
+                source_id="coupon_1", duration=CanonicalDiscountDuration.once
+            )
+        ),
+    )
 
 
 @pytest.fixture
@@ -995,6 +1020,70 @@ class TestRun:
         assert outcome.status == MerchantMigrationCutoverStatus.moved
         subscription = await _created(session, pending_record)
         assert _discounted_renewals(subscription, len(discounted)) == discounted
+
+    @pytest.mark.usefixtures("lemon_squeezy_once_discount")
+    @pytest.mark.parametrize("source_lists_it", [True, False])
+    async def test_lemon_squeezy_once_discount_is_already_spent(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+        source_lists_it: bool,
+    ) -> None:
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        fields: dict[str, Any] = {
+            "discount_source_ids": ["coupon_1"],
+            "discount_started_at": utc_now() - timedelta(days=3),
+        }
+        await _discounted_pending(save_fixture, pending_record, **fields)
+
+        outcome = await cutover(
+            _source(has_discount=True, **fields) if source_lists_it else _source()
+        )
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        subscription = await _created(session, pending_record)
+        assert subscription.discount_id is None
+        assert subscription.discount_applied_at is None
+
+    @pytest.mark.usefixtures("lemon_squeezy_once_discount")
+    @pytest.mark.parametrize(
+        "status",
+        [
+            CanonicalSubscriptionStatus.trialing,
+            pytest.param(
+                CanonicalSubscriptionStatus.active, id="cancelled during the trial"
+            ),
+        ],
+    )
+    async def test_lemon_squeezy_once_discount_waits_for_the_trial_to_end(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        cutover: RunCutover,
+        pending_record: MerchantMigrationRecord,
+        status: CanonicalSubscriptionStatus,
+    ) -> None:
+        copied_cards(mocker, build_stripe_payment_method(customer="cus_1"))
+        trial_end = utc_now() + timedelta(days=10)
+        fields: dict[str, Any] = {
+            "discount_source_ids": ["coupon_1"],
+            "discount_started_at": utc_now() - timedelta(days=3),
+            "status": status,
+            "cancel_at_period_end": status == CanonicalSubscriptionStatus.active,
+            "trial_end": trial_end,
+            "current_period_end": trial_end,
+        }
+        await _discounted_pending(save_fixture, pending_record, **fields)
+
+        outcome = await cutover(_source(has_discount=True, **fields))
+
+        assert outcome.status == MerchantMigrationCutoverStatus.moved
+        subscription = await _created(session, pending_record)
+        assert _discounted_renewals(subscription, 2) == [True, False]
 
     async def test_repeating_discount_keeps_a_renewal_after_a_short_month(
         self,

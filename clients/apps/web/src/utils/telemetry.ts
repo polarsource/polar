@@ -8,15 +8,16 @@ const isPlainObject = (value: object): value is Record<string, unknown> => {
   return prototype === Object.prototype || prototype === null
 }
 
-export const redactClaimTokens = <T>(
+const redactStrings = <T>(
   value: T,
+  redact: (text: string) => string,
   ancestors = new WeakSet<object>(),
 ): T => {
   if (typeof value === 'string') {
-    return value.replace(CLAIM_LINK_TOKEN, '{link_token}') as T
+    return redact(value) as T
   }
   if (value instanceof URL) {
-    return new URL(redactClaimTokens(value.href)) as T
+    return new URL(redact(value.href)) as T
   }
   if (typeof value !== 'object' || value === null) {
     return value
@@ -29,13 +30,28 @@ export const redactClaimTokens = <T>(
   }
   ancestors.add(value)
   const redacted = Array.isArray(value)
-    ? value.map((item) => redactClaimTokens(item, ancestors))
+    ? value.map((item) => redactStrings(item, redact, ancestors))
     : Object.fromEntries(
         Object.entries(value).map(([key, item]) => [
-          key,
-          redactClaimTokens(item, ancestors),
+          redact(key),
+          redactStrings(item, redact, ancestors),
         ]),
       )
   ancestors.delete(value)
   return redacted as T
 }
+
+export const redactClaimTokens = <T>(value: T): T =>
+  redactStrings(value, (text) => text.replace(CLAIM_LINK_TOKEN, '{link_token}'))
+
+// `email` and `customer_email` query values, also inside an encoded return_to.
+const EMAIL_PARAM = /([?&](?:customer_)?email=)[^&#"'\s]+/gi
+const ENCODED_EMAIL_PARAM =
+  /(%(?:25)*(?:3F|26)(?:customer_)?email%(?:25)*3D)(?:(?!%(?:25)*(?:26|23))[^&#"'\s])+/gi
+
+export const redactEmailParams = <T>(value: T): T =>
+  redactStrings(value, (text) =>
+    text
+      .replace(EMAIL_PARAM, '$1{email}')
+      .replace(ENCODED_EMAIL_PARAM, '$1{email}'),
+  )

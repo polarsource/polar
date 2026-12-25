@@ -1,5 +1,6 @@
 'use client'
 
+import { TurnstileChallenge } from '@/components/Auth/TurnstileChallenge'
 import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { useCustomerPortalSessionRequest } from '@/hooks/queries/customerPortal'
 import { TURNSTILE_SCRIPT_URL, useTurnstile } from '@/hooks/useTurnstile'
@@ -45,6 +46,7 @@ const ClientPage = ({
   const sessionRequest = useCustomerPortalSessionRequest(api, organization.id)
   const {
     containerRef: turnstileContainerRef,
+    interactionRequired,
     render: renderTurnstile,
     execute: executeTurnstile,
     getToken: getTurnstileToken,
@@ -121,30 +123,37 @@ const ClientPage = ({
             rowGap="l"
             onSubmit={handleSubmit(onSubmit)}
           >
-            <FormField
-              control={control}
-              name="email"
-              rules={{
-                required: 'This field is required',
-              }}
-              render={({ field }) => {
-                return (
-                  <FormItem>
-                    <FormControl>
-                      <Input
-                        type="email"
-                        required
-                        placeholder="Email address"
-                        autoComplete="email"
-                        {...field}
-                        onFocus={executeTurnstile}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )
-              }}
-            />
+            <Box flexDirection="column">
+              <FormField
+                control={control}
+                name="email"
+                rules={{
+                  required: 'This field is required',
+                }}
+                render={({ field }) => {
+                  return (
+                    <FormItem>
+                      <FormControl>
+                        <Input
+                          type="email"
+                          required
+                          placeholder="Email address"
+                          autoComplete="email"
+                          {...field}
+                          readOnly={loading}
+                          onFocus={executeTurnstile}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )
+                }}
+              />
+              <TurnstileChallenge
+                containerRef={turnstileContainerRef}
+                interactionRequired={interactionRequired}
+              />
+            </Box>
             <Button
               type="submit"
               size="lg"
@@ -155,7 +164,6 @@ const ClientPage = ({
             </Button>
           </Box>
         </Form>
-        <div ref={turnstileContainerRef} />
       </Box>
     </PortalAuthShell>
   )

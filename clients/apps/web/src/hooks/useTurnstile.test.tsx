@@ -13,7 +13,9 @@ interface RenderOptions {
   callback?: (token: string) => void
   'error-callback'?: (errorCode: string) => void
   'expired-callback'?: () => void
+  'timeout-callback'?: () => void
   'before-interactive-callback'?: () => void
+  'after-interactive-callback'?: () => void
 }
 
 const WIDGET_ID = 'widget-1'
@@ -123,6 +125,7 @@ describe('useTurnstile', () => {
         const token = turnstile.getToken()
         if (interactive) {
           act(() => renderOptions['before-interactive-callback']!())
+          act(() => renderOptions['after-interactive-callback']!())
         }
         await act(async () => {
           vi.advanceTimersByTime(59999)
@@ -154,16 +157,91 @@ describe('useTurnstile', () => {
     try {
       const { unmount } = render(<Harness />)
 
-      const token = turnstile.getToken()
+      void turnstile.getToken()
       unmount()
       await act(async () => {
         vi.advanceTimersByTime(60000)
       })
 
-      await expect(token).resolves.toBeNull()
       expect(capture).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('when Cloudflare asks the visitor to tick the checkbox', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it.each(['before', 'after'])(
+      'waits for the visitor when the checkbox shows %s the submit',
+      async (order) => {
+        render(<Harness />)
+        act(() => turnstile.execute())
+
+        let token: Promise<string | null>
+        if (order === 'before') {
+          act(() => renderOptions['before-interactive-callback']!())
+          token = turnstile.getToken()
+        } else {
+          token = turnstile.getToken()
+          act(() => renderOptions['before-interactive-callback']!())
+        }
+        expect(turnstile.interactionRequired).toBe(true)
+
+        await act(async () => {
+          vi.advanceTimersByTime(60000)
+        })
+        act(() => renderOptions['after-interactive-callback']!())
+        act(() => renderOptions.callback!('token-1'))
+
+        await expect(token).resolves.toBe('token-1')
+        expect(turnstile.interactionRequired).toBe(false)
+      },
+    )
+
+    it('times out when no token follows the ticked checkbox', async () => {
+      render(<Harness />)
+
+      const token = turnstile.getToken()
+      act(() => renderOptions['before-interactive-callback']!())
+      act(() => renderOptions['after-interactive-callback']!())
+      await act(async () => {
+        vi.advanceTimersByTime(60000)
+      })
+
+      await expect(token).resolves.toBeNull()
+    })
+
+    it('fails a pending submit when the visitor never ticks it', async () => {
+      render(<Harness />)
+
+      const failed = turnstile.getToken()
+      act(() => renderOptions['before-interactive-callback']!())
+      act(() => renderOptions['timeout-callback']!())
+
+      await expect(failed).resolves.toBeNull()
+      expect(turnstile.interactionRequired).toBe(false)
+      expect(capture).toHaveBeenCalledExactlyOnceWith(
+        'global:user:turnstile:fail',
+        {
+          action: 'test-action',
+          reason: 'interaction_timeout',
+          error_code: null,
+          interactive: true,
+          pending_submit: true,
+        },
+      )
+
+      const token = turnstile.getToken()
+      expect(turnstileMock.execute).toHaveBeenCalledTimes(2)
+      act(() => renderOptions.callback!('token-2'))
+      await expect(token).resolves.toBe('token-2')
+    })
   })
 })

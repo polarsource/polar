@@ -2,7 +2,7 @@
 
 import { usePostHog } from '@/hooks/posthog'
 import { CONFIG } from '@/utils/config'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 interface TurnstileRenderOptions {
   sitekey: string
@@ -13,7 +13,9 @@ interface TurnstileRenderOptions {
   callback?: (token: string) => void
   'error-callback'?: (errorCode: string) => boolean
   'expired-callback'?: () => void
+  'timeout-callback'?: () => void
   'before-interactive-callback'?: () => void
+  'after-interactive-callback'?: () => void
 }
 
 interface TurnstileWindow extends Window {
@@ -40,7 +42,8 @@ const TURNSTILE_SITE_KEY =
     : '0x4AAAAAAD7cBrbpX3kX8K9g')
 
 // The challenge runs in the background, so a submit may land before a token
-// exists. Give up rather than leaving the form spinning forever.
+// exists. Give up rather than leaving the form spinning forever, except while
+// the visitor has a checkbox to tick: Turnstile times that out itself.
 const TOKEN_TIMEOUT_MS = 60000
 
 export const useTurnstile = (action: string) => {
@@ -49,12 +52,20 @@ export const useTurnstile = (action: string) => {
   const executedRef = useRef(false)
   const tokenRef = useRef<string | null>(null)
   const waitersRef = useRef<((token: string | null) => void)[]>([])
+  const timeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const interactionRequiredRef = useRef(false)
+  const [interactionRequired, setInteractionRequired] = useState(false)
+
+  const updateInteractionRequired = useCallback((required: boolean) => {
+    interactionRequiredRef.current = required
+    setInteractionRequired(required)
+  }, [])
   const interactiveRef = useRef(false)
   const { capture } = usePostHog()
 
   const captureFailure = useCallback(
     (
-      reason: 'error' | 'timeout' | 'script_not_loaded',
+      reason: 'error' | 'timeout' | 'script_not_loaded' | 'interaction_timeout',
       errorCode: string | null = null,
     ) => {
       capture('global:user:turnstile:fail', {
@@ -69,6 +80,7 @@ export const useTurnstile = (action: string) => {
   )
 
   const settleToken = useCallback((token: string | null) => {
+    clearTimeout(timeoutRef.current)
     tokenRef.current = token
     const waiters = waitersRef.current
     waitersRef.current = []
@@ -77,16 +89,28 @@ export const useTurnstile = (action: string) => {
     }
   }, [])
 
+  const startTimeout = useCallback(() => {
+    clearTimeout(timeoutRef.current)
+    if (waitersRef.current.length > 0 && !interactionRequiredRef.current) {
+      timeoutRef.current = setTimeout(() => {
+        const { turnstile } = window as TurnstileWindow
+        captureFailure(turnstile ? 'timeout' : 'script_not_loaded')
+        settleToken(null)
+      }, TOKEN_TIMEOUT_MS)
+    }
+  }, [captureFailure, settleToken])
+
   const reset = useCallback(() => {
     const turnstile = (window as TurnstileWindow).turnstile
     const widgetId = widgetIdRef.current
     tokenRef.current = null
     executedRef.current = false
     interactiveRef.current = false
+    updateInteractionRequired(false)
     if (turnstile && widgetId) {
       turnstile.reset(widgetId)
     }
-  }, [])
+  }, [updateInteractionRequired])
 
   const render = useCallback(() => {
     const turnstile = (window as TurnstileWindow).turnstile
@@ -116,8 +140,19 @@ export const useTurnstile = (action: string) => {
         return true
       },
       'expired-callback': reset,
+      'timeout-callback': () => {
+        captureFailure('interaction_timeout')
+        settleToken(null)
+        reset()
+      },
       'before-interactive-callback': () => {
         interactiveRef.current = true
+        clearTimeout(timeoutRef.current)
+        updateInteractionRequired(true)
+      },
+      'after-interactive-callback': () => {
+        updateInteractionRequired(false)
+        startTimeout()
       },
     })
 
@@ -126,7 +161,14 @@ export const useTurnstile = (action: string) => {
       executedRef.current = true
       turnstile.execute(widgetIdRef.current)
     }
-  }, [action, captureFailure, settleToken, reset])
+  }, [
+    action,
+    captureFailure,
+    settleToken,
+    startTimeout,
+    reset,
+    updateInteractionRequired,
+  ])
 
   useEffect(() => {
     render()
@@ -137,9 +179,11 @@ export const useTurnstile = (action: string) => {
       if (turnstile && widgetId) {
         turnstile.remove(widgetId)
       }
+      clearTimeout(timeoutRef.current)
       widgetIdRef.current = null
       executedRef.current = false
       interactiveRef.current = false
+      interactionRequiredRef.current = false
       tokenRef.current = null
       waitersRef.current = []
     }
@@ -169,25 +213,18 @@ export const useTurnstile = (action: string) => {
         // the challenge started, or getToken would wait out the timeout.
         execute()
 
-        const waiter = (token: string | null) => {
-          clearTimeout(timeoutId)
-          resolve(token)
-        }
-        const timeoutId = setTimeout(() => {
-          // Unmounting drops the waiters, and leaving the form isn't a failure.
-          if (waitersRef.current.includes(waiter)) {
-            const { turnstile } = window as TurnstileWindow
-            captureFailure(turnstile ? 'timeout' : 'script_not_loaded')
-            waitersRef.current = waitersRef.current.filter(
-              (pending) => pending !== waiter,
-            )
-          }
-          resolve(null)
-        }, TOKEN_TIMEOUT_MS)
-        waitersRef.current.push(waiter)
+        waitersRef.current.push(resolve)
+        startTimeout()
       }),
-    [execute, captureFailure],
+    [execute, startTimeout],
   )
 
-  return { containerRef, render, execute, getToken, reset }
+  return {
+    containerRef,
+    interactionRequired,
+    render,
+    execute,
+    getToken,
+    reset,
+  }
 }

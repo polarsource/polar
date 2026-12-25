@@ -20,11 +20,7 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.exceptions import PolarError, PolarRequestValidationError
-from polar.integrations.stripe.account_risk import (
-    MerchantRiskSignal,
-    UnknownAccountRiskEvaluation,
-    WebsiteRiskSignal,
-)
+from polar.integrations.stripe.account_risk import MerchantRiskSignal
 from polar.kit.http import UrlReachability
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -2582,41 +2578,11 @@ class TestHandleAccountRiskSignal:
             payload={"account": account_id},
         )
 
-    def _website(
-        self,
-        evaluation_id: str,
-        level: OrganizationRiskSignal.RiskLevel,
-        *,
-        description: str | None = "Deceptive website",
-    ) -> WebsiteRiskSignal:
-        return WebsiteRiskSignal(
-            risk_level=level,
-            evaluation_id=evaluation_id,
-            description=description,
-            payload={"account_evaluation": evaluation_id},
-        )
-
     async def _signals(
         self, session: AsyncSession, organization: Organization
     ) -> list[OrganizationRiskSignal]:
         repository = OrganizationRiskSignalRepository.from_session(session)
         return await repository.list_by_organization(organization.id)
-
-    async def _pending_website_eval(
-        self,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        evaluation_id: str,
-    ) -> OrganizationRiskSignal:
-        signal = OrganizationRiskSignal(
-            organization=organization,
-            source=OrganizationRiskSignal.Source.STRIPE,
-            type=OrganizationRiskSignal.Type.FRAUDULENT_WEBSITE,
-            risk_level=OrganizationRiskSignal.RiskLevel.UNKNOWN,
-            account_evaluation_id=evaluation_id,
-        )
-        await save_fixture(signal)
-        return signal
 
     async def test_actionable_merchant_on_active_org(
         self,
@@ -2649,91 +2615,6 @@ class TestHandleAccountRiskSignal:
         assert decision is not None
         assert decision.actor_type == ActorType.STRIPE
         assert decision.backoffice_reviewer_id is None
-
-    async def test_actionable_website_matches_org_by_evaluation_id(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        organization_second: Organization,
-    ) -> None:
-        organization.website = "https://example.com"
-        await save_fixture(organization)
-        await self._pending_website_eval(save_fixture, organization, "acctevl_456")
-        organization_second.website = "https://example.com"
-        await save_fixture(organization_second)
-        await self._pending_website_eval(
-            save_fixture, organization_second, "acctevl_other"
-        )
-        mocker.patch("polar.organization.service.enqueue_job")
-
-        await organization_service.handle_account_risk_signal(
-            session,
-            self._website("acctevl_456", OrganizationRiskSignal.RiskLevel.HIGHEST),
-        )
-
-        assert organization.status == OrganizationStatus.REVIEW
-        signals = await self._signals(session, organization)
-        assert len(signals) == 1
-        assert signals[0].type == OrganizationRiskSignal.Type.FRAUDULENT_WEBSITE
-        pending = await OrganizationRiskSignalRepository.from_session(
-            session
-        ).get_by_account_evaluation("acctevl_456")
-        assert pending is not None
-        assert pending.id == signals[0].id
-        assert pending.account_evaluation_id == "acctevl_456"
-
-        await session.refresh(organization_second)
-        assert organization_second.status == OrganizationStatus.ACTIVE
-        assert await self._signals(session, organization_second) == []
-
-    async def test_unknown_evaluation_id_raises(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-    ) -> None:
-        await self._pending_website_eval(save_fixture, organization, "acctevl_ours")
-        mocker.patch("polar.organization.service.enqueue_job")
-
-        with pytest.raises(UnknownAccountRiskEvaluation):
-            await organization_service.handle_account_risk_signal(
-                session,
-                self._website(
-                    "acctevl_unknown", OrganizationRiskSignal.RiskLevel.HIGHEST
-                ),
-            )
-
-        assert organization.status == OrganizationStatus.ACTIVE
-        assert await self._signals(session, organization) == []
-        pending = await OrganizationRiskSignalRepository.from_session(
-            session
-        ).get_by_account_evaluation("acctevl_ours")
-        assert pending is not None
-
-    async def test_non_actionable_evaluation_drops_pending(
-        self,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-    ) -> None:
-        await self._pending_website_eval(save_fixture, organization, "acctevl_456")
-        mocker.patch("polar.organization.service.enqueue_job")
-
-        await organization_service.handle_account_risk_signal(
-            session,
-            self._website("acctevl_456", OrganizationRiskSignal.RiskLevel.LOW),
-        )
-
-        assert organization.status == OrganizationStatus.ACTIVE
-        assert await self._signals(session, organization) == []
-        pending = await OrganizationRiskSignalRepository.from_session(
-            session
-        ).get_by_account_evaluation("acctevl_456")
-        assert pending is None
 
 
 class TestGetPaymentStatus:

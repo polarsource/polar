@@ -2,7 +2,6 @@ from datetime import UTC, datetime
 
 from polar.integrations.stripe.account_risk import (
     MerchantRiskSignal,
-    WebsiteRiskSignal,
     is_account_risk_event,
     parse_account_signal,
     parse_merchant_payload,
@@ -91,11 +90,11 @@ WEBSITE_SIGNAL = {
 
 class TestIsAccountRiskEvent:
     def test_known_events(self) -> None:
-        assert is_account_risk_event(WEBSITE)
         assert is_account_risk_event(MERCHANT)
 
     def test_other(self) -> None:
         assert not is_account_risk_event("charge.succeeded")
+        assert not is_account_risk_event(WEBSITE)
         assert not is_account_risk_event(
             "v2.core.account_signals.fraudulent_website_ready"
         )
@@ -111,23 +110,14 @@ class TestParseAccountSignal:
         assert result.description is not None
         assert "owner_email" in result.description
 
-    def test_website(self) -> None:
-        result = parse_account_signal(WEBSITE_SIGNAL)
-
-        assert isinstance(result, WebsiteRiskSignal)
-        assert result.evaluation_id == "acctevl_456"
-        assert result.risk_level == OrganizationRiskSignal.RiskLevel.ELEVATED
-        assert result.description is not None
-        assert "no verifiable identity" in result.description
+    def test_website_returns_none(self) -> None:
+        assert parse_account_signal(WEBSITE_SIGNAL) is None
 
     def test_unknown_type_returns_none(self) -> None:
         assert parse_account_signal({"type": "merchant_delinquency"}) is None
 
     def test_merchant_without_account_returns_none(self) -> None:
         assert parse_account_signal({"type": "fraudulent_merchant"}) is None
-
-    def test_website_without_evaluation_id_returns_none(self) -> None:
-        assert parse_account_signal({"type": "fraudulent_website"}) is None
 
 
 class TestParseMerchantPayload:

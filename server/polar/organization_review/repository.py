@@ -620,11 +620,3 @@ class OrganizationRiskSignalRepository(
         )
         result = await self.session.execute(statement)
         return list(result.scalars().all())
-
-    async def get_by_account_evaluation(
-        self, evaluation_id: str
-    ) -> OrganizationRiskSignal | None:
-        statement = self.get_base_statement().where(
-            OrganizationRiskSignal.account_evaluation_id == evaluation_id,
-        )
-        return await self.get_one_or_none(statement)

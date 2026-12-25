@@ -608,30 +608,6 @@ class StripeService:
         log.info("stripe.identity.verification_session.redact", id=id)
         return await stripe_lib.identity.VerificationSession.redact_async(id)
 
-    async def create_website_risk_evaluation(
-        self, website_url: str, *, idempotency_key: str
-    ) -> dict[str, Any]:
-        """Ask Stripe to evaluate a website for fraud.
-
-        Result arrives asynchronously as a fraudulent_website_ready event.
-        Uses raw_request because the endpoint is preview-only (no typed SDK).
-        """
-        response = await stripe_risk_client.raw_request_async(
-            "post",
-            "/v2/signals/account_evaluations",
-            idempotency_key=idempotency_key,
-            account_details={
-                "data": {
-                    "defaults": {
-                        "profile": {"business_url": website_url},
-                    }
-                }
-            },
-            requested_signals=["fraudulent_website"],
-            stripe_version=STRIPE_ACCOUNT_SIGNALS_API_VERSION,
-        )
-        return cast(dict[str, Any], json.loads(response.body))
-
     async def get_account_signal(self, signal_id: str) -> dict[str, Any]:
         """Fetch a Radar Account Signal by id (thin events only carry related_object)."""
         response = await stripe_risk_client.raw_request_async(

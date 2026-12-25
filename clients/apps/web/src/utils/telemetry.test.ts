@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { redactClaimTokens, redactEmailParams } from './telemetry'
+import {
+  redactClaimTokens,
+  redactEmailParams,
+  redactSecretTokens,
+} from './telemetry'
 
 const TOKEN = 'polar_acl_Ab3dEf9hIjKlMnOpQrStUvWxYz0123456789abc0Xy1Z'
 
@@ -103,5 +107,47 @@ describe('redactEmailParams', () => {
     expect(
       redactEmailParams({ '/request?email=jane@example.com': [1] }),
     ).toEqual({ '/request?email={email}': [1] })
+  })
+})
+
+describe('redactSecretTokens', () => {
+  it.each([
+    [
+      'customer session token',
+      '/acme/portal?customer_session_token=polar_cst_abc123&id=1',
+      '/acme/portal?customer_session_token={token}&id=1',
+    ],
+    [
+      'member session token',
+      '/acme/portal?member_session_token=polar_mst_abc123',
+      '/acme/portal?member_session_token={token}',
+    ],
+    [
+      'encoded return_to',
+      '/x?return_to=%2Fportal%3Fcustomer_session_token%3Dpolar_cst_abc123%26id%3D1',
+      '/x?return_to=%2Fportal%3Fcustomer_session_token%3D{token}%26id%3D1',
+    ],
+    [
+      'checkout client secret',
+      '/checkout/polar_c_abc123/confirmation',
+      '/checkout/{token}/confirmation',
+    ],
+    [
+      'one-time link tokens',
+      'polar_ac_a polar_cev_b polar_ev_c polar_oi_d polar_st_e',
+      '{token} {token} {token} {token} {token}',
+    ],
+    [
+      'Stripe intent secrets',
+      '?payment_intent_client_secret=pi_1Ab_secret_Cd2&s=seti_3Ef_secret_Gh4',
+      '?payment_intent_client_secret={token}&s={token}',
+    ],
+    [
+      'public identifiers',
+      '/checkout/polar_cl_abc123?client_id=polar_ci_abc123',
+      '/checkout/polar_cl_abc123?client_id=polar_ci_abc123',
+    ],
+  ])('%s', (_, value, expected) => {
+    expect(redactSecretTokens(value)).toBe(expected)
   })
 })

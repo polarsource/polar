@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { posthogPrivacyConfig } from './posthogPrivacy'
 
 describe('posthogPrivacyConfig', () => {
-  it('keeps the email in the URL out of what PostHog sends', () => {
+  it('keeps emails and tokens in the URL out of what PostHog sends', () => {
     window.history.replaceState(
       {},
       '',
-      '/org/portal/request?email=jane%40example.com',
+      '/org/portal?email=jane%40example.com&customer_session_token=polar_cst_abc123&member_session_token=polar_mst_def456',
     )
     const events: (CaptureResult | null)[] = []
 
@@ -33,19 +33,27 @@ describe('posthogPrivacyConfig', () => {
 
     const sent = JSON.stringify(events)
     expect(sent).toContain('email={email}')
-    expect(sent).not.toContain('jane')
+    expect(sent).toContain('customer_session_token={token}')
+    expect(sent).toContain('member_session_token={token}')
+    expect(sent).not.toMatch(/jane|abc123|def456/)
     // What /flags is sent as the first-visit person properties.
     const initial = JSON.stringify(client.persistence?.get_initial_props())
     expect(initial).toContain('email={email}')
-    expect(initial).not.toContain('jane')
+    expect(initial).not.toMatch(/jane|abc123|def456/)
   })
 
-  it('masks the email in link attributes recorded by session replay', () => {
+  it('masks link attributes recorded by session replay', () => {
     expect(
       posthogPrivacyConfig.session_recording.maskAttributeFn(
         'href',
         '/org/portal/request?email=jane%40example.com',
       ),
     ).toBe('/org/portal/request?email={email}')
+    expect(
+      posthogPrivacyConfig.session_recording.maskAttributeFn(
+        'href',
+        '/org/portal/orders?customer_session_token=polar_cst_abc123',
+      ),
+    ).toBe('/org/portal/orders?customer_session_token={token}')
   })
 })

@@ -97,6 +97,7 @@ from polar.models.checkout import (
     CheckoutStatus,
 )
 from polar.models.checkout_product import CheckoutProduct
+from polar.models.custom_field import INT32_MAX
 from polar.models.customer import CustomerType
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.organization import OrganizationStatus
@@ -296,6 +297,19 @@ class EmbedHostNotAllowed(CheckoutError):
 
 
 CHECKOUT_CLIENT_SECRET_PREFIX = "polar_c_"
+
+MAXIMUM_LINK_SEATS = 10000
+
+
+def _parse_query_quantity(value: object, *, minimum: int, maximum: int) -> int:
+    """Fall back to the minimum when the value is missing, invalid or out of bounds."""
+    if not isinstance(value, str):
+        return minimum
+    try:
+        quantity = int(value)
+    except ValueError:
+        return minimum
+    return quantity if minimum <= quantity <= maximum else minimum
 
 
 class CheckoutService:
@@ -875,6 +889,15 @@ class CheckoutService:
                     seats = checkout_link.seats
                     min_seats = checkout_link.seats
                     max_seats = checkout_link.seats
+            elif query_prefill is not None:
+                seats = _parse_query_quantity(
+                    query_prefill.get("seats"),
+                    minimum=seats,
+                    maximum=min(
+                        seat_price.get_maximum_seats() or MAXIMUM_LINK_SEATS,
+                        MAXIMUM_LINK_SEATS,
+                    ),
+                )
 
         unit_price = currency_prices.get_unit_price()
         units = None
@@ -894,6 +917,12 @@ class CheckoutService:
                     units = checkout_link.units
                     min_units = checkout_link.units
                     max_units = checkout_link.units
+            elif query_prefill is not None:
+                units = _parse_query_quantity(
+                    query_prefill.get("units"),
+                    minimum=units,
+                    maximum=min(unit_price.get_maximum_units() or INT32_MAX, INT32_MAX),
+                )
 
         custom_price = currency_prices.get_custom_price()
         custom_amount: int | None = None

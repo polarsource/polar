@@ -112,6 +112,8 @@ Add query parameters to the link URL to change one visit without changing the li
 | `customer_name` | Prefill the name. |
 | `discount_code` | Prefill the discount code field. Only works with discounts that have a code. Unlike a preset discount, the customer sees the code. |
 | `amount` | Prefill the amount of a pay-what-you-want price. |
+| `seats` | Prefill the number of seats of a [seat-based](/features/seat-based-pricing) price. The customer can change it. |
+| `units` | Prefill the number of units of a [unit-based](/features/unit-based-pricing) price. The customer can change it. |
 | `custom_field_data.{slug}` | Prefill a [custom field](/features/custom-fields) by its slug. |
 | `locale` | Set the checkout language, as a BCP 47 tag like `fr` or `pt-PT`. Only applies when [localization](/features/checkout/localization) is enabled. |
 | `theme` | Force `light` or `dark`. By default, the theme follows the customer's system. |
@@ -119,6 +121,8 @@ Add query parameters to the link URL to change one visit without changing the li
 ```text
 <checkout_link_url>?customer_email=jane@example.com&locale=fr&theme=dark
 ```
+
+Quantities the price doesn't allow are ignored. A quantity locked in the link settings always wins.
 
 ### Store attribution and reference metadata
 

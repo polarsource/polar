@@ -1,5 +1,6 @@
 import uuid
 
+import httpx2
 import pytest
 from httpx2 import AsyncClient
 
@@ -28,6 +29,7 @@ from tests.fixtures.random_objects import (
     create_checkout_link,
     create_organization,
     create_product,
+    create_product_unit_based,
     set_product_benefits,
 )
 
@@ -447,6 +449,63 @@ class TestRedirect:
 
         assert response.status_code == 307
         assert CHECKOUT_CLIENT_SECRET_PREFIX in response.headers["location"]
+
+    async def test_seats(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[("seat", 1000, "usd")],
+        )
+        checkout_link = await create_checkout_link(save_fixture, products=[product])
+
+        response = await client.get(
+            f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
+            params={"seats": "7"},
+        )
+
+        assert response.status_code == 307
+        location = httpx2.URL(response.headers["location"])
+        assert not location.params
+
+        checkout = await CheckoutRepository.from_session(session).get_by_client_secret(
+            location.path.rsplit("/", 1)[-1]
+        )
+        assert checkout is not None
+        assert checkout.seats == 7
+
+    async def test_units(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+    ) -> None:
+        product = await create_product_unit_based(
+            save_fixture, organization=organization
+        )
+        checkout_link = await create_checkout_link(save_fixture, products=[product])
+
+        response = await client.get(
+            f"/v1/checkout-links/{checkout_link.client_secret}/redirect",
+            params={"units": "7"},
+        )
+
+        assert response.status_code == 307
+        location = httpx2.URL(response.headers["location"])
+        assert not location.params
+
+        checkout = await CheckoutRepository.from_session(session).get_by_client_secret(
+            location.path.rsplit("/", 1)[-1]
+        )
+        assert checkout is not None
+        assert checkout.units == 7
 
     @pytest.mark.parametrize("product_id", ["", "   "])
     async def test_empty_product_id(

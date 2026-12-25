@@ -93,6 +93,7 @@ describe('MeteredPriceLabel', () => {
       const price = createMeteredPrice({
         unit_amount: '0.001',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'LLM Tokens',
           unit: 'token',
@@ -114,6 +115,7 @@ describe('MeteredPriceLabel', () => {
       const price = createMeteredPrice({
         unit_amount: '0.0000005',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'LLM Tokens',
           unit: 'token',
@@ -136,6 +138,7 @@ describe('MeteredPriceLabel', () => {
       const price = createMeteredPrice({
         unit_amount: '0.5',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'API Calls',
           unit: 'custom',
@@ -156,6 +159,7 @@ describe('MeteredPriceLabel', () => {
       const price = createMeteredPrice({
         unit_amount: '1',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'Events',
           unit: 'custom',
@@ -254,6 +258,7 @@ describe('MeteredPriceLabel', () => {
       const price = createMeteredPrice({
         unit_amount: '0.001',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'LLM Tokens',
           unit: 'token',

@@ -125,6 +125,7 @@ describe('ProductPriceLabel', () => {
       const price = createMeteredPrice({
         unit_amount: '0.05',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'API Calls',
           unit: 'scalar' as const,

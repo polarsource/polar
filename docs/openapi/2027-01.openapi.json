@@ -8652,6 +8652,222 @@
         ]
       }
     },
+    "/v1/subscriptions/{id}/charge-preview": {
+      "get": {
+        "tags": [
+          "subscriptions",
+          "public",
+          "mcp"
+        ],
+        "summary": "Preview Next Charge For Subscription",
+        "description": "Get a preview of the next charge for an active or trialing subscription.\n\nReturns a breakdown of:\n- Base subscription amount\n- Metered usage charges\n- Applied discounts\n- Calculated taxes\n- Total amount\n\nFor trialing subscriptions, shows what the first charge will be when the trial ends.\nFor subscriptions set to cancel at period end, shows the final charge.\nFor paused subscriptions scheduled to auto-resume, shows the charge on resume.\nAvailable for active, trialing, and paused-with-resume subscriptions.\n\n**Scopes**: `subscriptions:read` `subscriptions:write`",
+        "operationId": "subscriptions:get_charge_preview",
+        "security": [
+          {
+            "oidc": [
+              "subscriptions:read",
+              "subscriptions:write"
+            ]
+          },
+          {
+            "pat": [
+              "subscriptions:read",
+              "subscriptions:write"
+            ]
+          },
+          {
+            "oat": [
+              "subscriptions:read",
+              "subscriptions:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The subscription ID.",
+              "title": "Id"
+            },
+            "description": "The subscription ID."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChargePreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Subscription not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "subscriptions_get_charge_preview",
+        "x-tool-title": "Preview Next Charge For Subscription",
+        "x-tool-description": "Get a preview of the next charge for an active or trialing subscription.\n\nReturns a breakdown of:\n- Base subscription amount\n- Metered usage charges\n- Applied discounts\n- Calculated taxes\n- Total amount\n\nFor trialing subscriptions, shows what the first charge will be when the trial ends.\nFor subscriptions set to cancel at period end, shows the final charge.\nFor paused subscriptions scheduled to auto-resume, shows the charge on resume.\nAvailable for active, trialing, and paused-with-resume subscriptions.",
+        "x-tool-annotations": [
+          "read_only",
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.subscriptions.get_charge_preview(\n    '00000000-0000-4000-8000-000000000000',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.subscriptions.getChargePreview(\n  \"00000000-0000-4000-8000-000000000000\",\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
+    "/v1/subscriptions/{id}/change-preview": {
+      "post": {
+        "tags": [
+          "subscriptions",
+          "public",
+          "mcp"
+        ],
+        "summary": "Preview Subscription Change",
+        "description": "Preview what a subscription change would cost, without applying it.\n\nReturns the proration breakdown and the amount due today.\n\n**Scopes**: `subscriptions:write`",
+        "operationId": "subscriptions:preview_change",
+        "security": [
+          {
+            "oidc": [
+              "subscriptions:write"
+            ]
+          },
+          {
+            "pat": [
+              "subscriptions:write"
+            ]
+          },
+          {
+            "oat": [
+              "subscriptions:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid4",
+              "description": "The subscription ID.",
+              "title": "Id"
+            },
+            "description": "The subscription ID."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionChangePreview"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlreadyCanceledSubscription"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Subscription not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceNotFound"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-tool-name": "subscriptions_preview_change",
+        "x-tool-title": "Preview Subscription Change",
+        "x-tool-description": "Preview what a subscription change would cost, without applying it.\n\nReturns the proration breakdown and the amount due today.",
+        "x-tool-annotations": [
+          "idempotent"
+        ],
+        "x-polar-allowed-subjects": [
+          "Organization",
+          "Platform",
+          "User"
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "python",
+            "source": "from polar.v2027_01 import Polar\n\npolar = Polar(\"polar_oat_xxx\")\n\nresponse = polar.subscriptions.preview_change(\n    '00000000-0000-4000-8000-000000000000',\n    product_id='d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23',\n)\nprint(response)\n"
+          },
+          {
+            "lang": "typescript",
+            "source": "import { createPolar } from \"@polar-sh/sdk/2027-01\";\n\nconst polar = createPolar({\n  accessToken: \"polar_oat_xxx\",\n});\n\nconst response = await polar.subscriptions.previewChange(\n  \"00000000-0000-4000-8000-000000000000\",\n  {\n    \"product_id\": \"d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23\"\n  },\n);\nconsole.log(response);\n"
+          }
+        ]
+      }
+    },
     "/v1/products/": {
       "get": {
         "tags": [
@@ -78890,6 +79106,315 @@
           "canceled_at"
         ],
         "title": "SubscriptionCanceledMetadata"
+      },
+      "SubscriptionChange": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SubscriptionChangeProduct"
+          },
+          {
+            "$ref": "#/components/schemas/SubscriptionChangeSeats"
+          },
+          {
+            "$ref": "#/components/schemas/SubscriptionChangeUnits"
+          }
+        ]
+      },
+      "SubscriptionChangePreview": {
+        "properties": {
+          "base_amount": {
+            "type": "integer",
+            "title": "Base Amount",
+            "description": "Base subscription amount in cents (sum of product prices)"
+          },
+          "metered_amount": {
+            "type": "integer",
+            "title": "Metered Amount",
+            "description": "Metered usage in cents billed on this invoice. Zero when usage is billed on its own meter cycle, ending before this invoice."
+          },
+          "proration_amount": {
+            "type": "integer",
+            "title": "Proration Amount",
+            "description": "Net pending proration adjustments in cents from mid-period changes (seat or product changes), to be billed on the next invoice."
+          },
+          "prorations": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChargePreviewProration"
+            },
+            "type": "array",
+            "title": "Prorations",
+            "description": "Itemized pending proration adjustments to be billed on the next invoice."
+          },
+          "subtotal_amount": {
+            "type": "integer",
+            "title": "Subtotal Amount",
+            "description": "Subtotal amount in cents (base + metered + prorations, before discount and tax)"
+          },
+          "discount_amount": {
+            "type": "integer",
+            "title": "Discount Amount",
+            "description": "Discount amount in cents"
+          },
+          "net_amount": {
+            "type": "integer",
+            "title": "Net Amount",
+            "description": "Net amount in cents before taxes"
+          },
+          "tax_amount": {
+            "type": "integer",
+            "title": "Tax Amount",
+            "description": "Tax amount in cents"
+          },
+          "total_amount": {
+            "type": "integer",
+            "title": "Total Amount",
+            "description": "Total amount in cents (net + tax, before applying wallet balance)"
+          },
+          "applied_balance_amount": {
+            "type": "integer",
+            "title": "Applied Balance Amount",
+            "description": "Wallet balance applied to this charge in cents: negative when the customer's account credit reduces the amount due, positive when the charge clears outstanding debt, zero otherwise."
+          },
+          "due_amount": {
+            "type": "integer",
+            "title": "Due Amount",
+            "description": "Amount actually due in cents: total_amount plus the applied wallet balance, floored at zero. This is the figure charged today."
+          },
+          "proration_behavior": {
+            "$ref": "#/components/schemas/SubscriptionProrationBehavior",
+            "description": "How the change would be billed, resolved from the requested or organization setting."
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_amount",
+          "metered_amount",
+          "proration_amount",
+          "prorations",
+          "subtotal_amount",
+          "discount_amount",
+          "net_amount",
+          "tax_amount",
+          "total_amount",
+          "applied_balance_amount",
+          "due_amount",
+          "proration_behavior"
+        ],
+        "title": "SubscriptionChangePreview",
+        "description": "Preview of what a subscription change would cost, without applying it."
+      },
+      "SubscriptionChangeProduct": {
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid4",
+            "title": "Product Id",
+            "description": "Preview a change of the subscription to this product.",
+            "examples": [
+              "d8dd2de1-21b7-4a41-8bc3-ce909c0cfe23"
+            ]
+          },
+          "proration_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionProrationBehavior"
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proration Behavior",
+            "description": "Determine how to handle the proration billing. If not provided, will use the default organization setting."
+          },
+          "discount_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid4"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Id",
+            "description": "Preview the change with this discount applied. If set to `null`, preview it with the current discount removed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "product_id"
+        ],
+        "title": "SubscriptionChangeProduct"
+      },
+      "SubscriptionChangeSeats": {
+        "properties": {
+          "seats": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Seats",
+            "description": "Preview a change of the subscription to this number of seats."
+          },
+          "proration_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionProrationBehavior"
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proration Behavior",
+            "description": "Determine how to handle the proration billing. If not provided, will use the default organization setting."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seats"
+        ],
+        "title": "SubscriptionChangeSeats"
+      },
+      "SubscriptionChangeUnits": {
+        "properties": {
+          "units": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
+            "title": "Units",
+            "description": "Preview a change of the subscription to this number of units."
+          },
+          "proration_behavior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionProrationBehavior"
+              },
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proration Behavior",
+            "description": "Determine how to handle the proration billing. If not provided, will use the default organization setting."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "units"
+        ],
+        "title": "SubscriptionChangeUnits"
+      },
+      "SubscriptionChargePreview": {
+        "properties": {
+          "base_amount": {
+            "type": "integer",
+            "title": "Base Amount",
+            "description": "Base subscription amount in cents (sum of product prices)"
+          },
+          "metered_amount": {
+            "type": "integer",
+            "title": "Metered Amount",
+            "description": "Metered usage in cents billed on this invoice. Zero when usage is billed on its own meter cycle, ending before this invoice."
+          },
+          "proration_amount": {
+            "type": "integer",
+            "title": "Proration Amount",
+            "description": "Net pending proration adjustments in cents from mid-period changes (seat or product changes), to be billed on the next invoice."
+          },
+          "prorations": {
+            "items": {
+              "$ref": "#/components/schemas/SubscriptionChargePreviewProration"
+            },
+            "type": "array",
+            "title": "Prorations",
+            "description": "Itemized pending proration adjustments to be billed on the next invoice."
+          },
+          "subtotal_amount": {
+            "type": "integer",
+            "title": "Subtotal Amount",
+            "description": "Subtotal amount in cents (base + metered + prorations, before discount and tax)"
+          },
+          "discount_amount": {
+            "type": "integer",
+            "title": "Discount Amount",
+            "description": "Discount amount in cents"
+          },
+          "net_amount": {
+            "type": "integer",
+            "title": "Net Amount",
+            "description": "Net amount in cents before taxes"
+          },
+          "tax_amount": {
+            "type": "integer",
+            "title": "Tax Amount",
+            "description": "Tax amount in cents"
+          },
+          "total_amount": {
+            "type": "integer",
+            "title": "Total Amount",
+            "description": "Total amount in cents (net + tax, before applying wallet balance)"
+          },
+          "applied_balance_amount": {
+            "type": "integer",
+            "title": "Applied Balance Amount",
+            "description": "Wallet balance applied to this charge in cents: negative when the customer's account credit reduces the amount due, positive when the charge clears outstanding debt, zero otherwise."
+          },
+          "due_amount": {
+            "type": "integer",
+            "title": "Due Amount",
+            "description": "Amount actually due in cents: total_amount plus the applied wallet balance, floored at zero. This is the figure charged today."
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_amount",
+          "metered_amount",
+          "proration_amount",
+          "prorations",
+          "subtotal_amount",
+          "discount_amount",
+          "net_amount",
+          "tax_amount",
+          "total_amount",
+          "applied_balance_amount",
+          "due_amount"
+        ],
+        "title": "SubscriptionChargePreview",
+        "description": "Preview of the next charge for a subscription."
+      },
+      "SubscriptionChargePreviewProration": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "Human-readable description of the proration."
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount",
+            "description": "Signed amount in cents: positive to charge, negative to credit."
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "amount"
+        ],
+        "title": "SubscriptionChargePreviewProration",
+        "description": "A pending proration adjustment to be billed on the next invoice."
       },
       "SubscriptionCreateCustomer": {
         "properties": {

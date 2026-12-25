@@ -3,7 +3,7 @@ title: "MCP operations"
 description: "Look up the name of a Polar MCP operation, the API request behind it, and whether it needs API version 2027-01."
 ---
 
-The [Polar MCP server](/integrate/mcp) can call 119 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
+The [Polar MCP server](/integrate/mcp) can call 121 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
 
 Operations are named `{resource}_{action}`, like `customers_get_state_external`. The [Polar CLI](/integrate/cli/resources) uses the same names: `customers_get_state_external` is `polar customers get_state_external`, and `customers_members_list` is `polar customers members list`.
 
@@ -169,6 +169,8 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | `subscriptions_get` | `GET /v1/subscriptions/{id}` | Get a subscription by ID. |
 | `subscriptions_update` | `PATCH /v1/subscriptions/{id}` | Update a subscription. |
 | `subscriptions_revoke` | `DELETE /v1/subscriptions/{id}` | Revoke a subscription: cancel it immediately. |
+| `subscriptions_get_charge_preview` † | `GET /v1/subscriptions/{id}/charge-preview` | Preview the next charge of an active, trialing or auto-resuming paused subscription, with usage, discounts and taxes. No CLI command. |
+| `subscriptions_preview_change` † | `POST /v1/subscriptions/{id}/change-preview` | Preview the proration and amount due for a product, seats or units change, without applying it. No CLI command. |
 
 ## Orders
 

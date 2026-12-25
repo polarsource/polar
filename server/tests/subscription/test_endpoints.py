@@ -2570,6 +2570,7 @@ class TestGetChargePreview:
         assert response.status_code == 404
 
     @pytest.mark.auth
+    @pytest.mark.api_version(V2026_10, V2027_01)
     async def test_paused_with_resume(
         self,
         save_fixture: SaveFixture,

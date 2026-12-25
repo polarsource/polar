@@ -13,6 +13,7 @@ from polar.models import (
     UserOrganization,
 )
 from polar.postgres import AsyncSession
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -45,6 +46,7 @@ class TestPreviewChange:
         AuthSubjectFixture(subject="user"),
         AuthSubjectFixture(subject="organization"),
     )
+    @pytest.mark.api_version(V2026_10, V2027_01)
     async def test_product_change(
         self,
         save_fixture: SaveFixture,

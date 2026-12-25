@@ -411,6 +411,47 @@ test('logs the failed response at debug level without the token or submitted val
   expect(JSON.stringify(logs)).not.toContain('fake-submitted-secret')
 })
 
+const insufficientScope = {
+  error: 'insufficient_scope',
+  error_description:
+    'The request requires higher privileges than provided by the access token. Any of these scopes grants access: products:write.',
+}
+
+test.each([
+  {
+    name: 'a missing scope on a saved session',
+    credential: keyringCredential(),
+    body: insufficientScope,
+    message:
+      'The request requires higher privileges than provided by the access token. Any of these scopes grants access: products:write. Run polar auth login --production --new-session to sign in again with every scope the CLI uses.',
+  },
+  {
+    name: 'a missing scope on POLAR_ACCESS_TOKEN',
+    credential: overrideCredential(),
+    body: JSON.stringify(insufficientScope),
+    message:
+      'The request requires higher privileges than provided by the access token. Any of these scopes grants access: products:write. Set POLAR_ACCESS_TOKEN to a token with the required scope.',
+  },
+  {
+    name: 'a refusal with a detail',
+    credential: overrideCredential(),
+    body: {
+      error: 'NotPermitted',
+      detail: 'You are not permitted to update this product.',
+    },
+    message: 'You are not permitted to update this product.',
+  },
+])('explains $name on HTTP 403', async ({ credential, body, message }) => {
+  const polar = await polarWith(() => Effect.succeed(credential))
+  const request = vi
+    .fn<(client: PolarSDK) => Promise<string>>()
+    .mockRejectedValue(new PolarClientError(403, body))
+
+  await expect(
+    Effect.runPromise(polar.use(request, 'production')),
+  ).rejects.toMatchObject({ message, statusCode: 403 })
+})
+
 const notAccessible = {
   error: 'RequestedOrganizationNotAccessible',
   detail: 'The requested organization is not accessible.',

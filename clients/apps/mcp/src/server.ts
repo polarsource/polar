@@ -19,7 +19,7 @@ export const createServer = Effect.fn('createServer')(function* (
   const { telemetry } = yield* RequestLog
   const server = new McpServer(
     { name: 'polar', version },
-    { instructions: instructionsFor(toolMode, telemetry) },
+    { instructions: instructionsFor(toolMode, telemetry, props.token) },
   )
   server.server.registerCapabilities({ tools: { listChanged: false } })
   if (toolMode === 'operations') {

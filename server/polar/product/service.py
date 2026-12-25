@@ -845,11 +845,14 @@ class ProductService:
         await session.refresh(product, {"prices", "all_prices"})
 
         if (
-            update_schema.attached_custom_fields is not MISSING
+            (
+                update_schema.attached_custom_fields is not MISSING
+                or update_schema.prices is not MISSING
+            )
             and not declarative_config
             and product.organization.is_catalog_versioning_enabled
         ):
-            # Swap attached live custom fields for the draft's versions of them.
+            # Swap live custom fields and meters for the draft's versions of them.
             await catalog_service.add_to_draft(session, product.organization, product)
 
         await self.notify_updated(session, product)
@@ -1210,12 +1213,16 @@ class ProductService:
                     }
                 )
 
-            # Check that a meter appears only once per currency
-            currency_meters: set[uuid.UUID] = set()
+            # Check that a meter, in any version, appears only once per currency
+            currency_meters: set[uuid.UUID | str] = set()
             for metered_price, index in (
                 (p, i) for p, i in currency_prices if is_metered_price(p)
             ):
-                if metered_price.meter_id in currency_meters:
+                # Versions of a meter share its external ID. Compare the meter ID when
+                # there is none, or when config validates a file: no meter is loaded.
+                meter = metered_price.meter
+                meter_key = (meter and meter.external_id) or metered_price.meter_id
+                if meter_key in currency_meters:
                     errors.append(
                         {
                             "type": "value_error",
@@ -1225,7 +1232,7 @@ class ProductService:
                         }
                     )
                     continue
-                currency_meters.add(metered_price.meter_id)
+                currency_meters.add(meter_key)
 
             # Check that all prices in the same currency have the same tax_behavior
             tax_behaviors = {p.tax_behavior for p, _ in currency_prices}

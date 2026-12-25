@@ -34153,6 +34153,16 @@ export interface components {
           )
         | null
       /**
+       * Legal Entity
+       * @description Whether the organization sells as an individual or a company.
+       */
+      legal_entity?:
+        | (
+            | components['schemas']['OrganizationIndividualLegalEntitySchema']
+            | components['schemas']['OrganizationCompanyLegalEntitySchema']
+          )
+        | null
+      /**
        * Platform Id
        * @description ID of the platform that manages the organization.
        */
@@ -35659,6 +35669,16 @@ export interface components {
           )
         | null
       /**
+       * Legal Entity
+       * @description Whether the organization sells as an individual or a company.
+       */
+      legal_entity?:
+        | (
+            | components['schemas']['OrganizationIndividualLegalEntitySchema']
+            | components['schemas']['OrganizationCompanyLegalEntitySchema']
+          )
+        | null
+      /**
        * Platform Id
        * @description ID of the platform that manages the organization.
        */
@@ -36786,6 +36806,13 @@ export interface components {
             | 'ZW'
           )
         | null
+      /**
+       * Legal Entity
+       * @description Whether the organization sells as an individual or a company.
+       */
+      legal_entity?:
+        | components['schemas']['OrganizationIndividualLegalEntitySchema']
+        | components['schemas']['OrganizationCompanyLegalEntitySchema']
       feature_settings?: components['schemas']['OrganizationFeatureSettingsUpdate']
       subscription_settings?: components['schemas']['OrganizationSubscriptionSettings-Input']
       customer_email_settings?: components['schemas']['OrganizationCustomerEmailSettings']
@@ -37182,6 +37209,16 @@ export interface components {
             | 'ZA'
             | 'ZM'
             | 'ZW'
+          )
+        | null
+      /**
+       * Legal Entity
+       * @description Whether the organization sells as an individual or a company.
+       */
+      legal_entity?:
+        | (
+            | components['schemas']['OrganizationIndividualLegalEntitySchema']
+            | components['schemas']['OrganizationCompanyLegalEntitySchema']
           )
         | null
       /** Platform Id */

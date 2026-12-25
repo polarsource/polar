@@ -1,5 +1,6 @@
 'use client'
 
+import { usePostHog } from '@/hooks/posthog'
 import { CONFIG } from '@/utils/config'
 import { useCallback, useEffect, useRef } from 'react'
 
@@ -10,8 +11,9 @@ interface TurnstileRenderOptions {
   execution?: 'render' | 'execute'
   size?: 'normal' | 'flexible' | 'compact'
   callback?: (token: string) => void
-  'error-callback'?: () => boolean
+  'error-callback'?: (errorCode: string) => boolean
   'expired-callback'?: () => void
+  'before-interactive-callback'?: () => void
 }
 
 interface TurnstileWindow extends Window {
@@ -39,7 +41,7 @@ const TURNSTILE_SITE_KEY =
 
 // The challenge runs in the background, so a submit may land before a token
 // exists. Give up rather than leaving the form spinning forever.
-const TOKEN_TIMEOUT_MS = 15000
+const TOKEN_TIMEOUT_MS = 60000
 
 export const useTurnstile = (action: string) => {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -47,6 +49,24 @@ export const useTurnstile = (action: string) => {
   const executedRef = useRef(false)
   const tokenRef = useRef<string | null>(null)
   const waitersRef = useRef<((token: string | null) => void)[]>([])
+  const interactiveRef = useRef(false)
+  const { capture } = usePostHog()
+
+  const captureFailure = useCallback(
+    (
+      reason: 'error' | 'timeout' | 'script_not_loaded',
+      errorCode: string | null = null,
+    ) => {
+      capture('global:user:turnstile:fail', {
+        action,
+        reason,
+        error_code: errorCode,
+        interactive: interactiveRef.current,
+        pending_submit: waitersRef.current.length > 0,
+      })
+    },
+    [action, capture],
+  )
 
   const settleToken = useCallback((token: string | null) => {
     tokenRef.current = token
@@ -62,6 +82,7 @@ export const useTurnstile = (action: string) => {
     const widgetId = widgetIdRef.current
     tokenRef.current = null
     executedRef.current = false
+    interactiveRef.current = false
     if (turnstile && widgetId) {
       turnstile.reset(widgetId)
     }
@@ -88,12 +109,16 @@ export const useTurnstile = (action: string) => {
       // the next getToken() instead of letting that one wait out the timeout.
       // Returning true tells Turnstile the error is handled, so it doesn't
       // rethrow it as an uncaught TurnstileError.
-      'error-callback': () => {
+      'error-callback': (errorCode) => {
+        captureFailure('error', errorCode)
         settleToken(null)
         reset()
         return true
       },
       'expired-callback': reset,
+      'before-interactive-callback': () => {
+        interactiveRef.current = true
+      },
     })
 
     // A submit before the script loaded is already waiting on a token.
@@ -101,7 +126,7 @@ export const useTurnstile = (action: string) => {
       executedRef.current = true
       turnstile.execute(widgetIdRef.current)
     }
-  }, [action, settleToken, reset])
+  }, [action, captureFailure, settleToken, reset])
 
   useEffect(() => {
     render()
@@ -114,6 +139,7 @@ export const useTurnstile = (action: string) => {
       }
       widgetIdRef.current = null
       executedRef.current = false
+      interactiveRef.current = false
       tokenRef.current = null
       waitersRef.current = []
     }
@@ -143,13 +169,24 @@ export const useTurnstile = (action: string) => {
         // the challenge started, or getToken would wait out the timeout.
         execute()
 
-        const timeoutId = setTimeout(() => resolve(null), TOKEN_TIMEOUT_MS)
-        waitersRef.current.push((token) => {
+        const waiter = (token: string | null) => {
           clearTimeout(timeoutId)
           resolve(token)
-        })
+        }
+        const timeoutId = setTimeout(() => {
+          // Unmounting drops the waiters, and leaving the form isn't a failure.
+          if (waitersRef.current.includes(waiter)) {
+            const { turnstile } = window as TurnstileWindow
+            captureFailure(turnstile ? 'timeout' : 'script_not_loaded')
+            waitersRef.current = waitersRef.current.filter(
+              (pending) => pending !== waiter,
+            )
+          }
+          resolve(null)
+        }, TOKEN_TIMEOUT_MS)
+        waitersRef.current.push(waiter)
       }),
-    [execute],
+    [execute, captureFailure],
   )
 
   return { containerRef, render, execute, getToken, reset }

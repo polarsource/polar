@@ -34,9 +34,10 @@ vi.mock('@/hooks', () => ({
   useEmailOTPRequest: () => ({ mutateAsync: vi.fn() }),
 }))
 
-vi.mock('@/hooks/posthog', () => ({
-  usePostHog: () => ({ capture: vi.fn() }),
-}))
+vi.mock('@/hooks/posthog', () => {
+  const capture = vi.fn()
+  return { usePostHog: () => ({ capture }) }
+})
 
 vi.mock('@/utils/api/errors', () => ({
   setValidationErrors: vi.fn(),

@@ -1404,7 +1404,6 @@ class TestUpdateEmail:
         )
         pending_seat = CustomerSeat(
             subscription_id=pending_subscription.id,
-            customer_id=customer.id,
             member_id=member.id,
             email="member@example.com",
             status=SeatStatus.pending,
@@ -1412,7 +1411,6 @@ class TestUpdateEmail:
         await save_fixture(pending_seat)
         claimed_seat = CustomerSeat(
             subscription_id=claimed_subscription.id,
-            customer_id=customer.id,
             member_id=member.id,
             email="member@example.com",
             status=SeatStatus.claimed,
@@ -1461,7 +1459,6 @@ class TestUpdateEmail:
         )
         unconnected_seat = CustomerSeat(
             subscription_id=subscription.id,
-            customer_id=customer.id,
             member_id=None,
             email="member@example.com",
             status=SeatStatus.claimed,

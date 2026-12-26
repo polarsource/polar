@@ -41902,6 +41902,12 @@ export interface components {
         [key: string]: string | number | boolean | null
       }
       customer: components['schemas']['SubscriptionCustomer']
+      /**
+       * Anchor Day
+       * @description The day of the month the subscription renews on, in UTC. Months that are too short renew on their last day. If the subscription is trialing, it's reset to the day the trial ends when the first paid period starts.
+       * @example 31
+       */
+      anchor_day: number
       product: components['schemas']['Product']
       /** Discount */
       discount:

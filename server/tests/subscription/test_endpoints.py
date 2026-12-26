@@ -2548,6 +2548,38 @@ class TestGetSubscription:
             "+00:00", "Z"
         )
 
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.subscriptions_read}),
+    )
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    async def test_anchor_day(
+        self,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            current_period_start=datetime(2026, 1, 31, tzinfo=UTC),
+            current_period_end=datetime(2026, 2, 28, tzinfo=UTC),
+        )
+        subscription.anchor_day = 31
+        await save_fixture(subscription)
+
+        response = await client.get(f"/v1/subscriptions/{subscription.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        if api_version == V2027_01:
+            assert json["anchor_day"] == 31
+        else:
+            assert "anchor_day" not in json
+
 
 @pytest.mark.anyio
 class TestGetChargePreview:

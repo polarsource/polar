@@ -17,6 +17,7 @@ const subscription = (
   status: 'active',
   recurring_interval: 'month',
   recurring_interval_count: 1,
+  anchor_day: 10,
   started_at: '2026-03-10T00:00:00Z',
   current_period_start: '2026-06-10T00:00:00Z',
   current_period_end: '2026-07-10T00:00:00Z',
@@ -182,6 +183,93 @@ describe('getSubscriptionTimeline', () => {
         start: time('2026-06-10T00:00:00Z'),
         end: time('2026-09-10T00:00:00Z'),
       },
+    ])
+  })
+
+  it('returns to the anchor day after a short month', () => {
+    const { segments } = timeline({
+      anchor_day: 31,
+      started_at: '2025-12-31T09:00:00Z',
+      current_period_start: '2026-01-31T09:00:00Z',
+      current_period_end: '2026-02-28T09:00:00Z',
+    })
+
+    expect(segments.slice(0, 5).map(({ end }) => end)).toEqual([
+      time('2026-01-31T09:00:00Z'),
+      time('2026-02-28T09:00:00Z'),
+      time('2026-03-31T09:00:00Z'),
+      time('2026-04-30T09:00:00Z'),
+      time('2026-05-31T09:00:00Z'),
+    ])
+  })
+
+  it('reconstructs past cycles from a period that starts in a short month', () => {
+    const { segments } = timeline({
+      anchor_day: 31,
+      started_at: '2025-11-30T00:00:00Z',
+      current_period_start: '2026-02-28T00:00:00Z',
+      current_period_end: '2026-03-31T00:00:00Z',
+    })
+
+    expect(segments.slice(0, 3).map(({ end }) => end)).toEqual([
+      time('2025-12-31T00:00:00Z'),
+      time('2026-01-31T00:00:00Z'),
+      time('2026-02-28T00:00:00Z'),
+    ])
+  })
+
+  it('returns to a leap day anchor on yearly cycles', () => {
+    const { segments } = getSubscriptionTimeline(
+      subscription({
+        recurring_interval: 'year',
+        anchor_day: 29,
+        started_at: '2024-02-29T00:00:00Z',
+        current_period_start: '2026-02-28T00:00:00Z',
+        current_period_end: '2027-02-28T00:00:00Z',
+      }),
+      { now: NOW, horizon: time('2028-06-01T00:00:00Z') },
+    )
+
+    expect(segments.map(({ start }) => start)).toEqual([
+      time('2024-02-29T00:00:00Z'),
+      time('2025-02-28T00:00:00Z'),
+      time('2026-02-28T00:00:00Z'),
+      time('2027-02-28T00:00:00Z'),
+      time('2028-02-29T00:00:00Z'),
+    ])
+  })
+
+  it('anchors cycles after a trial on the day it ends', () => {
+    const { segments } = timeline({
+      status: 'trialing',
+      anchor_day: 8,
+      started_at: '2026-06-08T00:00:00Z',
+      trial_start: '2026-06-08T00:00:00Z',
+      trial_end: '2026-06-22T00:00:00Z',
+      current_period_start: '2026-06-08T00:00:00Z',
+      current_period_end: '2026-06-22T00:00:00Z',
+    })
+
+    expect(segments.slice(1).map(({ start }) => start)).toEqual([
+      time('2026-06-22T00:00:00Z'),
+      time('2026-07-22T00:00:00Z'),
+      time('2026-08-22T00:00:00Z'),
+    ])
+  })
+
+  it('keeps past cycles on their own day when the billing date moved', () => {
+    const { segments } = timeline({
+      anchor_day: 20,
+      current_period_end: '2026-07-20T00:00:00Z',
+    })
+
+    expect(segments.map(({ start }) => start)).toEqual([
+      time('2026-03-10T00:00:00Z'),
+      time('2026-04-10T00:00:00Z'),
+      time('2026-05-10T00:00:00Z'),
+      time('2026-06-10T00:00:00Z'),
+      time('2026-07-20T00:00:00Z'),
+      time('2026-08-20T00:00:00Z'),
     ])
   })
 

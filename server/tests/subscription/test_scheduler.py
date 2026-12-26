@@ -1,7 +1,12 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
+from unittest.mock import MagicMock
 
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import Connection
+from sqlalchemy.orm import Session
 
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.utils import utc_now
@@ -166,3 +171,77 @@ async def test_get_due_jobs_reports_failures_to_sentry(
         store.get_due_jobs(utc_now())
 
     capture_exception.assert_called_once_with(error)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "store_class",
+    [SubscriptionJobStore, SubscriptionResumeJobStore, SubscriptionTrialEndedJobStore],
+)
+class TestRemoveJob:
+    @pytest.fixture
+    def send(self, mocker: MockerFixture) -> MagicMock:
+        get_broker = mocker.patch("polar.subscription.scheduler.dramatiq.get_broker")
+        send: MagicMock = get_broker.return_value.get_actor.return_value.send
+        return send
+
+    @pytest.fixture
+    async def subscription(
+        self, save_fixture: SaveFixture, product: Product, customer: Customer
+    ) -> Subscription:
+        return await create_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+    async def _remove_job(
+        self,
+        session: AsyncSession,
+        store_class: type[_SubscriptionScheduleJobStore],
+        subscription: Subscription,
+    ) -> None:
+        job_id = f"{store_class.job_id_prefix}:{subscription.id}"
+
+        def run(sync_session: Session) -> None:
+            @contextmanager
+            def begin() -> Iterator[Connection]:
+                connection = sync_session.connection()
+                with connection.begin_nested():
+                    yield connection
+
+            store = store_class()
+            store.engine = MagicMock(begin=begin)
+            store.remove_job(job_id)
+
+        await session.run_sync(run)
+        await session.refresh(subscription)
+
+    async def test_claims_and_sends_once(
+        self,
+        store_class: type[_SubscriptionScheduleJobStore],
+        send: MagicMock,
+        session: AsyncSession,
+        subscription: Subscription,
+    ) -> None:
+        await self._remove_job(session, store_class, subscription)
+        await self._remove_job(session, store_class, subscription)
+
+        send.assert_called_once_with(subscription_id=str(subscription.id))
+        assert subscription.scheduler_locked_at is not None
+
+    async def test_failed_send_leaves_subscription_claimable(
+        self,
+        store_class: type[_SubscriptionScheduleJobStore],
+        send: MagicMock,
+        session: AsyncSession,
+        subscription: Subscription,
+    ) -> None:
+        send.side_effect = [ConnectionError(), None]
+
+        with pytest.raises(ConnectionError):
+            await self._remove_job(session, store_class, subscription)
+        await session.refresh(subscription)
+        assert subscription.scheduler_locked_at is None
+
+        await self._remove_job(session, store_class, subscription)
+        assert send.call_count == 2
+        assert subscription.scheduler_locked_at is not None

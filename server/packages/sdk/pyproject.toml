@@ -18,7 +18,7 @@ dependencies = [
   "anyio>=4.5.0",
   "certifi>=2026.10.19",
   "httpx2>=2.16.0",
-  "adaptix==3.0.0b12",
+  "adaptix==3.0.0b13",
   "typing-extensions>=4.13.0",
 ]
 

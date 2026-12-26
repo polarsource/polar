@@ -2,13 +2,13 @@ from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
-    ColumnExpressionArgument,
     and_,
     delete,
-    distinct,
     func,
+    literal,
     or_,
     select,
+    union,
     update,
 )
 from sqlalchemy.orm import InstrumentedAttribute, raiseload
@@ -25,6 +25,11 @@ from polar.models import (
     Refund,
     Subscription,
 )
+from polar.models.email_lookup import (
+    EMAIL_LOOKUP_IGNORED_CHARS,
+    email_local_part,
+    email_lookup_expressions,
+)
 from polar.models.order import OrderStatus
 from polar.models.payment import PaymentStatus
 from polar.models.refund import RefundReason, RefundStatus
@@ -35,12 +40,13 @@ def _matches_normalized_email(
 ) -> ColumnElement[bool]:
     """Match stored addresses using only the rules for the target mailbox's domain."""
     local_part, domain = normalized_email.rsplit("@", 1)
-    address = func.lower(column)
-    stored_domain = func.split_part(address, "@", 2)
-    stored_local = func.split_part(func.split_part(address, "@", 1), "+", 1)
+    lookup_key, stored_domain = email_lookup_expressions(column)
+    stored_local = email_local_part(column)
     if transparent := transparent_local_part_chars(domain):
         stored_local = func.translate(stored_local, transparent, "")
     return and_(
+        lookup_key
+        == local_part.translate(str.maketrans("", "", EMAIL_LOOKUP_IGNORED_CHARS)),
         stored_domain.in_(email_domain_variants(domain)),
         stored_local == local_part,
     )
@@ -116,37 +122,78 @@ class DiscountRedemptionRepository(
         The current, in-progress redemption is excluded via ``exclude_checkout_id``.
         """
 
-        clauses: list[ColumnExpressionArgument[bool]] = []
+        redemptions = select(
+            DiscountRedemption.id,
+            DiscountRedemption.order_id,
+            DiscountRedemption.checkout_id,
+            DiscountRedemption.subscription_id,
+        ).where(DiscountRedemption.discount_id == discount_id)
+        if exclude_checkout_id is not None:
+            redemptions = redemptions.where(
+                DiscountRedemption.checkout_id.is_distinct_from(exclude_checkout_id)
+            )
 
+        checkouts = redemptions.join(
+            Checkout, Checkout.id == DiscountRedemption.checkout_id
+        )
+        subscriptions = redemptions.join(
+            Subscription, Subscription.id == DiscountRedemption.subscription_id
+        )
+        sources = []
         if customer_id is not None:
-            clauses.append(Checkout.customer_id == customer_id)
-            clauses.append(Subscription.customer_id == customer_id)
-
+            sources.extend(
+                [
+                    checkouts.where(Checkout.customer_id == customer_id),
+                    subscriptions.where(Subscription.customer_id == customer_id),
+                ]
+            )
         if customer_email is not None:
-            clauses.append(
-                _matches_normalized_email(Checkout.customer_email, customer_email)
+            sources.extend(
+                [
+                    checkouts.where(
+                        _matches_normalized_email(
+                            Checkout.customer_email, customer_email
+                        )
+                    ),
+                    subscriptions.join(
+                        Customer, Customer.id == Subscription.customer_id
+                    ).where(_matches_normalized_email(Customer.email, customer_email)),
+                ]
             )
-            clauses.append(_matches_normalized_email(Customer.email, customer_email))
-
         if payment_method_fingerprint is not None:
-            clauses.append(
-                Payment.method_metadata["fingerprint"].astext
-                == payment_method_fingerprint
+            sources.append(
+                redemptions.join(
+                    Payment,
+                    or_(
+                        Payment.checkout_id == DiscountRedemption.checkout_id,
+                        Payment.order_id == DiscountRedemption.order_id,
+                    ),
+                ).where(
+                    Payment.status == PaymentStatus.succeeded,
+                    Payment.method_metadata[
+                        literal("fingerprint", literal_execute=True)
+                    ].astext
+                    == payment_method_fingerprint,
+                )
             )
-
-        # No hints to match against: nothing can be attributed to the customer.
-        if not clauses:
+        if not sources:
             return 0
+
+        # UNION removes matches across signals. A single source can still match
+        # several successful payments for the same redemption.
+        matched = (
+            union(*sources) if len(sources) > 1 else sources[0].distinct()
+        ).subquery("matched_redemptions")
 
         # NULL-safe: a checkout-less redemption never matches a checkout-less order.
         redemption_orders = select(Order.id).where(
             or_(
-                Order.id == DiscountRedemption.order_id,
+                Order.id == matched.c.order_id,
                 and_(
-                    DiscountRedemption.order_id.is_(None),
+                    matched.c.order_id.is_(None),
                     or_(
-                        Order.checkout_id == DiscountRedemption.checkout_id,
-                        Order.subscription_id == DiscountRedemption.subscription_id,
+                        Order.checkout_id == matched.c.checkout_id,
+                        Order.subscription_id == matched.c.subscription_id,
                     ),
                 ),
             )
@@ -162,24 +209,16 @@ class DiscountRedemptionRepository(
         )
 
         statement = (
-            select(func.count(distinct(DiscountRedemption.id)))
-            .join(Checkout, Checkout.id == DiscountRedemption.checkout_id, isouter=True)
-            .join(
-                Subscription,
-                Subscription.id == DiscountRedemption.subscription_id,
-                isouter=True,
-            )
-            .join(Customer, Customer.id == Subscription.customer_id, isouter=True)
+            select(func.count())
+            .select_from(matched)
             .where(
-                DiscountRedemption.discount_id == discount_id,
-                or_(*clauses),
                 or_(
                     ~redemption_orders.exists(),
                     redemption_orders.where(
                         or_(
                             Order.status.in_(OrderStatus.paid_statuses()),
                             and_(
-                                DiscountRedemption.order_id.is_not(None),
+                                matched.c.order_id.is_not(None),
                                 Order.status == OrderStatus.pending,
                             ),
                         )
@@ -188,23 +227,6 @@ class DiscountRedemptionRepository(
                 ),
             )
         )
-
-        if exclude_checkout_id is not None:
-            statement = statement.where(
-                DiscountRedemption.checkout_id.is_distinct_from(exclude_checkout_id)
-            )
-
-        if payment_method_fingerprint is not None:
-            statement = statement.join(
-                Payment,
-                or_(
-                    Payment.checkout_id == DiscountRedemption.checkout_id,
-                    Payment.order_id == DiscountRedemption.order_id,
-                )
-                # A retried checkout keeps its declined attempts.
-                & (Payment.status == PaymentStatus.succeeded),
-                isouter=True,
-            )
 
         result = await self.session.execute(statement)
         return result.scalar_one()

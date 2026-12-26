@@ -492,9 +492,11 @@ class TestEffectiveChannels:
             NotificationType.dispute_opened,
             NotificationType.dispute_response_reminder,
             NotificationType.dispute_status_changed,
+            NotificationType.organization_access_token_leaked,
+            NotificationType.oauth2_leaked_token,
         ],
     )
-    def test_dispute_is_emailed_with_every_setting_off(
+    def test_required_email_is_sent_with_every_setting_off(
         self, type: NotificationType
     ) -> None:
         member = _member(

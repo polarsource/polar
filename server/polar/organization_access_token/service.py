@@ -19,11 +19,6 @@ from polar.authz.service import (
     get_accessible_org_ids,
 )
 from polar.config import settings
-from polar.email.schemas import (
-    OrganizationAccessTokenLeakedEmail,
-    OrganizationAccessTokenLeakedProps,
-)
-from polar.email.sender import enqueue_email_template
 from polar.enums import TokenType
 from polar.kit.crypto import generate_token_hash_pair, get_token_hash
 from polar.kit.pagination import PaginationParams
@@ -31,11 +26,12 @@ from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import OrganizationAccessToken, User
+from polar.notifications.notification import (
+    OrganizationAccessTokenLeakedNotificationPayload,
+)
+from polar.notifications.service import notifications as notifications_service
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import AsyncSession
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
-)
 
 from .repository import OrganizationAccessTokenRepository
 from .schemas import OrganizationAccessTokenCreate, OrganizationAccessTokenUpdate
@@ -230,23 +226,16 @@ class OrganizationAccessTokenService:
         repository = OrganizationAccessTokenRepository.from_session(session)
         await repository.soft_delete(organization_access_token)
 
-        organization_members = await user_organization_service.list_by_org(
-            session, organization_access_token.organization_id
+        await notifications_service.notify(
+            session,
+            organization_access_token.organization,
+            OrganizationAccessTokenLeakedNotificationPayload(
+                organization_access_token=organization_access_token.comment,
+                notifier=notifier,
+                url=url or "",
+            ),
+            dedup_key=str(organization_access_token.id),
         )
-        for organization_member in organization_members:
-            email = organization_member.user.email
-            enqueue_email_template(
-                OrganizationAccessTokenLeakedEmail(
-                    props=OrganizationAccessTokenLeakedProps(
-                        email=email,
-                        organization_access_token=organization_access_token.comment,
-                        notifier=notifier,
-                        url=url or "",
-                    )
-                ),
-                to_email_addr=email,
-                subject="Security Notice - Your Polar Organization Access Token has been leaked",
-            )
 
         log.info(
             "Revoke leaked organization access token",

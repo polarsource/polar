@@ -32261,6 +32261,8 @@ export interface components {
       | 'dispute_response_reminder'
       | 'dispute_status_changed'
       | 'chargeback_prevention_refund'
+      | 'organization_access_token_leaked'
+      | 'oauth2_leaked_token'
     /** NotificationsList */
     NotificationsList: {
       /** Notifications */
@@ -81873,6 +81875,8 @@ export const notificationTypeValues: ReadonlyArray<
   'dispute_response_reminder',
   'dispute_status_changed',
   'chargeback_prevention_refund',
+  'organization_access_token_leaked',
+  'oauth2_leaked_token',
 ]
 export const oAuth2ClientToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2Client']['token_endpoint_auth_method']

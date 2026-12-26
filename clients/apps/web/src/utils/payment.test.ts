@@ -49,6 +49,31 @@ describe('getPaymentDeclineMessage', () => {
     ).toBe('Polar blocked this payment because of suspicious activity.')
   })
 
+  it("replaces Stripe's message when the bank blocked further attempts", () => {
+    expect(
+      getPaymentDeclineMessage(
+        payment({
+          decline_reason: 'previously_declined_do_not_retry',
+          decline_message:
+            "You previously attempted to charge this card. When the customer's bank declined that payment, it directed Stripe to block future attempts.",
+        }),
+      ),
+    ).toBe(
+      "The customer's bank asked to block further attempts on this card when it declined an earlier payment.",
+    )
+  })
+
+  it("keeps the message of Stripe's own retry block", () => {
+    expect(
+      getPaymentDeclineMessage(
+        payment({
+          decline_reason: 'previously_declined_do_not_retry',
+          decline_message: 'Stripe blocked this payment.',
+        }),
+      ),
+    ).toBe('Stripe blocked this payment.')
+  })
+
   it('falls back to the decline reason without a message', () => {
     expect(
       getPaymentDeclineMessage(payment({ decline_reason: 'do_not_honor' })),

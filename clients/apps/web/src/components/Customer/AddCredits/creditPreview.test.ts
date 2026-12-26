@@ -2,9 +2,9 @@ import { MeteredPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
 import {
-  getMeterCreditOptions,
   formatCredits,
   getCreditPreview,
+  getMeterCreditVersions,
   MeterCreditOption,
   parseCreditUnits,
   validateCreditUnits,
@@ -17,6 +17,7 @@ const meter = (overrides: Partial<schemas['Meter']> = {}) =>
     unit: 'scalar',
     custom_label: null,
     custom_multiplier: null,
+    created_at: '2026-01-01',
     ...overrides,
   }) as schemas['Meter']
 
@@ -33,6 +34,7 @@ const option = (
 ): MeterCreditOption => ({
   meter: meter(),
   balance: 0,
+  credited: 0,
   unitPrice,
   productName: 'Pro',
   ...overrides,
@@ -106,8 +108,12 @@ describe('formatCredits', () => {
   })
 })
 
-describe('getMeterCreditOptions', () => {
-  const live = meter({ id: 'tokens_v2', name: 'AI tokens' })
+describe('getMeterCreditVersions', () => {
+  const live = meter({
+    id: 'tokens_v2',
+    name: 'AI tokens',
+    created_at: '2026-02-01',
+  })
   const billed = meter({ id: 'calls_v1', name: 'API calls' })
   const stale = meter({ id: 'exports_v1', name: 'Exports' })
   const selected = meter({ id: 'tokens_v1', name: 'AI tokens' })
@@ -124,18 +130,18 @@ describe('getMeterCreditOptions', () => {
     { meter_id: stale.id, meter: stale, balance: 0 },
   ] as schemas['CustomerMeter'][]
 
-  it('lists live meters, the versions current prices bill, and the selected meter', () => {
-    const options = getMeterCreditOptions(
+  it('lists live meters, the versions current prices bill, and the versions the customer has', () => {
+    const options = getMeterCreditVersions(
       [live],
       [subscription],
       customerMeters,
-      selected.id,
     )
 
     expect(options.map((o) => o.meter.id)).toEqual([
       'tokens_v2',
       'tokens_v1',
       'calls_v1',
+      'exports_v1',
     ])
     expect(options[1]).toMatchObject({ balance: -60, productName: null })
     expect(options[2]).toMatchObject({
@@ -146,6 +152,6 @@ describe('getMeterCreditOptions', () => {
 
   it('leaves out archived meters', () => {
     const archived = meter({ archived_at: '2026-01-01' })
-    expect(getMeterCreditOptions([archived], [], [])).toEqual([])
+    expect(getMeterCreditVersions([archived], [], [])).toEqual([])
   })
 })

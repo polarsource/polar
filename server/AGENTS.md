@@ -16,6 +16,8 @@ just test                # Parallel, no coverage — use this interactively
 just lint                # Check formatting and lint rules
 just lint-fix            # Auto-fix linting
 just typecheck           # Type checking with mypy (app) and ty (packages)
+just specs               # TLA+ model checking (server/specs/)
+just specs-trace         # Verify real Postgres/Redis traces refine TLA+ specs
 
 # Database migrations
 uv run alembic revision --autogenerate -m "description"  # Create migration
@@ -504,6 +506,14 @@ When adding or modifying tax ID validators in `polar/tax/tax_id.py`:
 - Follow existing patterns (e.g. `CLTINValidator`, `TRTINValidator`).
 - Use the `stdnum` library when a module exists for the tax ID type.
 - Add a few representative valid-format tests and only one invalid case per type — no excessive negatives.
+
+## Formal Specifications (TLA+)
+
+Critical billing state machines are modeled in `server/specs/` and checked in CI (`.github/workflows/specs.yaml`):
+
+- `just specs` runs TLC exhaustively on all baseline `.cfg` files (uses local Java or Docker).
+- `just specs-trace` runs the stateful Hypothesis tests (`tests/reducer/test_state_machine.py`) against Postgres and validates every recorded state transition against `ReducerBilling.tla` under TLC.
+- If `Specs / trace-validation` fails on a PR touching `polar/reducer/` or `polar/billing_entry/`, either the change broke an invariant or it intentionally altered reducer semantics — in the latter case, update `server/specs/reducer_billing/ReducerBilling.tla` and re-run `just specs && just specs-trace`.
 
 ## Key Files Reference
 

@@ -4,6 +4,7 @@ import theme from '@/design-system/theme'
 import { useScreenTracking } from '@/hooks/useScreenTracking'
 import { SessionProvider } from '@/providers/SessionProvider'
 import { posthog } from '@/utils/posthog'
+import { dropDeviceConnectivityErrors } from '@/utils/sentry'
 import { ExtensionStorage } from '@bacons/apple-targets'
 import NetInfo from '@react-native-community/netinfo'
 import * as Sentry from '@sentry/react-native'
@@ -46,6 +47,8 @@ Sentry.init({
     }
     return breadcrumb
   },
+
+  beforeSend: dropDeviceConnectivityErrors,
 
   // uncomment the line below to enable Spotlight (https://spotlightjs.com)
   // spotlight: __DEV__,

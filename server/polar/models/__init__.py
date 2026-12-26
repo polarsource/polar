@@ -80,6 +80,7 @@ from .meter import Meter
 from .meter_reducer import MeterReducer
 from .metric_dashboard import MetricDashboard
 from .notification import Notification
+from .notification_event import NotificationEvent
 from .notification_recipient import NotificationRecipient
 from .oauth2_authorization_code import OAuth2AuthorizationCode
 from .oauth2_authorization_code_organization import OAuth2AuthorizationCodeOrganization
@@ -238,6 +239,7 @@ __all__ = [
     "MetricDashboard",
     "Model",
     "Notification",
+    "NotificationEvent",
     "NotificationRecipient",
     "OAuth2AuthorizationCode",
     "OAuth2AuthorizationCodeOrganization",

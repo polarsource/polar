@@ -1,10 +1,22 @@
 from collections.abc import Sequence
+from enum import StrEnum
 
 from fastapi import Request
 from tagflow import attr, tag, text
 
 from ._icon import icon
 from ._navigation import NavigationItem
+
+
+class CommandPaletteSearchKind(StrEnum):
+    """Result groups, searched independently and shown in this order."""
+
+    record = "record"
+    organizations = "organizations"
+    users = "users"
+    customers = "customers"
+    orders = "orders"
+    payout_accounts = "payout_accounts"
 
 
 def command_palette_item(
@@ -95,17 +107,29 @@ def command_palette(request: Request, navigation: list[NavigationItem]) -> None:
                                     child.label,
                                     group.label,
                                 )
-                with tag.div(
-                    role="group",
-                    data_results_url=str(request.url_for("command_palette:search")),
-                ):
-                    pass
+                for kind in CommandPaletteSearchKind:
+                    with tag.div(
+                        role="group",
+                        data_results_url=str(
+                            request.url_for("command_palette:search", kind=kind)
+                        ),
+                    ):
+                        pass
             with tag.footer(
                 classes="-mx-5 -mb-5 mt-2 flex gap-4 border-t px-6 py-3 text-xs text-muted-foreground"
             ):
                 _key_hint("↑↓", "Navigate")
                 _key_hint("↵", "Open")
                 _key_hint("esc", "Close")
+                with tag.span(
+                    classes="ms-auto hidden self-center in-[.command:has(.htmx-request):has([aria-hidden=false])]:inline"
+                ):
+                    text("Searching…")
 
 
-__all__ = ["command_palette", "command_palette_item", "command_palette_trigger"]
+__all__ = [
+    "CommandPaletteSearchKind",
+    "command_palette",
+    "command_palette_item",
+    "command_palette_trigger",
+]

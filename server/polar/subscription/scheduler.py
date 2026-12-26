@@ -115,8 +115,11 @@ class _SubscriptionScheduleJobStore(BaseJobStore):
         with self.engine.begin() as connection:
             if connection.execute(statement).rowcount == 0:
                 return
-        actor = dramatiq.get_broker().get_actor(self.actor_name)
-        actor.send(subscription_id=subscription_id)
+            # Send before committing, so a failed send or a crash rolls back the claim.
+            # The actors must load the row `FOR UPDATE` to wait for this commit, and
+            # skip subscriptions that aren't due, as a failed commit sends again.
+            actor = dramatiq.get_broker().get_actor(self.actor_name)
+            actor.send(subscription_id=subscription_id)
 
     def add_job(self, job: Job) -> None:
         raise RuntimeError("This job store does not support managing jobs directly.")

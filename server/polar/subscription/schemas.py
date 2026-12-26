@@ -347,6 +347,68 @@ SubscriptionCreateCurrency = Annotated[
     ),
 ]
 
+SubscriptionCreateTrialEnd = Annotated[
+    Omissible[FutureDatetime],
+    Version(starting_from=V2027_01),
+    Field(
+        description=(
+            "End of the trial, overriding the product's trial length. "
+            "The product must have a trial with no upfront payment setup required."
+        ),
+    ),
+]
+
+SubscriptionCreateSeats = Annotated[
+    Omissible[Int32],
+    Version(starting_from=V2027_01),
+    Field(
+        ge=1,
+        description=(
+            "Number of seats for a seat-based product. "
+            "Defaults to the price's minimum number of seats."
+        ),
+    ),
+]
+
+SubscriptionCreateUnits = Annotated[
+    Omissible[Int32],
+    Version(starting_from=V2027_01),
+    Field(
+        ge=1,
+        description=(
+            "Number of units for a unit-based product. "
+            "Defaults to the price's minimum number of units."
+        ),
+    ),
+]
+
+SubscriptionCreateCustomFieldData = Annotated[
+    Omissible[
+        dict[
+            Annotated[str, CatalogReference("custom_fields")],
+            str | int | bool | datetime | None,
+        ]
+    ],
+    Version(starting_from=V2027_01),
+    Field(
+        description=(
+            "Key-value object storing values for the custom fields attached to the product."
+        ),
+    ),
+]
+
+SubscriptionCreateDiscountID = Annotated[
+    Omissible[UUID4],
+    Version(starting_from=V2027_01),
+    Field(
+        description=(
+            "ID of the discount to apply to the subscription. "
+            "It must be applicable to the product and redeemable by the customer. "
+            "On a trial, it applies from the first paid cycle."
+        ),
+    ),
+]
+
 
 class SubscriptionCreateBase(MetadataInputMixin, Schema):
     product_id: Annotated[
@@ -375,6 +437,11 @@ class SubscriptionCreateBase(MetadataInputMixin, Schema):
         ),
     ]
     currency: SubscriptionCreateCurrency = MISSING
+    discount_id: SubscriptionCreateDiscountID = MISSING
+    trial_end: SubscriptionCreateTrialEnd = MISSING
+    seats: SubscriptionCreateSeats = MISSING
+    units: SubscriptionCreateUnits = MISSING
+    custom_field_data: SubscriptionCreateCustomFieldData = MISSING
 
 
 class SubscriptionCreateCustomer(SubscriptionCreateBase):
@@ -452,6 +519,11 @@ class SubscriptionCreateExternal(MetadataInputMixin, Schema):
         ),
     )
     currency: SubscriptionCreateCurrency = MISSING
+    discount_id: SubscriptionCreateDiscountID = MISSING
+    trial_end: SubscriptionCreateTrialEnd = MISSING
+    seats: SubscriptionCreateSeats = MISSING
+    units: SubscriptionCreateUnits = MISSING
+    custom_field_data: SubscriptionCreateCustomFieldData = MISSING
 
 
 SubscriptionCreate = SubscriptionCreateCustomer | SubscriptionCreateExternalCustomer

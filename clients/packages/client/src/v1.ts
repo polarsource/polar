@@ -35214,6 +35214,12 @@ export interface components {
        * @default false
        */
       reducer_unique_meters_enabled: boolean
+      /**
+       * Trace Ingestion Enabled
+       * @description If this organization can send OpenTelemetry traces to Polar. Only AI gateway requests become events today.
+       * @default false
+       */
+      trace_ingestion_enabled: boolean
     }
     /**
      * OrganizationFeatureSettingsUpdate

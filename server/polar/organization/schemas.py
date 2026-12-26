@@ -352,6 +352,16 @@ class OrganizationFeatureSettings(Schema):
             ),
         ),
     ] = False
+    trace_ingestion_enabled: Annotated[
+        bool,
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "If this organization can send OpenTelemetry traces to Polar. "
+                "Only AI gateway requests become events today."
+            ),
+        ),
+    ] = False
 
 
 class OrganizationFeatureSettingsUpdate(Schema):

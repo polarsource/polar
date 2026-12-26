@@ -72626,6 +72626,12 @@
             "title": "Reducer Unique Meters Enabled",
             "description": "If this organization can use unique aggregation meters with reducer billing.",
             "default": false
+          },
+          "trace_ingestion_enabled": {
+            "type": "boolean",
+            "title": "Trace Ingestion Enabled",
+            "description": "If this organization can send OpenTelemetry traces to Polar. Only AI gateway requests become events today.",
+            "default": false
           }
         },
         "type": "object",

@@ -855,6 +855,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
     def is_reducer_unique_meters_enabled(self) -> bool:
         return self.feature_settings.get("reducer_unique_meters_enabled", False)
 
+    @property
+    def is_trace_ingestion_enabled(self) -> bool:
+        return self.feature_settings.get("trace_ingestion_enabled", False)
+
     products_limit: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

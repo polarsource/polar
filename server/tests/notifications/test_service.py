@@ -1,6 +1,7 @@
 from dataclasses import replace
 from typing import cast
 from unittest.mock import call
+from uuid import uuid4
 
 import pytest
 from pytest_mock import MockerFixture
@@ -31,7 +32,7 @@ from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
-from tests.notifications.payloads import PAYLOADS
+from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
 
 
 def _new_order_notif() -> PartialNotification:
@@ -484,3 +485,61 @@ class TestEffectiveChannels:
         )
 
         assert channels == expected
+
+    @pytest.mark.parametrize(
+        "type",
+        [
+            NotificationType.dispute_opened,
+            NotificationType.dispute_response_reminder,
+            NotificationType.dispute_status_changed,
+        ],
+    )
+    def test_dispute_is_emailed_with_every_setting_off(
+        self, type: NotificationType
+    ) -> None:
+        member = _member(
+            new_order=False,
+            new_subscription=False,
+            new_trial=False,
+            subscription_renewal=False,
+            subscription_cancellation=False,
+            chargeback_prevention=False,
+        )
+
+        channels = effective_channels(
+            member, NOTIFICATIONS[type], is_free_product=False
+        )
+
+        assert channels == {NotificationChannel.inbox, NotificationChannel.email}
+        assert NotificationChannel.email in NOTIFICATIONS[type].required_channels
+
+    @pytest.mark.parametrize(
+        ("enabled", "expected"),
+        [
+            (True, {NotificationChannel.inbox, NotificationChannel.email}),
+            (False, frozenset()),
+        ],
+    )
+    def test_chargeback_prevention_setting(
+        self, enabled: bool, expected: frozenset[NotificationChannel]
+    ) -> None:
+        channels = effective_channels(
+            _member(chargeback_prevention=enabled),
+            NOTIFICATIONS[NotificationType.chargeback_prevention_refund],
+            is_free_product=False,
+        )
+
+        assert channels == expected
+
+
+@pytest.mark.parametrize("type", NotificationType)
+def test_parse_payload_reads_every_type(type: NotificationType) -> None:
+    payload = ALL_PAYLOADS[type]
+    notification = Notification(
+        id=uuid4(),
+        created_at=utc_now(),
+        type=type,
+        payload=payload.model_dump(mode="json"),
+    )
+
+    assert notifications_service.parse_payload(notification) == payload

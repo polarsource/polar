@@ -83,7 +83,7 @@ async def _write_with_new_path(
 @pytest.mark.anyio
 @pytest.mark.auth
 class TestGet:
-    @pytest.mark.parametrize("type", NotificationType)
+    @pytest.mark.parametrize("type", PAYLOADS)
     async def test_serves_frozen_json_whichever_path_wrote_the_row(
         self,
         type: NotificationType,

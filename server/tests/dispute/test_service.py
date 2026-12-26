@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from typing import Literal
-from unittest.mock import AsyncMock, MagicMock, call
+from unittest.mock import ANY, AsyncMock, MagicMock, call
 
 import pytest
 from pytest_mock import MockerFixture
@@ -940,15 +940,21 @@ class TestUpsertFromStripeDisputeCase:
         stripe_dispute.status = "under_review"
         await dispute_service.upsert_from_stripe(session, stripe_dispute)
         await dispute_service.upsert_from_stripe(session, stripe_dispute)
+        stripe_dispute.status = "needs_response"
+        await dispute_service.upsert_from_stripe(session, stripe_dispute)
 
         assert enqueue_job_mock.call_args_list == [
-            call("dispute.notify_opened", dispute.id),
+            call("dispute.notify_opened", dispute.id, changed_at=ANY),
             call(
                 "dispute.notify_status_changed",
                 dispute.id,
                 DisputeStatus.under_review,
+                changed_at=ANY,
             ),
+            call("dispute.notify_opened", dispute.id, changed_at=ANY),
         ]
+        opened, _, reopened = enqueue_job_mock.call_args_list
+        assert opened.kwargs["changed_at"] < reopened.kwargs["changed_at"]
 
     async def test_open_is_idempotent_on_repeated_webhook(
         self,

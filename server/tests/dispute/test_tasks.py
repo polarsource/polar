@@ -1,9 +1,14 @@
+import json
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
+from polar.config import settings
 from polar.dispute.dispute_case import DISPUTE_GREETING
 from polar.dispute.tasks import (
     attach_evidence_pack,
@@ -16,12 +21,15 @@ from polar.dispute.tasks import (
     post_dispute_greeting,
     send_response_reminder,
 )
+from polar.email.tasks import email_send
 from polar.kit.utils import utc_now
 from polar.models import (
     Customer,
     Dispute,
+    NotificationEvent,
     Organization,
     Product,
+    User,
     UserOrganization,
 )
 from polar.models.dispute import DisputeStatus
@@ -33,13 +41,16 @@ from polar.models.support_case import (
     SupportCaseMessageAuthorKind,
     SupportCaseMessageType,
 )
+from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
 from polar.support_case.repository import (
     DisputeSupportCaseRepository,
     SupportCaseAttachmentRepository,
     SupportCaseMessageRepository,
 )
+from polar.worker import get_message_timestamp
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails
 from tests.fixtures.random_objects import (
     create_dispute,
     create_dispute_case,
@@ -52,10 +63,7 @@ _post_dispute_greeting = post_dispute_greeting.__wrapped__  # type: ignore[attr-
 _enqueue_auto_accepts = enqueue_auto_accepts.__wrapped__  # type: ignore[attr-defined]
 _auto_accept = auto_accept.__wrapped__  # type: ignore[attr-defined]
 _attach_receipt = attach_receipt.__wrapped__  # type: ignore[attr-defined]
-_notify_opened = notify_opened.__wrapped__  # type: ignore[attr-defined]
-_notify_status_changed = notify_status_changed.__wrapped__  # type: ignore[attr-defined]
 _enqueue_response_reminders = enqueue_response_reminders.__wrapped__  # type: ignore[attr-defined]
-_send_response_reminder = send_response_reminder.__wrapped__  # type: ignore[attr-defined]
 _attach_evidence_pack = attach_evidence_pack.__wrapped__  # type: ignore[attr-defined]
 
 
@@ -260,18 +268,72 @@ class TestAutoAccept:
         accept_mock.assert_not_awaited()
 
 
+def _expected_emails(
+    recipients: Iterable[User],
+    organization: Organization,
+    dispute: Dispute,
+    *,
+    template: str,
+    subject: str,
+    props: Mapping[str, str | None],
+    utm_content: str | None = None,
+) -> list[dict[str, Any]]:
+    url = (
+        f"{settings.FRONTEND_BASE_URL}/dashboard/{organization.slug}"
+        f"/sales/disputes/{dispute.id}?utm_source=email&utm_campaign={template}"
+    )
+    if utm_content is not None:
+        url += f"&utm_content={utm_content}"
+    return [
+        {
+            "to_email_addr": recipient.email,
+            "subject": subject,
+            "html_content": None,
+            "template": template,
+            "props_json": json.dumps(
+                {
+                    "email": recipient.email,
+                    "organization_name": organization.name,
+                    "amount": "$10.00",
+                    **props,
+                    "url": url,
+                },
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ),
+            "from_name": settings.EMAIL_FROM_NAME,
+            "from_email_addr": f"noreply@{settings.EMAIL_FROM_DOMAIN}",
+            "email_headers": None,
+            "reply_to_name": None,
+            "reply_to_email_addr": None,
+            "attachments": None,
+            "unsuppress": False,
+        }
+        for recipient in sorted(recipients, key=lambda user: user.email)
+    ]
+
+
+def _comparable(emails: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """`deduplication_key` stays in `email_logs`: the recipient never sees it."""
+    return sorted(
+        (
+            {key: value for key, value in email.items() if key != "deduplication_key"}
+            for email in emails
+        ),
+        key=lambda email: email["to_email_addr"],
+    )
+
+
 @pytest.mark.anyio
 class TestNotifyOpened:
     async def test_emails_the_managers_what_to_do(
         self,
-        mocker: MockerFixture,
-        session: AsyncSession,
+        deliver_emails: DeliverEmails,
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
         product: Product,
-        user_organization: UserOrganization,
-        user_organization_second: UserOrganization,
+        member_by_role_settings_off: dict[OrganizationRole, User],
     ) -> None:
         announced_at = utc_now()
         dispute = await _dispute(
@@ -279,31 +341,58 @@ class TestNotifyOpened:
         )
         dispute.evidence_due_by = datetime(2026, 12, 23, 11, 53, tzinfo=UTC)
         await save_fixture(dispute)
-        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
-        mocker.patch(
-            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+
+        await notify_opened(dispute.id)
+
+        assert _comparable(await deliver_emails()) == _expected_emails(
+            [
+                member_by_role_settings_off[OrganizationRole.owner],
+                member_by_role_settings_off[OrganizationRole.admin],
+            ],
+            organization,
+            dispute,
+            template="dispute_opened",
+            subject=(
+                f"[Action required] A $10.00 payment was disputed · {organization.name}"
+            ),
+            props={
+                "respond_by": "2026-12-20T11:53:00+00:00",
+                "auto_accept_at": (announced_at + timedelta(hours=24)).isoformat(),
+            },
         )
 
-        await _notify_opened(dispute.id)
+    async def test_sends_once_per_opening(
+        self,
+        deliver_emails: DeliverEmails,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        enqueued_at = get_message_timestamp().isoformat()
+        opened_at = "2026-12-01T10:00:00+00:00"
+        reopened_at = "2026-12-05T10:00:00+00:00"
 
-        enqueue_email.assert_called_once()
-        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
-            user_organization.user.email
-        )
-        assert enqueue_email.call_args.kwargs["subject"] == (
-            f"[Action required] A $10.00 payment was disputed · {organization.name}"
-        )
-        props = enqueue_email.call_args.args[0].props
-        assert props.respond_by == "2026-12-20T11:53:00+00:00"
-        assert props.auto_accept_at == (announced_at + timedelta(hours=24)).isoformat()
-        assert props.url.endswith(
-            f"/sales/disputes/{dispute.id}?utm_source=email&utm_campaign=dispute_opened"
-        )
+        sent = []
+        # Jobs enqueued before `changed_at` existed don't carry it.
+        for changed_at in (None, None, opened_at, opened_at, reopened_at):
+            await notify_opened(dispute.id, changed_at=changed_at)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("dispute_opened", f"{dispute.id}:{enqueued_at}"),
+            ("dispute_opened", f"{dispute.id}:{opened_at}"),
+            ("dispute_opened", f"{dispute.id}:{reopened_at}"),
+        }
 
     async def test_leaves_out_an_auto_accept_date_that_has_passed(
         self,
-        mocker: MockerFixture,
-        session: AsyncSession,
+        deliver_emails: DeliverEmails,
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
@@ -317,14 +406,11 @@ class TestNotifyOpened:
             product,
             announced_at=utc_now() - timedelta(hours=25),
         )
-        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
-        mocker.patch(
-            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
-        )
 
-        await _notify_opened(dispute.id)
+        await notify_opened(dispute.id)
 
-        assert enqueue_email.call_args.args[0].props.auto_accept_at is None
+        [email] = await deliver_emails()
+        assert json.loads(email["props_json"])["auto_accept_at"] is None
 
 
 @pytest.mark.anyio
@@ -397,38 +483,73 @@ class TestEnqueueResponseReminders:
 class TestSendResponseReminder:
     async def test_emails_the_managers_the_respond_by_date(
         self,
+        deliver_emails: DeliverEmails,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        member_by_role_settings_off: dict[OrganizationRole, User],
+    ) -> None:
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        dispute.evidence_due_by = datetime(2026, 12, 23, 11, 53, tzinfo=UTC)
+        await save_fixture(dispute)
+
+        await send_response_reminder(dispute.id, "before_deadline")
+
+        emails = await deliver_emails()
+        assert {email["deduplication_key"] for email in emails} == {
+            f"dispute_response_reminder:{dispute.id}:before_deadline"
+        }
+        assert _comparable(emails) == _expected_emails(
+            [
+                member_by_role_settings_off[OrganizationRole.owner],
+                member_by_role_settings_off[OrganizationRole.admin],
+            ],
+            organization,
+            dispute,
+            template="dispute_response_reminder",
+            subject=(
+                "[Action required] A $10.00 dispute still needs your response · "
+                f"{organization.name}"
+            ),
+            props={"respond_by": "2026-12-20T11:53:00+00:00"},
+            utm_content="before_deadline",
+        )
+
+    async def test_sends_each_reminder_once(
+        self,
         mocker: MockerFixture,
+        deliver_emails: DeliverEmails,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
         product: Product,
         user_organization: UserOrganization,
-        user_organization_second: UserOrganization,
     ) -> None:
         dispute = await _dispute(save_fixture, organization, customer, product)
-        dispute.evidence_due_by = datetime(2026, 12, 23, 11, 53, tzinfo=UTC)
+        dispute.evidence_due_by = utc_now() + timedelta(days=5)
         await save_fixture(dispute)
-        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
-        mocker.patch(
-            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        case = await DisputeSupportCaseRepository.from_session(session).get_by_dispute(
+            dispute.id
         )
+        assert case is not None
+        case.created_at = utc_now() - timedelta(days=5)
+        await save_fixture(case)
+        enqueue_mock = mocker.patch("polar.dispute.tasks.enqueue_job")
 
-        await _send_response_reminder(dispute.id, "before_deadline")
+        await enqueue_response_reminders()
+        job = call("dispute.send_response_reminder", dispute.id, "before_deadline")
+        assert enqueue_mock.call_args_list == [job]
 
-        enqueue_email.assert_called_once()
-        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
-            user_organization.user.email
-        )
-        assert enqueue_email.call_args.kwargs["deduplication_key"] == (
-            f"dispute_response_reminder:{dispute.id}:before_deadline"
-        )
-        props = enqueue_email.call_args.args[0].props
-        assert props.respond_by == "2026-12-20T11:53:00+00:00"
-        assert props.url.endswith(
-            f"/sales/disputes/{dispute.id}?utm_source=email"
-            "&utm_campaign=dispute_response_reminder&utm_content=before_deadline"
-        )
+        await send_response_reminder(dispute.id, "before_deadline")
+        [email] = await deliver_emails()
+        await send_response_reminder(dispute.id, "before_deadline")
+        assert await deliver_emails() == []
+
+        await email_send(**email)
+        await enqueue_response_reminders()
+        assert enqueue_mock.call_args_list == [job]
 
 
 @pytest.mark.anyio
@@ -436,8 +557,15 @@ class TestNotifyStatusChanged:
     @pytest.mark.parametrize(
         ("status", "message_type", "update", "subject"),
         [
+            (DisputeStatus.under_review, None, "under_review", "is under review"),
             (DisputeStatus.won, None, "won", "was won"),
             (DisputeStatus.lost, None, "lost", "was lost"),
+            (
+                DisputeStatus.lost,
+                SupportCaseMessageType.merchant_accepted,
+                "accepted",
+                "was accepted",
+            ),
             (
                 DisputeStatus.lost,
                 SupportCaseMessageType.dispute_auto_accepted,
@@ -452,14 +580,12 @@ class TestNotifyStatusChanged:
         message_type: SupportCaseMessageType | None,
         update: str,
         subject: str,
-        mocker: MockerFixture,
-        session: AsyncSession,
+        deliver_emails: DeliverEmails,
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
         product: Product,
-        user_organization: UserOrganization,
-        user_organization_second: UserOrganization,
+        member_by_role_settings_off: dict[OrganizationRole, User],
     ) -> None:
         case = await create_dispute_case(
             save_fixture, organization, customer, product, dispute_status=status
@@ -473,30 +599,65 @@ class TestNotifyStatusChanged:
                     audience=[SupportCaseAudience.merchant],
                 )
             )
-        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
-        mocker.patch(
-            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+
+        await notify_status_changed(case.dispute.id, status)
+
+        assert _comparable(await deliver_emails()) == _expected_emails(
+            [
+                member_by_role_settings_off[OrganizationRole.owner],
+                member_by_role_settings_off[OrganizationRole.admin],
+            ],
+            organization,
+            case.dispute,
+            template="dispute_status_changed",
+            subject=f"A $10.00 dispute {subject} · {organization.name}",
+            props={"update": update},
+            utm_content=update,
         )
 
-        await _notify_status_changed(case.dispute.id, status)
+    async def test_sends_once_per_change(
+        self,
+        deliver_emails: DeliverEmails,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        enqueued_at = get_message_timestamp().isoformat()
+        won_at = "2026-12-01T10:00:00+00:00"
+        lost_at = "2026-12-05T10:00:00+00:00"
+        won_again_at = "2026-12-09T10:00:00+00:00"
 
-        enqueue_email.assert_called_once()
-        assert enqueue_email.call_args.kwargs["to_email_addr"] == (
-            user_organization.user.email
-        )
-        assert enqueue_email.call_args.kwargs["subject"] == (
-            f"A $10.00 dispute {subject} · {organization.name}"
-        )
-        props = enqueue_email.call_args.args[0].props
-        assert props.update == update
-        assert props.url.endswith(
-            f"?utm_source=email&utm_campaign=dispute_status_changed&utm_content={update}"
-        )
+        sent = []
+        for status, changed_at in (
+            # Jobs enqueued before `changed_at` existed don't carry it.
+            (DisputeStatus.won, None),
+            (DisputeStatus.won, None),
+            (DisputeStatus.won, won_at),
+            (DisputeStatus.won, won_at),
+            (DisputeStatus.lost, lost_at),
+            (DisputeStatus.won, won_again_at),
+        ):
+            dispute.status = status
+            await save_fixture(dispute)
+            await notify_status_changed(dispute.id, status, changed_at=changed_at)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1, 0, 1, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("dispute_status_changed", f"{dispute.id}:won:{enqueued_at}"),
+            ("dispute_status_changed", f"{dispute.id}:won:{won_at}"),
+            ("dispute_status_changed", f"{dispute.id}:lost:{lost_at}"),
+            ("dispute_status_changed", f"{dispute.id}:won:{won_again_at}"),
+        }
 
     async def test_skips_a_status_the_dispute_has_already_left(
         self,
-        mocker: MockerFixture,
-        session: AsyncSession,
+        deliver_emails: DeliverEmails,
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
@@ -510,14 +671,10 @@ class TestNotifyStatusChanged:
             product,
             dispute_status=DisputeStatus.won,
         )
-        enqueue_email = mocker.patch("polar.dispute.tasks.enqueue_email_template")
-        mocker.patch(
-            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
-        )
 
-        await _notify_status_changed(case.dispute.id, DisputeStatus.under_review)
+        await notify_status_changed(case.dispute.id, DisputeStatus.under_review)
 
-        enqueue_email.assert_not_called()
+        assert await deliver_emails() == []
 
 
 @pytest.mark.anyio

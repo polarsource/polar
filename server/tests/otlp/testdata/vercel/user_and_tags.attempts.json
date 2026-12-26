@@ -1,0 +1,31 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {"key": "service.name", "value": {"stringValue": "ai-gateway"}}
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "00f067aa0ba902b7",
+              "parentSpanId": "a3ce929d0e0e4736",
+              "name": "ai_gateway.attempt",
+              "kind": 3,
+              "startTimeUnixNano": "1796163904277000000",
+              "endTimeUnixNano": "1796163904689000000",
+              "attributes": [
+                {"key": "vercel.ai_gateway.generation.id", "value": {"stringValue": "gen_example_1"}},
+                {"key": "gen_ai.provider.name", "value": {"stringValue": "openai"}},
+                {"key": "http.response.status_code", "value": {"intValue": 200}}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

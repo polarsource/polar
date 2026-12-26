@@ -1,29 +1,29 @@
-from typing import Annotated, TypedDict
+import asyncio
+from typing import Annotated
 from uuid import UUID
 
 import requests
 import structlog
+from dramatiq import Retry
 from exponent_server_sdk import (
     DeviceNotRegisteredError,
+    MessageRateExceededError,
     PushClient,
     PushMessage,
-    PushServerError,
+    PushTicketError,
 )
 from requests.adapters import HTTPAdapter
 
 from polar.kit.http import require_tls13
+from polar.notification_recipient.repository import NotificationRecipientRepository
 from polar.notification_recipient.service import (
     notification_recipient as notification_recipient_service,
 )
 from polar.notifications.service import notifications
 from polar.observability.task_logging import LoggableField
-from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor, enqueue_job
 
 log = structlog.get_logger()
-
-
-class PushMessageExtra(TypedDict, total=False):
-    notification_id: str
 
 
 class _TLS13Adapter(HTTPAdapter): ...
@@ -46,50 +46,7 @@ def _create_push_session() -> requests.Session:
     return session
 
 
-_push_client = PushClient(session=_create_push_session())
-
-
-def send_push_message(
-    token: str, message: str, extra: PushMessageExtra | None = None
-) -> None:
-    """Send a push message to a specific device token."""
-    try:
-        response = _push_client.publish(
-            PushMessage(
-                to=token,
-                body=message,
-                data=extra,
-                title="Polar",
-                sound="default",
-                ttl=60 * 60 * 24,
-                expiration=None,
-                priority="high",
-                badge=1,
-                category="default",
-                display_in_foreground=True,
-                channel_id="default",
-                subtitle="",
-                mutable_content=False,
-            )
-        )
-    except PushServerError as exc:
-        log.error("notifications.push.server_error", error=str(exc))
-        raise
-    except DeviceNotRegisteredError:
-        log.warning(
-            "notifications.push.device_not_registered",
-            notification_id=extra.get("notification_id") if extra else None,
-        )
-        raise
-    except Exception as exc:
-        log.error("notifications.push.unknown_error", error=str(exc))
-        raise
-
-    try:
-        response.validate_response()
-    except Exception as exc:
-        log.error("notifications.push.validation_error", error=str(exc))
-        raise
+_push_client = PushClient(session=_create_push_session(), timeout=30)
 
 
 @actor(
@@ -116,17 +73,68 @@ async def notifications_push(notification_id: Annotated[UUID, LoggableField]) ->
 
     for notification_recipient in notification_recipients:
         if not notification_recipient.expo_push_token:
-            log.warning(
-                "notifications.push.no_push_token",
-                user_id=notification_recipient.user_id,
-            )
+            log.warning("notifications.push.no_push_token", user_id=notif.user_id)
             continue
+        enqueue_job(
+            "notifications.push_device",
+            notification_id=notification_id,
+            recipient_id=notification_recipient.id,
+        )
 
-        notification_type = notifications.parse_payload(notif)
-        subject = notification_type.subject()
 
-        send_push_message(
-            token=notification_recipient.expo_push_token,
-            message=subject,
-            extra={"notification_id": str(notification_id)},
+@actor(
+    actor_name="notifications.push_device",
+    priority=TaskPriority.LOW,
+    max_retries=5,
+)
+async def notifications_push_device(
+    notification_id: Annotated[UUID, LoggableField],
+    recipient_id: Annotated[UUID, LoggableField],
+) -> None:
+    bound_log = log.bind(notification_id=notification_id, recipient_id=recipient_id)
+    session = SQLAlchemyMiddleware.get()
+    notif = await notifications.get(session, notification_id)
+    if not notif:
+        bound_log.warning("notifications.push_device.notification_not_found")
+        return
+
+    repository = NotificationRecipientRepository.from_session(session)
+    recipient = await repository.get_by_id(recipient_id)
+    if not recipient:
+        bound_log.info("notifications.push_device.recipient_not_found")
+        return
+
+    ticket = await asyncio.to_thread(
+        _push_client.publish,
+        PushMessage(
+            to=recipient.expo_push_token,
+            body=notifications.parse_payload(notif).subject(),
+            data={"notification_id": str(notification_id)},
+            title="Polar",
+            sound="default",
+            ttl=60 * 60 * 24,
+            expiration=None,
+            priority="high",
+            badge=1,
+            category="default",
+            display_in_foreground=True,
+            channel_id="default",
+            subtitle="",
+            mutable_content=False,
+        ),
+    )
+
+    # Expo ticket messages contain the push token: never log or chain them.
+    try:
+        ticket.validate_response()
+    except DeviceNotRegisteredError:
+        bound_log.info("notifications.push_device.not_registered")
+        await repository.soft_delete(recipient)
+    except MessageRateExceededError:
+        bound_log.warning("notifications.push_device.rate_exceeded")
+        raise Retry() from None
+    except PushTicketError:
+        bound_log.error(
+            "notifications.push_device.ticket_error",
+            error_code=(ticket.details or {}).get("error"),
         )

@@ -265,11 +265,3 @@ export const useMarkInboxRead = () => {
     },
   })
 }
-
-export const useListNotificationRecipients = () => {
-  return useQuery({
-    queryKey: ['notification_recipients'],
-    queryFn: () => unwrap(api.GET('/v1/notifications/recipients')),
-    retry: defaultRetry,
-  })
-}

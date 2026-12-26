@@ -44,6 +44,12 @@ _default_notification_settings: OrganizationNotificationSettings = {
 }
 
 
+class NotificationPreferences(TypedDict):
+    # Channels chosen per notification type. A type left out follows its defaults.
+    types: dict[str, list[str]]
+    exclude_free_products: bool
+
+
 class UserOrganization(TimestampedModel):
     __tablename__ = "user_organizations"
     __table_args__ = (
@@ -77,6 +83,10 @@ class UserOrganization(TimestampedModel):
 
     notification_settings: Mapped[OrganizationNotificationSettings] = mapped_column(
         JSONB, nullable=False, default=_default_notification_settings
+    )
+
+    notification_preferences: Mapped[NotificationPreferences | None] = mapped_column(
+        JSONB(none_as_null=True), nullable=True, default=None
     )
 
     @declared_attr

@@ -2665,6 +2665,157 @@ class TestRequests:
         assert external["cold_until"] == to_epoch_microseconds(b2)
         assert external["count"] == 2
 
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_confirm_multiple_buckets(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+        b1 = b0 + timedelta(minutes=5)
+        b2 = b1 + timedelta(minutes=5)
+        for bucket_start, bucket_end in ((b0, b1), (b1, b2)):
+            await save_fixture(
+                ReducerBucket(
+                    organization=organization,
+                    reducer=reducer,
+                    external_customer_id="alice",
+                    bucket_start=bucket_start,
+                    bucket_end=bucket_end,
+                    count=1,
+                    sum=Decimal(1),
+                    min=Decimal(1),
+                    max=Decimal(1),
+                    synced_at=bucket_end,
+                )
+            )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            timestamp=b0 + timedelta(seconds=1),
+            external_customer_id="alice",
+            external_id="evt-0",
+        )
+        await create_event(
+            save_fixture,
+            organization=organization,
+            timestamp=b1 + timedelta(seconds=1),
+            external_customer_id="alice",
+            external_id="evt-1",
+        )
+
+        response = await client.post(
+            "/v1/outpost/confirm",
+            json={
+                "reducer_id": str(reducer.id),
+                "external_customer_id": "alice",
+                "buckets": [
+                    {
+                        "bucket_start": to_epoch_microseconds(b0),
+                        "ids": ["evt-0", "miss-0"],
+                    },
+                    {
+                        "bucket_start": to_epoch_microseconds(b1),
+                        "ids": ["evt-1", "miss-1"],
+                    },
+                ],
+            },
+        )
+        assert response.status_code == 200
+        confirmation = response.json()
+        assert confirmation["buckets"] == [
+            {"bucket_start": to_epoch_microseconds(b0), "ids": ["evt-0"]},
+            {"bucket_start": to_epoch_microseconds(b1), "ids": ["evt-1"]},
+        ]
+        assert confirmation["snapshot"]["cold_until"] == to_epoch_microseconds(b2)
+        assert confirmation["snapshot"]["count"] == 2
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_confirm_multiple_buckets_too_many_ids(
+        self, client: httpx2.AsyncClient
+    ) -> None:
+        response = await client.post(
+            "/v1/outpost/confirm",
+            json={
+                "reducer_id": str(uuid.uuid4()),
+                "external_customer_id": "alice",
+                "buckets": [
+                    {"bucket_start": 0, "ids": [f"a-{i}" for i in range(600)]},
+                    {
+                        "bucket_start": 300_000_000,
+                        "ids": [f"b-{i}" for i in range(401)],
+                    },
+                ],
+            },
+        )
+        assert response.status_code == 422
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_confirm_multiple_buckets_returns_empty_ids_when_unmatched(
+        self,
+        save_fixture: SaveFixture,
+        client: httpx2.AsyncClient,
+        organization: Organization,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+        b0 = get_reducer_bucket_start(utc_now()) - timedelta(minutes=30)
+        response = await client.post(
+            "/v1/outpost/confirm",
+            json={
+                "reducer_id": str(reducer.id),
+                "external_customer_id": "alice",
+                "buckets": [
+                    {
+                        "bucket_start": to_epoch_microseconds(b0),
+                        "ids": ["missing"],
+                    }
+                ],
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["buckets"] == [
+            {"bucket_start": to_epoch_microseconds(b0), "ids": []}
+        ]
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_confirm_multiple_buckets_rejects_empty_bucket_ids(
+        self, client: httpx2.AsyncClient
+    ) -> None:
+        response = await client.post(
+            "/v1/outpost/confirm",
+            json={
+                "reducer_id": str(uuid.uuid4()),
+                "external_customer_id": "alice",
+                "buckets": [{"bucket_start": 0, "ids": []}],
+            },
+        )
+        assert response.status_code == 422
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_confirm_multiple_buckets_too_many_buckets(
+        self, client: httpx2.AsyncClient
+    ) -> None:
+        response = await client.post(
+            "/v1/outpost/confirm",
+            json={
+                "reducer_id": str(uuid.uuid4()),
+                "external_customer_id": "alice",
+                "buckets": [
+                    {"bucket_start": i * 300_000_000, "ids": [f"e-{i}"]}
+                    for i in range(101)
+                ],
+            },
+        )
+        assert response.status_code == 422
+
 
 def _export_request(**attributes: str) -> ExportTraceServiceRequest:
     request = ExportTraceServiceRequest()

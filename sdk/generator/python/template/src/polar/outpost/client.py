@@ -96,6 +96,7 @@ from {{ module_name }}.outpost.telemetry import (
 
 # The reset count of a state whose snapshot Polar did not confirm.
 UNCONFIRMED = -1
+MAX_CONFIRM_ATTEMPTS = 5
 
 
 def _last_of(snapshot: "Snapshot") -> tuple[int, int | float] | None:
@@ -350,8 +351,13 @@ class Snapshot(typing.TypedDict):
     last_at: typing.NotRequired[int | None]
 
 
-class Confirmed(typing.TypedDict):
+class ConfirmBucket(typing.TypedDict):
+    bucket_start: int
     ids: list[str]
+
+
+class Confirmed(typing.TypedDict):
+    buckets: list[ConfirmBucket]
     # Read with the ids: it counts exactly those.
     snapshot: Snapshot
 
@@ -1790,31 +1796,50 @@ class Outpost:
             isinstance(value, float) and not math.isfinite(value) for value in statistics
         ):
             raise ValueError("Snapshot values must be finite")
-        arguments = (
-            key,
-            self._missing_key(identity),
-            "1" if pulled else "",
-            snapshot["cold_until"],
-        )
-        sealed = await _call_script(
-            redis, PREPARE_SNAPSHOT_SHA, PREPARE_SNAPSHOT_SCRIPT, 2, *arguments
-        )
-        if sealed is None:
-            return False
-        confirmation, answered = await self._ask_confirmation(
-            identity, customer, snapshot, [int(start) for start in sealed], renew
-        )
-        await self._apply_snapshot_now(
-            identity,
-            customer,
-            confirmation.snapshot if confirmation is not None else snapshot,
-            confirmation,
-            answered=answered,
-            # Polar did not say which pending events the snapshot counts: no reset
-            # count matches, so the state asks again at its next read.
-            resets=UNCONFIRMED if confirmation is not None and not answered else resets,
-        )
-        return True
+        current = snapshot
+        for _ in range(MAX_CONFIRM_ATTEMPTS):
+            arguments = (
+                key,
+                self._missing_key(identity),
+                "1" if pulled else "",
+                current["cold_until"],
+            )
+            sealed = await _call_script(
+                redis, PREPARE_SNAPSHOT_SHA, PREPARE_SNAPSHOT_SCRIPT, 2, *arguments
+            )
+            if sealed is None:
+                return False
+            confirmation, answered, needs_retry = await self._ask_confirmation(
+                identity, customer, current, [int(start) for start in sealed], renew
+            )
+            if confirmation is not None and (
+                needs_retry
+                or (
+                    answered
+                    and confirmation.snapshot["cold_until"] > current["cold_until"]
+                )
+            ):
+                current = confirmation.snapshot
+                continue
+            target = confirmation.snapshot if confirmation is not None else current
+            await self._apply_snapshot_now(
+                identity,
+                customer,
+                target,
+                confirmation,
+                answered=answered,
+                # Polar did not say which pending events the snapshot counts: no reset
+                # count matches, so the state asks again at its next read.
+                resets=(
+                    UNCONFIRMED
+                    if confirmation is not None and not answered
+                    else resets
+                ),
+            )
+            return True
+        if await redis.exists(key):
+            await redis.hset(key, "reset", str(UNCONFIRMED))
+        return False
 
     async def _ask_confirmation(
         self,
@@ -1823,53 +1848,91 @@ class Outpost:
         snapshot: Snapshot,
         sealed: list[int],
         renew: collections.abc.Callable[[], collections.abc.Awaitable[None]] | None = None,
-    ) -> tuple[_Confirmation | None, bool]:
+    ) -> tuple[_Confirmation | None, bool, bool]:
         """Asks Polar which of the pending events in the `sealed` buckets, those the
         snapshot seals that hold pending events, it counts. A request that fails leaves its
         events pending until a later snapshot."""
         started = time.perf_counter()
         if not sealed:
-            return None, False
+            return None, False, False
+        sorted_sealed = sorted(sealed)
         confirmation = _Confirmation(
             snapshot,
             started=started,
             # Seconds since the oldest bucket asked ended.
-            age=(time.time_ns() / 1_000 - min(sealed) - BUCKET_SIZE) / 1_000_000,
+            age=(time.time_ns() / 1_000 - sorted_sealed[0] - BUCKET_SIZE) / 1_000_000,
         )
         assert self._redis is not None
-        for bucket_start in sealed:
-            ids = await self._redis.hkeys(
-                f"{self._prefix}:pending:{identity}:{bucket_start}"
-            )
-            for offset in range(0, len(ids), CONFIRM_BATCH):
-                batch = [
-                    _decode(external_id)
-                    for external_id in ids[offset : offset + CONFIRM_BATCH]
-                ]
-                confirmation.messages += 1
-                confirmation.asked += len(batch)
-                if renew is not None:
-                    await renew()
-                try:
-                    with anyio.fail_after(self._confirm_timeout):
-                        answer: Confirmed = await self._request(
-                            "POST",
-                            "/v1/outpost/confirm",
-                            json={
-                                "reducer_id": snapshot["reducer_id"],
-                                **self._customer_arguments(customer),
-                                "bucket_start": bucket_start,
-                                "ids": batch,
-                            },
-                        )
-                except (httpx2.HTTPError, TimeoutError):
-                    return confirmation, False
-                confirmation.confirmed.setdefault(bucket_start, []).extend(
-                    answer["ids"]
+        batches: list[list[ConfirmBucket]] = []
+        batch: list[ConfirmBucket] = []
+        batch_size = 0
+        for bucket_start in sorted_sealed:
+            ids = [
+                _decode(external_id)
+                for external_id in await self._redis.hkeys(
+                    f"{self._prefix}:pending:{identity}:{bucket_start}"
                 )
-                if answer["snapshot"]["version"] >= confirmation.snapshot["version"]:
-                    confirmation.snapshot = answer["snapshot"]
-        return confirmation, True
+            ]
+            if not ids:
+                continue
+            offset = 0
+            while offset < len(ids):
+                remaining = CONFIRM_BATCH - batch_size
+                if remaining == 0:
+                    batches.append(batch)
+                    batch = []
+                    batch_size = 0
+                    remaining = CONFIRM_BATCH
+                chunk = ids[offset : offset + remaining]
+                batch.append({"bucket_start": bucket_start, "ids": chunk})
+                batch_size += len(chunk)
+                offset += len(chunk)
+        if batch:
+            batches.append(batch)
+        first_version: int | None = None
+        had_unconfirmed = False
+        for request_buckets in batches:
+            asked_by_bucket = {
+                item["bucket_start"]: len(item["ids"]) for item in request_buckets
+            }
+            confirmation.messages += 1
+            confirmation.asked += sum(asked_by_bucket.values())
+            if renew is not None:
+                await renew()
+            try:
+                with anyio.fail_after(self._confirm_timeout):
+                    answer: Confirmed = await self._request(
+                        "POST",
+                        "/v1/outpost/confirm",
+                        json={
+                            "reducer_id": snapshot["reducer_id"],
+                            **self._customer_arguments(customer),
+                            "buckets": request_buckets,
+                        },
+                    )
+            except (httpx2.HTTPError, TimeoutError):
+                return confirmation, False, False
+            answer_version = answer["snapshot"]["version"]
+            if (
+                first_version is not None
+                and had_unconfirmed
+                and answer_version > first_version
+            ):
+                confirmation.snapshot = answer["snapshot"]
+                return confirmation, True, True
+            if first_version is None:
+                first_version = answer_version
+            for answered_bucket in answer["buckets"]:
+                bucket_start = answered_bucket["bucket_start"]
+                confirmed_ids = answered_bucket["ids"]
+                confirmation.confirmed.setdefault(bucket_start, []).extend(
+                    confirmed_ids
+                )
+                if len(confirmed_ids) < asked_by_bucket.get(bucket_start, 0):
+                    had_unconfirmed = True
+            if answer_version >= confirmation.snapshot["version"]:
+                confirmation.snapshot = answer["snapshot"]
+        return confirmation, True, False
 
     async def _apply_snapshot_now(
         self,

@@ -1,32 +1,91 @@
 ---
 title: "Notifications"
-description: "Choose which sales notifications each team member gets, and which emails Polar sends to your customers."
+description: "Choose the notifications you get as a member, and the emails Polar sends your customers."
 ---
 
 Polar sends two kinds of notifications:
 
-- **Team notifications** go to the members of your organization: a new order, a new subscription, a prevented chargeback. Each member picks their own.
-- **Customer notifications** are the emails Polar sends your customers about their orders and subscriptions. They're set once for the whole organization.
+- **Your notifications** tell you what happens in your organization: a new order, an opened dispute, a disabled webhook endpoint. Each member chooses their own in **Settings → Notifications**.
+- **Customer notifications** are the emails Polar sends your customers about their orders and subscriptions. You set them once for the whole organization in **Settings → Customer Notifications**.
 
-## Team notifications
+## Your notifications
 
-Open [**Settings → Notifications**](https://polar.sh/to/dashboard/settings/notifications). These settings are personal: they apply only to you, and every member keeps their own.
+A notification reaches you on up to three channels:
 
-The **Emails** section has one toggle per notification:
+- **Inbox:** the bell and the notifications page in the dashboard.
+- **Email:** the address of your Polar account.
+- **Push:** every device where you're signed in to the Polar mobile app and allow notifications.
 
-| Setting | You're notified when | Default |
-| --- | --- | --- |
-| **New One-Time Purchases** | A customer makes a one-time purchase | On |
-| **New Subscriptions** | A paid subscription starts | On |
-| **New Trials** | A customer starts a trial | On |
-| **Subscription Renewals** | A renewal payment is collected | Off |
-| **Subscription Cancellations** | A customer cancels a subscription | Off |
-| **Exclude Free Products** | Skips one-time purchase, subscription, trial, renewal and cancellation notifications for free products. You're still notified when a discount or a pay-what-you-want price brings the total to $0. | Off |
-| **Prevented Chargebacks** | Polar refunds an order to prevent a chargeback. Admins and the Owner only. | On |
+### Read your notifications
 
-The **Devices** section lists the devices registered to receive these notifications as push notifications.
+The bell at the top of the dashboard sidebar counts your unread notifications across all your organizations. Click it to see the latest ones, then **View all** to open the [notifications page](https://polar.sh/to/dashboard/notifications).
 
-<Note>Dashboard only. Team notification settings aren't available from the API, CLI or MCP server.</Note>
+On the notifications page, you can:
+
+- Show **Unread** or **All** notifications.
+- Filter by organization, if you belong to several, and by category.
+- Click a notification to open what it's about, such as the order, subscription, dispute or webhook endpoint. This also marks it as read.
+- Mark one notification as read or unread.
+- Click **Mark all as read**. It covers the organization you selected, or every organization with **All organizations** selected. The button is hidden while you filter by category.
+
+Polar deletes notifications after 90 days.
+
+The mobile app lists only sales, fee credits and flagged files. Opening that list marks them as read, in the dashboard too. Read the others in the dashboard.
+
+### What you're notified about
+
+| Category | Notification | You're notified when | On by default |
+| --- | --- | --- | --- |
+| Sales | **New orders** | A customer buys a one-time product | Inbox, Email, Push |
+| Sales | **Subscription renewals** | A subscription renews | Off |
+| Sales | **New subscriptions** | A customer starts a subscription without a trial, or a trial converts | Inbox, Email, Push |
+| Sales | **New trials** | A customer starts a trial | Inbox, Email, Push |
+| Sales | **Subscription cancellations** | A customer cancels a subscription in the Customer Portal | Off |
+| Disputes | **Disputes opened** | A customer [disputes a payment](/features/respond-to-disputes) | Inbox, Email (required) |
+| Disputes | **Dispute response reminders** | A dispute still needs your response before its deadline | Inbox, Email (required) |
+| Disputes | **Dispute updates** | A dispute is under review, won, lost or accepted | Inbox, Email (required) |
+| Disputes | **Dispute messages** | Polar replies on a dispute case | Inbox, Email (required) |
+| Disputes | **Chargebacks prevented** | Polar refunds an order to prevent a chargeback | Inbox, Email |
+| Account | **Fee credits** | Polar grants fee credits to your organization | Inbox, Email, Push |
+| Account | **Support messages** | Polar replies to your [account review appeal](/merchant-of-record/account-reviews#appeals) | Inbox, Email (required) |
+| Account | **Organization offboarding** | Polar offboards your organization | Inbox, Email (required) |
+| Account | **Migrations** | A migration is ready to switch billing to Polar | Inbox, Email |
+| Security | **Flagged files** | A file uploaded to your organization is flagged as malicious | Inbox, Email (required), Push |
+| Security | **Leaked organization access tokens** | Polar revokes an organization access token [found in public](/integrate/authentication#leaked-tokens), such as in a public repository | Inbox, Email (required) |
+| Security | **Leaked OAuth tokens** | Polar revokes an OAuth access or refresh token for your organization found in public | Inbox, Email (required) |
+| Developers | **Webhook endpoints disabled** | Polar [disables a webhook endpoint](/integrate/webhooks/delivery#endpoint-disabling) after repeated delivery failures | Inbox, Email |
+| Developers | **Domain verification** | A domain is [no longer verified](/features/domains#keep-the-record-in-place) | Inbox, Email |
+
+You can't turn off a required email, or the inbox for that notification.
+
+### Who receives them
+
+Your [role](/features/team-management#roles) decides which notifications you can receive:
+
+| Notifications | Member | Finance | Admin | Owner |
+| --- | :---: | :---: | :---: | :---: |
+| All **Disputes** notifications, **Migrations** and **Domain verification** | | | ✓ | ✓ |
+| Everything else | ✓ | ✓ | ✓ | ✓ |
+
+### Choose your notifications
+
+Open [**Settings → Notifications**](https://polar.sh/to/dashboard/settings/notifications). These settings apply to you only, and to one organization at a time. The page lists the notifications your role can receive, with a checkbox each for **Inbox**, **Email** and **Push**. Changes save as you click.
+
+- **Email** and **Push** require **Inbox**. Checking either one also checks **Inbox**.
+- Unchecking **Inbox** turns the notification off on every channel.
+- **Push** is disabled until you register a device.
+
+**Exclude free products** skips every Sales notification for free products. It's off by default. A product is free when all its prices are free. If a discount or a pay-what-you-want price brings the total to $0, you're still notified.
+
+<Note>Your notifications aren't available from the public API, CLI or MCP server.</Note>
+
+### Manage your devices
+
+Sign in to the Polar mobile app and allow notifications to register a device. **Devices**, on the same settings page, lists each one with its platform and registration date. Devices are shared by all your organizations.
+
+Click **Remove** to stop push notifications on a device. Opening the app on it registers it again. To keep push off, turn off **Push Notifications** in the app's notification settings instead.
+
+The other switches there turn a Sales notification on or off on every channel, inbox and email included, for the organization open in the app.
 
 ## Customer notifications
 
@@ -67,4 +126,5 @@ Set `customer_email_settings` with [Update Organization](/api-reference/current/
 | --- | --- |
 | [Settings](/features/settings) | Every organization setting in one place |
 | [Team management](/features/team-management) | Members and roles |
+| [Disputes](/features/disputes) | How disputes work and how to respond |
 | [Subscriptions](/features/subscriptions/introduction) | The subscription lifecycle behind these emails |

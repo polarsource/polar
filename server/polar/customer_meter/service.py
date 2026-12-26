@@ -270,8 +270,8 @@ class CustomerMeterService:
         else:
             meter_field = "external_meter_id"
             meter_value = credit_create.external_meter_id
-            meter = await meter_repository.get_billed_by_external_id(
-                customer.organization_id, credit_create.external_meter_id, customer.id
+            meter = await self._get_customer_meter_version(
+                session, customer, credit_create.external_meter_id
             )
 
         if (
@@ -296,6 +296,28 @@ class CustomerMeterService:
             customer.organization_id,
             OrganizationPermission.customers_manage,
         )
+
+        if (
+            isinstance(credit_create, CustomerMeterCreditsIDCreate)
+            and meter.external_id is not None
+        ):
+            customer_version = await self._get_customer_meter_version(
+                session, customer, meter.external_id
+            )
+            if customer_version is not None and customer_version.id != meter.id:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "meter_id"),
+                            "msg": (
+                                "The customer is on another version of this "
+                                f"meter: credit meter {customer_version.id} instead."
+                            ),
+                            "input": meter.id,
+                        }
+                    ]
+                )
 
         metadata: MeterCreditedMetadata = {
             "meter_id": str(meter.id),
@@ -336,6 +358,45 @@ class CustomerMeterService:
         loaded = await event_repository.get_by_id_with_eager(event.id)
         assert loaded is not None
         return loaded
+
+    async def _get_customer_meter_version(
+        self, session: AsyncReadSession, customer: Customer, external_id: str
+    ) -> Meter | None:
+        """The version of the meter the customer's credits belong on.
+
+        The one a subscription of theirs uses. Otherwise the older version they
+        got credits on, until those are moved to the live one. Otherwise the
+        live one.
+        """
+        meter = await MeterRepository.from_session(session).get_billed_by_external_id(
+            customer.organization_id, external_id, customer.id
+        )
+        if meter is None or not meter.is_current:
+            return meter
+        previous_versions = await CustomerMeterRepository.from_session(
+            session
+        ).get_previous_meter_versions(customer.id, external_id)
+        if not previous_versions:
+            return meter
+
+        subscription_repository = SubscriptionRepository.from_session(session)
+        for version in (meter, *previous_versions):
+            if await subscription_repository.is_meter_used_by_customer(
+                customer.id, version.id
+            ):
+                return version
+
+        event_repository = EventRepository.from_session(session)
+        for previous in previous_versions:
+            reset = await event_repository.get_latest_meter_reset(customer, previous.id)
+            if reset is not None and "to_meter_id" in reset.user_metadata:
+                # Moved off this version, so anything older is behind them too.
+                break
+            if await event_repository.get_meter_credit_timestamps(
+                customer, previous.id, since=None
+            ):
+                return previous
+        return meter
 
     async def reverse_credit(
         self,

@@ -1311,6 +1311,17 @@ it("keeps reducer cutoffs and meter credits independent under concurrent writes"
     ),
   ).toEqual(["20", "100", "2", "8"]);
   await first.onAck(events.flat());
+  const eventIds = events.flat().map((event) => event.external_id);
+  await redis.eval(
+    CONFIRM_SCRIPT,
+    2,
+    key,
+    `outpost:v1:${organization}:pending:external:alice:tokens:${bucket}`,
+    "",
+    bucket,
+    eventIds.length,
+    ...eventIds,
+  );
   await first.track({
     ...customer,
     name: "api",
@@ -1401,6 +1412,16 @@ it("preserves microsecond cutoffs and counts a late write as pending", async () 
     timestamp: "2026-10-12T12:05:00Z",
     metadata: { tokens: 4 },
   });
+  ingested.add(settled.external_id);
+  confirmSnapshot = {
+    ...snapshot,
+    cold_until: bucket + 1,
+    version: 1791807000000002,
+    count: 1,
+    sum: 2,
+    min: 2,
+    max: 2,
+  };
   await outpost["receiveSnapshot"](
     {
       ...snapshot,
@@ -1494,8 +1515,11 @@ it("settles a hot bucket's events on Polar's receipt", async () => {
   const events = [usage("event-0", 10), usage("event-1", 10)];
   for (const event of events) await outpost.track(event);
   await outpost.onAck(events);
-  expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+  expect(await redis.hget(key, `pending:${bucket}:count`)).toBe("2");
   expect(await redis.hget(key, `bucket:${bucket}:count`)).toBe("2");
+  const settledKey = `outpost:v1:org-1:settled:external:alice:tokens:${bucket}`;
+  expect(await redis.hexists(settledKey, "event-0")).toBe(1);
+  expect(await redis.hexists(settledKey, "event-1")).toBe(1);
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
 });
 
@@ -1517,6 +1541,8 @@ it("counts an event replayed into a sealed bucket once Polar acknowledges it aga
     max: 10,
   };
   await outpost["receiveSnapshot"]({ ...snapshot, customer_exists: true } as never, false, null);
+  // Simulate settled TTL expiry before replay.
+  await redis.del(`outpost:v1:org-1:settled:external:alice:tokens:${bucket}`);
   await outpost.track(event);
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
   snapshot = { ...snapshot, version: 1791807000000002 };
@@ -1624,6 +1650,16 @@ it("keeps a cold bucket's events pending on Polar's receipt until a snapshot cou
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
 });
 
+it("keeps a hot-acked event when a stale snapshot advances cold_until", async () => {
+  const outpost = await warm();
+  const event = usage("acked-hot", 10);
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  snapshot = sealing(0, 0);
+  await deliver(outpost, snapshot);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
 // The events in the Redis queue, as Polar ingests them.
 const queued = async (): Promise<unknown[]> =>
   (await redis.xrange("outpost:v1:org-1:queue", "-", "+")).map(([, fields]) =>
@@ -1668,7 +1704,10 @@ it("settles the events Polar received and reports them", async () => {
     for (const event of events) await helper.track(event);
     await helper.flush();
     expect(ingestRequests).toEqual([events]);
-    expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+    expect(await redis.hget(key, `pending:${bucket}:count`)).toBe("2");
+    const settledKey = `outpost:v1:org-1:settled:external:alice:tokens:${bucket}`;
+    expect(await redis.hexists(settledKey, "event-0")).toBe(1);
+    expect(await redis.hexists(settledKey, "event-1")).toBe(1);
     expect((await helper.meter(meter))?.consumed_units).toBe(20);
   } finally {
     await helper.close();
@@ -1788,7 +1827,10 @@ it("drops only the events Polar names when it refuses a batch, and delivers the 
       ["event-0", "event-1"],
     ]);
     expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
-    expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+    expect(await redis.hget(key, `pending:${bucket}:count`)).toBe("2");
+    const settledKey = `outpost:v1:org-1:settled:external:alice:tokens:${bucket}`;
+    for (const externalId of ["event-0", "refused", "event-1"])
+      expect(await redis.hexists(settledKey, externalId)).toBe(1);
   } finally {
     await helper.close();
   }
@@ -3257,7 +3299,7 @@ describe("a last reducer's state", () => {
     await settle("reject", "rejected");
     expect([await last("bucket"), await last("pending")]).toEqual([entry(2, 6), entry(2, 6)]);
     await settle("reject", "pending");
-    expect([await last("bucket"), await last("pending")]).toEqual([entry(1, 5), null]);
+    expect([await last("bucket"), await last("pending")]).toEqual([entry(1, 5), entry(1, 5)]);
   });
 
   it("holds the last value of Polar's newest snapshot", async () => {

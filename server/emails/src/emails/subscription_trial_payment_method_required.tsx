@@ -8,7 +8,7 @@ import {
 } from '../components/foundation'
 import { organization, product } from '../preview'
 import type { schemas } from '../types'
-import { formatSubscriptionCharge } from '../utils/formatters'
+import { formatUpcomingCharge } from '../utils/formatters'
 
 const getCopy = (
   paymentMethodRequired: boolean,
@@ -40,13 +40,20 @@ export function SubscriptionTrialPaymentMethodRequired({
   organization,
   product,
   subscription,
+  upcoming_charge,
   url,
   trial_end_date,
   previous_billing_provider,
   payment_method_required,
   billing_address_required,
 }: schemas['SubscriptionTrialPaymentMethodRequiredProps']) {
-  const charge = formatSubscriptionCharge(subscription)
+  const charge =
+    upcoming_charge &&
+    formatUpcomingCharge(
+      upcoming_charge,
+      subscription,
+      billing_address_required,
+    )
   const copy = getCopy(payment_method_required, billing_address_required)
   return (
     <WrapperOrganization
@@ -98,6 +105,13 @@ SubscriptionTrialPaymentMethodRequired.PreviewProps = {
   },
   trial_end_date: 'March 17, 2026',
   previous_billing_provider: 'Stripe',
+  upcoming_charge: {
+    amount: 2400,
+    tax_amount: 400,
+    includes_usage: false,
+    recurring_interval: 'month',
+    recurring_interval_count: 1,
+  },
   payment_method_required: true,
   billing_address_required: false,
   url: 'https://polar.sh/acme-inc/portal',

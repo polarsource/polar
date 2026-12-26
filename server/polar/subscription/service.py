@@ -2,6 +2,7 @@ import contextlib
 import json
 import uuid
 from collections.abc import AsyncGenerator, Collection, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import TracebackType
@@ -51,6 +52,7 @@ from polar.enums import (
     ProrationBehaviorSetting,
     SubscriptionPendingUpdateScope,
     SubscriptionProrationBehavior,
+    SubscriptionRecurringInterval,
     TaxBehavior,
 )
 from polar.event.service import event as event_service
@@ -193,6 +195,13 @@ SUBSCRIPTION_CANCELLATION_BATCH_DELAY_MS = 120_000
 """Delay before the next ``cancel_for_organization`` batch, so a large merchant's
 cancellation webhooks are spread out instead of flooding the shared webhooks
 queue."""
+
+
+@dataclass(frozen=True)
+class NextCharge:
+    preview: SubscriptionChargePreview
+    recurring_interval: SubscriptionRecurringInterval
+    recurring_interval_count: int
 
 
 class SubscriptionError(PolarError): ...
@@ -3935,9 +3944,28 @@ class SubscriptionService:
         Returns:
             SubscriptionChargePreview with breakdown of charges
         """
+        next_charge = await self.calculate_next_charge(session, subscription)
+        return next_charge.preview
+
+    async def calculate_next_charge(
+        self, session: AsyncSession, subscription: Subscription
+    ) -> NextCharge:
+        """
+        Calculate the next charge, with the billing interval it applies to: the
+        pending update's, if the preview applied it.
+
+        The preview runs in a savepoint that's rolled back. If it applied a
+        pending update, the subscription is expired afterwards: reload it before
+        reading it again.
+        """
         nested = await session.begin_nested()
         try:
-            return await self._compute_charge_preview(session, subscription)
+            preview = await self._compute_charge_preview(session, subscription)
+            return NextCharge(
+                preview=preview,
+                recurring_interval=subscription.recurring_interval,
+                recurring_interval_count=subscription.recurring_interval_count,
+            )
         finally:
             await nested.rollback()
 
@@ -5309,6 +5337,7 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} subscription renews soon",
             template_name="subscription_renewal_reminder",
+            include_upcoming_charge=True,
             extra_context={"renewal_date": renewal_date},
             deduplication_key=subscription_renewal_reminder_key(
                 subscription.id, subscription.current_period_end.date()
@@ -5343,6 +5372,7 @@ class SubscriptionService:
                 subscription,
                 subject_template=subject_template,
                 template_name="subscription_trial_payment_method_required",
+                include_upcoming_charge=True,
                 extra_context={
                     "trial_end_date": format_date(subscription.trial_end),
                     "payment_method_required": payment_method_required,
@@ -5358,6 +5388,7 @@ class SubscriptionService:
             subscription,
             subject_template="Your {product.name} trial is ending soon",
             template_name="subscription_trial_conversion_reminder",
+            include_upcoming_charge=True,
             extra_context={"conversion_date": conversion_date},
             deduplication_key=subscription_trial_conversion_reminder_key(
                 subscription.id, subscription.trial_end.date()
@@ -5373,6 +5404,28 @@ class SubscriptionService:
     def _has_complete_billing_address(self, subscription: Subscription) -> bool:
         billing_address = subscription.customer.billing_address
         return billing_address is not None and billing_address.has_tax_fields()
+
+    async def _get_upcoming_charge(
+        self, session: AsyncSession, subscription: Subscription
+    ) -> dict[str, Any]:
+        subscription_id = subscription.id
+        # The renewal bills the current product's usage, unless it's settled
+        # on its own meter cycle before the renewal.
+        includes_usage = len(
+            subscription.meters
+        ) > 0 and not self.bills_usage_on_meter_cycle(subscription)
+        next_charge = await self.calculate_next_charge(session, subscription)
+        repository = SubscriptionRepository.from_session(session)
+        await repository.get_by_id(
+            subscription_id, options=repository.get_eager_options()
+        )
+        return {
+            "amount": next_charge.preview.total_amount,
+            "tax_amount": next_charge.preview.tax_amount,
+            "includes_usage": includes_usage,
+            "recurring_interval": next_charge.recurring_interval,
+            "recurring_interval_count": next_charge.recurring_interval_count,
+        }
 
     async def _send_customer_email(
         self,
@@ -5394,6 +5447,7 @@ class SubscriptionService:
         ],
         extra_context: dict[str, Any] | None = None,
         deduplication_key: str | None = None,
+        include_upcoming_charge: bool = False,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(
@@ -5432,6 +5486,10 @@ class SubscriptionService:
         subject = subject_template.format(product=product)
 
         extra_context = dict(extra_context or {})
+        if include_upcoming_charge:
+            extra_context["upcoming_charge"] = await self._get_upcoming_charge(
+                session, subscription
+            )
         extra_context[
             "previous_billing_provider"
         ] = await previous_billing_provider_for_notice(

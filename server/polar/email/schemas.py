@@ -14,7 +14,7 @@ from pydantic import (
 )
 
 from polar.benefit.schemas import Benefit
-from polar.enums import TaxBehavior
+from polar.enums import SubscriptionRecurringInterval, TaxBehavior
 from polar.kit.visibility import Visibility
 from polar.models.user_organization import OrganizationRole
 from polar.notifications.notification import (
@@ -360,6 +360,14 @@ class PaymentMethodExpirationReminderEmail(BaseModel):
     props: PaymentMethodExpirationReminderProps
 
 
+class UpcomingChargeEmail(BaseModel):
+    amount: int
+    tax_amount: int
+    includes_usage: bool
+    recurring_interval: SubscriptionRecurringInterval
+    recurring_interval_count: int
+
+
 class SubscriptionPropsBase(EmailProps):
     organization: Organization
     product: ProductEmail
@@ -448,6 +456,7 @@ class SubscriptionPastDueEmail(BaseModel):
 
 class SubscriptionRenewalReminderProps(SubscriptionPropsBase):
     renewal_date: str
+    upcoming_charge: UpcomingChargeEmail | None = None
 
 
 class SubscriptionRenewalReminderEmail(BaseModel):
@@ -459,6 +468,7 @@ class SubscriptionRenewalReminderEmail(BaseModel):
 
 class SubscriptionTrialConversionReminderProps(SubscriptionPropsBase):
     conversion_date: str
+    upcoming_charge: UpcomingChargeEmail | None = None
 
 
 class SubscriptionTrialConversionReminderEmail(BaseModel):
@@ -472,6 +482,7 @@ class SubscriptionTrialPaymentMethodRequiredProps(SubscriptionPropsBase):
     trial_end_date: str
     payment_method_required: bool = True
     billing_address_required: bool = False
+    upcoming_charge: UpcomingChargeEmail | None = None
 
 
 class SubscriptionTrialPaymentMethodRequiredEmail(BaseModel):

@@ -19,6 +19,7 @@ const subscription = (
     currency: 'usd',
     recurring_interval: 'month',
     recurring_interval_count: 1,
+    anchor_day: 10,
     started_at: '2026-03-10T12:00:00Z',
     current_period_start: '2026-06-10T12:00:00Z',
     current_period_end: '2026-07-10T12:00:00Z',

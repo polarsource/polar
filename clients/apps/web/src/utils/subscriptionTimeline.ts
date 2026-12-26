@@ -8,6 +8,7 @@ export type TimelineSubscription = Pick<
   | 'status'
   | 'recurring_interval'
   | 'recurring_interval_count'
+  | 'anchor_day'
   | 'current_period_start'
   | 'current_period_end'
   | 'trial_start'
@@ -60,27 +61,51 @@ const RENEWING_STATUSES = new Set<schemas['SubscriptionStatus']>([
   'past_due',
 ])
 
-// Billing cycles are computed in UTC, clamping to the last day of short months.
-const addUTCMonths = (time: number, months: number): number => {
-  const date = new Date(time)
-  const day = date.getUTCDate()
-  date.setUTCDate(1)
-  date.setUTCMonth(date.getUTCMonth() + months)
+const clampToMonth = (date: Date, day: number): number => {
   const daysInMonth = new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
   ).getUTCDate()
-  date.setUTCDate(Math.min(day, daysInMonth))
+  return Math.min(day, daysInMonth)
+}
+
+// Billing cycles are computed in UTC, clamping to the last day of short months
+// and returning to the anchor day as soon as a month is long enough.
+const addUTCMonths = (
+  time: number,
+  months: number,
+  anchorDay: number,
+): number => {
+  const date = new Date(time)
+  date.setUTCDate(1)
+  date.setUTCMonth(date.getUTCMonth() + months)
+  date.setUTCDate(clampToMonth(date, anchorDay))
   return date.getTime()
 }
 
 const INTERVAL_ADDERS: Record<
   schemas['RecurringInterval'],
-  (time: number, amount: number) => number
+  (time: number, amount: number, anchorDay: number) => number
 > = {
   day: (time, amount) => time + amount * DAY_MS,
   week: (time, amount) => time + amount * 7 * DAY_MS,
   month: addUTCMonths,
-  year: (time, amount) => addUTCMonths(time, amount * 12),
+  year: (time, amount, anchorDay) => addUTCMonths(time, amount * 12, anchorDay),
+}
+
+// The first paid period re-anchors the subscription on the day the trial ends.
+const getUpcomingAnchorDay = (subscription: TimelineSubscription): number =>
+  subscription.status === 'trialing'
+    ? new Date(subscription.current_period_end).getUTCDate()
+    : subscription.anchor_day
+
+// Moving the next billing date changes the anchor, but not the cycles that were
+// already billed. Those still follow the day the current period started on.
+const getPastAnchorDay = (subscription: TimelineSubscription): number => {
+  const periodStart = new Date(subscription.current_period_start)
+  const startDay = periodStart.getUTCDate()
+  return clampToMonth(periodStart, subscription.anchor_day) === startDay
+    ? subscription.anchor_day
+    : startDay
 }
 
 const toTime = (value: string | null | undefined): number | null =>
@@ -99,15 +124,18 @@ const getCycleEdges = (
   const periodStart = new Date(subscription.current_period_start).getTime()
   const periodEnd = new Date(subscription.current_period_end).getTime()
 
+  const pastAnchorDay = getPastAnchorDay(subscription)
+  const upcomingAnchorDay = getUpcomingAnchorDay(subscription)
+
   const before: number[] = []
   for (let cycle = 1; cycle <= MAX_CYCLES; cycle++) {
-    const edge = add(periodStart, -cycle * step)
+    const edge = add(periodStart, -cycle * step, pastAnchorDay)
     if (edge <= from) break
     before.push(edge)
   }
   const after: number[] = []
   for (let cycle = 1; cycle <= MAX_CYCLES; cycle++) {
-    const edge = add(periodEnd, cycle * step)
+    const edge = add(periodEnd, cycle * step, upcomingAnchorDay)
     if (edge >= to) break
     after.push(edge)
   }

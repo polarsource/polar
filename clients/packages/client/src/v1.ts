@@ -4232,6 +4232,94 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/v1/notifications/inbox': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List Inbox Notifications
+     * @description List the notifications of the authenticated user, newest first.
+     *
+     *     **Scopes**: `notifications:read`
+     */
+    get: operations['notifications:list_inbox']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/notifications/inbox/unread-count': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Get Inbox Unread Count
+     * @description Count the unread notifications of the authenticated user, up to 100.
+     *
+     *     **Scopes**: `notifications:read`
+     */
+    get: operations['notifications:get_inbox_unread_count']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/v1/notifications/inbox/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Update Inbox Notification
+     * @description Mark a notification as read or unread.
+     *
+     *     **Scopes**: `notifications:write`
+     */
+    patch: operations['notifications:update_inbox_notification']
+    trace?: never
+  }
+  '/v1/notifications/inbox/read-all': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Mark Inbox Read
+     * @description Mark every unread notification of the authenticated user as read.
+     *
+     *     **Scopes**: `notifications:write`
+     */
+    post: operations['notifications:mark_inbox_read']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/v1/notifications/recipients': {
     parameters: {
       query?: never
@@ -28464,6 +28552,80 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** InboxMarkRead */
+    InboxMarkRead: {
+      /**
+       * Organization Id
+       * @description Mark only the notifications of this organization as read. By default, those of every organization are.
+       */
+      organization_id?: string | null
+    }
+    /** InboxNotification */
+    InboxNotification: {
+      /**
+       * Id
+       * Format: uuid4
+       * @description The ID of the object.
+       */
+      id: string
+      /**
+       * Created At
+       * Format: date-time
+       * @description Creation timestamp of the notification.
+       * @example 2026-01-01T00:00:00.000000Z
+       */
+      created_at: string
+      /**
+       * Read At
+       * @description When the user read the notification. `None` if it is unread.
+       */
+      read_at: string | null
+      type: components['schemas']['NotificationType']
+      category: components['schemas']['NotificationCategory']
+      /**
+       * Title
+       * @description One short line: who did what.
+       */
+      title: string
+      /**
+       * Subtitle
+       * @description The detail under the title, such as the product and the amount.
+       */
+      subtitle: string | null
+      organization: components['schemas']['InboxNotificationOrganization']
+      /** @description The resource the notification is about, if it can be opened. */
+      target: components['schemas']['NotificationTarget'] | null
+    }
+    /** InboxNotificationOrganization */
+    InboxNotificationOrganization: {
+      /**
+       * Id
+       * Format: uuid4
+       */
+      id: string
+      /** Name */
+      name: string | null
+      /** Slug */
+      slug: string | null
+      /** Avatar Url */
+      avatar_url: string | null
+    }
+    /** InboxNotificationUpdate */
+    InboxNotificationUpdate: {
+      /**
+       * Read
+       * @description `true` marks the notification as read, `false` as unread.
+       */
+      read: boolean
+    }
+    /** InboxUnreadCount */
+    InboxUnreadCount: {
+      /**
+       * Count
+       * @description Number of unread notifications. Counting stops at 100.
+       */
+      count: number
+    }
     /** InsufficientBalance */
     InsufficientBalance: {
       /**
@@ -29327,6 +29489,12 @@ export interface components {
     ListResourceWithCursorPagination_Event_: {
       /** Items */
       items: components['schemas']['Event'][]
+      pagination: components['schemas']['CursorPagination']
+    }
+    /** ListResourceWithCursorPagination[InboxNotification] */
+    ListResourceWithCursorPagination_InboxNotification_: {
+      /** Items */
+      items: components['schemas']['InboxNotification'][]
       pagination: components['schemas']['CursorPagination']
     }
     /** ListResource[BenefitDownloadableFile] */
@@ -32009,6 +32177,11 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /**
+     * NotificationCategory
+     * @enum {string}
+     */
+    NotificationCategory: 'sales' | 'account' | 'security'
     /** NotificationRecipientCreate */
     NotificationRecipientCreate: {
       /** @description Platform of the notification recipient. */
@@ -32057,6 +32230,33 @@ export interface components {
        */
       expo_push_token: string
     }
+    /** NotificationTarget */
+    NotificationTarget: {
+      /** @description The type of the resource. */
+      kind: components['schemas']['NotificationTargetKind']
+      /**
+       * Id
+       * @description The ID of the resource.
+       */
+      id: string
+    }
+    /**
+     * NotificationTargetKind
+     * @enum {string}
+     */
+    NotificationTargetKind: 'order' | 'subscription'
+    /**
+     * NotificationType
+     * @enum {string}
+     */
+    NotificationType:
+      | 'MaintainerNewPaidSubscriptionNotification'
+      | 'MaintainerNewTrialNotification'
+      | 'MaintainerSubscriptionCancellationNotification'
+      | 'MaintainerNewProductSaleNotification'
+      | 'MaintainerSubscriptionRenewalNotification'
+      | 'MaintainerAccountCreditsGrantedNotification'
+      | 'MaintainerFileFlaggedMaliciousNotification'
     /** NotificationsList */
     NotificationsList: {
       /** Notifications */
@@ -63150,6 +63350,157 @@ export interface operations {
       }
     }
   }
+  'notifications:list_inbox': {
+    parameters: {
+      query?: {
+        /** @description Filter by organization ID. */
+        organization_id?: string | string[] | null
+        /** @description Filter by category. */
+        category?:
+          | components['schemas']['NotificationCategory']
+          | components['schemas']['NotificationCategory'][]
+          | null
+        /** @description Filter by read state: `true` for unread notifications only, `false` for read ones only. */
+        unread?: boolean | null
+        /** @description The ID of the last notification of the previous page. */
+        cursor?: string | null
+        /** @description Size of a page. */
+        limit?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListResourceWithCursorPagination_InboxNotification_']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'notifications:get_inbox_unread_count': {
+    parameters: {
+      query?: {
+        /** @description Filter by organization ID. */
+        organization_id?: string | string[] | null
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InboxUnreadCount']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'notifications:update_inbox_notification': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description The notification ID. */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InboxNotificationUpdate']
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InboxNotification']
+        }
+      }
+      /** @description Notification not found. */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ResourceNotFound']
+        }
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
+  'notifications:mark_inbox_read': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['InboxMarkRead'] | null
+      }
+    }
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+    }
+  }
   'notifications:list': {
     parameters: {
       query?: {
@@ -81495,9 +81846,26 @@ export const meterUnitValues: ReadonlyArray<
 export const metricTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['MetricType']
 > = ['scalar', 'currency', 'currency_sub_cent', 'percentage']
+export const notificationCategoryValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['NotificationCategory']
+> = ['sales', 'account', 'security']
 export const notificationRecipientPlatformValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationRecipientPlatform']
 > = ['ios', 'android']
+export const notificationTargetKindValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['NotificationTargetKind']
+> = ['order', 'subscription']
+export const notificationTypeValues: ReadonlyArray<
+  FlattenedDeepRequired<components>['schemas']['NotificationType']
+> = [
+  'MaintainerNewPaidSubscriptionNotification',
+  'MaintainerNewTrialNotification',
+  'MaintainerSubscriptionCancellationNotification',
+  'MaintainerNewProductSaleNotification',
+  'MaintainerSubscriptionRenewalNotification',
+  'MaintainerAccountCreditsGrantedNotification',
+  'MaintainerFileFlaggedMaliciousNotification',
+]
 export const oAuth2ClientToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2Client']['token_endpoint_auth_method']
 > = ['client_secret_basic', 'client_secret_post', 'none']

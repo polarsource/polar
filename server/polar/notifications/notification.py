@@ -769,16 +769,6 @@ class MerchantMigrationSwitchReadyNotificationPayload(NotificationPayloadBase):
         return "merchant_migration_switch_ready"
 
 
-NotificationPayload = (
-    MaintainerNewPaidSubscriptionNotificationPayload
-    | MaintainerNewTrialNotificationPayload
-    | MaintainerSubscriptionCancellationNotificationPayload
-    | MaintainerNewProductSaleNotificationPayload
-    | MaintainerSubscriptionRenewalNotificationPayload
-    | MaintainerAccountCreditsGrantedNotificationPayload
-    | MaintainerFileFlaggedMaliciousNotificationPayload
-)
-
 Notification = Annotated[
     MaintainerNewPaidSubscriptionNotification
     | MaintainerNewTrialNotification

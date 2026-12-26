@@ -1,12 +1,12 @@
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
-from itertools import product
-from typing import Any, cast
+from typing import Any
 from unittest.mock import MagicMock, call
 from uuid import UUID
 
 import pytest
+from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
@@ -17,16 +17,16 @@ from polar.models import (
     EmailLog,
     Notification,
     NotificationEvent,
+    NotificationRecipient,
     Organization,
     User,
     UserOrganization,
 )
 from polar.models.user_organization import (
-    OrganizationNotificationSettings,
     OrganizationRole,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
-from polar.notifications.service import PartialNotification
+from polar.notifications.service import PartialNotification, preferences_from_legacy
 from polar.notifications.service import notifications as notifications_service
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
@@ -34,10 +34,12 @@ from polar.notifications.tasks.dispatch import (
 )
 from polar.notifications.tasks.email import notifications_send
 from polar.notifications.tasks.prune import notifications_prune
+from polar.notifications.tasks.push import notifications_push
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import EVERY_LEGACY_SETTINGS
 from tests.fixtures.random_objects import create_user
-from tests.notifications.payloads import PAYLOADS
+from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
 
 
 @pytest.fixture
@@ -53,27 +55,8 @@ def enqueued_jobs(enqueue_job_mock: MagicMock, actor: str) -> list[Mapping[str, 
     ]
 
 
-OPTIONAL_SETTINGS = ("new_trial", "subscription_cancellation", "exclude_free_products")
-
 LEGACY_SETTINGS = [
-    cast(
-        OrganizationNotificationSettings,
-        {
-            "new_order": new_order,
-            "new_subscription": new_subscription,
-            "subscription_renewal": subscription_renewal,
-            "chargeback_prevention": True,
-            **{
-                key: value
-                for key, value in zip(OPTIONAL_SETTINGS, optional)
-                if value is not None
-            },
-        },
-    )
-    for new_order, new_subscription, subscription_renewal in product(
-        [True, False], repeat=3
-    )
-    for optional in product([None, True, False], repeat=3)
+    settings for settings in EVERY_LEGACY_SETTINGS if settings["chargeback_prevention"]
 ]
 
 
@@ -114,7 +97,7 @@ async def notify(
     await notifications_service.notify(
         session,
         organization,
-        PAYLOADS[type],
+        ALL_PAYLOADS[type],
         dedup_key="key-1",
         is_free_product=is_free_product,
     )
@@ -235,6 +218,49 @@ class TestNotificationsDispatch:
         assert email_log.subject == PAYLOADS[type].subject()
         assert email_log.deduplication_key == event.dedup_key
 
+    @pytest.mark.auth
+    async def test_push_chosen_on_a_type_the_app_cannot_list_reaches_the_device(
+        self,
+        mocker: MockerFixture,
+        enqueue_job_mock: MagicMock,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        type = NotificationType.dispute_opened
+        await save_fixture(
+            UserOrganization(
+                user=user,
+                organization=organization,
+                role=OrganizationRole.owner,
+                notification_preferences={
+                    "types": {type: ["email", "inbox", "push"]},
+                    "exclude_free_products": False,
+                },
+            )
+        )
+        await save_fixture(
+            NotificationRecipient(
+                user=user, platform="ios", expo_push_token="ExponentPushToken[1]"
+            )
+        )
+        publish_mock = mocker.patch(
+            "polar.notifications.tasks.push._push_client.publish"
+        )
+        event = await notify(session, organization, type)
+
+        await notifications_dispatch(event_id=event.id)
+        [push] = enqueued_jobs(enqueue_job_mock, "notifications.push")
+        await notifications_push(**push)
+
+        [message] = publish_mock.call_args.args
+        assert message.to == "ExponentPushToken[1]"
+        assert message.body == ALL_PAYLOADS[type].subject()
+        response = await client.get("/v1/notifications")
+        assert response.json()["notifications"] == []
+
     async def test_replay_delivers_again_until_dispatched(
         self,
         enqueue_job_mock: MagicMock,
@@ -310,14 +336,16 @@ class TestNotificationsDispatch:
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        for settings in LEGACY_SETTINGS:
-            session.add(
-                UserOrganization(
-                    user=await create_user(save_fixture),
-                    organization=organization,
-                    notification_settings=settings,
-                )
+        members = [
+            UserOrganization(
+                user=await create_user(save_fixture),
+                organization=organization,
+                notification_settings=settings,
+                notification_preferences=preferences_from_legacy(settings),
             )
+            for settings in LEGACY_SETTINGS
+        ]
+        session.add_all(members)
         await session.flush()
 
         await notifications_service.send_to_org_members(
@@ -357,6 +385,7 @@ class TestNotificationsDispatch:
                     "subscription_renewal": True,
                     "exclude_free_products": True,
                 },
+                notification_preferences={"types": {}, "exclude_free_products": True},
             )
         )
         type = NotificationType.maintainer_new_product_sale

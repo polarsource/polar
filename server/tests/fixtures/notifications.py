@@ -1,6 +1,7 @@
 import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from typing import Any
+from itertools import product
+from typing import Any, cast
 from unittest.mock import ANY
 
 import pytest
@@ -8,13 +9,43 @@ from pytest_mock import MockerFixture
 
 from polar.config import settings
 from polar.models import Organization, User, UserOrganization
-from polar.models.user_organization import OrganizationRole
+from polar.models.user_organization import (
+    OrganizationNotificationSettings,
+    OrganizationRole,
+)
+from polar.notifications.service import preferences_from_legacy
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
     notifications_dispatched,
 )
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
+
+OPTIONAL_SETTINGS = ("new_trial", "subscription_cancellation", "exclude_free_products")
+
+EVERY_LEGACY_SETTINGS = [
+    cast(
+        OrganizationNotificationSettings,
+        {
+            "new_order": new_order,
+            "new_subscription": new_subscription,
+            "subscription_renewal": subscription_renewal,
+            "chargeback_prevention": chargeback_prevention,
+            **{
+                key: value
+                for key, value in zip(OPTIONAL_SETTINGS, optional)
+                if value is not None
+            },
+        },
+    )
+    for (
+        new_order,
+        new_subscription,
+        subscription_renewal,
+        chargeback_prevention,
+    ) in product([True, False], repeat=4)
+    for optional in product([None, True, False], repeat=3)
+]
 
 type DeliverEmails = Callable[[], Awaitable[list[Mapping[str, Any]]]]
 
@@ -93,21 +124,23 @@ async def member_by_role_settings_off(
 ) -> dict[OrganizationRole, User]:
     """One member per role, with every notification setting turned off."""
     members = {role: await create_user(save_fixture) for role in OrganizationRole}
+    settings: OrganizationNotificationSettings = {
+        "new_order": False,
+        "new_subscription": False,
+        "new_trial": False,
+        "subscription_renewal": False,
+        "subscription_cancellation": False,
+        "chargeback_prevention": False,
+        "exclude_free_products": True,
+    }
     for role, user in members.items():
         await save_fixture(
             UserOrganization(
                 user=user,
                 organization=organization,
                 role=role,
-                notification_settings={
-                    "new_order": False,
-                    "new_subscription": False,
-                    "new_trial": False,
-                    "subscription_renewal": False,
-                    "subscription_cancellation": False,
-                    "chargeback_prevention": False,
-                    "exclude_free_products": True,
-                },
+                notification_settings=settings,
+                notification_preferences=preferences_from_legacy(settings),
             )
         )
     return members

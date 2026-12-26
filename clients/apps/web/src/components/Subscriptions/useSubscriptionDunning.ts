@@ -1,5 +1,6 @@
 import { useOrders } from '@/hooks/queries/orders'
 import { usePayments } from '@/hooks/queries/payments'
+import { getPaymentDeclineMessage } from '@/utils/payment'
 import { type SubscriptionDunning } from '@/utils/subscriptionSummary'
 
 const ATTEMPT_LIMIT = 20
@@ -28,7 +29,7 @@ export const useSubscriptionDunning = (
     .map((payment) => ({
       at: new Date(payment.created_at).getTime(),
       isRetry: payment.trigger?.startsWith('retry_') ?? false,
-      reason: payment.decline_message,
+      reason: getPaymentDeclineMessage(payment),
     }))
   const succeeded = payments?.items.find(({ status }) => status === 'succeeded')
   return {

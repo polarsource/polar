@@ -253,7 +253,7 @@ interface Settlement {
 // The arguments of one CONFIRM call settling every group, with its number of keys first.
 const confirmArguments = (
   prefix: string,
-  mode: "" | "ack" | "reject",
+  mode: "" | "ack" | "reject" | "confirm",
   settlements: Settlement[],
 ): [number, ...(string | number)[]] => [
   settlements.length * (mode === "" ? 2 : 3),
@@ -1643,7 +1643,7 @@ export class Outpost {
           transaction.outpostConfirm(
             ...confirmArguments(
               this.prefix,
-              "",
+              "confirm",
               confirmed.map(([bucketStart, ids]) => ({ identity, bucketStart, ids })),
             ),
           );

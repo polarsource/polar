@@ -26,7 +26,7 @@ from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.payment import PaymentStatus, PaymentTrigger
 from polar.models.subscription import SubscriptionStatus
 from polar.models.user_organization import (
-    OrganizationNotificationSettings,
+    NotificationPreferences,
     OrganizationRole,
 )
 from polar.notifications.notification import (
@@ -34,7 +34,6 @@ from polar.notifications.notification import (
     MaintainerSubscriptionRenewalNotificationPayload,
     NotificationType,
 )
-from polar.notifications.service import preferences_from_legacy
 from polar.notifications.tasks.dispatch import notifications_dispatch
 from polar.order.repository import OrderRepository
 from polar.order.service import order as order_service
@@ -1104,22 +1103,22 @@ class TestTriggerPayment:
         mock_create_payment_intent.assert_not_called()
 
 
+EVERY_CHANNEL = ["email", "inbox", "push"]
+
+
 async def _add_member(
     save_fixture: SaveFixture,
     organization: Organization,
     user: User,
-    notification_settings: OrganizationNotificationSettings | None = None,
+    notification_preferences: NotificationPreferences | None = None,
 ) -> None:
     user_organization = UserOrganization(
         user_id=user.id,
         organization_id=organization.id,
         role=OrganizationRole.member,
     )
-    if notification_settings is not None:
-        user_organization.notification_settings = notification_settings
-        user_organization.notification_preferences = preferences_from_legacy(
-            notification_settings
-        )
+    if notification_preferences is not None:
+        user_organization.notification_preferences = notification_preferences
     await save_fixture(user_organization)
 
 
@@ -1220,13 +1219,12 @@ class TestOrderAdminNotification:
             save_fixture,
             organization,
             member,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=True,
-                subscription_renewal=True,
-                exclude_free_products=exclude_free_products,
-            ),
+            notification_preferences={
+                "types": {
+                    NotificationType.maintainer_subscription_renewal: EVERY_CHANNEL
+                },
+                "exclude_free_products": exclude_free_products,
+            },
         )
         customer = await create_customer(save_fixture, organization=organization)
         product = await create_product(
@@ -1312,12 +1310,12 @@ class TestOrderSubscriptionRenewalNotification:
             save_fixture,
             organization,
             member,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=True,
-                subscription_renewal=True,
-            ),
+            notification_preferences={
+                "types": {
+                    NotificationType.maintainer_subscription_renewal: EVERY_CHANNEL
+                },
+                "exclude_free_products": False,
+            },
         )
         order = await self._create_renewal_order(save_fixture, product, organization)
 
@@ -1371,12 +1369,10 @@ class TestOrderSubscriptionRenewalNotification:
             save_fixture,
             organization,
             member,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=True,
-                subscription_renewal=False,
-            ),
+            notification_preferences={
+                "types": {NotificationType.maintainer_subscription_renewal: []},
+                "exclude_free_products": False,
+            },
         )
         order = await self._create_renewal_order(save_fixture, product, organization)
 
@@ -1398,13 +1394,12 @@ class TestOrderSubscriptionRenewalNotification:
             save_fixture,
             organization,
             member,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=True,
-                subscription_renewal=True,
-                exclude_free_products=True,
-            ),
+            notification_preferences={
+                "types": {
+                    NotificationType.maintainer_subscription_renewal: EVERY_CHANNEL
+                },
+                "exclude_free_products": True,
+            },
         )
         order = await self._create_renewal_order(
             save_fixture, product_recurring_free_price, organization
@@ -1428,13 +1423,12 @@ class TestOrderSubscriptionRenewalNotification:
             save_fixture,
             organization,
             member,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=True,
-                subscription_renewal=True,
-                exclude_free_products=True,
-            ),
+            notification_preferences={
+                "types": {
+                    NotificationType.maintainer_subscription_renewal: EVERY_CHANNEL
+                },
+                "exclude_free_products": True,
+            },
         )
         customer = await create_customer(save_fixture, organization=organization)
         subscription = await create_subscription(
@@ -1502,12 +1496,17 @@ class TestOrderSubscriptionRenewalNotification:
             save_fixture,
             organization,
             member,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=new_subscription,
-                chargeback_prevention=True,
-                subscription_renewal=subscription_renewal,
-            ),
+            notification_preferences={
+                "types": {
+                    NotificationType.maintainer_new_paid_subscription: EVERY_CHANNEL
+                    if new_subscription
+                    else [],
+                    NotificationType.maintainer_subscription_renewal: EVERY_CHANNEL
+                    if subscription_renewal
+                    else [],
+                },
+                "exclude_free_products": False,
+            },
         )
         order = await self._create_trial_conversion_order(
             save_fixture, product, organization
@@ -1537,7 +1536,7 @@ class TestOrderSubscriptionRenewalNotification:
         assert event.type == NotificationType.maintainer_new_paid_subscription
         assert event.dedup_key == str(order.id)
 
-    async def test_member_setting_is_always_present(
+    async def test_renewal_is_off_by_default(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
@@ -1545,8 +1544,6 @@ class TestOrderSubscriptionRenewalNotification:
         organization: Organization,
         dispatch_notifications: DispatchNotifications,
     ) -> None:
-        # The setting is a required key, so a membership always carries it and
-        # the notification path can index it directly.
         member = await create_user(save_fixture)
         await _add_member(save_fixture, organization, member)
         order = await self._create_renewal_order(save_fixture, product, organization)
@@ -1554,9 +1551,4 @@ class TestOrderSubscriptionRenewalNotification:
         await order_subscription_renewal_notification(order.id)
         await dispatch_notifications()
 
-        result = await session.execute(
-            select(UserOrganization).where(UserOrganization.user_id == member.id)
-        )
-        user_organization = result.scalar_one()
-        assert "subscription_renewal" in user_organization.notification_settings
         assert await self._notifications_for(session, member) == []

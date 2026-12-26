@@ -8,9 +8,7 @@ from polar.kit.utils import utc_now
 from polar.models import Account, AccountCredit, Organization
 from polar.notifications.notification import (
     MaintainerAccountCreditsGrantedNotificationPayload,
-    NotificationType,
 )
-from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 
@@ -59,16 +57,14 @@ class AccountCreditService(ResourceServiceReader[AccountCredit]):
         await session.flush()
 
         if organization:
-            await notifications_service.send_to_org_members(
+            await notifications_service.notify(
                 session,
-                org_id=organization.id,
-                notif=PartialNotification(
-                    type=NotificationType.maintainer_account_credits_granted,
-                    payload=MaintainerAccountCreditsGrantedNotificationPayload(
-                        organization_name=organization.display_name,
-                        amount=amount,
-                    ),
+                organization,
+                MaintainerAccountCreditsGrantedNotificationPayload(
+                    organization_name=organization.display_name,
+                    amount=amount,
                 ),
+                dedup_key=str(credit.id),
             )
 
         return credit

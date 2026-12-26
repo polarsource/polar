@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react'
+import type { schemas } from '@polar-sh/client'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { ProductCheckoutPublic } from '../guards'
 import {
@@ -225,6 +226,51 @@ describe('CheckoutProductSwitcher', () => {
       expect(screen.getByText('$31.47')).toBeInTheDocument()
 
       expect(screen.getByText('$5.49')).toBeInTheDocument()
+    })
+  })
+
+  describe('when the update is rejected', () => {
+    it('does not leave the rejection unhandled', async () => {
+      const unhandledRejection = vi.fn()
+      process.on('unhandledRejection', unhandledRejection)
+
+      const product1 = { ...createCheckout().product, id: 'prod_1' }
+      const product2 = { ...createCheckout().product, id: 'prod_2' }
+      const price1 = createFixedPrice({ id: 'price_1', product_id: 'prod_1' })
+      const price2 = createFixedPrice({ id: 'price_2', product_id: 'prod_2' })
+      const checkout = createCheckout({
+        product: product1,
+        product_price: price1,
+        products: [product1, product2],
+        prices: { prod_1: [price1], prod_2: [price2] },
+      })
+      const updateCalls: schemas['CheckoutUpdatePublic'][] = []
+      const update = (data: schemas['CheckoutUpdatePublic']) => {
+        updateCalls.push(data)
+        return Promise.reject({
+          detail: 'You already have an active subscription.',
+          error: 'AlreadyActiveSubscriptionError',
+        })
+      }
+
+      render(
+        <CheckoutProductSwitcher
+          checkout={checkout}
+          update={update}
+          themePreset={themePreset}
+          locale="en"
+        />,
+      )
+
+      fireEvent.click(screen.getAllByRole('radio')[1])
+
+      await waitFor(() => {
+        expect(updateCalls).toEqual([{ product_id: 'prod_2' }])
+      })
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      process.off('unhandledRejection', unhandledRejection)
+
+      expect(unhandledRejection).not.toHaveBeenCalled()
     })
   })
 })

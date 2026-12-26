@@ -1,4 +1,5 @@
 from abc import abstractmethod
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal
@@ -7,6 +8,7 @@ import pycountry
 from polar_currency import format_currency
 from pydantic import UUID4, BaseModel, Discriminator, computed_field, model_validator
 
+from polar.auth.permission import OrganizationPermission
 from polar.config import settings
 from polar.kit.schemas import Schema
 from polar.models.order import OrderBillingReasonInternal
@@ -26,6 +28,18 @@ class NotificationType(StrEnum):
     maintainer_subscription_renewal = "MaintainerSubscriptionRenewalNotification"
     maintainer_account_credits_granted = "MaintainerAccountCreditsGrantedNotification"
     maintainer_file_flagged_malicious = "MaintainerFileFlaggedMaliciousNotification"
+
+
+class NotificationChannel(StrEnum):
+    inbox = "inbox"
+    email = "email"
+    push = "push"
+
+
+class NotificationCategory(StrEnum):
+    sales = "sales"
+    account = "account"
+    security = "security"
 
 
 class NotificationPayloadBase(BaseModel):
@@ -335,3 +349,86 @@ Notification = Annotated[
     | MaintainerFileFlaggedMaliciousNotification,
     Discriminator(discriminator="type"),
 ]
+
+
+@dataclass(frozen=True)
+class NotificationDefinition:
+    payload: type[NotificationPayloadBase]
+    type: NotificationType
+    category: NotificationCategory
+    audience: OrganizationPermission | None
+    default_channels: frozenset[NotificationChannel]
+    required_channels: frozenset[NotificationChannel] = frozenset()
+    # Served by `GET /v1/notifications`. Installed mobile apps read that route and
+    # only know the types of the `Notification` union.
+    legacy: bool = False
+
+
+ALL_CHANNELS = frozenset(NotificationChannel)
+
+NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
+    definition.type: definition
+    for definition in (
+        NotificationDefinition(
+            type=NotificationType.maintainer_new_product_sale,
+            payload=MaintainerNewProductSaleNotificationPayload,
+            category=NotificationCategory.sales,
+            audience=OrganizationPermission.sales_read,
+            default_channels=ALL_CHANNELS,
+            legacy=True,
+        ),
+        NotificationDefinition(
+            type=NotificationType.maintainer_subscription_renewal,
+            payload=MaintainerSubscriptionRenewalNotificationPayload,
+            category=NotificationCategory.sales,
+            audience=OrganizationPermission.sales_read,
+            default_channels=frozenset(),
+            legacy=True,
+        ),
+        NotificationDefinition(
+            type=NotificationType.maintainer_new_paid_subscription,
+            payload=MaintainerNewPaidSubscriptionNotificationPayload,
+            category=NotificationCategory.sales,
+            audience=OrganizationPermission.sales_read,
+            default_channels=ALL_CHANNELS,
+            legacy=True,
+        ),
+        NotificationDefinition(
+            type=NotificationType.maintainer_new_trial,
+            payload=MaintainerNewTrialNotificationPayload,
+            category=NotificationCategory.sales,
+            audience=OrganizationPermission.sales_read,
+            default_channels=ALL_CHANNELS,
+            legacy=True,
+        ),
+        NotificationDefinition(
+            type=NotificationType.maintainer_subscription_cancellation,
+            payload=MaintainerSubscriptionCancellationNotificationPayload,
+            category=NotificationCategory.sales,
+            audience=OrganizationPermission.sales_read,
+            default_channels=frozenset(),
+            legacy=True,
+        ),
+        NotificationDefinition(
+            type=NotificationType.maintainer_account_credits_granted,
+            payload=MaintainerAccountCreditsGrantedNotificationPayload,
+            category=NotificationCategory.account,
+            audience=None,
+            default_channels=ALL_CHANNELS,
+            legacy=True,
+        ),
+        NotificationDefinition(
+            type=NotificationType.maintainer_file_flagged_malicious,
+            payload=MaintainerFileFlaggedMaliciousNotificationPayload,
+            category=NotificationCategory.security,
+            audience=None,
+            default_channels=ALL_CHANNELS,
+            required_channels=frozenset({NotificationChannel.email}),
+            legacy=True,
+        ),
+    )
+}
+
+NOTIFICATIONS_BY_PAYLOAD = {
+    definition.payload: definition for definition in NOTIFICATIONS.values()
+}

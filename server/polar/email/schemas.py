@@ -25,6 +25,7 @@ from polar.notifications.notification import (
     MaintainerNewTrialNotificationPayload,
     MaintainerSubscriptionCancellationNotificationPayload,
     MaintainerSubscriptionRenewalNotificationPayload,
+    PayloadOrganization,
 )
 from polar.order.schemas import OrderBase, OrderItemSchema
 from polar.organization.schemas import Organization
@@ -533,7 +534,7 @@ class SubscriptionUpdatedEmail(BaseModel):
 
 
 class WebhookEndpointDisabledProps(EmailProps):
-    organization: Organization
+    organization: PayloadOrganization
     webhook_endpoint_url: str
     dashboard_url: str
 

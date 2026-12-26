@@ -32181,7 +32181,12 @@ export interface components {
      * NotificationCategory
      * @enum {string}
      */
-    NotificationCategory: 'sales' | 'disputes' | 'account' | 'security'
+    NotificationCategory:
+      | 'sales'
+      | 'disputes'
+      | 'account'
+      | 'security'
+      | 'developers'
     /** NotificationRecipientCreate */
     NotificationRecipientCreate: {
       /** @description Platform of the notification recipient. */
@@ -32244,7 +32249,14 @@ export interface components {
      * NotificationTargetKind
      * @enum {string}
      */
-    NotificationTargetKind: 'order' | 'subscription' | 'dispute'
+    NotificationTargetKind:
+      | 'order'
+      | 'subscription'
+      | 'dispute'
+      | 'webhook_endpoint'
+      | 'support_case'
+      | 'organization_domain'
+      | 'merchant_migration'
     /**
      * NotificationType
      * @enum {string}
@@ -32260,9 +32272,15 @@ export interface components {
       | 'dispute_opened'
       | 'dispute_response_reminder'
       | 'dispute_status_changed'
+      | 'dispute_new_message'
       | 'chargeback_prevention_refund'
       | 'organization_access_token_leaked'
       | 'oauth2_leaked_token'
+      | 'webhook_endpoint_disabled'
+      | 'support_case_organization_new_message'
+      | 'organization_offboarded'
+      | 'domain_verification_lost'
+      | 'merchant_migration_switch_ready'
     /** NotificationsList */
     NotificationsList: {
       /** Notifications */
@@ -81854,13 +81872,21 @@ export const metricTypeValues: ReadonlyArray<
 > = ['scalar', 'currency', 'currency_sub_cent', 'percentage']
 export const notificationCategoryValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationCategory']
-> = ['sales', 'disputes', 'account', 'security']
+> = ['sales', 'disputes', 'account', 'security', 'developers']
 export const notificationRecipientPlatformValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationRecipientPlatform']
 > = ['ios', 'android']
 export const notificationTargetKindValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationTargetKind']
-> = ['order', 'subscription', 'dispute']
+> = [
+  'order',
+  'subscription',
+  'dispute',
+  'webhook_endpoint',
+  'support_case',
+  'organization_domain',
+  'merchant_migration',
+]
 export const notificationTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationType']
 > = [
@@ -81874,9 +81900,15 @@ export const notificationTypeValues: ReadonlyArray<
   'dispute_opened',
   'dispute_response_reminder',
   'dispute_status_changed',
+  'dispute_new_message',
   'chargeback_prevention_refund',
   'organization_access_token_leaked',
   'oauth2_leaked_token',
+  'webhook_endpoint_disabled',
+  'support_case_organization_new_message',
+  'organization_offboarded',
+  'domain_verification_lost',
+  'merchant_migration_switch_ready',
 ]
 export const oAuth2ClientToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2Client']['token_endpoint_auth_method']

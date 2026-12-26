@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import timedelta
 from unittest.mock import AsyncMock, Mock
 
 import httpx2
@@ -7,11 +8,20 @@ import pytest
 import stripe as stripe_lib
 from dramatiq import Message
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.config import settings
 from polar.kit.db.postgres import AsyncSession
-from polar.models import Organization, User, UserOrganization
+from polar.kit.utils import utc_now
+from polar.models import (
+    Notification,
+    NotificationEvent,
+    Organization,
+    User,
+    UserOrganization,
+)
 from polar.models.organization import OrganizationStatus
+from polar.models.user_organization import OrganizationRole
 from polar.organization.tasks import (
     OrganizationDoesNotExist,
     evaluate_website_risk,
@@ -23,6 +33,7 @@ from polar.organization.tasks import (
 )
 from polar.organization_review.repository import OrganizationRiskSignalRepository
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails, assert_default_sender_emails
 from tests.fixtures.random_objects import create_payout_account
 
 
@@ -117,28 +128,65 @@ class TestOrganizationOffboarded:
         with pytest.raises(OrganizationDoesNotExist):
             await organization_offboarded(uuid.uuid4())
 
-    async def test_emails_each_member(
+    @pytest.mark.parametrize(
+        "status", [OrganizationStatus.OFFBOARDED, OrganizationStatus.BLOCKED]
+    )
+    async def test_emails_every_member(
         self,
-        mocker: MockerFixture,
+        status: OrganizationStatus,
         session: AsyncSession,
+        save_fixture: SaveFixture,
         organization: Organization,
-        user: User,
-        user_organization: UserOrganization,
+        member_by_role_settings_off: dict[OrganizationRole, User],
+        deliver_emails: DeliverEmails,
     ) -> None:
+        organization.status = status
+        await save_fixture(organization)
         session.expunge_all()
-
-        enqueue_email_mock = mocker.patch(
-            "polar.organization.tasks.enqueue_email_template"
-        )
 
         await organization_offboarded(organization.id)
 
-        enqueue_email_mock.assert_called_once()
-        args, kwargs = enqueue_email_mock.call_args
-        assert kwargs["to_email_addr"] == user.email
-        assert organization.name in kwargs["subject"]
-        email = args[0]
-        assert email.props.account_url == organization.account_url
+        assert_default_sender_emails(
+            await deliver_emails(),
+            member_by_role_settings_off.values(),
+            template="organization_offboarded",
+            subject=f"{organization.name} has been offboarded from Polar",
+            props={
+                "organization_name": organization.name,
+                "account_url": (
+                    f"{settings.FRONTEND_BASE_URL}/dashboard/{organization.slug}"
+                    "/finance/account"
+                ),
+            },
+        )
+
+    async def test_offboarded_again_notifies_again(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+        deliver_emails: DeliverEmails,
+    ) -> None:
+        organization.status = OrganizationStatus.OFFBOARDED
+        first, second = utc_now() - timedelta(days=90), utc_now()
+
+        sent = []
+        for offboarded_at in (first, first, second):
+            organization.status_updated_at = offboarded_at
+            await save_fixture(organization)
+            await organization_offboarded(organization.id)
+            sent.append(len(await deliver_emails()))
+
+        assert sent == [1, 0, 1]
+        events = (await session.scalars(select(NotificationEvent))).all()
+        assert {(event.type, event.dedup_key) for event in events} == {
+            ("organization_offboarded", f"{organization.id}:{instant.isoformat()}")
+            for instant in (first, second)
+        }
+        assert {event.organization_id for event in events} == {organization.id}
+        inbox = (await session.scalars(select(Notification.user_id))).all()
+        assert inbox == [user_organization.user_id] * 2
 
 
 @pytest.mark.anyio

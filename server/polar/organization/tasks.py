@@ -4,19 +4,13 @@ from typing import Annotated
 import structlog
 from dramatiq.middleware import CurrentMessage
 
-from polar.email.schemas import (
-    OrganizationOffboardedEmail,
-    OrganizationOffboardedProps,
-)
-from polar.email.sender import enqueue_email_template
 from polar.exceptions import PolarTaskError
 from polar.integrations.plain.service import plain as plain_service
 from polar.models.organization import OrganizationStatus
+from polar.notifications.notification import OrganizationOffboardedNotificationPayload
+from polar.notifications.service import notifications as notifications_service
 from polar.observability.task_logging import LoggableField
 from polar.user.repository import UserRepository
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
-)
 from polar.worker import (
     CronTrigger,
     SQLAlchemyMiddleware,
@@ -134,22 +128,16 @@ async def organization_offboarded(
     if organization is None:
         raise OrganizationDoesNotExist(organization_id)
 
-    members = await user_organization_service.list_by_org(session, organization.id)
-    for member in members:
-        email = member.user.email
-        if not email:
-            continue
-        enqueue_email_template(
-            OrganizationOffboardedEmail(
-                props=OrganizationOffboardedProps(
-                    email=email,
-                    organization_name=organization.display_name,
-                    account_url=organization.account_url,
-                )
-            ),
-            to_email_addr=email,
-            subject=f"{organization.display_name} has been offboarded from Polar",
-        )
+    offboarded_at = organization.status_updated_at or organization.created_at
+    await notifications_service.notify(
+        session,
+        organization,
+        OrganizationOffboardedNotificationPayload(
+            organization_name=organization.display_name,
+            account_url=organization.account_url,
+        ),
+        dedup_key=f"{organization.id}:{offboarded_at.isoformat()}",
+    )
 
 
 def _check_threshold_debounce_key(account_id: uuid.UUID) -> str:

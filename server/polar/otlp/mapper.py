@@ -12,7 +12,7 @@ from polar.kit.metadata import EventMetadataValue
 from polar.logging import Logger
 
 from .decoder import AttributeValue, Span
-from .sources import vercel
+from .sources import openrouter, vercel
 from .sources.base import GatewayRequest
 
 log: Logger = structlog.get_logger()
@@ -26,7 +26,10 @@ _MAXIMUM_EVENT_NAME_LENGTH = 128
 _COST_PRECISION = Decimal("1e-12")
 _METADATA_VALUE: TypeAdapter[EventMetadataValue] = TypeAdapter(EventMetadataValue)
 
-_SOURCES: Sequence[Callable[[Span], GatewayRequest | None]] = (vercel.map_span,)
+_SOURCES: Sequence[Callable[[Span], GatewayRequest | None]] = (
+    openrouter.map_span,
+    vercel.map_span,
+)
 
 
 class SkipReason(StrEnum):

@@ -4,9 +4,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
+from polar.enums import RateLimitGroup
 from polar.kit.utils import utc_now
 from polar.models import Organization, OrganizationReview
-from polar.models.organization import HostedPortalUnavailable, OrganizationStatus
+from polar.models.organization import (
+    STATUS_CAPABILITIES,
+    HostedPortalUnavailable,
+    OrganizationStatus,
+)
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -72,6 +77,20 @@ def test_missing_slug_for_statement_and_sender() -> None:
         organization.statement_descriptor()
     with pytest.raises(ValueError, match="sender email address"):
         _ = organization.email_from_reply
+
+
+class TestSetStatus:
+    @pytest.mark.parametrize("group", [RateLimitGroup.default, RateLimitGroup.elevated])
+    def test_denied_restricts_rate_limit(self, group: RateLimitGroup) -> None:
+        organization = Organization(
+            status=OrganizationStatus.ACTIVE,
+            capabilities={**STATUS_CAPABILITIES[OrganizationStatus.ACTIVE]},
+            rate_limit_group=group,
+        )
+
+        organization.set_status(OrganizationStatus.DENIED)
+
+        assert organization.rate_limit_group == RateLimitGroup.restricted
 
 
 class TestCanChangePlan:

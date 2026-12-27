@@ -43,6 +43,7 @@ from polar.enums import (
     AutoProrationBehavior,
     InvoiceNumbering,
     ProrationBehaviorSetting,
+    RateLimitGroup,
     SubscriptionProrationBehavior,
     TaxBehaviorOption,
 )
@@ -988,6 +989,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
         self.capabilities = transition_capabilities(
             self.capabilities, previous_status, status
         )
+        if status == OrganizationStatus.DENIED:
+            self.rate_limit_group = RateLimitGroup.restricted
 
     @hybrid_property
     def is_under_review(self) -> bool:

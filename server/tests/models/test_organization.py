@@ -4,9 +4,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
+from polar.enums import RateLimitGroup
 from polar.kit.utils import utc_now
 from polar.models import Organization, OrganizationReview
-from polar.models.organization import HostedPortalUnavailable, OrganizationStatus
+from polar.models.organization import (
+    STATUS_CAPABILITIES,
+    HostedPortalUnavailable,
+    OrganizationStatus,
+)
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -72,6 +77,65 @@ def test_missing_slug_for_statement_and_sender() -> None:
         organization.statement_descriptor()
     with pytest.raises(ValueError, match="sender email address"):
         _ = organization.email_from_reply
+
+
+class TestSetStatusRateLimitGroup:
+    @pytest.mark.parametrize(
+        ("previous_status", "status", "group", "expected"),
+        [
+            pytest.param(
+                OrganizationStatus.ACTIVE,
+                OrganizationStatus.DENIED,
+                RateLimitGroup.default,
+                RateLimitGroup.restricted,
+                id="denied-moves-default-to-restricted",
+            ),
+            pytest.param(
+                OrganizationStatus.ACTIVE,
+                OrganizationStatus.DENIED,
+                RateLimitGroup.elevated,
+                RateLimitGroup.elevated,
+                id="denied-keeps-manual-group",
+            ),
+            pytest.param(
+                OrganizationStatus.DENIED,
+                OrganizationStatus.ACTIVE,
+                RateLimitGroup.restricted,
+                RateLimitGroup.default,
+                id="reactivated-moves-back-to-default",
+            ),
+            pytest.param(
+                OrganizationStatus.DENIED,
+                OrganizationStatus.ACTIVE,
+                RateLimitGroup.elevated,
+                RateLimitGroup.elevated,
+                id="reactivated-keeps-manual-group",
+            ),
+            pytest.param(
+                OrganizationStatus.REVIEW,
+                OrganizationStatus.ACTIVE,
+                RateLimitGroup.restricted,
+                RateLimitGroup.restricted,
+                id="other-transition-keeps-restricted",
+            ),
+        ],
+    )
+    def test_transition(
+        self,
+        previous_status: OrganizationStatus,
+        status: OrganizationStatus,
+        group: RateLimitGroup,
+        expected: RateLimitGroup,
+    ) -> None:
+        organization = Organization(
+            status=previous_status,
+            capabilities={**STATUS_CAPABILITIES[previous_status]},
+            rate_limit_group=group,
+        )
+
+        organization.set_status(status)
+
+        assert organization.rate_limit_group == expected
 
 
 class TestCanChangePlan:

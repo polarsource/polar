@@ -13,8 +13,6 @@ from polar.auth.models import AuthSubject, Subject
 from polar.config import Environment, settings
 from polar.enums import RateLimitGroup
 from polar.middlewares import OperationalErrorMiddleware, TransactionalMiddleware
-from polar.models import Organization
-from polar.models.organization import OrganizationStatus
 from polar.rate_limit import (
     _authenticate,
     get_authentication_middleware,
@@ -88,39 +86,6 @@ class TestAuthenticate:
             }
         )
         assert identity == (expected, RateLimitGroup.default)
-
-    @pytest.mark.parametrize(
-        ("status", "group", "expected"),
-        [
-            (
-                OrganizationStatus.DENIED,
-                RateLimitGroup.default,
-                RateLimitGroup.restricted,
-            ),
-            (
-                OrganizationStatus.DENIED,
-                RateLimitGroup.elevated,
-                RateLimitGroup.restricted,
-            ),
-            (
-                OrganizationStatus.ACTIVE,
-                RateLimitGroup.elevated,
-                RateLimitGroup.elevated,
-            ),
-        ],
-    )
-    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    async def test_organization_status_group(
-        self,
-        auth_subject: AuthSubject[Organization],
-        status: OrganizationStatus,
-        group: RateLimitGroup,
-        expected: RateLimitGroup,
-    ) -> None:
-        auth_subject.subject.status = status
-        auth_subject.subject.rate_limit_group = group
-
-        assert auth_subject.rate_limit_group == expected
 
 
 @pytest.mark.anyio

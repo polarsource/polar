@@ -484,6 +484,23 @@ def transition_capabilities(
     )
 
 
+def transition_rate_limit_group(
+    current: RateLimitGroup,
+    previous_status: OrganizationStatus,
+    status: OrganizationStatus,
+) -> RateLimitGroup:
+    """Move the rate limit group to the default of `status`, keeping manual overrides."""
+
+    def default_group(status: OrganizationStatus) -> RateLimitGroup:
+        if status == OrganizationStatus.DENIED:
+            return RateLimitGroup.restricted
+        return RateLimitGroup.default
+
+    if current != default_group(previous_status):
+        return current
+    return default_group(status)
+
+
 CAPABILITY_METADATA: dict[CapabilityName, tuple[str, str]] = {
     "checkout_payments": (
         "Checkout payments",
@@ -989,6 +1006,9 @@ class Organization(RateLimitGroupMixin, RecordModel):
         self.capabilities = transition_capabilities(
             self.capabilities, previous_status, status
         )
+        self.rate_limit_group = transition_rate_limit_group(
+            self.rate_limit_group, previous_status, status
+        )
 
     @hybrid_property
     def is_under_review(self) -> bool:
@@ -1175,12 +1195,6 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     def is_blocked(self) -> bool:
         return self.status == OrganizationStatus.BLOCKED
-
-    @property
-    def effective_rate_limit_group(self) -> RateLimitGroup:
-        if self.status == OrganizationStatus.DENIED:
-            return RateLimitGroup.restricted
-        return self.rate_limit_group
 
     def can_change_plan(self) -> bool:
         # Active organizations and organizations under silent review (review or

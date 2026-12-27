@@ -121,7 +121,7 @@ class AuthSubject(Generic[S]):  # noqa: UP046 # Don't use the new syntax as it a
             return RateLimitGroup.web
 
         if isinstance(self.subject, Organization):
-            return self.subject.effective_rate_limit_group
+            return self.subject.rate_limit_group
 
         if isinstance(self.session, OAuth2Token):
             return self.session.client.rate_limit_group

@@ -94,6 +94,21 @@ class AuthorizationCodeGrant(
             self.after_validate_authorization_request_payload
         }
 
+    @staticmethod
+    def validate_authorization_redirect_uri(
+        request: OAuth2Request, client: OAuth2Client
+    ) -> str:
+        """
+        Authlib echoes the unsupported URI in the error description, which raises
+        a `ValueError` if it contains characters forbidden by RFC 6749.
+        """
+        redirect_uri = request.payload.redirect_uri
+        if redirect_uri and not client.check_redirect_uri(redirect_uri):
+            raise InvalidRequestError("Redirect URI is not supported by client.")
+        return _AuthorizationCodeGrant.validate_authorization_redirect_uri(
+            request, client
+        )
+
     def before_validate_authorization_request_payload(
         self, grant: "typing.Self", redirect_uri: str
     ) -> None:

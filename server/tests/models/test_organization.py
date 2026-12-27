@@ -79,63 +79,18 @@ def test_missing_slug_for_statement_and_sender() -> None:
         _ = organization.email_from_reply
 
 
-class TestSetStatusRateLimitGroup:
-    @pytest.mark.parametrize(
-        ("previous_status", "status", "group", "expected"),
-        [
-            pytest.param(
-                OrganizationStatus.ACTIVE,
-                OrganizationStatus.DENIED,
-                RateLimitGroup.default,
-                RateLimitGroup.restricted,
-                id="denied-moves-default-to-restricted",
-            ),
-            pytest.param(
-                OrganizationStatus.ACTIVE,
-                OrganizationStatus.DENIED,
-                RateLimitGroup.elevated,
-                RateLimitGroup.elevated,
-                id="denied-keeps-manual-group",
-            ),
-            pytest.param(
-                OrganizationStatus.DENIED,
-                OrganizationStatus.ACTIVE,
-                RateLimitGroup.restricted,
-                RateLimitGroup.default,
-                id="reactivated-moves-back-to-default",
-            ),
-            pytest.param(
-                OrganizationStatus.DENIED,
-                OrganizationStatus.ACTIVE,
-                RateLimitGroup.elevated,
-                RateLimitGroup.elevated,
-                id="reactivated-keeps-manual-group",
-            ),
-            pytest.param(
-                OrganizationStatus.REVIEW,
-                OrganizationStatus.ACTIVE,
-                RateLimitGroup.restricted,
-                RateLimitGroup.restricted,
-                id="other-transition-keeps-restricted",
-            ),
-        ],
-    )
-    def test_transition(
-        self,
-        previous_status: OrganizationStatus,
-        status: OrganizationStatus,
-        group: RateLimitGroup,
-        expected: RateLimitGroup,
-    ) -> None:
+class TestSetStatus:
+    @pytest.mark.parametrize("group", [RateLimitGroup.default, RateLimitGroup.elevated])
+    def test_denied_restricts_rate_limit(self, group: RateLimitGroup) -> None:
         organization = Organization(
-            status=previous_status,
-            capabilities={**STATUS_CAPABILITIES[previous_status]},
+            status=OrganizationStatus.ACTIVE,
+            capabilities={**STATUS_CAPABILITIES[OrganizationStatus.ACTIVE]},
             rate_limit_group=group,
         )
 
-        organization.set_status(status)
+        organization.set_status(OrganizationStatus.DENIED)
 
-        assert organization.rate_limit_group == expected
+        assert organization.rate_limit_group == RateLimitGroup.restricted
 
 
 class TestCanChangePlan:

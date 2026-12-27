@@ -221,7 +221,7 @@ class SettingsSection:
                         with tag.div(classes="text-sm text-base-content/60 mb-1"):
                             text("Group")
                         with tag.div(classes="text-sm"):
-                            text(self.org.rate_limit_group.value.title())
+                            text(self.org.effective_rate_limit_group.value.title())
 
             # Account settings card
             with card(bordered=True):

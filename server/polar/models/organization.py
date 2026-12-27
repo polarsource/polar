@@ -43,6 +43,7 @@ from polar.enums import (
     AutoProrationBehavior,
     InvoiceNumbering,
     ProrationBehaviorSetting,
+    RateLimitGroup,
     SubscriptionProrationBehavior,
     TaxBehaviorOption,
 )
@@ -1174,6 +1175,12 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     def is_blocked(self) -> bool:
         return self.status == OrganizationStatus.BLOCKED
+
+    @property
+    def effective_rate_limit_group(self) -> RateLimitGroup:
+        if self.status == OrganizationStatus.DENIED:
+            return RateLimitGroup.restricted
+        return self.rate_limit_group
 
     def can_change_plan(self) -> bool:
         # Active organizations and organizations under silent review (review or

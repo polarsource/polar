@@ -275,6 +275,26 @@ class TestGet:
         assert "Your card has insufficient funds." in response.text
         assert "Elevated · 70" in response.text
 
+    async def test_shows_the_raw_decline_message(
+        self,
+        save_fixture: SaveFixture,
+        backoffice_client: httpx2.AsyncClient,
+        order: Order,
+    ) -> None:
+        await create_payment(
+            save_fixture,
+            order.organization,
+            order=order,
+            status=PaymentStatus.failed,
+            decline_reason="rule",
+            decline_message="One of your rules blocked this payment.",
+        )
+
+        response = await backoffice_client.get(f"/orders/{order.id}")
+
+        assert response.status_code == 200
+        assert "One of your rules blocked this payment." in response.text
+
     async def test_prevented_dispute_is_listed_without_disputed_badge(
         self,
         save_fixture: SaveFixture,

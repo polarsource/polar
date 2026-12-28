@@ -520,11 +520,12 @@ async def retry(
         except ValidationError as e:
             validation_error = e
         else:
-            # Enqueue the payout task
+            latest_attempt = payout.latest_attempt
             enqueue_job(
                 "payout.trigger_stripe_payout",
                 payout_id=payout.id,
                 account_amount=form.account_amount,
+                previous_attempt_id=str(latest_attempt.id) if latest_attempt else None,
             )
 
             await add_toast(

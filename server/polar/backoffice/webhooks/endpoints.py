@@ -8,8 +8,13 @@ from tagflow import attr, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
 from polar.kit.pagination import PaginationParamsQuery
-from polar.models import Organization, WebhookEndpoint
-from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.models import Organization, Platform, WebhookEndpoint
+from polar.postgres import (
+    AsyncReadSession,
+    AsyncSession,
+    get_db_read_session,
+    get_db_session,
+)
 from polar.webhook.repository import WebhookEndpointRepository
 from polar.webhook.schemas import validate_hostname
 from polar.webhook.sorting import WebhookSortProperty
@@ -22,18 +27,54 @@ from ..toast import add_toast
 router = BackofficeRouter()
 
 
+def _owner(
+    request: Request, endpoint: WebhookEndpoint
+) -> tuple[str, Organization | Platform, str]:
+    if endpoint.platform is not None:
+        return (
+            "Platform",
+            endpoint.platform,
+            str(request.url_for("platforms:policies", id=endpoint.platform.id)),
+        )
+
+    assert endpoint.organization is not None
+    return (
+        "Organization",
+        endpoint.organization,
+        str(
+            request.url_for(
+                "organizations:detail", organization_id=endpoint.organization.id
+            )
+        ),
+    )
+
+
+class OwnerColumn(datatable.DatatableColumn[WebhookEndpoint]):
+    def render(self, request: Request, item: WebhookEndpoint) -> None:
+        label, owner, href = _owner(request, item)
+        with tag.div(classes="flex items-center gap-2"):
+            with tag.span(classes="badge badge-sm"):
+                text(label)
+            with tag.a(href=href, classes="link"):
+                text(owner.name or str(owner.id))
+
+
 @router.get("/", name="webhooks:list")
-async def list(
+async def list_webhooks(
     request: Request,
     pagination: PaginationParamsQuery,
     query: str | None = Query(None),
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncReadSession = Depends(get_db_read_session),
 ) -> None:
     repository = WebhookEndpointRepository.from_session(session)
     statement = (
         repository.get_base_statement()
-        .join(Organization, WebhookEndpoint.organization_id == Organization.id)
-        .options(contains_eager(WebhookEndpoint.organization))
+        .outerjoin(WebhookEndpoint.organization)
+        .outerjoin(WebhookEndpoint.platform)
+        .options(
+            contains_eager(WebhookEndpoint.organization),
+            contains_eager(WebhookEndpoint.platform),
+        )
         .order_by(WebhookEndpoint.created_at.desc())
     )
 
@@ -44,6 +85,7 @@ async def list(
                 or_(
                     WebhookEndpoint.id == query_uuid,
                     WebhookEndpoint.organization_id == query_uuid,
+                    WebhookEndpoint.platform_id == query_uuid,
                 )
             )
         except ValueError:
@@ -51,6 +93,7 @@ async def list(
                 or_(
                     WebhookEndpoint.url.ilike(f"%{query}%"),
                     organization_ilike(f"%{query}%"),
+                    Platform.name.ilike(f"%{query}%"),
                 )
             )
 
@@ -73,7 +116,7 @@ async def list(
                 with input.search(
                     "query",
                     query,
-                    placeholder="Search by ID, URL, organization name/slug",
+                    placeholder="Search by ID, URL, organization name/slug or platform name",
                 ):
                     pass
                 with button(type="submit"):
@@ -86,16 +129,8 @@ async def list(
                 datatable.DatatableDateTimeColumn("created_at", "Created At"),
                 datatable.DatatableAttrColumn("url", "URL"),
                 datatable.DatatableAttrColumn("format", "Format"),
-                datatable.DatatableAttrColumn("enabled", "Enabled"),
-                datatable.DatatableAttrColumn(
-                    "organization.name",
-                    "Organization",
-                    external_href=lambda r, i: str(
-                        r.url_for(
-                            "organizations:detail", organization_id=i.organization_id
-                        )
-                    ),
-                ),
+                datatable.DatatableBooleanColumn("enabled", "Enabled"),
+                OwnerColumn("Owner"),
             ).render(request, items):
                 pass
 
@@ -105,16 +140,36 @@ async def list(
                 pass
 
 
+def _render_owner(request: Request, webhook: WebhookEndpoint) -> None:
+    label, owner, href = _owner(request, webhook)
+    with tag.h2(classes="card-title"):
+        text(label)
+
+    items: list[description_list.DescriptionListItem[Organization | Platform]] = [
+        description_list.DescriptionListLinkItem(
+            "name", "Name", href_getter=lambda _r, _i: href
+        ),
+    ]
+    if isinstance(owner, Organization):
+        items.append(description_list.DescriptionListAttrItem("slug", "Slug"))
+    items.append(description_list.DescriptionListAttrItem("id", "ID", clipboard=True))
+    with description_list.DescriptionList(*items).render(request, owner):
+        pass
+
+
 @router.get("/{id}", name="webhooks:get")
 async def get(
     request: Request,
     id: UUID4,
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncReadSession = Depends(get_db_read_session),
 ) -> None:
     repository = WebhookEndpointRepository.from_session(session)
     webhook = await repository.get_by_id(
         id,
-        options=(joinedload(WebhookEndpoint.organization),),
+        options=(
+            joinedload(WebhookEndpoint.organization),
+            joinedload(WebhookEndpoint.platform),
+        ),
     )
 
     if webhook is None:
@@ -123,8 +178,8 @@ async def get(
     with layout(
         request,
         [
-            (f"{webhook.url}", str(request.url)),
             ("Webhooks", str(request.url_for("webhooks:list"))),
+            (f"{webhook.url}", str(request.url)),
         ],
         "webhooks:get",
     ):
@@ -159,50 +214,32 @@ async def get(
                             ).render(request, webhook):
                                 pass
 
-                        with tag.div(classes="divider"):
-                            pass
+                        if webhook.organization_id is not None:
+                            with tag.div(classes="divider"):
+                                pass
 
-                        with tag.div(
-                            id="webhook-enabled-status",
-                            classes="flex items-center justify-between",
-                        ):
-                            with tag.span(classes="label-text font-medium"):
-                                text("Enabled")
-                            with button(
-                                variant="success" if webhook.enabled else "neutral",
-                                size="sm",
-                                hx_get=str(
-                                    request.url_for(
-                                        "webhooks:confirm_toggle_enabled", id=webhook.id
-                                    )
-                                ),
-                                hx_target="#modal",
+                            with tag.div(
+                                id="webhook-enabled-status",
+                                classes="flex items-center justify-between",
                             ):
-                                text("Enabled" if webhook.enabled else "Disabled")
+                                with tag.span(classes="label-text font-medium"):
+                                    text("Enabled")
+                                with button(
+                                    variant="success" if webhook.enabled else "neutral",
+                                    size="sm",
+                                    hx_get=str(
+                                        request.url_for(
+                                            "webhooks:confirm_toggle_enabled",
+                                            id=webhook.id,
+                                        )
+                                    ),
+                                    hx_target="#modal",
+                                ):
+                                    text("Enabled" if webhook.enabled else "Disabled")
 
                 with tag.div(classes="card card-border w-full shadow-sm"):
                     with tag.div(classes="card-body"):
-                        with tag.h2(classes="card-title"):
-                            text("Organization")
-                        with description_list.DescriptionList[WebhookEndpoint](
-                            description_list.DescriptionListLinkItem[WebhookEndpoint](
-                                "organization.name",
-                                "Name",
-                                href_getter=lambda r, i: str(
-                                    r.url_for(
-                                        "organizations:detail",
-                                        organization_id=i.organization_id,
-                                    )
-                                ),
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "organization.slug", "Slug"
-                            ),
-                            description_list.DescriptionListAttrItem(
-                                "organization_id", "ID", clipboard=True
-                            ),
-                        ).render(request, webhook):
-                            pass
+                        _render_owner(request, webhook)
 
             with tag.div(classes="flex flex-col gap-4 pt-8"):
                 with tag.h2(classes="text-2xl"):
@@ -228,12 +265,12 @@ async def get(
 async def confirm_toggle_enabled(
     request: Request,
     id: UUID4,
-    session: AsyncSession = Depends(get_db_read_session),
+    session: AsyncReadSession = Depends(get_db_read_session),
 ) -> None:
     repository = WebhookEndpointRepository.from_session(session)
     webhook = await repository.get_by_id(id)
 
-    if webhook is None:
+    if webhook is None or webhook.organization_id is None:
         raise HTTPException(status_code=404)
 
     action = "disable" if webhook.enabled else "enable"
@@ -265,7 +302,7 @@ async def toggle_enabled(
     repository = WebhookEndpointRepository.from_session(session)
     webhook = await repository.get_by_id(id)
 
-    if webhook is None:
+    if webhook is None or webhook.organization_id is None:
         raise HTTPException(status_code=404)
 
     is_enabling = not webhook.enabled

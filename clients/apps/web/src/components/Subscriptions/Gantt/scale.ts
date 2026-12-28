@@ -28,6 +28,9 @@ export const DATE_LABEL_HEIGHT = 22
 export const DATE_LABEL_TOP = Math.floor(
   (HEADER_HEIGHT - DATE_LABEL_HEIGHT) / 2,
 )
+// A month label starts at its month line and takes up to this much room.
+export const MONTH_LABEL_WIDTH = 48
+export const TODAY_WIDTH = 52
 export const BAR_HEIGHT = 16
 // Floored so the bar lands on a whole pixel in an odd-height row.
 export const BAR_TOP = Math.floor((ROW_HEIGHT - BAR_HEIGHT) / 2)
@@ -84,6 +87,18 @@ export const createGanttScale = (
   span: (start, end, inset = 0) =>
     `max(1px, ${scaled((end - start) / DAY_MS, -inset)})`,
 })
+
+// Whether the today pill, centered on now, covers the label of this month.
+export const isMonthLabelUnderToday = (
+  month: number,
+  now: number,
+  pixelsPerDay: number,
+): boolean => {
+  const offset = ((now - month) / DAY_MS) * pixelsPerDay
+  return (
+    offset + TODAY_WIDTH / 2 > 0 && offset - TODAY_WIDTH / 2 < MONTH_LABEL_WIDTH
+  )
+}
 
 export const formatGanttDate = (time: number, now: number): string =>
   format(

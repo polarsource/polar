@@ -6,14 +6,16 @@ from uuid import uuid4
 import pytest
 from httpx2 import AsyncClient
 
+from polar.auth.models import AuthSubject, Platform
 from polar.integrations.tinybird.client import TinybirdClient
 from polar.kit.utils import utc_now
+from polar.kit.versioning import APIVersion
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
-from polar.models import Event, Organization, UserOrganization
+from polar.models import Customer, Event, Organization, UserOrganization
 from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_event, create_event_type
+from tests.fixtures.random_objects import create_event, create_event_type, create_meter
 
 
 @pytest.fixture
@@ -37,7 +39,10 @@ class TestListEvents:
 
         assert response.status_code == 401
 
-    @pytest.mark.auth(AuthSubjectFixture(scopes=set()))
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes=set()),
+        AuthSubjectFixture(subject="platform", scopes=set()),
+    )
     async def test_missing_scope(
         self,
         client: AsyncClient,
@@ -400,6 +405,51 @@ class TestListEvents:
 
 @pytest.mark.anyio
 class TestIngest:
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_requires_single_organization(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[Platform],
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        payload = {"events": [{"name": "usage", "external_customer_id": "customer"}]}
+        endpoint = "/v1/events/ingest"
+        assert (await client.post(endpoint, json=payload)).status_code == 403
+        auth_subject.organization_ids = frozenset(
+            {organization.id, organization_second.id}
+        )
+        assert (await client.post(endpoint, json=payload)).status_code == 403
+        auth_subject.organization_ids = frozenset({organization.id})
+        response = await client.post(endpoint, json=payload)
+        assert response.status_code == 200
+        assert response.json()["inserted"] == 1
+        payload["events"][0]["organization_id"] = str(organization_second.id)
+        assert (await client.post(endpoint, json=payload)).status_code == 422
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth(AuthSubjectFixture(subject="platform"))
+    async def test_platform_explicit_organization(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+    ) -> None:
+        event = {
+            "name": "usage",
+            "external_customer_id": "customer",
+            "organization_id": str(organization.id),
+        }
+        endpoint = "/v1/events/ingest"
+        assert (
+            await client.post(endpoint, json={"events": [event]})
+        ).status_code == 200
+        event["organization_id"] = str(organization_second.id)
+        assert (
+            await client.post(endpoint, json={"events": [event]})
+        ).status_code == 422
+
     async def test_anonymous(self, client: AsyncClient) -> None:
         response = await client.post("/v1/events/ingest", json={"events": []})
 
@@ -492,6 +542,54 @@ class TestIngest:
         response = await client.post("/v1/events/ingest", json={"events": events})
 
         assert response.status_code == 200
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    @pytest.mark.parametrize(
+        ("fields", "conflict"),
+        [
+            (
+                {"customer_id", "external_customer_id"},
+                "customer_id and external_customer_id",
+            ),
+            (
+                {"customer_id", "external_member_id"},
+                "customer_id and external_member_id",
+            ),
+            (
+                {"external_customer_id", "member_id"},
+                "member_id and external_customer_id",
+            ),
+        ],
+    )
+    async def test_polar_and_external_ids(
+        self,
+        fields: set[str],
+        conflict: str,
+        api_version: APIVersion,
+        client: AsyncClient,
+        customer_external_id: Customer,
+    ) -> None:
+        event = {
+            "name": "event1",
+            "customer_id": str(customer_external_id.id),
+            "external_customer_id": customer_external_id.external_id,
+            "member_id": str(uuid4()),
+            "external_member_id": "ext_member_123",
+        }
+        events = [
+            {key: value for key, value in event.items() if key in fields | {"name"}}
+        ]
+
+        response = await client.post("/v1/events/ingest", json={"events": events})
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            error = response.json()["detail"][0]
+            assert error["loc"] == ["body", "events", 0]
+            assert conflict in error["msg"]
+        else:
+            assert response.status_code == 200
 
     @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
@@ -737,6 +835,52 @@ class TestGetHistogram:
         assert counts[2] == 2
         assert counts[29] == 1
         assert sum(counts) == 4
+
+    @pytest.mark.auth
+    async def test_meter_id(
+        self,
+        save_fixture: SaveFixture,
+        buffered_save_fixture: SaveFixture,
+        flush_tinybird_events: Callable[[], Awaitable[None]],
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="name", operator=FilterOperator.eq, value="inference"
+                    )
+                ],
+            ),
+        )
+        start = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+        for name in ("inference", "inference", "upload"):
+            await create_event(
+                buffered_save_fixture,
+                organization=organization,
+                name=name,
+                timestamp=start + timedelta(minutes=1),
+            )
+
+        await flush_tinybird_events()
+
+        response = await client.get(
+            "/v1/events/statistics/histogram",
+            params={
+                "organization_id": str(organization.id),
+                "start_timestamp": start.isoformat(),
+                "end_timestamp": (start + timedelta(minutes=30)).isoformat(),
+                "meter_id": str(meter.id),
+            },
+        )
+
+        assert response.status_code == 200
+        assert sum(bucket["count"] for bucket in response.json()["buckets"]) == 2
 
 
 @pytest.mark.anyio

@@ -4,27 +4,35 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
 import logfire
 import structlog
 from opentelemetry import trace
 from sqlalchemy import or_, select
-from sqlalchemy.dialects.postgresql import insert
 
-from polar.auth.models import AuthSubject, is_agent, is_organization, is_user
+from polar.auth.models import (
+    AuthSubject,
+    is_agent,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.authz.service import get_accessible_org_ids
 from polar.authz.types import AccessibleOrganizationID
 from polar.customer.repository import CustomerRepository
-from polar.customer_meter.repository import CustomerMeterRepository
 from polar.event.tinybird_repository import TinybirdEventRepository
 from polar.event_type.repository import EventTypeRepository
 from polar.event_type.schemas import EventTypeWithStats
 from polar.event_type.service import event_type_service
-from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.exceptions import (
+    PolarError,
+    PolarRequestValidationError,
+    ValidationError,
+)
 from polar.integrations.tinybird.service import (
     TinybirdTimeseriesStats,
     chunk_tinybird_events,
@@ -36,7 +44,7 @@ from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval
 from polar.kit.utils import generate_uuid
 from polar.logging import Logger
-from polar.meter.aggregation import PropertyAggregation
+from polar.meter.aggregation import LastAggregation, PropertyAggregation
 from polar.meter.filter import Filter
 from polar.meter.repository import MeterRepository
 from polar.models import (
@@ -44,13 +52,11 @@ from polar.models import (
     Customer,
     Event,
     Member,
-    Meter,
-    MeterEvent,
     Organization,
+    Platform,
     User,
 )
 from polar.models.event import EventSource
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
 from polar.reducer.service import reducer as reducer_service
@@ -111,6 +117,11 @@ class EventIngestValidationError(EventError):
         super().__init__("Event ingest validation failed.")
 
 
+class MemberOwner(NamedTuple):
+    organization_id: uuid.UUID
+    customer_id: uuid.UUID
+
+
 class EventService:
     def __init__(self) -> None:
         self._event_type_ids: dict[tuple[uuid.UUID, str], uuid.UUID] = {}
@@ -118,7 +129,7 @@ class EventService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         filter: Filter | None = None,
         start_timestamp: datetime | None = None,
@@ -262,7 +273,7 @@ class EventService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
         aggregate_fields: Sequence[str] = (),
     ) -> Event | None:
@@ -314,7 +325,7 @@ class EventService:
     async def list_statistics_timeseries(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_date: date,
         end_date: date,
@@ -499,7 +510,7 @@ class EventService:
     async def list_event_type_stats(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         filter: Filter | None = None,
         start_timestamp: datetime | None = None,
@@ -544,7 +555,7 @@ class EventService:
     async def get_histogram(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_timestamp: datetime,
         end_timestamp: datetime,
@@ -556,6 +567,7 @@ class EventService:
         source: Sequence[EventSource] | None = None,
         metadata: MetadataQuery | None = None,
         query: str | None = None,
+        meter_id: uuid.UUID | None = None,
     ) -> EventHistogram:
         span = (end_timestamp - start_timestamp).total_seconds()
         step = next(
@@ -576,7 +588,11 @@ class EventService:
                 query_filters,
                 _,
             ) = await self._resolve_tinybird_filters(
-                session, auth_subject, organization_ids, filter=filter
+                session,
+                auth_subject,
+                organization_ids,
+                filter=filter,
+                meter_id=meter_id,
             )
             all_customer_ids, all_external_ids = await self._expand_customer_ids(
                 session, organization_ids, customer_id, external_customer_id
@@ -634,7 +650,7 @@ class EventService:
     async def list_property_group_stats(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         property: str,
         start_date: date,
@@ -700,7 +716,7 @@ class EventService:
     async def list_customer_stats(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_date: date,
         end_date: date,
@@ -806,7 +822,7 @@ class EventService:
     async def list_variance_events(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         start_date: date,
         end_date: date,
@@ -878,7 +894,7 @@ class EventService:
     async def list_names(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         customer_id: Sequence[uuid.UUID] | None = None,
@@ -994,7 +1010,7 @@ class EventService:
     async def _resolve_tinybird_filters(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         organization_ids: set[AccessibleOrganizationID],
         *,
         filter: Filter | None = None,
@@ -1022,7 +1038,7 @@ class EventService:
                     ]
                 )
             query_filters.append(meter.filter)
-            if isinstance(meter.aggregation, PropertyAggregation):
+            if isinstance(meter.aggregation, PropertyAggregation | LastAggregation):
                 prop = meter.aggregation.property
                 if prop not in Event._filterable_fields:
                     numeric_metadata_property = prop
@@ -1032,7 +1048,7 @@ class EventService:
     async def ingest(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         ingest: EventsIngest,
         *,
         redis: Redis | None = None,
@@ -1068,7 +1084,9 @@ class EventService:
                     )
                     if event_create.member_id is not None:
                         validate_member_id(
-                            index, event_create.member_id, organization_id
+                            index,
+                            event_create.member_id,
+                            MemberOwner(organization_id, event_create.customer_id),
                         )
             except EventIngestValidationError as e:
                 errors.extend(e.errors)
@@ -1116,52 +1134,11 @@ class EventService:
         if len(errors) > 0:
             raise PolarRequestValidationError(errors)
 
+        if is_organization(auth_subject):
+            await self._route_by_metadata_key(session, auth_subject.subject, events)
+
         repository = EventRepository.from_session(session)
-        organization_ids = {event["organization_id"] for event in events}
-        org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
-            session, organization_ids, "reducer_billing_enabled", auth_subject
-        )
-        staged_events = [
-            e for e in events if e["organization_id"] in org_ids_with_reducer_billing
-        ]
-        direct_events = [
-            e
-            for e in events
-            if e["organization_id"] not in org_ids_with_reducer_billing
-        ]
-
-        event_ids: list[uuid.UUID] = []
-        duplicates_count = 0
-        if staged_events:
-            (
-                staged_event_ids,
-                staged_duplicates_count,
-            ) = await repository.insert_staged_batch(staged_events)
-            event_ids.extend(staged_event_ids)
-            duplicates_count += staged_duplicates_count
-        if direct_events:
-            direct_event_ids, direct_duplicates_count = await repository.insert_batch(
-                direct_events, render_nulls=True
-            )
-            event_ids.extend(direct_event_ids)
-            duplicates_count += direct_duplicates_count
-
-            # Temporarily: fetch inserted events and create meter_events
-            if direct_event_ids:
-                with logfire.span(
-                    "create_meter_events", event_count=len(direct_event_ids)
-                ):
-                    inserted_events = await repository.get_all(
-                        repository.get_base_statement().where(
-                            Event.id.in_(direct_event_ids)
-                        )
-                    )
-                    await self._create_meter_events(session, inserted_events)
-
-            # Parent resolution and root_id propagation run out-of-band in the
-            # `event.ingested` task — they're not needed on the request path and
-            # can be slow under contention.
-            enqueue_events(*direct_event_ids)
+        event_ids, duplicates_count = await repository.insert_staged_batch(events)
 
         trace.get_current_span().set_attributes(
             {"inserted_events": len(event_ids), "skipped_duplicates": duplicates_count}
@@ -1204,24 +1181,6 @@ class EventService:
             {"moved_events": moved_count, "inserted_events": len(event_ids)}
         )
         if event_ids:
-            # Temporarily: create meter_events for the moved events
-            with logfire.span("create_meter_events", event_count=len(event_ids)):
-                inserted_events = await repository.get_all(
-                    repository.get_base_statement().where(Event.id.in_(event_ids))
-                )
-                org_ids_with_reducer_billing = await self._get_org_ids_with_feature(
-                    session,
-                    {event.organization_id for event in inserted_events},
-                    "reducer_billing_enabled",
-                )
-                meter_events = [
-                    event
-                    for event in inserted_events
-                    if event.organization_id not in org_ids_with_reducer_billing
-                ]
-                if meter_events:
-                    await self._create_meter_events(session, meter_events)
-
             # Parent resolution and root_id propagation run out-of-band in the
             # `event.ingested` task.
             enqueue_events(*event_ids)
@@ -1238,27 +1197,8 @@ class EventService:
                 event.id = generate_uuid()
             event.root_id = event.id
         event = await repository.create(event, flush=True)
-        # Temporarily
-        if not await self._get_org_ids_with_feature(
-            session, {event.organization_id}, "reducer_billing_enabled"
-        ):
-            await self._create_meter_events(session, [event])
-        if event.is_meter_credit:
-            await reducer_service.add_credit(session, event)
-        elif (
-            event.source == EventSource.system and event.name == SystemEvent.meter_reset
-        ):
-            assert event.customer_id is not None
-            customer = await CustomerRepository.from_session(session).get_by_id(
-                event.customer_id
-            )
-            if customer is not None:
-                meter_id = uuid.UUID(event.user_metadata["meter_id"])
-                await reducer_service.seal_credits(
-                    session, customer, meter_id, at=event.timestamp
-                )
-                reducer_service.enqueue_seal(customer.id, meter_id, at=event.timestamp)
-                await reducer_service.enqueue_usage_change(session, customer, meter_id)
+        if event.source == EventSource.system:
+            await reducer_service.handle_system_event(session, event)
 
         enqueue_events(event.id)
 
@@ -1312,28 +1252,42 @@ class EventService:
         customers: set[Customer] = set()
         organization_ids: set[uuid.UUID] = set()
         customers_with_user_events: set[uuid.UUID] = set()
+        user_events_with_customers: list[Event] = []
         for event in events:
             organization_ids.add(event.organization_id)
             if event.customer and not event.customer.is_deleted:
-                customers.add(event.customer)
+                if event.source == EventSource.user:
+                    user_events_with_customers.append(event)
+                elif event.name in (
+                    SystemEvent.meter_credited,
+                    SystemEvent.meter_reset,
+                ):
+                    customers.add(event.customer)
                 first_user_event_at = event.customer.first_user_event_at
                 if event.source == EventSource.user and (
                     first_user_event_at is None or event.timestamp < first_user_event_at
                 ):
                     customers_with_user_events.add(event.customer.id)
 
+        if user_events_with_customers:
+            meter_repository = MeterRepository.from_session(session)
+            filters_by_org = await meter_repository.get_active_filters_by_organizations(
+                {event.organization_id for event in user_events_with_customers}
+            )
+            for event in user_events_with_customers:
+                assert event.customer is not None
+                if event.customer in customers:
+                    continue
+                if any(
+                    meter_filter.matches(event)
+                    for meter_filter in filters_by_org.get(event.organization_id, ())
+                ):
+                    customers.add(event.customer)
+
         span = trace.get_current_span()
         span.set_attribute(
             "organization_ids", [str(org_id) for org_id in organization_ids]
         )
-
-        # Temporarily do this sync on ingestion instead
-        # await self._create_meter_events(session, events)
-
-        with logfire.span("activate_customer_meters", customer_count=len(customers)):
-            await self._activate_matching_customer_meters(
-                session, repository, complete_ids, customers
-            )
 
         for customer in customers:
             enqueue_job("customer_meter.update_customer", customer.id)
@@ -1346,121 +1300,39 @@ class EventService:
         for customer_id in customers_with_user_events:
             enqueue_job("customer.resolve_first_user_event_at", customer_id)
 
-    async def _create_meter_events(
-        self, session: AsyncSession, events: Sequence[Event]
-    ) -> None:
-        if not events:
-            return
-
-        with logfire.span("group_events_by_org"):
-            events_by_org: dict[uuid.UUID, list[Event]] = {}
-            for event in events:
-                events_by_org.setdefault(event.organization_id, []).append(event)
-
-        meter_repository = MeterRepository.from_session(session)
-        meter_event_rows: list[dict[str, Any]] = []
-
-        for org_id, org_events in events_by_org.items():
-            meters = await meter_repository.get_all(
-                meter_repository.get_active_statement().where(
-                    Meter.organization_id == org_id
-                )
-            )
-
-            with logfire.span(
-                "match_meters",
-                org_id=str(org_id),
-                event_count=len(org_events),
-                meter_count=len(meters),
-            ):
-                for event in org_events:
-                    for meter in meters:
-                        if self._event_matches_meter(event, meter):
-                            meter_event_rows.append(
-                                {
-                                    "meter_id": meter.id,
-                                    "event_id": event.id,
-                                    "customer_id": event.customer_id,
-                                    "external_customer_id": event.external_customer_id,
-                                    "organization_id": event.organization_id,
-                                    "ingested_at": event.ingested_at,
-                                    "timestamp": event.timestamp,
-                                }
-                            )
-
-        if meter_event_rows:
-            await session.execute(
-                insert(MeterEvent).on_conflict_do_nothing(), meter_event_rows
-            )
-
-    def _event_matches_meter(self, event: Event, meter: Meter) -> bool:
-        if (
-            event.source == EventSource.system
-            and event.name in (SystemEvent.meter_credited, SystemEvent.meter_reset)
-            and event.user_metadata.get("meter_id") == str(meter.id)
-        ):
-            return True
-
-        return meter.filter.matches(event) and meter.aggregation.matches(event)
-
-    async def _activate_matching_customer_meters(
+    async def _route_by_metadata_key(
         self,
         session: AsyncSession,
-        event_repository: EventRepository,
-        event_ids: Sequence[uuid.UUID],
-        customers: set[Customer],
+        organization: Organization,
+        events: Sequence[dict[str, Any]],
     ) -> None:
-        if not customers:
+        key = organization.usage_routing_metadata_key
+        if key is None:
             return
-
-        customer_meter_repository = CustomerMeterRepository.from_session(session)
-        customer_ids = {c.id for c in customers}
-        customer_ids_by_external_id = {
-            (c.organization_id, c.external_id): c.id
-            for c in customers
-            if c.external_id is not None
+        targets = {
+            target
+            for event in events
+            if isinstance(target := event["user_metadata"].get(key), str)
         }
-        external_ids = {external_id for _, external_id in customer_ids_by_external_id}
-
-        meters = await customer_meter_repository.get_unactivated_meters(customer_ids)
-        if not meters:
+        if not targets:
             return
-
-        matches = await event_repository.get_meters_matching_customers(
-            event_ids, meters, customer_ids, external_ids
-        )
-        for meter in meters:
-            matched_customer_ids, matched_external_ids = matches[meter.id]
-            matched = matched_customer_ids | {
-                customer_ids_by_external_id[(meter.organization_id, external_id)]
-                for external_id in matched_external_ids
-            }
-            if matched:
-                await customer_meter_repository.activate(meter.id, matched)
-
-    async def _get_org_ids_with_feature(
-        self,
-        session: AsyncSession,
-        organization_ids: set[uuid.UUID],
-        feature: str,
-        auth_subject: AuthSubject[User | Organization | Agent] | None = None,
-    ) -> set[uuid.UUID]:
-        if auth_subject is not None and is_organization(auth_subject):
-            organization = auth_subject.subject
-            return (
-                {organization.id}
-                if organization.feature_settings.get(feature, False)
-                else set()
+        customer_repository = CustomerRepository.from_session(session)
+        customers = (
+            await customer_repository.get_all_by_organization_and_ids_or_external_ids(
+                organization.id, [], targets
             )
-        if not organization_ids:
-            return set()
-        repository = OrganizationRepository.from_session(session)
-        return await repository.get_ids_with_feature(organization_ids, feature)
+        )
+        routed = {customer.external_id for customer in customers}
+        for event in events:
+            target = event["user_metadata"].get(key)
+            if target in routed:
+                event["customer_id"] = None
+                event["external_customer_id"] = target
 
     async def _get_organization_validation_function(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Callable[[int, uuid.UUID | None], uuid.UUID]:
         if is_organization(auth_subject):
 
@@ -1488,9 +1360,11 @@ class EventService:
         allowed_organizations = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.events_ingest
         )
-        default_organization_id = (
-            auth_subject.subject.organization_id if is_agent(auth_subject) else None
-        )
+        default_organization_id = None
+        if is_agent(auth_subject):
+            default_organization_id = auth_subject.subject.organization_id
+        elif is_platform(auth_subject):
+            default_organization_id = auth_subject.scoped_organization_id
 
         def _validate_organization_id_by_user(
             index: int, organization_id: uuid.UUID | None
@@ -1527,7 +1401,7 @@ class EventService:
     async def _get_customer_validation_function(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         customer_ids: set[uuid.UUID],
     ) -> Callable[[int, uuid.UUID, uuid.UUID], uuid.UUID]:
         if not customer_ids:
@@ -1537,7 +1411,11 @@ class EventService:
                 ~Customer.is_deleted,
                 Customer.id.in_(customer_ids),
             )
-            if is_user(auth_subject) or is_agent(auth_subject):
+            if (
+                is_platform(auth_subject)
+                or is_user(auth_subject)
+                or is_agent(auth_subject)
+            ):
                 statement = statement.where(
                     Customer.organization_id.in_(
                         select_accessible_org_ids(auth_subject)
@@ -1575,17 +1453,23 @@ class EventService:
     async def _get_member_validation_function(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         member_ids: set[uuid.UUID],
-    ) -> Callable[[int, uuid.UUID, uuid.UUID], uuid.UUID]:
+    ) -> Callable[[int, uuid.UUID, MemberOwner], uuid.UUID]:
         if not member_ids:
-            allowed_members: dict[uuid.UUID, uuid.UUID] = {}
+            allowed_members: dict[uuid.UUID, MemberOwner] = {}
         else:
-            statement = select(Member.id, Member.organization_id).where(
+            statement = select(
+                Member.id, Member.organization_id, Member.customer_id
+            ).where(
                 ~Member.is_deleted,
                 Member.id.in_(member_ids),
             )
-            if is_user(auth_subject) or is_agent(auth_subject):
+            if (
+                is_platform(auth_subject)
+                or is_user(auth_subject)
+                or is_agent(auth_subject)
+            ):
                 statement = statement.where(
                     Member.organization_id.in_(select_accessible_org_ids(auth_subject))
                 )
@@ -1595,14 +1479,14 @@ class EventService:
                 )
             result = await session.execute(statement)
             allowed_members = {
-                member_id: organization_id
-                for member_id, organization_id in result.tuples().all()
+                member_id: MemberOwner(organization_id, customer_id)
+                for member_id, organization_id, customer_id in result.tuples().all()
             }
 
         def _validate_member_id(
-            index: int, member_id: uuid.UUID, organization_id: uuid.UUID
+            index: int, member_id: uuid.UUID, owner: MemberOwner
         ) -> uuid.UUID:
-            if allowed_members.get(member_id) != organization_id:
+            if allowed_members.get(member_id) != owner:
                 raise EventIngestValidationError(
                     [
                         {
@@ -1621,7 +1505,7 @@ class EventService:
     async def _get_organization_ids_for_subject(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization_id: Sequence[uuid.UUID] | None,
     ) -> set[AccessibleOrganizationID]:
         """Get accessible org IDs, optionally filtered to a subset."""

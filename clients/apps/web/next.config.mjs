@@ -1,6 +1,6 @@
 /* global process */
 import createMDX from '@next/mdx'
-import { withSentryConfig } from '@sentry/nextjs'
+import { withSentryConfig } from '@sentry/nextjs/config'
 import { themeConfig } from './shiki.config.mjs'
 import { docsCSP, ENVIRONMENT, nonEmbeddedCSP, oauth2CSP } from './src/csp.mjs'
 
@@ -31,7 +31,9 @@ const nextConfig = {
   reactCompiler: true,
   experimental: {
     useTypeScriptCli: false,
+    agentUpgrade: 'latest',
     optimizePackageImports: ['@polar-sh/orbit/icons'],
+    globalNotFound: true,
   },
   transpilePackages: ['shiki', '@polar-sh/checkout', '@polar-sh/orbit'],
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
@@ -113,8 +115,16 @@ const nextConfig = {
       ],
       afterFiles: [
         {
+          source: '/.well-known/security.txt',
+          destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/.well-known/security.txt`,
+        },
+        {
           source: '/openapi.json',
           destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/openapi.json`,
+        },
+        {
+          source: '/.well-known/ucp',
+          destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'}/.well-known/ucp`,
         },
         {
           source: '/ingest/static/:path*',
@@ -439,6 +449,17 @@ const nextConfig = {
         source: '/((?!checkout|embed|oauth2|docs|perspectives).*)',
         headers: baseHeaders,
       },
+      // Stripe Identity captures the ID and selfie inside its iframe
+      {
+        source: '/dashboard/:path*',
+        headers: [
+          {
+            key: 'Permissions-Policy',
+            value:
+              'payment=(), publickey-credentials-get=(), camera=("https://verify.stripe.com" "https://js.stripe.com"), microphone=(), geolocation=()',
+          },
+        ],
+      },
       {
         source: '/oauth2/:path*',
         headers: [
@@ -586,13 +607,17 @@ const createConfig = async () => {
     hideSourceMaps: true,
 
     // Automatically tree-shake Sentry logger statements to reduce bundle size
-    disableLogger: true,
+    bundleSizeOptimizations: {
+      excludeDebugStatements: true,
+    },
 
     // Enables automatic instrumentation of Vercel Cron Monitors. (Does not yet work with App Router route handlers.)
     // See the following for more information:
     // https://docs.sentry.io/product/crons/
     // https://vercel.com/docs/cron-jobs
-    automaticVercelMonitors: true,
+    webpack: {
+      automaticVercelMonitors: true,
+    },
   })
 
   return conf

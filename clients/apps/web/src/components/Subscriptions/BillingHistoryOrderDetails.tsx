@@ -4,7 +4,7 @@ import {
   CondensedTableExpanderCell,
   CondensedTableLine,
 } from '@/components/Shared/CondensedTable'
-import { EntityLink } from '@/components/Shared/EntityLink'
+import { OrderEntityLink } from '@/components/Orders/OrderEntityLink'
 import { schemas } from '@polar-sh/client'
 import { Box } from '@polar-sh/orbit/Box'
 import { BillingHistoryAttempts } from './BillingHistoryAttempts'
@@ -23,18 +23,11 @@ export const BillingHistoryOrderDetails = ({
     <CondensedTableLine inset="m" desktopOnly={false} borderless>
       <CondensedTableExpanderCell />
       <Box flexGrow={1} minWidth={0} alignItems="center">
-        <EntityLink
-          kind="order"
-          href={`/dashboard/${organization.slug}/sales/${order.id}`}
-          menuItems={[
-            ...(order.invoice_number
-              ? [{ label: 'Copy invoice number', copy: order.invoice_number }]
-              : []),
-            { label: 'Copy order ID', copy: order.id },
-          ]}
-        >
-          {order.invoice_number ? `Invoice ${order.invoice_number}` : 'Order'}
-        </EntityLink>
+        <OrderEntityLink
+          organization={organization}
+          orderId={order.id}
+          order={order}
+        />
       </Box>
     </CondensedTableLine>
   </>

@@ -83,7 +83,14 @@ const FormItem = ({
 
   return (
     <FormItemContext.Provider value={{ id }}>
-      <div ref={ref} className={cn('space-y-2', className)} {...props} />
+      <div
+        ref={ref}
+        className={cn(
+          'space-y-2 [&>:has(+select[aria-hidden=true]:last-child)]:mb-0',
+          className,
+        )}
+        {...props}
+      />
     </FormItemContext.Provider>
   )
 }
@@ -151,7 +158,7 @@ const FormMessage = ({
   ...props
 }: React.ComponentProps<'p'>) => {
   const { error, formMessageId } = useFormField()
-  const body = error ? String(error?.message) : children
+  const body = error?.message ? String(error.message) : children
 
   if (!body) {
     return null
@@ -178,5 +185,4 @@ export {
   FormItem,
   FormLabel,
   FormMessage,
-  useFormField,
 }

@@ -2,6 +2,16 @@
 
 Payments and Checkouts made dead simple with Nuxt.
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction):
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Installation
 
 ### Install the package
@@ -96,6 +106,8 @@ export default defineEventHandler((event) => {
   return customerPortalHandler(event)
 })
 ```
+
+A team customer's portal opens for one of its members. Pass `getMemberId`, or `getExternalMemberId` if you identify members by your own user ID. Both may resolve to nothing, for a customer that is not a team.
 
 ## Webhooks
 

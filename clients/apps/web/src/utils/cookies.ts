@@ -33,3 +33,15 @@ export const setLastVisitedEnv = (
   const secureAttr = window.location.protocol === 'https:' ? '; secure' : ''
   document.cookie = `${POLAR_ENV_COOKIE}=${env}; max-age=${maxAge}; path=/; samesite=lax${domainAttr}${secureAttr}`
 }
+
+// Set as onboarding hands over to the dashboard, so the dashboard's first
+// render fades in rather than cutting from the launch.
+export const ONBOARDING_LAUNCHED_COOKIE = 'polar_onboarding_launched'
+
+export const setOnboardingLaunched = () => {
+  document.cookie = `${ONBOARDING_LAUNCHED_COOKIE}=1; max-age=30; path=/; samesite=lax`
+}
+
+export const clearOnboardingLaunched = () => {
+  document.cookie = `${ONBOARDING_LAUNCHED_COOKIE}=; max-age=0; path=/`
+}

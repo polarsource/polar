@@ -14,7 +14,7 @@ from polar.kit.time_queries import (
     TimeInterval,
     is_under_limits,
 )
-from polar.openapi import APITag
+from polar.openapi import APITag, cli_api_version
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -23,6 +23,7 @@ from polar.postgres import (
 )
 from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
+from polar.version import V2027_01
 
 from . import auth
 from .metrics import METRICS
@@ -50,6 +51,7 @@ MetricDashboardID = Annotated[UUID4, Path(description="The metric dashboard ID."
     summary="Get Metrics",
     response_model=MetricsResponse,
     tags=[APITag.mcp, APITag.cli],
+    openapi_extra=cli_api_version(V2027_01),
     response_model_exclude_none=True,
 )
 async def get(

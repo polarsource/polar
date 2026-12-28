@@ -1,5 +1,5 @@
-// Generated from customers:create (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from customers:create (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -34,6 +34,10 @@ export const command = Command.make(
       name: nullableStringFlag('name').pipe(
         Flag.optional,
         Flag.withDescription('name'),
+      ),
+      billing_name: nullableStringFlag('billing-name').pipe(
+        Flag.optional,
+        Flag.withDescription('billing_name'),
       ),
       billing_address: jsonFlag('billing-address').pipe(
         Flag.optional,
@@ -83,6 +87,7 @@ export const command = Command.make(
           metadata: config.input.metadata,
           external_id: config.input.external_id,
           name: config.input.name,
+          billing_name: config.input.billing_name,
           billing_address: config.input.billing_address,
           tax_id: config.input.tax_id,
           locale: config.input.locale,
@@ -94,6 +99,7 @@ export const command = Command.make(
       )
       yield* api.execute({
         operationId: 'customers:create',
+        apiVersion: '2027-01',
         method: 'POST',
         requiresConfirmation: false,
         confirm: false,

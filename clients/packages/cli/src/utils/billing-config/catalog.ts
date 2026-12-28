@@ -5,6 +5,7 @@ import type {
 } from '@/schemas/BillingConfig'
 import { displayName, slugify, type Unkeyed } from '@/utils/billing-config/keys'
 import { plural } from '@/utils/billing-config/problems'
+import { heading } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export const SKIP_REASONS: Record<string, string> = {
@@ -95,7 +96,7 @@ const notInConfig = (catalog: ConfigExport) => {
     ? []
     : [
         ui.blank,
-        ui.heading('Not in the config'),
+        heading('Not in the config'),
         ...skipped.map(
           ({ resource, name, id, reason }) =>
             `${ui.INDENT}  ${ui.printable(name)} ${ui.dim(`(${resource} ${id}) ${SKIP_REASONS[reason] ?? reason}`)}`,
@@ -133,16 +134,12 @@ export const catalogPreview = (
     .join(', ')
   return [
     ui.blank,
-    ui.heading('Your catalog'),
+    heading('Your catalog'),
     ui.step(`${counts} · ${plural(assignments.length, 'new external ID')}`),
     ...sections.flatMap(([, title, rows]) =>
       rows.length === 0
         ? []
-        : [
-            ui.blank,
-            ui.heading(title),
-            ...rows.map((row) => rowLine(row, width)),
-          ],
+        : [ui.blank, heading(title), ...rows.map((row) => rowLine(row, width))],
     ),
     ...notInConfig(catalog),
     ui.blank,

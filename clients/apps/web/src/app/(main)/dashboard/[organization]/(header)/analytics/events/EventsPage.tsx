@@ -25,6 +25,7 @@ import {
   useEvent,
   useInfiniteEvents,
 } from '@/hooks/queries/events'
+import { useMeter } from '@/hooks/queries/meters'
 import { useInViewport } from '@/hooks/utils'
 import { buildEventsFilter, formatEventCount } from '@/utils/event'
 import useDebounce from '@/utils/useDebounce'
@@ -125,6 +126,12 @@ const ClientPage = ({
     'customerIds',
     parseAsArrayOf(parseAsString).withOptions(PUSH_HISTORY),
   )
+  // Events a meter counts, by its definition rather than its event names.
+  const [meterId, setMeterId] = useQueryState(
+    'meterId',
+    parseAsString.withOptions(PUSH_HISTORY),
+  )
+  const { data: meter } = useMeter(meterId ?? '', { enabled: !!meterId })
   const [metadata, setMetadata] = useQueryState(
     'metadata',
     parseAsJson(
@@ -152,6 +159,7 @@ const ClientPage = ({
 
   const listFilters = {
     customer_id: selectedCustomerIds ?? null,
+    meter_id: meterId ?? null,
     source: source ?? null,
     filter: eventsFilter,
     start_timestamp: listStartDate.toISOString(),
@@ -236,6 +244,7 @@ const ClientPage = ({
       selectionStart,
       selectionEnd,
       selectedCustomerIds,
+      meterId,
       metadata,
       source,
     ].some((value) => value !== null)
@@ -251,6 +260,7 @@ const ClientPage = ({
     setEndDate(null)
     setSelection(null)
     setSelectedCustomerIds(null)
+    setMeterId(null)
     setMetadata(null)
     setSource(null)
     setRangeAnchor(new Date())
@@ -387,6 +397,7 @@ const ClientPage = ({
           endDate={endDate}
           eventNames={selectedEventTypes}
           customerIds={selectedCustomerIds}
+          meterId={meterId}
           source={source}
           filter={eventsFilter}
           query={searchQuery}
@@ -417,6 +428,8 @@ const ClientPage = ({
               onSourceChange={(value) => {
                 setSource(value)
               }}
+              meterName={meterId ? (meter?.name ?? '…') : null}
+              onClearMeter={() => setMeterId(null)}
               metadata={metadata ?? {}}
               onMetadataChange={(value) => {
                 setMetadata(value)

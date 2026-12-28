@@ -1,7 +1,7 @@
 from typing import Any, Unpack, cast
 
 from polar.auth.models import Agent, AuthSubject
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 
 from ..base.service import BenefitServiceProtocol
@@ -43,6 +43,7 @@ class BenefitCustomService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantCustomProperties:
         return {}
 
@@ -53,7 +54,7 @@ class BenefitCustomService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitCustomProperties:

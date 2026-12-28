@@ -35,6 +35,8 @@ import { BillingConfig } from '@/services/billing-config/service'
 import { Organizations } from '@/services/organizations'
 import { type Progress, withProgress } from '@/utils/progress'
 import { interactive, keypress } from '@/utils/prompt'
+import { draftUsage } from '@/utils/billing-config/usage'
+import { sectionClose, sectionRows } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 const confirmed = confirm.pipe(Flag.withAlias('aladåb'))
@@ -111,10 +113,10 @@ const approve = (
     return yield* Prompt.run(
       keypress(
         [
-          ...ui.boxRows(
+          ...sectionRows(
             `${ui.INDENT}${ui.green('y')} to save  ${ui.red('n')} to cancel`,
           ),
-          ui.boxBottom(),
+          sectionClose(),
         ].join('\n'),
       ),
     ).pipe(Effect.catch(() => say([ui.blank]).pipe(Effect.as(false))))
@@ -214,6 +216,7 @@ const execute = (
       organization,
       result,
       revertedDraft,
+      conflicts: conflicts.length,
     })
     if (errors(plan.issues) > 0) {
       yield* say([
@@ -316,7 +319,11 @@ export const draft = Command.make('draft', {
       ),
     render: ({ config, organization, result, revertedDraft }) =>
       render(config, organization, result, revertedDraft),
-    json: ({ config, result }) => ({ file: config.file, ...result }),
+    json: ({ config, organization, result }) => ({
+      file: config.file,
+      organization,
+      ...result,
+    }),
     failed: ({ config, organization, result }) => {
       if (result.status === 'rejected') {
         return new BillingConfigError({
@@ -331,5 +338,6 @@ export const draft = Command.make('draft', {
       }
       return undefined
     },
+    telemetry: draftUsage,
   }),
 )

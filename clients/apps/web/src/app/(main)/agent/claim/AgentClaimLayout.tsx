@@ -3,7 +3,7 @@
 import { OnboardingLayout } from '@/components/Layout/OnboardingLayout'
 import { PolarLogotype } from '@/components/Layout/Public/PolarLogotype'
 import { useAuth } from '@/hooks/auth'
-import { Avatar, Text } from '@polar-sh/orbit'
+import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import type { ReactNode } from 'react'
 
@@ -37,27 +37,25 @@ const AgentClaimLayout = ({
 
   return (
     <OnboardingLayout
+      image="claim"
       branding={
         <Box color="text-primary">
-          <PolarLogotype logoVariant="logotype" logoClassName="ml-0" />
+          <PolarLogotype
+            logoVariant="logotype"
+            logoClassName="ml-0"
+            size={84}
+          />
         </Box>
       }
       steps={CLAIM_STEPS}
       currentStepIndex={currentStepIndex}
       footer={
         currentUser && (
-          <Box alignItems="center" gap="s">
-            <Avatar
-              className="h-8 w-8"
-              avatar_url={currentUser.avatar_url}
-              name={currentUser.email}
-            />
-            <Box flexDirection="column">
-              <Text variant="caption" color="muted">
-                Signed in as
-              </Text>
-              <Text variant="label">{currentUser.email}</Text>
-            </Box>
+          <Box flexDirection="column">
+            <Text variant="caption" color="muted">
+              Signed in as
+            </Text>
+            <Text variant="label">{currentUser.email}</Text>
           </Box>
         )
       }

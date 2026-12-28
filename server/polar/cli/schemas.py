@@ -7,6 +7,11 @@ from polar.kit.schemas import Schema
 from polar.models.webhook_endpoint import WebhookEventType
 
 
+class CLIIdentityToken(Schema):
+    id_token: str
+    expires_in: int
+
+
 class TriggerEvent(Schema):
     type: WebhookEventType
     description: str = Field(

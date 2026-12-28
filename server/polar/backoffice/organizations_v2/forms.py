@@ -1,18 +1,21 @@
 from datetime import timedelta
-from typing import Annotated, Any
+from typing import Annotated
 
-from fastapi import UploadFile
+from annotated_types import Ge
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     Field,
     StringConstraints,
-    model_validator,
+    ValidationInfo,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
 )
 
 from polar.backoffice import forms
 from polar.enums import RateLimitGroup
-from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32
-from polar.organization.schemas import NameInput, SlugInput
+from polar.kit.schemas import EmptyStrToNone, HttpUrlToStr, Int32, empty_str_to_none
+from polar.organization.schemas import CustomerInvoicePrefix, NameInput, SlugInput
 
 
 class UpdateAccountSettingsForm(forms.BaseForm):
@@ -29,17 +32,20 @@ class UpdateAccountSettingsForm(forms.BaseForm):
     )
 
 
+def _skip_unchanged_slug(
+    value: str, handler: ValidatorFunctionWrapHandler, info: ValidationInfo
+) -> str:
+    if info.context and value == info.context.get("current_slug"):
+        return value
+    return handler(value)
+
+
 class UpdateOrganizationBasicForm(forms.BaseForm):
     """Form for editing basic organization settings (name, slug, invoice prefix)."""
 
     name: NameInput
-    slug: SlugInput
-    customer_invoice_prefix: Annotated[
-        str,
-        StringConstraints(
-            to_upper=True, min_length=3, pattern=r"^[a-zA-Z0-9\-]+[a-zA-Z0-9]$"
-        ),
-    ]
+    slug: Annotated[SlugInput, WrapValidator(_skip_unchanged_slug)]
+    customer_invoice_prefix: CustomerInvoicePrefix
 
 
 _ORGANIZATIONS_RATE_LIMIT_GROUPS: tuple[RateLimitGroup, ...] = (
@@ -77,6 +83,18 @@ class UpdateCatalogLimitsForm(forms.BaseForm):
         forms.InputField(type="number", min=0),
         Field(ge=0, title="Benefits Limit"),
     ]
+
+
+class UpdateDisputeSettingsForm(forms.BaseForm):
+    prevention_refund_threshold: Annotated[
+        Annotated[Int32, Ge(0)] | None,
+        BeforeValidator(empty_str_to_none),
+        forms.InputField(type="number", min=0, placeholder="10000"),
+        Field(
+            title="Refund alerts up to, in CENTS (USD)",
+            description="Leave empty to use the global limit. 0 means never refund.",
+        ),
+    ] = None
 
 
 class UpdateOrganizationDetailsDataForm(forms.BaseForm):
@@ -131,141 +149,12 @@ class UpdateOrganizationDetailsForm(forms.BaseForm):
     details: Annotated[UpdateOrganizationDetailsDataForm, Field(title="Details")]
 
 
-class UpdateOrganizationInternalNotesForm(forms.BaseForm):
-    internal_notes: Annotated[
-        str | None,
-        forms.TextAreaField(rows=10),
-        Field(
-            None,
-            title="Internal Notes",
-            description="Internal notes about this organization (admin only)",
-        ),
-    ]
-
-
-class UpdateOrganizationSocialsForm(forms.BaseForm):
-    """Form for editing organization social media links."""
-
-    @model_validator(mode="before")
-    @classmethod
-    def empty_strings_to_none(cls, data: dict[str, Any]) -> dict[str, Any]:
-        for key, value in data.items():
-            if isinstance(value, str) and value.strip() == "":
-                data[key] = None
-        return data
-
-    youtube_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://youtube.com/@channel"),
-        Field(
-            None,
-            title="YouTube",
-            description="YouTube channel URL",
-        ),
-    ]
-    instagram_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://instagram.com/username"),
-        Field(
-            None,
-            title="Instagram",
-            description="Instagram profile URL",
-        ),
-    ]
-    linkedin_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://linkedin.com/company/name"),
-        Field(
-            None,
-            title="LinkedIn",
-            description="LinkedIn profile or company page URL",
-        ),
-    ]
-    x_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://x.com/username"),
-        Field(
-            None,
-            title="X (Twitter)",
-            description="X (Twitter) profile URL",
-        ),
-    ]
-    facebook_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://facebook.com/page"),
-        Field(
-            None,
-            title="Facebook",
-            description="Facebook page URL",
-        ),
-    ]
-    threads_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://threads.net/@username"),
-        Field(
-            None,
-            title="Threads",
-            description="Threads profile URL",
-        ),
-    ]
-    tiktok_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://tiktok.com/@username"),
-        Field(
-            None,
-            title="TikTok",
-            description="TikTok profile URL",
-        ),
-    ]
-    github_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://github.com/username"),
-        Field(
-            None,
-            title="GitHub",
-            description="GitHub profile URL",
-        ),
-    ]
-    discord_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://discord.gg/invite"),
-        Field(
-            None,
-            title="Discord",
-            description="Discord server invite URL",
-        ),
-    ]
-    other_url: Annotated[
-        HttpUrlToStr | None,
-        forms.InputField(type="url", placeholder="https://..."),
-        Field(
-            None,
-            title="Other",
-            description="Other social media or website URL",
-        ),
-    ]
-
-
-class OrganizationOrdersImportForm(forms.BaseForm):
-    invoice_number_prefix: Annotated[
+class AddOrganizationInternalNoteForm(forms.BaseForm):
+    note: Annotated[
         str,
-        StringConstraints(min_length=3, pattern=r"^[a-zA-Z0-9\-]+\-$"),
-        Field(
-            title="Invoice Number Prefix",
-            description="Prefix to use for imported orders' invoice numbers",
-            default="IMPORTED-",
-        ),
-    ]
-    file: Annotated[
-        UploadFile,
-        forms.InputField(type="file"),
-        Field(
-            title="CSV File",
-            description=(
-                "CSV file containing orders to import. "
-                "`email` and `product_name` columns are required."
-            ),
-        ),
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=5000),
+        forms.TextAreaField(rows=5),
+        Field(title="Note"),
     ]
 
 

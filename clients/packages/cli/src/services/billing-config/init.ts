@@ -1,12 +1,12 @@
 import { dirname, join, relative, resolve } from 'node:path'
-import { Effect, type FileSystem, Schema } from 'effect'
+import { Effect, type FileSystem, Option, Schema } from 'effect'
 import { HttpClientRequest, HttpClientResponse } from 'effect/http'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
+  type AppliedEntry,
   BillingConfigError,
   type ConfigDocument,
   ConfigExport,
-  DEFAULT_CONFIG_FILES,
   type ExternalIdAssignment,
   type Format,
   ValidationErrors,
@@ -15,15 +15,21 @@ import { apiUrl, withOrganization } from '@/services/api'
 import {
   type Clients,
   importCatalogHint,
+  pinnedApiVersion,
   transportErrors,
   unexpected,
 } from '@/services/billing-config/api'
+import { apply } from '@/services/billing-config/apply'
+import { loader } from '@/services/billing-config/load'
+import { configCommand } from '@/utils/billing-config/command'
 import { type Unkeyed, unkeyed } from '@/utils/billing-config/keys'
+import { plural } from '@/utils/billing-config/problems'
 import {
   exists,
   type Language,
   languageFor,
   LANGUAGES,
+  advised,
   projectRootFor,
   projectsAt,
   writableLanguageOf,
@@ -33,28 +39,34 @@ export interface InitTarget {
   readonly directory: string
   readonly file: string | undefined
   readonly format: Format | undefined
+  readonly org: string | undefined
 }
 
-export interface Prepared {
+interface PreparedFile {
   readonly file: string
   readonly format: Format
-  readonly imported: Record<'meters' | 'benefits' | 'products', number>
-  readonly keyed: ReadonlyArray<ExternalIdAssignment>
   readonly skipped: ConfigExport['skipped']
   readonly install: ReadonlyArray<string> | undefined
   readonly installDirectory: string | undefined
   readonly already_enabled: boolean
 }
 
-const EXPORT_SCOPES = [
-  'organizations:read',
-  'meters:read',
-  'benefits:read',
-  'products:read',
-]
+export type Prepared =
+  | (PreparedFile & {
+      readonly status: 'written'
+      readonly imported: Record<'meters' | 'benefits' | 'products', number>
+      readonly keyed: ReadonlyArray<ExternalIdAssignment>
+    })
+  | (PreparedFile & {
+      readonly status: 'kept'
+      readonly drafted: ReadonlyArray<AppliedEntry>
+    })
 
 const UnsupportedResources = Schema.Struct({
-  error: Schema.Literal('ConfigUnsupportedResources'),
+  error: Schema.Literals([
+    'ConfigUnsupportedResources',
+    'ConfigTooManyResources',
+  ]),
   detail: Schema.String,
 })
 
@@ -72,6 +84,24 @@ const unsupportedResources = (
     ),
     Effect.option,
   )
+
+const withoutDefaultSettings = (exported: ConfigExport): ConfigExport => {
+  const { settings, ...rest } = exported.config
+  const defaults = exported.default_settings
+  if (settings === undefined || defaults === undefined) return exported
+
+  const changed: Record<string, Record<string, unknown>> = {}
+  for (const [group, fields] of Object.entries(settings)) {
+    const fieldsChanged = Object.entries(
+      fields as Record<string, unknown>,
+    ).filter(([name, value]) => value !== defaults[group]?.[name])
+    if (fieldsChanged.length > 0) {
+      changed[group] = Object.fromEntries(fieldsChanged)
+    }
+  }
+
+  return { ...exported, config: { settings: changed, ...rest } }
+}
 
 export const exportConfig = (
   clients: Clients,
@@ -91,12 +121,14 @@ export const exportConfig = (
     )
     if (response.status === 409) {
       const unsupported = yield* unsupportedResources(response, organization)
-      if (unsupported._tag === 'Some') return yield* unsupported.value
+      if (Option.isSome(unsupported)) return yield* unsupported.value
     }
     if (response.status !== 200) {
-      return yield* unexpected(response, organization, EXPORT_SCOPES)
+      return yield* unexpected(response, organization)
     }
-    return yield* HttpClientResponse.schemaBodyJson(ConfigExport)(response)
+    return withoutDefaultSettings(
+      yield* HttpClientResponse.schemaBodyJson(ConfigExport)(response),
+    )
   }).pipe(
     Effect.scoped,
     Effect.catchTags({
@@ -104,12 +136,6 @@ export const exportConfig = (
       SchemaError: transportErrors.SchemaError,
     }),
   )
-
-const SECTION_SCOPES = {
-  meter: 'meters:write',
-  benefit: 'benefits:write',
-  product: 'products:write',
-} as const
 
 const rejected = (
   response: HttpClientResponse.HttpClientResponse,
@@ -161,13 +187,10 @@ const enableConfig = (
     }
     if (response.status === 409) {
       const unsupported = yield* unsupportedResources(response, organization)
-      if (unsupported._tag === 'Some') return yield* unsupported.value
+      if (Option.isSome(unsupported)) return yield* unsupported.value
     }
     if (response.status !== 204) {
-      return yield* unexpected(response, organization, [
-        'organizations:write',
-        ...new Set(assignments.map(({ resource }) => SECTION_SCOPES[resource])),
-      ])
+      return yield* unexpected(response, organization)
     }
   }).pipe(
     Effect.scoped,
@@ -184,17 +207,37 @@ const count = (document: ConfigDocument, section: string) => {
 
 const display = (path: string) => relative(process.cwd(), path) || '.'
 
-const alreadyExists = (path: string, organization: ActiveOrganization) =>
-  new BillingConfigError({
-    message: `${display(path)} already exists`,
-    hint: importCatalogHint(organization),
+const RESOURCES = [
+  ['products', 'product', 'product'],
+  ['meters', 'meter', 'meter'],
+  ['benefits', 'benefit', 'benefit'],
+  ['custom_fields', 'custom_field', 'custom field'],
+] as const
+
+const remoteResources = ({ config, skipped }: ConfigExport) =>
+  RESOURCES.flatMap(([section, kind, noun]) => {
+    const unexported = skipped.filter(
+      ({ resource, reason }) => reason !== 'archived' && resource === kind,
+    ).length
+    const total = count(config, section) + unexported
+    return total === 0 ? [] : [plural(total, noun)]
   })
 
-const resolveTarget = (
+export const findDefaultConfig = (
   fs: FileSystem.FileSystem,
-  target: InitTarget,
-  organization: ActiveOrganization,
+  directory: string,
 ) =>
+  Effect.gen(function* () {
+    for (const language of LANGUAGES) {
+      for (const name of language.defaultFiles) {
+        const path = join(directory, name)
+        if (yield* exists(fs, path)) return { path, language }
+      }
+    }
+    return undefined
+  })
+
+const resolveTarget = (fs: FileSystem.FileSystem, target: InitTarget) =>
   Effect.gen(function* () {
     if (target.file !== undefined) {
       const language = writableLanguageOf(target.file)
@@ -212,12 +255,8 @@ const resolveTarget = (
       }
       return { path: resolve(target.file), language }
     }
-    for (const existing of DEFAULT_CONFIG_FILES) {
-      const path = join(target.directory, existing)
-      if (yield* exists(fs, path)) {
-        return yield* alreadyExists(path, organization)
-      }
-    }
+    const existing = yield* findDefaultConfig(fs, target.directory)
+    if (existing !== undefined) return existing
     const language =
       target.format !== undefined
         ? languageFor(target.format)
@@ -234,7 +273,7 @@ export const writeConfig = (
   path: string,
   content: string,
 ) =>
-  fs.makeDirectory(dirname(path), { recursive: true }).pipe(
+  fs.makeDirectory(dirname(resolve(path)), { recursive: true }).pipe(
     Effect.andThen(fs.writeFileString(path, content)),
     Effect.mapError(
       (error) =>
@@ -265,6 +304,53 @@ const packageToInstall = (
     }
   })
 
+const keep = (
+  fs: FileSystem.FileSystem,
+  clients: Clients,
+  organization: ActiveOrganization,
+  path: string,
+  language: Language,
+  org: string | undefined,
+) =>
+  Effect.gen(function* () {
+    const target = { file: display(path), org }
+    const exported = yield* exportConfig(clients, organization)
+    const remote = remoteResources(exported)
+    if (remote.length > 0) {
+      return yield* new BillingConfigError({
+        message: `${target.file} already exists and ${organization.name} already has ${remote.join(', ')}`,
+        hint: exported.enabled
+          ? `Run ${configCommand('validate', target)} to compare ${target.file} with ${organization.name}.`
+          : importCatalogHint(organization),
+      })
+    }
+    if (exported.enabled) {
+      return yield* new BillingConfigError({
+        message: `${target.file} already exists and config is already on for ${organization.name}`,
+        hint: `Run ${configCommand('draft', target)} to save ${target.file} to the draft.`,
+      })
+    }
+    const config = yield* loader(fs)(path)
+    yield* pinnedApiVersion(config)
+    yield* enableConfig(clients, organization)
+    const drafted = yield* apply(clients)(config, organization)
+    if (drafted.status !== 'applied') {
+      return yield* new BillingConfigError({
+        message: `Config is on for ${organization.name}, but ${target.file} was not saved to the draft`,
+        hint: `Run ${configCommand('validate', target)} to see what to fix, then ${configCommand('draft', target)}.`,
+      })
+    }
+    return {
+      status: 'kept',
+      file: target.file,
+      format: language.format,
+      skipped: exported.skipped.filter(({ reason }) => reason !== 'archived'),
+      already_enabled: false,
+      drafted: drafted.entries,
+      ...(yield* packageToInstall(fs, language, path)),
+    } satisfies Prepared
+  })
+
 export type NameResources<E, R> = (
   resources: ReadonlyArray<Unkeyed>,
   catalog: ConfigExport,
@@ -278,9 +364,16 @@ export const init =
     name: NameResources<E, R>,
   ) =>
     Effect.gen(function* () {
-      const { path, language } = yield* resolveTarget(fs, target, organization)
+      const { path, language } = yield* resolveTarget(fs, target)
       if (yield* exists(fs, path)) {
-        return yield* alreadyExists(path, organization)
+        return yield* keep(
+          fs,
+          clients,
+          organization,
+          path,
+          language,
+          target.org,
+        )
       }
       let exported = yield* exportConfig(clients, organization)
       const alreadyEnabled = exported.enabled
@@ -294,8 +387,18 @@ export const init =
       if (keyed.length > 0) {
         exported = yield* exportConfig(clients, organization)
       }
-      yield* writeConfig(fs, path, yield* language.render(exported.config))
+      const content = yield* language
+        .render(exported.config)
+        .pipe(
+          Effect.mapError(
+            advised(
+              'Run polar update and try again, or pass --format json to create a JSON config instead.',
+            ),
+          ),
+        )
+      yield* writeConfig(fs, path, content)
       return {
+        status: 'written',
         file: display(path),
         format: language.format,
         imported: {

@@ -2,7 +2,9 @@
 
 import { ChevronLeftRounded, ChevronRightRounded } from '@polar-sh/orbit/icons'
 import { Button } from '@polar-sh/orbit'
-import { AnimatePresence, domMax, LazyMotion, m } from 'motion/react'
+import { loadDomMax } from '@/utils/motion/features'
+import { AnimatePresence, LazyMotion } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useCallback, useState } from 'react'
 
 const variants = {
@@ -49,7 +51,7 @@ export const Slideshow = ({ images }: SlideshowProps) => {
 
   return (
     <div className="dark:bg-polar-900 dark:border-polar-700 relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-gray-100 bg-cover bg-center lg:rounded-3xl dark:border">
-      <LazyMotion features={domMax}>
+      <LazyMotion features={loadDomMax}>
         <AnimatePresence initial={false} custom={direction}>
           <m.div
             className="absolute inset-0 h-full w-full bg-cover bg-center"

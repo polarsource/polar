@@ -209,6 +209,7 @@ export default {
         activationDeleted: 'Licensnyckelaktivering borttagen',
         activationDeletedDescription: 'Aktivering borttagen',
         activationDeactivationFailed: 'Avaktivering misslyckades',
+        copyFailed: 'Kopieringen misslyckades',
       },
       slackSharedChannel: {
         connected: 'Ansluten till din Slack-arbetsyta.',
@@ -230,6 +231,12 @@ export default {
         tryAgain: 'Försök igen',
         requestInvite: 'Begär Slack-inbjudan',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Din session har gått ut',
+        sessionExpiredDescription:
+          'Logga in igen för att ladda ner dina filer.',
+        signInAgain: 'Logga in igen',
+      },
     },
     confirmation: {
       confirmPayment: 'Bekräfta betalning',
@@ -239,6 +246,8 @@ export default {
       failedDescription: 'Försök igen eller kontakta supporten.',
       successTitle: 'Tack för din order!',
       successDescription: 'Du har nu tillgång till {product}.',
+      completeInPayingApp:
+        'Slutför autentiseringen i appen som du använde för att betala.',
     },
     loading: {
       processingOrder: 'Behandlar beställning...',
@@ -249,6 +258,7 @@ export default {
       paymentNotCompleted: 'Betalningen genomfördes inte. Försök igen.',
       paymentFormNotLoaded:
         'Betalningsformuläret kunde inte laddas. Uppdatera sidan och försök igen.',
+      confirmFailed: 'Något gick fel. Försök igen.',
     },
     cta: {
       startTrial: 'Starta testperiod',
@@ -300,14 +310,6 @@ export default {
     meter_credit: 'Mätarkrediter',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Delad Slack-kanal',
-  },
-  ordinal: {
-    zero: ':e',
-    one: ':a',
-    two: ':a',
-    few: ':e',
-    many: ':e',
-    other: ':e',
   },
   embedPaymentMethod: {
     title: 'Lägg till betalningsmetod',

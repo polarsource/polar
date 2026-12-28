@@ -4,7 +4,7 @@
   "author": "Polar",
   "license": "Apache-2.0",
   "type": "module",
-  "version": "0.6.0",
+  "version": "0.6.2",
   "repository": {
     "type": "git",
     "url": "https://github.com/polarsource/polar.git",
@@ -83,12 +83,14 @@
     }
   },
   "devDependencies": {
+    "@babel/core": "catalog:",
     "@polar-sh/typescript-config": "workspace:*",
     "@radix-ui/react-checkbox": "catalog:",
     "@radix-ui/react-select": "catalog:",
+    "@rolldown/plugin-babel": "catalog:",
     "@stripe/react-stripe-js": "catalog:",
     "@stripe/stripe-js": "catalog:",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "catalog:",
     "@types/node": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/react": "catalog:",
@@ -96,7 +98,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "@vitest/coverage-v8": "catalog:",
     "jsdom": "catalog:",
-    "react": "^19.3.0",
+    "react": "^19.3.1",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
@@ -114,8 +116,8 @@
     "date-fns": "catalog:"
   },
   "peerDependencies": {
-    "@stripe/react-stripe-js": "^3.6.0 || ^4.0.2 || ^5.6.1",
-    "@stripe/stripe-js": "^7.1.0 || ^8.11.0",
+    "@stripe/react-stripe-js": "^3.6.0 || ^4.0.2 || ^5.6.1 || ^6.12.0 || ^7.0.0 || ^8.0.1",
+    "@stripe/stripe-js": "^7.7.0 || ^8.11.0 || ^9.17.0 || ^10.5.1",
     "react": "^18 || ^19"
   }
 }

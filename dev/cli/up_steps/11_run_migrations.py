@@ -24,7 +24,7 @@ KNOWN_FAILURES = (
 )
 
 GENERIC_HINTS = (
-    "Is PostgreSQL up? [bold]dev status[/bold] shows it; [bold]docker compose logs db[/bold] in server/ shows why not",
+    "Is PostgreSQL up? [bold]dev status[/bold] shows it; [bold]docker compose logs db[/bold] at the workspace root shows why not",
     "Run [bold]uv run task db_migrate[/bold] in server/ to retry with the full log",
     "A stale local database can be rebuilt with [bold]dev db reset[/bold] (this wipes local data)",
 )

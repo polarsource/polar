@@ -23,10 +23,20 @@ const chapterHref = (c: Chapter) => `/field-guide?page=${c.ids[0]}`
 
 /**
  * The book at a glance, under the cover: every chapter as a small square poster, each a way into it. With `linked`,
- * each poster links into the field guide instead of scrolling the page.
+ * each poster links into the field guide instead of scrolling the page. `count` and `columns` cut it down to a tidy
+ * block for other pages.
  */
-export function Contents({ linked = false }: { linked?: boolean }) {
-  const chapters = CHAPTERS.filter((c) => POSTERS[c.name])
+export function Contents({
+  linked = false,
+  count,
+  columns = 5,
+}: {
+  linked?: boolean
+  /** Shows only the first chapters, this many of them. */
+  count?: number
+  columns?: 4 | 5
+}) {
+  const chapters = CHAPTERS.filter((c) => POSTERS[c.name]).slice(0, count)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     const el = ref.current
@@ -63,7 +73,7 @@ export function Contents({ linked = false }: { linked?: boolean }) {
     <nav
       ref={ref}
       aria-label="Chapters"
-      className="grid grid-cols-2 gap-4 lg:grid-cols-5 [&:has(>:hover)>:not(:hover)]:opacity-40"
+      className={`grid grid-cols-2 gap-4 [&:has(>:hover)>:not(:hover)]:opacity-40 ${columns === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}
     >
       {chapters.map((c) => {
         const tile = (

@@ -24,6 +24,10 @@ from sqlalchemy.orm import (
     relationship,
 )
 
+from polar.dispute.evidence import (
+    DisputeEvidenceRequirement,
+    get_evidence_requirements,
+)
 from polar.enums import PaymentProcessor
 from polar.kit.db.models import RecordModel
 from polar.kit.extensions.sqlalchemy.types import StringEnum
@@ -66,6 +70,8 @@ class DisputeStatus(StrEnum):
     def from_stripe(
         cls,
         status: Literal[
+            "appeal_needs_response",
+            "appeal_under_review",
             "lost",
             "needs_response",
             "prevented",
@@ -74,19 +80,22 @@ class DisputeStatus(StrEnum):
             "warning_needs_response",
             "warning_under_review",
             "won",
-        ],
+        ]
+        | str,
     ) -> "DisputeStatus":
         match status:
             case "lost":
                 return DisputeStatus.lost
-            case "needs_response" | "warning_needs_response":
+            case "needs_response" | "warning_needs_response" | "appeal_needs_response":
                 return DisputeStatus.needs_response
-            case "under_review" | "warning_under_review":
+            case "under_review" | "warning_under_review" | "appeal_under_review":
                 return DisputeStatus.under_review
             case "won":
                 return DisputeStatus.won
             case "warning_closed" | "prevented":
                 return DisputeStatus.prevented
+            case _:
+                raise ValueError(f"Unknown Stripe dispute status: {status}")
 
 
 class DisputeAlertProcessor(StrEnum):
@@ -167,15 +176,16 @@ class Dispute(RecordModel):
         return self.order.customer
 
     @property
+    def evidence_requirements(self) -> list[DisputeEvidenceRequirement]:
+        return get_evidence_requirements(self.reason)
+
+    @property
     def merchant_evidence_due_by(self) -> datetime | None:
-        # Merchants on the disputes dashboard send evidence to Polar, which needs
-        # time to review it before the processor's deadline.
-        disputes_enabled = self.order.organization.feature_settings.get(
-            "disputes_enabled", False
-        )
-        if disputes_enabled and self.evidence_due_by is not None:
-            return self.evidence_due_by - EVIDENCE_REVIEW_MARGIN
-        return self.evidence_due_by
+        # Merchants send evidence to Polar, which needs time to review it before
+        # the processor's deadline.
+        if self.evidence_due_by is None:
+            return None
+        return self.evidence_due_by - EVIDENCE_REVIEW_MARGIN
 
     @property
     def merchant_past_due(self) -> bool:

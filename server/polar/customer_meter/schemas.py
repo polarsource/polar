@@ -1,10 +1,11 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Path
-from pydantic import UUID4, Field
+from pydantic import UUID4, ConfigDict, Discriminator, Field, Tag
 
 from polar.customer.schemas.customer import CustomerID
 from polar.customer.schemas.customer import CustomerResponse as Customer
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.schemas import (
     CUSTOMER_ID_EXAMPLE,
     METER_ID_EXAMPLE,
@@ -13,10 +14,10 @@ from polar.kit.schemas import (
     Schema,
     TimestampedSchema,
 )
-from polar.kit.versioning import QuerySchema, Version
+from polar.kit.versioning import IntegerUpTo, QuerySchema, Version
 from polar.meter.schemas import Meter, MeterID
 from polar.organization.schemas import OrganizationID
-from polar.version import V2027_01
+from polar.version import V2026_10, V2027_01
 
 CustomerMeterID = Annotated[UUID4, Path(description="The customer meter ID.")]
 
@@ -31,7 +32,7 @@ class CustomerMeterBase(TimestampedSchema, IDSchema):
     consumed_units: float = Field(
         description="The number of consumed units.", examples=[25.0]
     )
-    credited_units: int = Field(
+    credited_units: Annotated[float, IntegerUpTo(up_to=V2026_10)] = Field(
         description="The number of credited units.", examples=[100]
     )
     balance: float = Field(
@@ -74,6 +75,8 @@ class CustomerMeterCreditsCreateBase(Schema):
 class CustomerMeterCreditsIDCreate(CustomerMeterCreditsCreateBase):
     """Schema to manually grant credits on a customer meter using Polar IDs."""
 
+    model_config = ConfigDict(extra="forbid")
+
     customer_id: UUID4 = Field(
         description="The ID of the customer.", examples=[CUSTOMER_ID_EXAMPLE]
     )
@@ -85,19 +88,30 @@ class CustomerMeterCreditsIDCreate(CustomerMeterCreditsCreateBase):
 class CustomerMeterCreditsExternalIDCreate(CustomerMeterCreditsCreateBase):
     """Schema to manually grant credits on a customer meter using external IDs."""
 
+    model_config = ConfigDict(extra="forbid")
+
     external_customer_id: str = Field(
         description="The external ID of the customer.", examples=["usr_1337"]
     )
-    external_meter_id: str = Field(
+    external_meter_id: Annotated[str, CatalogReference("meters")] = Field(
         min_length=1,
         description="The external ID of the meter, as set by config as code.",
         examples=["tool_call"],
     )
 
 
-CustomerMeterCreditsCreate = (
-    CustomerMeterCreditsIDCreate | CustomerMeterCreditsExternalIDCreate
-)
+def _customer_meter_credits_create_discriminator(v: Any) -> str:
+    if isinstance(v, dict):
+        external = "external_customer_id" in v or "external_meter_id" in v
+        return "external" if external else "id"
+    return "external" if isinstance(v, CustomerMeterCreditsExternalIDCreate) else "id"
+
+
+CustomerMeterCreditsCreate = Annotated[
+    Annotated[CustomerMeterCreditsIDCreate, Tag("id")]
+    | Annotated[CustomerMeterCreditsExternalIDCreate, Tag("external")],
+    Discriminator(_customer_meter_credits_create_discriminator),
+]
 
 
 class CustomerMeterListParams(QuerySchema):
@@ -116,7 +130,8 @@ class CustomerMeterListParams(QuerySchema):
         None, title="MeterID Filter", description="Filter by meter ID."
     )
     external_meter_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[Annotated[str, CatalogReference("meters")]] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None, title="ExternalMeterID Filter", description="Filter by meter external ID."
     )

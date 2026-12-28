@@ -17,10 +17,10 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import type { MarkdownToJSX } from 'markdown-to-jsx'
-import Markdown from 'markdown-to-jsx'
+import type { MarkdownToJSX } from 'markdown-to-jsx/react'
 import type { ControllerRenderProps } from 'react-hook-form'
 import { unreachable } from '../utils/unreachable'
+import { LazyMarkdown } from './LazyMarkdown'
 
 const markdownOptions: MarkdownToJSX.Options = {
   disableParsingRawHTML: true,
@@ -55,9 +55,9 @@ const FieldLabel = ({
   return (
     <FormLabel>
       {customField.properties.form_label ? (
-        <Markdown options={markdownOptions}>
+        <LazyMarkdown options={markdownOptions}>
           {customField.properties.form_label}
-        </Markdown>
+        </LazyMarkdown>
       ) : (
         customField.name
       )}
@@ -72,9 +72,9 @@ const FieldHelpText = ({
 }) => {
   return customField.properties.form_help_text ? (
     <FormDescription>
-      <Markdown options={markdownOptions}>
+      <LazyMarkdown options={markdownOptions}>
         {customField.properties.form_help_text}
-      </Markdown>
+      </LazyMarkdown>
     </FormDescription>
   ) : null
 }

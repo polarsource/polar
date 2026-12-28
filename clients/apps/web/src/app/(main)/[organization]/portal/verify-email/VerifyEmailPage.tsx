@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { useCustomerEmailUpdateVerify } from '@/hooks/queries/customerPortal'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
@@ -26,7 +27,7 @@ const VerifyEmailPage = ({
     const sessionToken = (await verify.mutateAsync({ token }))?.token
     if (!sessionToken) return
     router.push(
-      `/${organization.slug}/portal/settings?customer_session_token=${sessionToken}`,
+      `${getCustomerPortalPath(organization.slug)}/settings?customer_session_token=${sessionToken}`,
     )
   }, [token, verify, router, organization.slug])
 
@@ -57,7 +58,7 @@ const VerifyEmailPage = ({
       <Box flexDirection="column" rowGap="xl">
         <PortalAuthHeader
           title="Verify new email"
-          description={`You're updating your email address for ${organization.name}. Once confirmed, you'll use this new email to access your purchases.`}
+          description={`You're updating your email address for ${organization.display_name}. Once confirmed, you'll use this new email to access your purchases.`}
         />
 
         {verify.error && (

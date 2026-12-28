@@ -18,7 +18,7 @@ const LINES = [
   'polar agent setup',
   '',
   '# Implement Polar for Billing',
-  'claude "Sign up for Polar following https://polar.sh/auth.md and then, add Polar billing to this project: create products, add a checkout flow, handle webhooks, and gate paid features by subscription."',
+  'claude "Sign up at https://polar.sh, then add billing to this project: products, checkout, webhooks and paid features."',
 ]
 
 /** Shell set in one ink at three weights: commands brightest, their arguments a step back, comments furthest. */
@@ -85,7 +85,14 @@ const STEPS: Step[] = [
  * The three commands in a terminal, and a card per command for the surface it brings in. `base` prefixes the card
  * links, so the landing page can send them to the matching chapter on /integrate.
  */
-export const QuickstartFigure = ({ base = '' }: { base?: string }) => (
+export const QuickstartFigure = ({
+  base = '',
+  steps = true,
+}: {
+  base?: string
+  /** The three step cards under the terminal. */
+  steps?: boolean
+}) => (
   <Box flexDirection="column" rowGap={{ base: '3xl', md: '4xl' }}>
     <ImageBand
       src="/assets/landing/company/Polar_Flow_01_No_Logo.jpg"
@@ -108,46 +115,48 @@ export const QuickstartFigure = ({ base = '' }: { base?: string }) => (
         </FrameSheet>
       </WindowFrame>
     </ImageBand>
-    <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap="l">
-      {STEPS.map((step, k) => (
-        <a
-          key={step.surface}
-          href={`${base}${step.href}`}
-          className="group flex"
-        >
-          <Box
-            width="100%"
-            flexDirection="column"
-            justifyContent="between"
-            rowGap="xl"
-            padding="xl"
-            borderRadius="m"
-            backgroundColor="background-secondary"
+    {steps ? (
+      <Grid templateColumns={{ base: '1fr', md: 'repeat(3, 1fr)' }} gap="l">
+        {STEPS.map((step, k) => (
+          <a
+            key={step.surface}
+            href={`${base}${step.href}`}
+            className="group flex"
           >
-            <Box alignItems="center" justifyContent="between">
-              <Text variant="default" color="muted" monospace>
-                {`${k + 1}  ${step.surface}`}
-              </Text>
-              <Box
-                color={{ base: 'text-secondary', hover: 'text-primary' }}
-                transitionProperty="colors"
-                transitionDuration="fast"
-              >
-                <ArrowRight size={16} />
+            <Box
+              width="100%"
+              flexDirection="column"
+              justifyContent="between"
+              rowGap="xl"
+              padding="xl"
+              borderRadius="m"
+              backgroundColor="background-secondary"
+            >
+              <Box alignItems="center" justifyContent="between">
+                <Text variant="default" color="muted" monospace>
+                  {`${k + 1}  ${step.surface}`}
+                </Text>
+                <Box
+                  color={{ base: 'text-secondary', hover: 'text-primary' }}
+                  transitionProperty="colors"
+                  transitionDuration="fast"
+                >
+                  <ArrowRight size={16} />
+                </Box>
+              </Box>
+              <Box flexDirection="column" rowGap="s">
+                <Text variant="heading-xxs" as="h3">
+                  {step.title}
+                </Text>
+                <Text variant="body" color="muted" wrap="pretty">
+                  {step.desc}
+                </Text>
               </Box>
             </Box>
-            <Box flexDirection="column" rowGap="s">
-              <Text variant="heading-xxs" as="h3">
-                {step.title}
-              </Text>
-              <Text variant="body" color="muted" wrap="pretty">
-                {step.desc}
-              </Text>
-            </Box>
-          </Box>
-        </a>
-      ))}
-    </Grid>
+          </a>
+        ))}
+      </Grid>
+    ) : null}
   </Box>
 )
 

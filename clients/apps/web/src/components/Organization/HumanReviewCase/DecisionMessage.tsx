@@ -1,7 +1,7 @@
 import { schemas } from '@polar-sh/client'
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { m } from 'motion/react'
+import * as m from 'motion/react-m'
 import { Check, X } from '@polar-sh/orbit/icons'
 import React from 'react'
 import { BUBBLE_SPRING, ROW_FADE } from '@/components/Chat/ChatBubble'
@@ -22,13 +22,7 @@ export const DecisionMessage = ({ message, organization }: Props) => {
       animate={{ opacity: 1 }}
       transition={ROW_FADE}
     >
-      <Box
-        display="flex"
-        flexDirection="column"
-        alignItems="start"
-        rowGap="xs"
-        marginTop="s"
-      >
+      <Box flexDirection="column" alignItems="start" rowGap="xs" marginTop="s">
         <div className="flex w-full items-end gap-2">
           <MessageAvatar organization={organization} fromMerchant={false} />
           <m.div
@@ -39,7 +33,7 @@ export const DecisionMessage = ({ message, organization }: Props) => {
             style={{ transformOrigin: 'bottom left' }}
           >
             <div className="dark:bg-polar-600 flex flex-col gap-1 rounded-2xl rounded-bl-none bg-gray-100 p-3 whitespace-pre-wrap">
-              <Box display="flex" alignItems="center" columnGap="xs">
+              <Box alignItems="center" columnGap="xs">
                 {approved ? (
                   <Check className="h-4 w-4 shrink-0 text-emerald-500" />
                 ) : (

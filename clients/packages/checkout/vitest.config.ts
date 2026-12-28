@@ -1,4 +1,5 @@
-import react from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 const sharedTest = {
@@ -21,9 +22,7 @@ export default defineConfig({
         test: { ...sharedTest, name: 'uncompiled' },
       },
       {
-        plugins: [
-          react({ babel: { plugins: [['babel-plugin-react-compiler', {}]] } }),
-        ],
+        plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
         test: {
           ...sharedTest,
           name: 'compiled',

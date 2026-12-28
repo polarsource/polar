@@ -94,6 +94,7 @@ export function SandboxStep() {
   return (
     <Form {...form}>
       <OnboardingShell
+        image="sandbox"
         title="Create a sandbox organization"
         subtitle="Set up a test organization to explore Polar with mock payments."
         actions={<SubmitButton loading={submitting} />}

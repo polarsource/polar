@@ -53,9 +53,10 @@ class WebhookEventUpdate(TypedDict):
 async def webhook_trigger(newer_than: datetime) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("script")
     async with sessionmaker() as session:
-        async with JobQueueManager.open(dramatiq.get_broker(), redis) as manager:
+        async with JobQueueManager.open(broker, redis, session) as manager:
             statement = (
                 select(WebhookEvent.id)
                 .join(
@@ -84,6 +85,8 @@ async def webhook_trigger(newer_than: datetime) -> None:
                     event_id = event._tuple()[0]
                     manager.enqueue_job("webhook_event.send", webhook_event_id=event_id)
                     progress.advance(task)
+            await manager.flush_to_database(broker, session)
+            await session.commit()
 
 
 if __name__ == "__main__":

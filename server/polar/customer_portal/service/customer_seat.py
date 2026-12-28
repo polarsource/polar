@@ -9,6 +9,21 @@ from ..schemas.seat import CustomerSeatAssign
 
 
 class CustomerSeatService:
+    def resolve_recipient_email(
+        self, customer: Customer, seat_assign: CustomerSeatAssign
+    ) -> str | None:
+        if seat_assign.customer_id is not None:
+            if seat_assign.customer_id != customer.id:
+                raise ResourceNotFound("Customer not found")
+            return customer.email
+
+        if seat_assign.external_customer_id is not None:
+            if seat_assign.external_customer_id != customer.external_id:
+                raise ResourceNotFound("Customer not found")
+            return customer.email
+
+        return seat_assign.email
+
     async def resolve_assign_container(
         self,
         session: AsyncSession,

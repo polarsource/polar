@@ -21,7 +21,12 @@ import type {
   MetadataQuery,
 } from "../models";
 
-import { HTTPValidationError, NotPermitted, ResourceNotFound } from "../errors";
+import {
+  AmbiguousExternalBenefitID,
+  HTTPValidationError,
+  NotPermitted,
+  ResourceNotFound,
+} from "../errors";
 
 export const listBenefits = (client: ClientBase) => {
   /**
@@ -146,6 +151,42 @@ export const createBenefits = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Benefit>(response, "json", {
       403: NotPermitted,
+      422: HTTPValidationError,
+    });
+  };
+};
+export const getExternalBenefits = (client: ClientBase) => {
+  /**
+   * Get a benefit by external ID.
+   *
+   * **Scopes**: `benefits:read` `benefits:write`
+   *
+   * @param external_id
+   * @param requestOptions - Request options
+   * @returns {Benefit}
+   * @throws {PolarNetworkError} When a network error occurs
+   * @throws {PolarRateLimitError} When the rate limit is exceeded
+   * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {ResourceNotFound} Benefit not found.
+   * @throws {AmbiguousExternalBenefitID} The external ID matches benefits in several accessible organizations.
+   * @throws {HTTPValidationError} Validation Error
+   */
+  return async (external_id: string, requestOptions?: RequestOptions): Promise<Benefit> => {
+    const pathParams = {
+      external_id: external_id,
+    };
+    const queryParams = {};
+    const request = client.buildRequest(
+      "GET",
+      "/v1/benefits/external/{external_id}",
+      pathParams,
+      queryParams,
+      undefined,
+    );
+    const response = await client.sendRequest(request, requestOptions);
+    return client.parseResponse<Benefit>(response, "json", {
+      404: ResourceNotFound,
+      409: AmbiguousExternalBenefitID,
       422: HTTPValidationError,
     });
   };
@@ -461,6 +502,7 @@ export function createBenefitsService(client: ClientBase) {
   return {
     list: listBenefits(client),
     create: createBenefits(client),
+    getExternal: getExternalBenefits(client),
     get: getBenefits(client),
     delete: deleteBenefits(client),
     update: updateBenefits(client),

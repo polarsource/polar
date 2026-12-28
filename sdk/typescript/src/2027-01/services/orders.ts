@@ -1,9 +1,13 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { CatalogReference, NoConfig, References } from "../../references";
 import type {
   ListResourceOrder,
   MetadataQuery,
   Order,
   OrderCreate,
+  OrderCreateExternal,
+  OrderCreateExternalCustomer,
+  OrderCreateExternalProduct,
   OrderExportColumn,
   OrderFinalize,
   OrderInvoice,
@@ -17,6 +21,7 @@ import type {
 import {
   HTTPValidationError,
   MissingInvoiceBillingDetails,
+  OffSessionChargesNotEnabled,
   OrderNotDraft,
   OrderNotEligibleForInvoice,
   OrdersFinalize402Error,
@@ -24,7 +29,7 @@ import {
   ResourceNotFound,
 } from "../errors";
 
-export const listOrders = (client: ClientBase) => {
+export const listOrders = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * List orders.
    *
@@ -42,7 +47,10 @@ export const listOrders = (client: ClientBase) => {
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?:
+        | CatalogReference<R, "products">
+        | CatalogReference<R, "products">[]
+        | null;
       product_billing_type?: ProductBillingType | ProductBillingType[] | null;
       discount_id?: string | string[] | null;
       customer_id?: string | string[] | null;
@@ -100,12 +108,15 @@ export const listOrders = (client: ClientBase) => {
  * @throws {PolarServerError} When the server returns a 5xx error
  * @throws {HTTPValidationError} Validation Error
  */
-export const iterListOrders = (client: ClientBase) => {
+export const iterListOrders = <R extends References = NoConfig>(client: ClientBase) => {
   return async function* (
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?:
+        | CatalogReference<R, "products">
+        | CatalogReference<R, "products">[]
+        | null;
       product_billing_type?: ProductBillingType | ProductBillingType[] | null;
       discount_id?: string | string[] | null;
       customer_id?: string | string[] | null;
@@ -129,7 +140,7 @@ export const iterListOrders = (client: ClientBase) => {
     limit = query?.limit;
 
     while (true) {
-      const response = await listOrders(client)({ ...query, page, limit }, requestOptions);
+      const response = await listOrders<R>(client)({ ...query, page, limit }, requestOptions);
       for (const item of response.items) {
         yield item;
       }
@@ -140,11 +151,14 @@ export const iterListOrders = (client: ClientBase) => {
     }
   };
 };
-export const createOrders = (client: ClientBase) => {
+export const createOrders = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * Create a draft order for an off-session charge against a saved payment
    * method. The order is created with `status=draft` and no invoice number;
    * call `POST /v1/orders/{id}/finalize` to attempt the charge.
+   *
+   * Reference the customer by `customer_id` or `external_customer_id`, and the
+   * product by `product_id` or `external_product_id`.
    *
    * The organization must have the `off_session_charges_enabled` feature flag.
    *
@@ -156,19 +170,28 @@ export const createOrders = (client: ClientBase) => {
    * @throws {PolarNetworkError} When a network error occurs
    * @throws {PolarRateLimitError} When the rate limit is exceeded
    * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {OffSessionChargesNotEnabled} Off-session charges are not enabled for this organization.
    * @throws {HTTPValidationError} Validation Error
    */
-  return async (body: OrderCreate, requestOptions?: RequestOptions): Promise<Order> => {
+  return async (
+    body:
+      | OrderCreate<R>
+      | OrderCreateExternalCustomer<R>
+      | OrderCreateExternalProduct<R>
+      | OrderCreateExternal<R>,
+    requestOptions?: RequestOptions,
+  ): Promise<Order> => {
     const pathParams = {};
     const queryParams = {};
     const request = client.buildRequest("POST", "/v1/orders/", pathParams, queryParams, body);
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Order>(response, "json", {
+      403: OffSessionChargesNotEnabled,
       422: HTTPValidationError,
     });
   };
 };
-export const exportOrders = (client: ClientBase) => {
+export const exportOrders = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * Export orders as a CSV file.
    *
@@ -186,7 +209,10 @@ export const exportOrders = (client: ClientBase) => {
     query?: {
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?:
+        | CatalogReference<R, "products">
+        | CatalogReference<R, "products">[]
+        | null;
       status?: OrderStatus | OrderStatus[] | null;
       created_after?: string | null;
       created_before?: string | null;
@@ -289,6 +315,11 @@ export const finalizeOrders = (client: ClientBase) => {
    * On success, the order transitions to `paid` and benefit grants fire
    * before the response returns. On failure (decline, missing payment method,
    * SCA challenge), the order stays in `draft` and a 4xx error is returned.
+   *
+   * If the charge requires customer authentication (`PaymentActionRequired`),
+   * send the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`
+   * (`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in
+   * the customer portal.
    *
    * The request fails with 412 if the order is not in `draft` status.
    *
@@ -438,19 +469,19 @@ export const receiptOrders = (client: ClientBase) => {
   };
 };
 
-export function createOrdersService(client: ClientBase) {
+export function createOrdersService<R extends References = NoConfig>(client: ClientBase) {
   return {
-    list: listOrders(client),
-    create: createOrders(client),
-    export: exportOrders(client),
+    list: listOrders<R>(client),
+    create: createOrders<R>(client),
+    export: exportOrders<R>(client),
     get: getOrders(client),
     update: updateOrders(client),
     finalize: finalizeOrders(client),
     invoice: invoiceOrders(client),
     generateInvoice: generateInvoiceOrders(client),
     receipt: receiptOrders(client),
-    iterList: iterListOrders(client),
+    iterList: iterListOrders<R>(client),
   };
 }
 
-export type Orders = ReturnType<typeof createOrdersService>;
+export type Orders<R extends References = NoConfig> = ReturnType<typeof createOrdersService<R>>;

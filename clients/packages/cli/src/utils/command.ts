@@ -2,6 +2,8 @@ import { Console, Data, Effect, Schema } from 'effect'
 import { Command } from 'effect/cli'
 import { printJson } from '@/utils/json'
 import { Output } from '@/utils/output'
+import { restart } from '@/utils/sections'
+import { type UsageDetails, describeUsage } from '@/utils/usage'
 
 type Json<P> = Schema.Codec<P, unknown>
 
@@ -15,6 +17,7 @@ interface OutputSpec<I, A, P, E, R, F> {
   readonly render: (result: A, input: I) => ReadonlyArray<string>
   readonly json?: (result: A) => P
   readonly failed?: (result: A) => F | undefined
+  readonly telemetry?: (result: A, input: I) => UsageDetails
 }
 
 type RequiresProjection<A, P> = A extends P
@@ -39,9 +42,13 @@ export const output =
       Command.withHandler((input: I) =>
         Effect.gen(function* () {
           const { json } = yield* Output
+          restart()
           const say: Say['say'] = (lines) =>
             json ? Effect.void : Console.log(lines.join('\n'))
           const result = yield* spec.run(input, { say })
+          if (spec.telemetry) {
+            yield* describeUsage(spec.telemetry(result, input))
+          }
           if (json) {
             const value = spec.json
               ? spec.json(result)
@@ -96,6 +103,7 @@ export const textOnly =
               hint: 'Run it without --json.',
             })
           }
+          restart()
           const say: Say['say'] = (lines) => Console.log(lines.join('\n'))
           const result = yield* spec.run(input, { say })
           yield* Console.log(spec.render(result, input).join('\n'))

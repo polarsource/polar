@@ -1,7 +1,8 @@
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from typing import assert_never
+from enum import StrEnum
+from typing import Literal, assert_never
 
 import stripe as stripe_lib
 from sqlalchemy.orm import joinedload
@@ -26,9 +27,10 @@ from polar.kit.math import polar_round
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import utc_now
-from polar.models import Dispute, Order, Payment
+from polar.models import Dispute, Order, Payment, Platform
 from polar.models.dispute import DisputeAlertProcessor, DisputeStatus
 from polar.models.support_case import DisputeSupportCase
+from polar.models.webhook_endpoint import WebhookEventType
 from polar.payment.repository import PaymentRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
@@ -47,6 +49,8 @@ from polar.transaction.service.dispute import (
 from polar.transaction.service.transaction import (
     transaction as transaction_service,
 )
+from polar.webhook.service import webhook as webhook_service
+from polar.worker import enqueue_job
 
 from .repository import DisputeRepository
 from .sorting import DisputeSortProperty
@@ -55,6 +59,15 @@ from .stripe import get_dispute_balance_transaction, is_rapid_resolution_dispute
 # Long enough for a late ChargebackStop alert, an RDR resolution or the
 # merchant's own reply to take the dispute out of scope.
 DISPUTE_AUTO_ACCEPT_DELAY = timedelta(hours=24)
+
+
+class DisputeResponseReminder(StrEnum):
+    week_after_opening = "week_after_opening"
+    before_deadline = "before_deadline"
+
+
+DISPUTE_RESPONSE_REMINDER_LEAD = timedelta(days=3)
+DISPUTE_RESPONSE_REMINDER_MIN_GAP = timedelta(days=1)
 
 
 class DisputeError(PolarError):
@@ -88,7 +101,7 @@ class DisputeService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         order_id: Sequence[uuid.UUID] | None = None,
@@ -100,7 +113,7 @@ class DisputeService:
     ) -> tuple[Sequence[Dispute], int]:
         repository = DisputeRepository.from_session(session)
         org_ids = await get_accessible_org_ids(
-            session, auth_subject, permission=OrganizationPermission.sales_read
+            session, auth_subject, permission=OrganizationPermission.organization_manage
         )
         statement = repository.get_statement_by_org_ids(org_ids).options(
             *repository.get_eager_options()
@@ -124,12 +137,12 @@ class DisputeService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Dispute | None:
         repository = DisputeRepository.from_session(session)
         org_ids = await get_accessible_org_ids(
-            session, auth_subject, permission=OrganizationPermission.sales_read
+            session, auth_subject, permission=OrganizationPermission.organization_manage
         )
         statement = (
             repository.get_statement_by_org_ids(org_ids)
@@ -293,11 +306,13 @@ class DisputeService:
         # Capture what Stripe expects in response, and the submission state it
         # reports back (kept current by every `charge.dispute.updated` event).
         # Stripe omits null optional fields from the payload, and the SDK raises
-        # AttributeError on a missing key — so read those via `.get()`.
+        # AttributeError on a missing key — so read those via `getattr()`.
         evidence_details = stripe_dispute.evidence_details
-        due_by = evidence_details.get("due_by")
+        due_by = getattr(evidence_details, "due_by", None)
         dispute.reason = stripe_dispute.reason
-        dispute.network_reason_code = stripe_dispute.get("network_reason_code")
+        dispute.network_reason_code = getattr(
+            stripe_dispute, "network_reason_code", None
+        )
         dispute.evidence_due_by = (
             datetime.fromtimestamp(due_by, tz=UTC) if due_by else None
         )
@@ -315,7 +330,7 @@ class DisputeService:
         # ⚠️ If the dispute is handled via Verifi RDR network, Stripe will see
         # it as a "lost" dispute, even if we issued a refund through ChargebackStop.
         # Detect this case, keep the dispute as "prevented", and create a refund.
-        elif new_status in DisputeStatus.closed_statuses() and (
+        elif new_status in {DisputeStatus.lost, DisputeStatus.prevented} and (
             dispute.status == DisputeStatus.prevented
             or is_rapid_resolution_dispute(stripe_dispute)
         ):
@@ -344,7 +359,32 @@ class DisputeService:
 
         dispute = await repository.update(dispute)
         await self._sync_support_case(session, dispute, previous_status=previous_status)
+        if dispute.status != previous_status:
+            if dispute.status == DisputeStatus.needs_response:
+                enqueue_job("dispute.notify_opened", dispute.id)
+            elif dispute.status in {
+                DisputeStatus.under_review,
+                DisputeStatus.won,
+                DisputeStatus.lost,
+            }:
+                enqueue_job("dispute.notify_status_changed", dispute.id, dispute.status)
+        if created:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
+        elif dispute.status != previous_status:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_updated)
         return dispute
+
+    async def _send_webhook(
+        self,
+        session: AsyncSession,
+        dispute: Dispute,
+        event: Literal[
+            WebhookEventType.dispute_created, WebhookEventType.dispute_updated
+        ],
+    ) -> None:
+        await session.flush()
+        await session.refresh(dispute, {"case_id"})
+        await webhook_service.send(session, dispute.order.organization, event, dispute)
 
     async def _sync_support_case(
         self,
@@ -430,6 +470,7 @@ class DisputeService:
                 for_update=True,
             )
 
+        created = dispute is None
         if dispute is None:
             payment, order = await self._get_payment_and_order_from_processor_id(
                 session, PaymentProcessor.stripe, charge_id
@@ -450,6 +491,7 @@ class DisputeService:
                 )
             )
 
+        previous_status = dispute.status
         dispute.dispute_alert_processor = DisputeAlertProcessor.chargeback_stop
         dispute.dispute_alert_processor_id = alert["id"]
 
@@ -466,7 +508,12 @@ class DisputeService:
             if case is not None and await dispute_case_service.is_open(session, case):
                 await dispute_case_service.prevent(session, case)
 
-        return await repository.update(dispute)
+        dispute = await repository.update(dispute)
+        if created:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_created)
+        elif dispute.status != previous_status:
+            await self._send_webhook(session, dispute, WebhookEventType.dispute_updated)
+        return dispute
 
     async def _get_payment_and_order_from_processor_id(
         self, session: AsyncSession, processor: PaymentProcessor, processor_id: str
@@ -477,6 +524,7 @@ class DisputeService:
             processor_id,
             options=(
                 joinedload(Payment.order).joinedload(Order.organization),
+                joinedload(Payment.order).joinedload(Order.customer),
                 joinedload(Payment.organization),
             ),
         )
@@ -485,7 +533,6 @@ class DisputeService:
         return payment, payment.order
 
     async def _revoke(self, session: AsyncSession, dispute: Dispute) -> None:
-        # Immediately cancel the subscription if applicable
         if dispute.order.subscription_id is not None:
             subscription_repository = SubscriptionRepository.from_session(session)
             subscription = await subscription_repository.get_by_id(
@@ -493,11 +540,20 @@ class DisputeService:
                 options=subscription_repository.get_eager_options(),
             )
             assert subscription is not None
-            if subscription.can_cancel(immediately=True):
+            # The merchant keeps the funds of a won dispute: let the customer
+            # use the period they paid for, but don't renew.
+            immediately = dispute.status != DisputeStatus.won
+            if subscription.can_cancel(immediately=immediately):
                 async with SubscriptionUpdateContext(
                     session, subscription, subscription_service
                 ) as ctx:
-                    await subscription_service.revoke(session, ctx, subscription)
+                    if immediately:
+                        await subscription_service.revoke(session, ctx, subscription)
+                    else:
+                        await subscription_service.cancel(session, ctx, subscription)
+        # The merchant keeps the funds of a won dispute: one-time access stays.
+        elif dispute.status == DisputeStatus.won:
+            return
         elif dispute.order.seats is not None:
             await customer_seat_service.revoke_all_seats_for_order(
                 session, dispute.order

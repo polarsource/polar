@@ -366,6 +366,7 @@ export const borderColorStyles = stylex.create({
   'border-primary': { borderColor: borderColors['border-primary'] },
   'border-secondary': { borderColor: borderColors['border-secondary'] },
   'border-warning': { borderColor: borderColors['border-warning'] },
+  'border-danger': { borderColor: borderColors['border-danger'] },
 })
 
 // ── Border Radius ────────────────────────────────────────────────────────────

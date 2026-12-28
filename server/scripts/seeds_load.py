@@ -11,13 +11,14 @@ from uuid import UUID, uuid4
 
 import dramatiq
 import typer
+from polar_currency import PresentmentCurrency
 from sqlalchemy import delete, func, select
 from sqlalchemy import event as sqlalchemy_event
 from sqlalchemy.orm import joinedload, selectinload
 
 import polar.tasks  # noqa: F401
 from polar.auth.models import AuthSubject
-from polar.auth.scope import Scope
+from polar.auth.scope import ENABLED_SCOPES, Scope
 from polar.benefit.schemas import BenefitCreate
 from polar.benefit.strategies.custom.schemas import BenefitCustomCreate
 from polar.benefit.strategies.downloadables.schemas import BenefitDownloadablesCreate
@@ -42,14 +43,12 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.event.repository import EventRepository
-from polar.event.service import event as event_service
 from polar.event.system import SystemEvent as SystemEventEnum
 from polar.event_type.repository import EventTypeRepository
 from polar.integrations.tinybird.client import client as tinybird_client
 from polar.integrations.tinybird.service import DATASOURCE_EVENTS
 from polar.integrations.tinybird.service import ingest_events as tinybird_ingest_events
 from polar.kit.crypto import generate_token, generate_token_hash_pair
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.postgres import create_async_sessionmaker  # lint-skip: dry-run
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import generate_uuid, utc_now
@@ -313,7 +312,7 @@ async def create_fake_payout_account(
     payout_account = PayoutAccount(
         type=PayoutAccountType.stripe,
         admin=admin,
-        stripe_id=f"acct_seed_{organization.slug}",
+        stripe_id=f"acct_seed_{organization.slug or organization.id}",
         country=country,
         currency=currency,
         is_details_submitted=True,
@@ -1159,7 +1158,9 @@ async def _subscribe_seeded_orgs_to_polar_self(
     """
     polar_self_org = (
         await session.execute(
-            select(Organization).where(Organization.slug == POLAR_ORG_SLUG)
+            select(Organization).where(
+                Organization.platform_id.is_(None), Organization.slug == POLAR_ORG_SLUG
+            )
         )
     ).scalar_one_or_none()
     if polar_self_org is None:
@@ -1171,6 +1172,7 @@ async def _subscribe_seeded_orgs_to_polar_self(
                 select(Organization)
                 .where(
                     Organization.id != polar_self_org.id,
+                    Organization.platform_id.is_(None),
                     Organization.deleted_at.is_(None),
                     Organization.status != OrganizationStatus.BLOCKED,
                 )
@@ -1207,7 +1209,7 @@ async def _subscribe_seeded_orgs_to_polar_self(
             session,
             polar_self_org,
             email=None,
-            name=organization.name,
+            name=organization.display_name,
             customer_type=CustomerType.team,
             external_id=str(organization.id),
             owner_email=owner.email,
@@ -1238,6 +1240,7 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
         .join(SupportCaseMessage, SupportCaseMessage.case_id == SupportCase.id)
         .where(
             SupportCase.type == SupportCaseType.review_appeal,
+            Organization.platform_id.is_(None),
             Organization.slug == "widget-industries",
             SupportCaseMessage.body == SEEDED_APPEAL_MESSAGE,
         )
@@ -1246,7 +1249,10 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
     appeal_org = None
     if appeal_case_exists is None:
         appeal_org = await session.scalar(
-            select(Organization).where(Organization.slug == "widget-industries")
+            select(Organization).where(
+                Organization.platform_id.is_(None),
+                Organization.slug == "widget-industries",
+            )
         )
     appeal_user = None
     if appeal_org is not None:
@@ -1329,6 +1335,7 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
         .join(SupportCaseMessage, SupportCaseMessage.case_id == SupportCase.id)
         .where(
             SupportCase.type == SupportCaseType.dispute,
+            Organization.platform_id.is_(None),
             Organization.slug.in_(EXPECTED_ORGANIZATION_SLUGS),
             SupportCaseMessage.body == SEEDED_DISPUTE_MESSAGE,
         )
@@ -1343,6 +1350,7 @@ async def create_support_cases_seed(session: AsyncSession) -> None:
                     .join(Product, Product.organization_id == Customer.organization_id)
                     .join(Organization, Organization.id == Customer.organization_id)
                     .where(
+                        Organization.platform_id.is_(None),
                         Organization.slug == "acme-corp",
                         Customer.deleted_at.is_(None),
                         Product.deleted_at.is_(None),
@@ -1848,7 +1856,7 @@ async def _create_simple_fixture_graph(session: AsyncSession) -> None:
         # Create organization
         organization = await organization_service.create(
             session=session,
-            create_schema=OrganizationCreate(
+            create_schema=OrganizationCreate.model_construct(
                 name=org_data["name"],
                 slug=org_data["slug"],
             ),
@@ -1881,18 +1889,22 @@ async def _create_simple_fixture_graph(session: AsyncSession) -> None:
         # Written directly so the http:// mock issuer bypasses the HttpsUrl schema.
         sso_connection_data = org_data.get("sso_connection")
         if sso_connection_data is not None:
+            sso_connection_id = OrganizationSSOConnection.generate_id()
             session.add(
                 OrganizationSSOConnection(
+                    id=sso_connection_id,
                     organization=organization,
                     name=sso_connection_data["name"],
                     type=OrganizationSSOConnectionType.oidc,
                     configuration={
                         "issuer": sso_connection_data["issuer"],
                         "client_id": sso_connection_data["client_id"],
-                        "client_secret": sso_connection_data["client_secret"],
                         "auth_method": "client_secret",
                         "authorization_parameters": {},
                     },
+                    client_secret_encrypted=await OrganizationSSOConnection.encrypt_client_secret(
+                        sso_connection_id, sso_connection_data["client_secret"]
+                    ),
                     enabled=True,
                 )
             )
@@ -2334,14 +2346,19 @@ async def _get_seeded_organizations(
         (
             await session.execute(
                 select(Organization).where(
-                    Organization.slug.in_(EXPECTED_ORGANIZATION_SLUGS)
+                    Organization.platform_id.is_(None),
+                    Organization.slug.in_(EXPECTED_ORGANIZATION_SLUGS),
                 )
             )
         )
         .scalars()
         .all()
     )
-    return {organization.slug: organization for organization in organizations}
+    return {
+        organization.slug: organization
+        for organization in organizations
+        if organization.slug is not None
+    }
 
 
 async def _simple_seed_is_complete(session: AsyncSession) -> bool:
@@ -2375,8 +2392,11 @@ async def create_simple_seed_data(session: AsyncSession, redis: Redis) -> bool:
     started_at = monotonic()
     print("seed.phase.simple status=pending")
     try:
-        await _create_simple_fixture_graph(session)
-        await session.commit()
+        broker = dramatiq.get_broker()
+        async with JobQueueManager.open(broker, redis, session) as manager:
+            await _create_simple_fixture_graph(session)
+            await manager.flush_to_database(broker, session)
+            await session.commit()
     except Exception:
         await session.rollback()
         print(
@@ -2403,7 +2423,7 @@ def _namespace_simple_complement_events(
             id_mapping[previous_id] = event_id
         event["id"] = event_id
         event["external_id"] = (
-            f"{SIMPLE_COMPLEMENT_EVENT_PREFIX}{organization.slug}:{customer.id}:{index}"
+            f"{SIMPLE_COMPLEMENT_EVENT_PREFIX}{organization.slug or organization.id}:{customer.id}:{index}"
         )
 
     for event in events:
@@ -2456,7 +2476,9 @@ async def _simple_complement_seed_is_complete(session: AsyncSession) -> bool:
         return False
 
     acme = await session.scalar(
-        select(Organization).where(Organization.slug == "acme-corp")
+        select(Organization).where(
+            Organization.platform_id.is_(None), Organization.slug == "acme-corp"
+        )
     )
     if acme is None:
         return False
@@ -2520,7 +2542,9 @@ async def _create_simple_complement_event_history(
     event_repository = EventRepository.from_session(session)
     event_count = 0
     seed_rng = random.Random(SEED_RANDOM_SEED)
-    for organization in sorted(organizations, key=lambda item: item.slug):
+    for organization in sorted(
+        organizations, key=lambda item: item.slug or str(item.id)
+    ):
         pending_events: list[dict[str, Any]] = []
         organization_products = products_by_organization.get(organization.id, [])
         organization_customers = sorted(
@@ -2580,7 +2604,6 @@ async def _create_simple_complement_event_history(
         inserted = await event_repository.get_all(
             select(EventModel).where(EventModel.id.in_(event_ids))
         )
-        await event_service._create_meter_events(session, inserted)
         ancestors_by_event = await event_repository.get_ancestors_batch(event_ids)
         await _flush_tinybird_events(inserted, ancestors_by_event)
         event_count += len(event_ids)
@@ -2710,7 +2733,9 @@ async def _create_compass_seed(session: AsyncSession, acme: Organization) -> Non
             )
 
 
-async def create_simple_complement_seed_data(session: AsyncSession) -> bool:
+async def create_simple_complement_seed_data(
+    session: AsyncSession, redis: Redis
+) -> bool:
     if not await _simple_seed_is_complete(session):
         raise RuntimeError("Simple-complement seed requires the simple seed phase")
     if await _simple_complement_seed_is_complete(session):
@@ -2726,23 +2751,26 @@ async def create_simple_complement_seed_data(session: AsyncSession) -> bool:
         f"version={SIMPLE_COMPLEMENT_SEED_VERSION}"
     )
     try:
-        tinybird_deleted = await _delete_simple_complement_tinybird_events()
-        result = await session.execute(
-            delete(EventModel).where(
-                EventModel.external_id.startswith(
-                    SIMPLE_COMPLEMENT_EVENT_NAMESPACE, autoescape=True
+        broker = dramatiq.get_broker()
+        async with JobQueueManager.open(broker, redis, session) as manager:
+            tinybird_deleted = await _delete_simple_complement_tinybird_events()
+            result = await session.execute(
+                delete(EventModel).where(
+                    EventModel.external_id.startswith(
+                        SIMPLE_COMPLEMENT_EVENT_NAMESPACE, autoescape=True
+                    )
                 )
             )
-        )
-        postgres_deleted = max(getattr(result, "rowcount", 0) or 0, 0)
-        organizations = await _get_seeded_organizations(session)
-        acme = organizations["acme-corp"]
-        event_count = await _create_simple_complement_event_history(
-            session, list(organizations.values())
-        )
-        await _create_compass_seed(session, acme)
-        await create_support_cases_seed(session)
-        await session.commit()
+            postgres_deleted = max(getattr(result, "rowcount", 0) or 0, 0)
+            organizations = await _get_seeded_organizations(session)
+            acme = organizations["acme-corp"]
+            event_count = await _create_simple_complement_event_history(
+                session, list(organizations.values())
+            )
+            await _create_compass_seed(session, acme)
+            await create_support_cases_seed(session)
+            await manager.flush_to_database(broker, session)
+            await session.commit()
     except Exception:
         await session.rollback()
         print(
@@ -2781,7 +2809,7 @@ async def ensure_cli_oauth2_client(session: AsyncSession) -> None:
             "token_endpoint_auth_method": "none",
             "grant_types": ["authorization_code", "refresh_token"],
             "response_types": ["code"],
-            "scope": " ".join(scope.value for scope in Scope),
+            "scope": " ".join(scope.value for scope in ENABLED_SCOPES),
         }
     )
     session.add(oauth2_client)
@@ -2793,7 +2821,7 @@ async def create_seed_data(session: AsyncSession, redis: Redis) -> None:
     print("seed.phase.all status=pending")
     await ensure_cli_oauth2_client(session)
     simple_created = await create_simple_seed_data(session, redis)
-    simple_complement_created = await create_simple_complement_seed_data(session)
+    simple_complement_created = await create_simple_complement_seed_data(session, redis)
     if not simple_created and not simple_complement_created:
         raise typer.Exit(2)
     print(
@@ -3015,6 +3043,7 @@ async def create_single_org_seed(
             ancestors_by_event = await event_repository.get_ancestors_batch(event_ids)
             await _flush_tinybird_events(inserted, ancestors_by_event)
 
+    await JobQueueManager.get().flush_to_database(dramatiq.get_broker(), session)
     await session.commit()
     print(f"✅ Created organization '{name}' ({slug})")
     print(
@@ -3046,33 +3075,35 @@ def seeds_load(
 
     async def run() -> None:
         redis = create_redis("app")
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
-            engine = create_async_engine("script")
-            sessionmaker = create_async_sessionmaker(engine)
-            sql_executions = 0
+        engine = create_async_engine("script")
+        sessionmaker = create_async_sessionmaker(engine)
+        sql_executions = 0
 
-            def count_sql_executions(*args: Any) -> None:
-                nonlocal sql_executions
-                sql_executions += 1
+        def count_sql_executions(*args: Any) -> None:
+            nonlocal sql_executions
+            sql_executions += 1
 
-            sqlalchemy_event.listen(
+        sqlalchemy_event.listen(
+            engine.sync_engine, "before_cursor_execute", count_sql_executions
+        )
+        try:
+            async with sessionmaker() as session:
+                if new_org:
+                    async with JobQueueManager.open(
+                        dramatiq.get_broker(), redis, session
+                    ):
+                        await create_single_org_seed(session, redis, new_org)
+                elif phase is SeedPhase.simple:
+                    await create_simple_seed_data(session, redis)
+                elif phase is SeedPhase.simple_complement:
+                    await create_simple_complement_seed_data(session, redis)
+                else:
+                    await create_seed_data(session, redis)
+        finally:
+            sqlalchemy_event.remove(
                 engine.sync_engine, "before_cursor_execute", count_sql_executions
             )
-            try:
-                async with sessionmaker() as session:
-                    if new_org:
-                        await create_single_org_seed(session, redis, new_org)
-                    elif phase is SeedPhase.simple:
-                        await create_simple_seed_data(session, redis)
-                    elif phase is SeedPhase.simple_complement:
-                        await create_simple_complement_seed_data(session)
-                    else:
-                        await create_seed_data(session, redis)
-            finally:
-                sqlalchemy_event.remove(
-                    engine.sync_engine, "before_cursor_execute", count_sql_executions
-                )
-                print(f"seed.sql executions={sql_executions}")
+            print(f"seed.sql executions={sql_executions}")
 
     asyncio.run(run())
 
@@ -3093,7 +3124,10 @@ def polar_self_env(
         async with sessionmaker() as session:
             org = (
                 await session.execute(
-                    select(Organization).where(Organization.slug == POLAR_ORG_SLUG)
+                    select(Organization).where(
+                        Organization.platform_id.is_(None),
+                        Organization.slug == POLAR_ORG_SLUG,
+                    )
                 )
             ).scalar_one_or_none()
             if org is None:
@@ -3182,7 +3216,7 @@ def polar_self_env(
                 if (
                     kept_webhook is None
                     and current_webhook_secret
-                    and w.secret == current_webhook_secret
+                    and (await w.get_secret()) == current_webhook_secret
                     and w.deleted_at is None
                 ):
                     w.url = WEBHOOK_URL
@@ -3199,13 +3233,17 @@ def polar_self_env(
                 webhook_secret = current_webhook_secret
             else:
                 webhook_secret = generate_webhook_secret()
+                webhook_id = WebhookEndpoint.generate_id()
                 session.add(
                     WebhookEndpoint(
+                        id=webhook_id,
                         organization=org,
                         url=WEBHOOK_URL,
                         name=WEBHOOK_NAME,
                         format=WebhookFormat.raw,
-                        secret=webhook_secret,
+                        secret_encrypted=await WebhookEndpoint.encrypt_secret(
+                            webhook_id, webhook_secret
+                        ),
                         secret_generated_at=utc_now(),
                         events=WEBHOOK_EVENTS,
                         enabled=True,
@@ -3254,6 +3292,7 @@ def customer_portal_session(
                     select(Subscription)
                     .join(Organization, Subscription.organization_id == Organization.id)
                     .where(
+                        Organization.platform_id.is_(None),
                         Organization.slug == org_slug,
                         Subscription.status == SubscriptionStatus.active,
                     )
@@ -3271,7 +3310,11 @@ def customer_portal_session(
                                 Subscription,
                                 Subscription.organization_id == Organization.id,
                             )
-                            .where(Subscription.status == SubscriptionStatus.active)
+                            .where(
+                                Organization.platform_id.is_(None),
+                                Organization.slug.is_not(None),
+                                Subscription.status == SubscriptionStatus.active,
+                            )
                             .distinct()
                             .order_by(Organization.slug)
                         )
@@ -3281,7 +3324,9 @@ def customer_portal_session(
                 )
                 print(f"No active subscription in '{org_slug}'.")
                 if available:
-                    print(f"Try --org {' or --org '.join(available)}.")
+                    print(
+                        f"Try --org {' or --org '.join(slug for slug in available if slug is not None)}."
+                    )
                 else:
                     print("No organization has one. Run `dev seed` first.")
                 raise typer.Exit(1)

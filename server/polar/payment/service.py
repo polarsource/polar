@@ -12,7 +12,7 @@ from polar.exceptions import PolarError
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.utils import generate_uuid
-from polar.models import Checkout, Order, Payment, Wallet
+from polar.models import Checkout, Order, Payment, Platform
 from polar.models.payment import PaymentStatus, PaymentTrigger
 from polar.postgres import AsyncReadSession, AsyncSession
 
@@ -37,7 +37,7 @@ class PaymentService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         checkout_id: Sequence[uuid.UUID] | None = None,
@@ -98,7 +98,7 @@ class PaymentService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Payment | None:
         repository = PaymentRepository.from_session(session)
@@ -114,7 +114,6 @@ class PaymentService:
         charge: stripe_lib.Charge,
         organization: Organization,
         checkout: Checkout | None,
-        wallet: Wallet | None,
         order: Order | None,
         trigger: PaymentTrigger | None = None,
     ) -> Payment:
@@ -137,9 +136,9 @@ class PaymentService:
         payment_method_details = charge.payment_method_details
         assert payment_method_details is not None
         payment.method = payment_method_details.type
-        payment.method_metadata = dict(
-            payment_method_details[payment_method_details.type]
-        )
+        payment.method_metadata = payment_method_details[
+            payment_method_details.type
+        ].to_dict()
         payment.customer_email = charge.billing_details.email
 
         if charge.outcome is not None:
@@ -151,12 +150,11 @@ class PaymentService:
             risk_level = charge.outcome.risk_level
             if risk_level is not None and risk_level != "not_assessed":
                 payment.risk_level = risk_level
-                payment.risk_score = charge.outcome.get("risk_score")
+                payment.risk_score = getattr(charge.outcome, "risk_score", None)
 
         payment.trigger = trigger
         payment.checkout = checkout
         payment.order = order
-        payment.wallet = wallet
         payment.organization = organization
 
         return await repository.update(payment)
@@ -200,7 +198,7 @@ class PaymentService:
         payment_method = payment_error.payment_method
         assert payment_method is not None
         payment.method = payment_method.type
-        payment.method_metadata = dict(payment_method[payment_method.type])
+        payment.method_metadata = payment_method[payment_method.type].to_dict()
         payment.customer_email = payment_intent.receipt_email
 
         payment.decline_reason = getattr(payment_error, "code", None)

@@ -9,8 +9,11 @@ from pytest_mock import MockerFixture
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
-from polar.models import Customer, Organization, WalletTransaction
+from polar.customer.service import customer as customer_service
+from polar.member_session.service import member_session as member_session_service
+from polar.models import Customer, Member, Organization, WalletTransaction
 from polar.models.backoffice_user_session import BackofficeUserSession
+from polar.models.customer import CustomerType
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 from polar.wallet.service import wallet as wallet_service
 from tests.fixtures.database import SaveFixture
@@ -94,6 +97,97 @@ class TestList:
         assert response.status_code == 200
         assert str(customer.id) in response.text
         assert str(customer_organization_second.id) not in response.text
+
+
+@pytest.mark.anyio
+class TestRestoreCustomer:
+    async def test_no_historical_owner(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        customer: Customer,
+    ) -> None:
+        await customer_service.delete(session, customer)
+        await session.flush()
+
+        response = await backoffice_client.post(f"/customers/{customer.id}/restore")
+
+        assert response.status_code == 307
+        await session.flush()
+        await session.refresh(customer)
+        assert customer.deleted_at is None
+        assert customer.owner is None
+
+    @pytest.mark.parametrize(
+        "customer_type", [CustomerType.individual, CustomerType.team]
+    )
+    async def test_restores_original_owner(
+        self,
+        customer_type: CustomerType,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        customer: Customer,
+        member_owner: Member,
+        member_second: Member,
+    ) -> None:
+        if customer_type == CustomerType.team:
+            customer.type = CustomerType.team
+            customer.email = None
+        token, _ = await member_session_service.create_member_session(
+            session, member_owner
+        )
+        await customer_service.delete(session, customer)
+        await session.flush()
+        assert member_owner.deleted_at is not None
+
+        preview = await backoffice_client.get(f"/customers/{customer.id}/restore")
+        assert member_owner.is_deleted
+
+        response = await backoffice_client.post(
+            f"/customers/{customer.id}/restore", headers={"HX-Request": "true"}
+        )
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"].endswith(f"/customers/{customer.id}")
+        await session.flush()
+        await session.refresh(customer)
+        await session.refresh(member_second)
+        assert customer.deleted_at is None
+        assert customer.owner == member_owner
+        assert "The owner will be restored" in preview.text
+        assert member_second.deleted_at is not None
+        assert await member_session_service.get_by_token(session, token) is None
+        new_token, _ = await member_session_service.create_member_session(
+            session, member_owner
+        )
+        assert await member_session_service.get_by_token(session, new_token) is not None
+
+    @pytest.mark.parametrize(
+        "anonymize", [True, False], ids=["anonymized", "email_changed"]
+    )
+    async def test_keeps_unverified_owner_deleted(
+        self,
+        anonymize: bool,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        customer: Customer,
+        member_owner: Member,
+    ) -> None:
+        if not anonymize:
+            customer.email = "changed@example.com"
+        await customer_service.delete(session, customer, anonymize=anonymize)
+        await session.flush()
+
+        preview = await backoffice_client.get(f"/customers/{customer.id}/restore")
+
+        response = await backoffice_client.post(f"/customers/{customer.id}/restore")
+
+        assert response.status_code == 307
+        await session.flush()
+        await session.refresh(customer)
+        assert customer.deleted_at is None
+        assert customer.owner is None
+        assert "restored without an owner" in preview.text
 
 
 @pytest.mark.anyio

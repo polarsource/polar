@@ -1,5 +1,14 @@
 import { BunRuntime, BunServices } from '@effect/platform-bun'
-import { Cause, Console, Effect, Layer, Runtime, Stdio } from 'effect'
+import {
+  Cause,
+  Console,
+  Effect,
+  Exit,
+  Layer,
+  Logger,
+  Runtime,
+  Stdio,
+} from 'effect'
 import { CliConfig, CliOutput, Command } from 'effect/cli'
 import { FetchHttpClient } from 'effect/http'
 import { builtIns, program } from '@/program'
@@ -8,31 +17,33 @@ import { stdoutConsole } from '@/utils/console'
 import { Environment as JsonEnvironment } from '@/utils/json'
 import { isJsonFlag, reportedError } from '@/utils/errors'
 import * as ApiRuntime from '@/api-runtime'
-import * as AgentSetup from '@/services/agent-setup/service'
-import * as Auth from '@/services/auth'
-import * as BillingConfig from '@/services/billing-config/service'
+import { AgentSetup } from '@/services/agent-setup/service'
+import { Auth } from '@/services/auth'
+import { BillingConfig } from '@/services/billing-config/service'
 import * as Credentials from '@/services/credentials'
 import * as Deliveries from '@/services/deliveries'
-import * as Config from '@/services/config'
-import * as Organizations from '@/services/organizations'
-import * as OAuth from '@/services/oauth'
-import * as Polar from '@/services/polar'
+import { CLIConfig } from '@/services/config'
+import { Organizations } from '@/services/organizations'
+import { OAuth } from '@/services/oauth'
+import { Polar } from '@/services/polar'
 import * as Telemetry from '@/services/telemetry'
 import * as TokenHandoff from '@/services/token-handoff'
-import * as Trigger from '@/services/trigger'
+import { Trigger } from '@/services/trigger'
 import { removeRetiredBinary } from '@/services/update'
-import { availableUpdate, checkForUpdate } from '@/services/update-check'
-import * as Updater from '@/services/updater'
+import {
+  checkForUpdate,
+  dueNotice,
+  recordNotice,
+} from '@/services/update-check'
+import { Updater } from '@/services/updater'
 import * as ui from '@/utils/ui'
 import { VERSION } from '@/version'
 
-const polar = program({ preview: process.env['POLAR_PREVIEW'] === '1' })
-
-const cli = Command.run(polar, {
+const cli = Command.run(program, {
   version: VERSION.replace(/^v/, ''),
 })
 
-const configLayer = Config.layer.pipe(Layer.provide(BunServices.layer))
+const configLayer = CLIConfig.layer.pipe(Layer.provide(BunServices.layer))
 const oauthLayer = OAuth.layer.pipe(Layer.provide(FetchHttpClient.layer))
 const authLayer = Auth.layer.pipe(
   Layer.provide(Layer.mergeAll(Credentials.layer, oauthLayer, configLayer)),
@@ -55,7 +66,7 @@ const updaterLayer = Updater.layer.pipe(
 const agentSetupLayer = AgentSetup.layer.pipe(
   Layer.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer)),
 )
-const telemetryLayer = Telemetry.layer.pipe(
+const telemetryLayer = Telemetry.Telemetry.layer.pipe(
   Layer.provide(Layer.mergeAll(BunServices.layer, Telemetry.detachedSender)),
 )
 const services = Layer.mergeAll(
@@ -75,6 +86,7 @@ const services = Layer.mergeAll(
   BunServices.layer,
   FetchHttpClient.layer,
   Layer.succeed(Console.Console, stdoutConsole),
+  Layer.succeed(Logger.LogToStderr, true),
   Layer.succeed(JsonEnvironment, process.env),
   CliConfig.layer({ builtIns }),
   CliOutput.layer(formatter),
@@ -102,7 +114,7 @@ const instrumented = Effect.gen(function* () {
     Effect.tapCause(reportError),
     Effect.onExit((exit) =>
       telemetry.record({
-        command: Telemetry.commandPath(polar, args),
+        command: Telemetry.commandPath(program, args),
         flags,
         ...Telemetry.outcomeOf(exit, flags),
         durationMs: performance.now() - startedAt,
@@ -111,6 +123,15 @@ const instrumented = Effect.gen(function* () {
   )
 })
 
+const announceUpdate = () => {
+  const [, command] = Telemetry.commandPath(program, process.argv.slice(2))
+  if (command === 'update' || isJsonFlag(process.argv)) return
+  const latestVersion = dueNotice()
+  if (latestVersion === undefined) return
+  process.stderr.write(ui.updateNotice(VERSION, latestVersion))
+  recordNotice()
+}
+
 if (process.argv[2] === Telemetry.SENDER_COMMAND) {
   Telemetry.sendFromStdin.pipe(
     Effect.provide(FetchHttpClient.layer),
@@ -118,12 +139,11 @@ if (process.argv[2] === Telemetry.SENDER_COMMAND) {
   )
 } else {
   removeRetiredBinary()
-  const latestVersion = availableUpdate()
-  if (latestVersion && !isJsonFlag(process.argv)) {
-    process.stderr.write(ui.updateNotice(VERSION, latestVersion))
-  }
   Effect.runFork(checkForUpdate().pipe(Effect.provide(FetchHttpClient.layer)))
   instrumented.pipe(
+    Effect.onExit((exit) =>
+      Exit.hasInterrupts(exit) ? Effect.void : Effect.sync(announceUpdate),
+    ),
     Effect.provide(services),
     BunRuntime.runMain({ disableErrorReporting: true }),
   )

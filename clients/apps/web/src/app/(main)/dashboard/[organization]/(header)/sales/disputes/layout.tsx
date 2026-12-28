@@ -12,7 +12,7 @@ export default async function Layout({
   return (
     <OrganizationPermissionGuard
       organizationSlug={organization}
-      permission="sales:read"
+      permission="organization:manage"
       standalone
     >
       {children}

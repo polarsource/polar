@@ -39,6 +39,7 @@ locals {
       POLAR_TAX_RECORD_PROCESSOR                 = var.backend_config.tax_record_processor
       POLAR_CUSTOMER_PORTAL_URL_OVERRIDES        = var.backend_config.customer_portal_url_overrides
       POLAR_PROTECTED_OAUTH2_CLIENT_IDS          = jsonencode(var.backend_config.protected_oauth2_client_ids)
+      POLAR_TASKS_OUTBOX_ENABLED                 = tostring(var.backend_config.tasks_outbox_enabled)
     },
     { for name, value in {
       POLAR_DATABASE_STATEMENT_CACHE_SIZE               = var.backend_config.database_statement_cache_size
@@ -60,8 +61,8 @@ locals {
     var.backend_config.merchant_migration_destination_stripe_account_id != "" ? {
       POLAR_MERCHANT_MIGRATION_DESTINATION_STRIPE_ACCOUNT_ID = var.backend_config.merchant_migration_destination_stripe_account_id
     } : {},
-    var.backend_config.customer_meter_units_from_reducer ? {
-      POLAR_CUSTOMER_METER_UNITS_FROM_REDUCER = "true"
+    var.backend_config.stripe_business_profile_id != "" ? {
+      POLAR_STRIPE_BUSINESS_PROFILE_ID = var.backend_config.stripe_business_profile_id
     } : {},
   )
 
@@ -131,6 +132,7 @@ locals {
     POLAR_AWS_KMS_KEY_ID                 = var.aws_kms_config.key_id
     POLAR_AWS_JWKS_KMS_KEY_ID            = var.aws_kms_config.jwks_key_id
     POLAR_AWS_JWKS_KMS_PUBLISHED_KEY_IDS = jsonencode(var.aws_kms_config.jwks_published_key_ids)
+    POLAR_AWS_JWKS_KMS_SIGNING_KEY_IDS   = jsonencode(var.aws_kms_config.jwks_signing_key_ids)
     POLAR_AWS_HASH_SECRET_ARN            = var.hash_secret_arn
   }
 

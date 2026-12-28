@@ -57,6 +57,7 @@
         "react/self-closing-comp": "warn",
         "react/jsx-no-useless-fragment": "warn",
         "polar/no-classname-box": "error",
+        "polar/no-redundant-box-display-flex": "error",
         "polar/no-classname-text": "error",
         "polar/no-style-box": "error",
         "polar/no-style-text": "error",
@@ -87,7 +88,9 @@
         "src/app/**/portal/request/page.tsx",
         "src/app/**/portal/authenticate/page.tsx",
         "src/app/**/portal/verify-email/page.tsx",
-        "src/app/**/portal/claim/page.tsx"
+        "src/app/**/portal/claim/page.tsx",
+        "src/app/**/portal/orders/[[]id]/pay/page.tsx",
+        "src/app/**/portal/orders/[[]id]/confirmation/page.tsx"
       ],
       "rules": {
         "polar/require-customer-portal-page": "off"

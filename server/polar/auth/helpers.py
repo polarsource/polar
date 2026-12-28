@@ -1,9 +1,9 @@
 import typing
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from fastapi import Request, Response
+from reauth.authentication_session import AuthenticationSession
 from reauth.factors import FactorBase
 
 from polar.config import settings
@@ -12,9 +12,23 @@ from polar.kit.http import is_localhost
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
 
-from .exceptions import PolarAuthRedirectionError
+from .exceptions import PolarAuthRedirectionError, UnavailableFactorError
 
 OIDC_ERROR_MESSAGE = "An authentication error occurred. Please try again."
+
+
+def set_apple_session_cookie(
+    request: Request, response: Response, token: str, expires_at: int
+) -> None:
+    response.set_cookie(
+        settings.AUTHENTICATION_SESSION_APPLE_COOKIE_KEY,
+        token,
+        path=request.url_for("auth.apple.callback").path,
+        secure=True,
+        httponly=True,
+        samesite="none",
+        expires=datetime.fromtimestamp(expires_at, tz=UTC),
+    )
 
 
 def set_state_cookie(
@@ -31,6 +45,11 @@ def set_state_cookie(
     `cross_site` must be enabled for providers that call us back with a cross-site
     POST (e.g. Apple `form_post`), so the cookie is still sent with the callback.
     """
+    if cross_site:
+        token = (
+            request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY] if state else ""
+        )
+        set_apple_session_cookie(request, response, token, expires_at)
     expires_datetime = datetime.fromtimestamp(expires_at, tz=UTC)
     response.set_cookie(
         settings.OAUTH2_SESSION_STATE_COOKIE_KEY,
@@ -43,26 +62,28 @@ def set_state_cookie(
     )
 
 
-def check_factor(
+def require_factor(
     factor: FactorBase[typing.Any],
-    available_factors: Iterable[FactorBase[typing.Any]],
+    authentication_session: AuthenticationSession,
+    *,
+    redirect: bool = False,
 ) -> None:
-    for available_factor in available_factors:
-        if available_factor.identifier == factor.identifier:
-            return
-    raise PolarAuthRedirectionError("Factor not available for this session")
+    if factor.identifier in (authentication_session.pending_factors or []):
+        return
+    if redirect:
+        raise PolarAuthRedirectionError("Factor not available for this session")
+    raise UnavailableFactorError(factor.identifier)
 
 
 async def get_sso_redirect_url(
-    session: AsyncSession, email: str, context: dict[str, typing.Any] | None
+    session: AsyncSession, email: str, context: dict[str, typing.Any]
 ) -> str | None:
-    context = context or {}
     if context.get("sso_discovery") is False:
         return None
     domain = validate_email_syntax(email).domain
     organization_repository = OrganizationRepository.from_session(session)
     organization = await organization_repository.get_sso_enforced_by_domain(domain)
-    if organization is None:
+    if organization is None or not organization.slug:
         return None
     path = f"/auth/sso/{organization.slug}"
     return_to = context.get("return_to")

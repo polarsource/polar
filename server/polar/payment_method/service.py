@@ -1,13 +1,12 @@
 import uuid
 from datetime import date
-from urllib.parse import urlencode
+from typing import Any
 
 import stripe as stripe_lib
 from babel.dates import format_date
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.customer.service import customer as customer_service
 from polar.email.deduplication import payment_method_expiration_reminder_key
@@ -15,10 +14,14 @@ from polar.email.schemas import EmailAdapter
 from polar.email.sender import enqueue_email_template
 from polar.enums import PaymentProcessor
 from polar.exceptions import PolarError
+from polar.integrations.stripe.service import (
+    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+)
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import get_expandable_id
 from polar.models import Customer, Order, PaymentMethod, Subscription
 from polar.models.organization import resolve_default_customer_email_settings
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
 from polar.subscription.repository import SubscriptionRepository
@@ -91,12 +94,9 @@ class PaymentMethodService:
         else:
             source = intent
 
-        details = source.get("payment_method_details") if source is not None else None
-        generated = (
-            (details.get(payment_method.type) or {}).get("generated_sepa_debit")
-            if details is not None
-            else None
-        )
+        details = getattr(source, "payment_method_details", None)
+        type_details = getattr(details, payment_method.type, None)
+        generated = getattr(type_details, "generated_sepa_debit", None)
         if generated is None:
             raise NoGeneratedSEPAPaymentMethod(intent.id)
         return await stripe_service.get_payment_method(get_expandable_id(generated))
@@ -109,31 +109,65 @@ class PaymentMethodService:
         *,
         flush: bool = False,
     ) -> PaymentMethod:
-        repository = PaymentMethodRepository.from_session(session)
+        return await self._upsert(
+            session,
+            customer,
+            processor_id=stripe_payment_method.id,
+            type=stripe_payment_method.type,
+            method_metadata=stripe_payment_method[stripe_payment_method.type].to_dict(),
+            flush=flush,
+        )
 
-        method_type = stripe_payment_method.type
-        method_metadata = stripe_payment_method[method_type]
+    async def upsert_from_shared_payment_token(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        shared_payment_token_id: str,
+    ) -> PaymentMethod:
+        """
+        Keep the recurring SPT itself as the payment method: Stripe forbids saving
+        the PaymentMethod it clones from it, so renewals charge the token directly.
+        """
+        return await self._upsert(
+            session,
+            customer,
+            processor_id=shared_payment_token_id,
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+            method_metadata={},
+        )
+
+    async def _upsert(
+        self,
+        session: AsyncSession,
+        customer: Customer,
+        *,
+        processor_id: str,
+        type: str,
+        method_metadata: dict[str, Any],
+        flush: bool = False,
+    ) -> PaymentMethod:
+        repository = PaymentMethodRepository.from_session(session)
 
         # Atomic insert-if-missing, so concurrent calls for the same payment
         # method don't fail with a unique constraint violation.
         await repository.insert_on_conflict_do_nothing(
             customer_id=customer.id,
             processor=PaymentProcessor.stripe,
-            processor_id=stripe_payment_method.id,
-            type=method_type,
+            processor_id=processor_id,
+            type=type,
             method_metadata=method_metadata,
         )
 
         payment_method = await repository.get_by_customer_and_processor_id(
             customer.id,
             PaymentProcessor.stripe,
-            stripe_payment_method.id,
+            processor_id,
             include_deleted=True,
             options=repository.get_eager_options(),
         )
         assert payment_method is not None
 
-        payment_method.type = method_type
+        payment_method.type = type
         payment_method.method_metadata = method_metadata
         payment_method.deleted_at = None  # Restore if it was soft-deleted
 
@@ -145,8 +179,17 @@ class PaymentMethodService:
         intent: stripe_lib.Charge | stripe_lib.SetupIntent,
         customer: Customer,
     ) -> PaymentMethod:
-        stripe_payment_method = await self.resolve_from_stripe_intent(intent)
+        shared_payment_token_id = getattr(
+            getattr(intent, "metadata", None),
+            STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+            None,
+        )
+        if shared_payment_token_id is not None:
+            return await self.upsert_from_shared_payment_token(
+                session, customer, shared_payment_token_id
+            )
 
+        stripe_payment_method = await self.resolve_from_stripe_intent(intent)
         payment_method = await self.upsert_from_stripe(
             session, customer, stripe_payment_method, flush=True
         )
@@ -179,13 +222,26 @@ class PaymentMethodService:
         if order.product and not order.product.is_recurring:
             return None
 
-        stripe_payment_method = await self.resolve_from_stripe_intent(payment_intent)
-
         customer_repository = CustomerRepository.from_session(session)
         customer = await customer_repository.get_by_id(
             order.customer_id, include_deleted=True
         )
         assert customer is not None
+
+        # Payments made with a shared payment token come back with a single-use
+        # PaymentMethod Stripe derived from the token, which can't be charged on
+        # renewal: the token itself is saved.
+        shared_payment_token_id = getattr(
+            getattr(payment_intent, "metadata", None),
+            STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+            None,
+        )
+        if shared_payment_token_id is not None:
+            return await self.upsert_from_shared_payment_token(
+                session, customer, shared_payment_token_id
+            )
+
+        stripe_payment_method = await self.resolve_from_stripe_intent(payment_intent)
 
         return await self.upsert_from_stripe(session, customer, stripe_payment_method)
 
@@ -200,7 +256,9 @@ class PaymentMethodService:
             )
 
         payment_methods = await repository.list_by_customer(
-            customer.id, options=repository.get_eager_options()
+            customer.id,
+            exclude_shared_payment_tokens=True,
+            options=repository.get_eager_options(),
         )
         if len(payment_methods) > 0:
             return payment_methods[0]
@@ -251,17 +309,12 @@ class PaymentMethodService:
         )
 
         for recipient_email in recipients:
-            token = await customer_service.create_session_token_for_recipient(
-                session, customer, recipient_email
-            )
-            if token is None:
-                continue
-
-            query_string = urlencode(
-                {"customer_session_token": token, "email": recipient_email}
-            )
-            portal_url = settings.generate_frontend_url(
-                f"/{organization.slug}/portal/settings?{query_string}"
+            portal_url = await customer_service.create_portal_url_for_recipient(
+                session,
+                customer,
+                recipient_email,
+                organization=organization,
+                path="/settings",
             )
 
             email = EmailAdapter.validate_python(
@@ -295,6 +348,7 @@ class PaymentMethodService:
         alternative_methods = await repository.list_by_customer(
             payment_method.customer_id,
             exclude_id=payment_method.id,
+            exclude_shared_payment_tokens=True,
         )
 
         if not alternative_methods:
@@ -369,7 +423,10 @@ class PaymentMethodService:
                 customer, update_dict={"default_payment_method_id": None}
             )
 
-        if payment_method.processor == PaymentProcessor.stripe:
+        if (
+            payment_method.processor == PaymentProcessor.stripe
+            and not payment_method.is_shared_payment_token
+        ):
             try:
                 await stripe_service.delete_payment_method(payment_method.processor_id)
             except stripe_lib.InvalidRequestError:

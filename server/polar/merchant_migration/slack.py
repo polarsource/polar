@@ -25,6 +25,8 @@ SENT_KEY_TTL = timedelta(days=30)
 # short so a worker killed mid-post only delays its retry instead of losing it.
 IN_PROGRESS_KEY_TTL = timedelta(minutes=2)
 ALERT_ENVIRONMENTS = frozenset({Environment.production, Environment.sandbox})
+# Sandbox migrations are mostly tests, so only those needing Ops are posted there.
+CREATED_ALERT_ENVIRONMENTS = frozenset({Environment.production})
 
 
 class SlackAlertInProgress(PolarTaskError):
@@ -42,8 +44,8 @@ def _migration_payload(
         {
             "type": "mrkdwn",
             "text": (
-                f"*Organization*\n{html.escape(organization.name, quote=False)}"
-                f" ({organization.slug})"
+                f"*Organization*\n{html.escape(organization.display_name, quote=False)}"
+                f" ({organization.slug or organization.id})"
             ),
         },
         {"type": "mrkdwn", "text": f"*Source*\n{migration.source_platform.label}"},
@@ -57,7 +59,7 @@ def _migration_payload(
     )
     return get_branded_slack_payload(
         {
-            "text": f"{title}: {organization.slug}",
+            "text": f"{title}: {organization.slug or organization.id}",
             "blocks": [
                 {
                     "type": "header",
@@ -82,10 +84,15 @@ def _migration_payload(
     )
 
 
-async def _post_once(redis: Redis, key: str, payload: SlackPayload) -> None:
+async def _post_once(
+    redis: Redis,
+    key: str,
+    payload: SlackPayload,
+    environments: frozenset[Environment],
+) -> None:
     # The channel defaults to Polar's Ops channel, so a bot token in a local
     # .env or a test run must not post into it.
-    if settings.ENV not in ALERT_ENVIRONMENTS:
+    if settings.ENV not in environments:
         log.info("merchant_migration.slack.skipped_environment", key=key)
         return
     bot_token = settings.SLACK_BOT_TOKEN
@@ -117,6 +124,7 @@ async def notify_created(redis: Redis, migration: MerchantMigration) -> None:
         redis,
         f"merchant_migration:slack:created:{migration.id}",
         _migration_payload(":truck: New merchant migration", migration),
+        CREATED_ALERT_ENVIRONMENTS,
     )
 
 
@@ -131,4 +139,5 @@ async def notify_waiting_for_ops(
             migration,
             step=step,
         ),
+        ALERT_ENVIRONMENTS,
     )

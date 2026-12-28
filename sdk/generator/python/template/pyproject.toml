@@ -1,12 +1,17 @@
 [project]
-name = "polar-sdk"
+name = "{{ 'polar-internal-sdk' if internal else 'polar-sdk' }}"
 authors = [{ name = "Polar", email = "contact@polar.sh" }]
 license = "MIT"
 license-files = ["LICENSE"]
 description = "Polar SDK — A billing platform for the intelligence era"
+{% if not internal %}
 readme = "README.md"
+{% endif %}
 dynamic = ["version"]
 classifiers = [
+{% if internal %}
+  "Private :: Do Not Upload",
+{% endif %}
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.13",
@@ -15,6 +20,7 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
+  "anyio>=4.5.0",
   "certifi>=2026.10.19",
   "httpx2>=2.16.0",
   "adaptix==3.0.0b12",
@@ -22,7 +28,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-outpost = ["redis[hiredis]>=5.0.4", "anyio>=4.5.0", "opentelemetry-sdk>=1.30.0", "opentelemetry-exporter-otlp-proto-common>=1.30.0"]
+asgi = ["asgiref>=3.8.1"]
+aws = ["boto3>=1.43.38"]
+fastapi = ["asgiref>=3.8.1", "fastapi>=0.95.1"]
+gcp = ["google-auth[requests]>=2.38.0"]
+outpost = ["redis[hiredis]>=5.0.4", "opentelemetry-sdk>=1.30.0", "opentelemetry-exporter-otlp-proto-common>=1.30.0"]
+vercel = ["vercel-oidc>=0.12.0"]
 
 [project.urls]
 homepage = "https://polar.sh"
@@ -33,18 +44,21 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "polar/__init__.py"
+path = "src/{{ module_name }}/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["polar"]
-artifacts = ["/polar/.agents/**"]
+packages = ["src/{{ module_name }}"]
+{% if not internal %}
+artifacts = ["/src/polar/.agents/**"]
 
 [dependency-groups]
-dev = ["ty", "ruff", "pytest", "anyio>=4.5.0", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "fakeredis[lua]>=2.36.1", "standardwebhooks>=1.0.0,<2.0.0"]
+dev = ["boto3>=1.43.38", "ty", "ruff", "pytest", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "fakeredis[lua]>=2.36.1", "redis<8.2", "standardwebhooks>=1.0.0,<2.0.0"]
 
 [tool.pytest.ini_options]
 markers = ["benchmark: performance benchmark, deselected by default (run with -m benchmark)"]
 addopts = "-m 'not benchmark'"
+
+{% endif %}
 
 [tool.ruff]
 target-version = "py311"
@@ -52,8 +66,9 @@ target-version = "py311"
 [tool.ruff.lint]
 extend-select = ["I", "UP"]
 ignore = ["B006"]
+{% if not internal %}
 
 [tool.uv]
 default-groups = ["dev"]
 exclude-newer = "1 week"
-exclude-newer-package = { certifi = false }
+{% endif %}

@@ -3,6 +3,7 @@ import { useTheme } from '@/design-system/useTheme'
 import { useMetrics } from '@/hooks/polar/metrics'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { formatCurrency } from '@polar-sh/currency'
+import { useMountTime } from '@/hooks/useMountTime'
 import { subDays } from 'date-fns'
 import { useContext, useEffect, useMemo } from 'react'
 import { useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
@@ -18,8 +19,8 @@ export const RevenueTile = ({ loading }: RevenueTileProps) => {
   const { organization } = useContext(OrganizationContext)
   const theme = useTheme()
 
-  const startDate = useMemo(() => subDays(new Date(), 29), [])
-  const endDate = useMemo(() => new Date(), [])
+  const endDate = useMountTime()
+  const startDate = subDays(endDate, 29)
 
   const metrics = useMetrics(organization?.id, startDate, endDate, {
     interval: 'day',

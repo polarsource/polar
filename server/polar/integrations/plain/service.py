@@ -49,6 +49,7 @@ from plain_client import (
     UpsertTenantInput,
 )
 from plain_client.exceptions import GraphQLClientGraphQLMultiError
+from polar_currency import format_currency
 from pydantic_ai import Agent
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import contains_eager, joinedload
@@ -56,8 +57,8 @@ from sqlalchemy.orm import contains_eager, joinedload
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarError
-from polar.kit.currency import format_currency
 from polar.kit.db.postgres import AsyncReadSessionMaker
+from polar.kit.http import TLS13_CONTEXT
 from polar.models import (
     Customer,
     Feedback,
@@ -99,6 +100,8 @@ def plain_thread_url(thread_id: str) -> str:
 #   "## Transcript\n\n<transcript>"                     (no extra note)
 _TRANSCRIPT_SEPARATOR = "\n\n---\n\n## Transcript\n\n"
 _TRANSCRIPT_PREFIX = "## Transcript\n\n"
+_NOTE_MAX_LENGTH = 10_000
+_NOTE_TRUNCATED = "\n\n[Truncated. The full text is in the backoffice.]"
 _TRANSCRIPT_USER_HEADING = "**User**"
 _TRANSCRIPT_ASSISTANT_HEADING = "**Assistant**"
 
@@ -231,6 +234,41 @@ CardGetter = Callable[
 ]
 
 
+def _hosted_portal_rows(
+    organization: Organization,
+) -> list[ComponentContainerContentInput]:
+    if not organization.has_hosted_portal:
+        return []
+    return [
+        ComponentContainerContentInput(
+            component_row=ComponentRowInput(
+                row_main_content=[
+                    ComponentRowContentInput(
+                        component_text=ComponentTextInput(
+                            text="Customer Portal",
+                            text_size=ComponentTextSize.S,
+                            text_color=ComponentTextColor.MUTED,
+                        )
+                    ),
+                    ComponentRowContentInput(
+                        component_text=ComponentTextInput(
+                            text=organization.hosted_portal_url
+                        )
+                    ),
+                ],
+                row_aside_content=[
+                    ComponentRowContentInput(
+                        component_copy_button=ComponentCopyButtonInput(
+                            copy_button_value=organization.hosted_portal_url,
+                            copy_button_tooltip_label="Copy URL",
+                        )
+                    )
+                ],
+            )
+        )
+    ]
+
+
 async def _card_getter_task(
     sessionmaker: AsyncReadSessionMaker,
     getter: CardGetter,
@@ -297,11 +335,11 @@ class PlainService:
             thread_result = await plain.create_thread(
                 CreateThreadInput(
                     customer_identifier=customer_identifier,
-                    title=f"Organization Deletion Request - {organization.slug}",
+                    title=f"Organization Deletion Request - {organization.slug or organization.id}",
                     components=[
                         ComponentInput(
                             component_text=ComponentTextInput(
-                                text=f"User has requested deletion of organization `{organization.slug}`."
+                                text=f"User has requested deletion of organization `{organization.slug or organization.id}`."
                             )
                         ),
                         ComponentInput(
@@ -320,7 +358,7 @@ class PlainService:
                                 container_content=[
                                     ComponentContainerContentInput(
                                         component_text=ComponentTextInput(
-                                            text=organization.name or organization.slug
+                                            text=organization.display_name
                                         )
                                     ),
                                     ComponentContainerContentInput(
@@ -573,12 +611,12 @@ class PlainService:
                         row_main_content=[
                             ComponentRowContentInput(
                                 component_text=ComponentTextInput(
-                                    text=organization.name
+                                    text=organization.display_name
                                 )
                             ),
                             ComponentRowContentInput(
                                 component_text=ComponentTextInput(
-                                    text=organization.slug,
+                                    text=organization.slug or str(organization.id),
                                     text_color=ComponentTextColor.MUTED,
                                 )
                             ),
@@ -645,36 +683,7 @@ class PlainService:
                         ],
                     )
                 ),
-                ComponentContainerContentInput(
-                    component_row=ComponentRowInput(
-                        row_main_content=[
-                            ComponentRowContentInput(
-                                component_text=ComponentTextInput(
-                                    text="Customer Portal",
-                                    text_size=ComponentTextSize.S,
-                                    text_color=ComponentTextColor.MUTED,
-                                )
-                            ),
-                            ComponentRowContentInput(
-                                component_text=ComponentTextInput(
-                                    text=settings.generate_frontend_url(
-                                        f"/{organization.slug}/portal"
-                                    )
-                                )
-                            ),
-                        ],
-                        row_aside_content=[
-                            ComponentRowContentInput(
-                                component_copy_button=ComponentCopyButtonInput(
-                                    copy_button_value=settings.generate_frontend_url(
-                                        f"/{organization.slug}/portal"
-                                    ),
-                                    copy_button_tooltip_label="Copy URL",
-                                )
-                            )
-                        ],
-                    )
-                ),
+                *_hosted_portal_rows(organization),
                 *(
                     [
                         ComponentContainerContentInput(
@@ -900,7 +909,9 @@ class PlainService:
         email = request.customer.email
 
         customer_repository = CustomerRepository.from_session(session)
-        customer_ids = await customer_repository.get_ids_by_email(email)
+        customer_ids = await customer_repository.get_ids_by_email(
+            email, include_deleted=True
+        )
         if not customer_ids:
             return None
 
@@ -961,7 +972,7 @@ class PlainService:
                                 ),
                                 ComponentRowContentInput(
                                     component_text=ComponentTextInput(
-                                        text=organization.name
+                                        text=organization.display_name
                                     )
                                 ),
                             ],
@@ -982,36 +993,7 @@ class PlainService:
                             spacer_size=ComponentSpacerSize.M
                         )
                     ),
-                    ComponentContainerContentInput(
-                        component_row=ComponentRowInput(
-                            row_main_content=[
-                                ComponentRowContentInput(
-                                    component_text=ComponentTextInput(
-                                        text="Customer Portal",
-                                        text_size=ComponentTextSize.S,
-                                        text_color=ComponentTextColor.MUTED,
-                                    )
-                                ),
-                                ComponentRowContentInput(
-                                    component_text=ComponentTextInput(
-                                        text=settings.generate_frontend_url(
-                                            f"/{organization.slug}/portal"
-                                        )
-                                    )
-                                ),
-                            ],
-                            row_aside_content=[
-                                ComponentRowContentInput(
-                                    component_copy_button=ComponentCopyButtonInput(
-                                        copy_button_value=settings.generate_frontend_url(
-                                            f"/{organization.slug}/portal"
-                                        ),
-                                        copy_button_tooltip_label="Copy URL",
-                                    )
-                                )
-                            ],
-                        )
-                    ),
+                    *_hosted_portal_rows(organization),
                     *(
                         [
                             ComponentContainerContentInput(
@@ -1200,14 +1182,12 @@ class PlainService:
             (
                 "Cancellation Portal",
                 (
-                    "You can perform the cancellation on the following URL: https://polar.sh/{organization_slug}/portal\n"
+                    "You can perform the cancellation on the following URL: {portal_url}\n"
                 ),
             ),
             (
                 "Invoice Generation",
-                (
-                    "You can generate the invoice on the following URL: https://polar.sh/{organization_slug}/portal\n"
-                ),
+                ("You can generate the invoice on the following URL: {portal_url}\n"),
             ),
             (
                 "Follow-up 48 hours",
@@ -1235,7 +1215,7 @@ class PlainService:
             snippets_rows: list[ComponentContainerContentInput] = [
                 ComponentContainerContentInput(
                     component_text=ComponentTextInput(
-                        text=f"Snippets for {organization.name}",
+                        text=f"Snippets for {organization.display_name}",
                     )
                 ),
                 ComponentContainerContentInput(
@@ -1244,10 +1224,17 @@ class PlainService:
                     )
                 ),
             ]
+            portal_url = (
+                organization.hosted_portal_url
+                if organization.has_hosted_portal
+                else None
+            )
             for i, (snippet_name, snippet_text) in enumerate(snippets):
+                if portal_url is None and "{portal_url}" in snippet_text:
+                    continue
                 text = snippet_text.format(
-                    organization_name=organization.name,
-                    organization_slug=organization.slug,
+                    organization_name=organization.display_name,
+                    portal_url=portal_url,
                 )
                 snippets_rows.append(
                     ComponentContainerContentInput(
@@ -1505,12 +1492,21 @@ class PlainService:
             backoffice_url = settings.generate_backoffice_url(
                 f"/feedbacks/{feedback.id}"
             )
+            text_link = f"\n\nView in backoffice: {backoffice_url}"
+            markdown_link = f"\n\n[View in backoffice]({backoffice_url})"
+            max_note_text = (
+                _NOTE_MAX_LENGTH
+                - max(len(text_link), len(markdown_link))
+                - len(_NOTE_TRUNCATED)
+            )
+            if len(note_text) > max_note_text:
+                note_text = note_text[:max_note_text] + _NOTE_TRUNCATED
             note_result = await plain.create_note(
                 CreateNoteInput(
                     customer_id=customer_id,
                     thread_id=thread_id,
-                    text=f"{note_text}\n\nView in backoffice: {backoffice_url}",
-                    markdown=(f"{note_text}\n\n[View in backoffice]({backoffice_url})"),
+                    text=f"{note_text}{text_link}",
+                    markdown=f"{note_text}{markdown_link}",
                 )
             )
             if note_result.error is not None:
@@ -1815,6 +1811,7 @@ class PlainService:
     @contextlib.asynccontextmanager
     async def _get_plain_client(self) -> AsyncIterator[Plain]:
         async with httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             headers={"Authorization": f"Bearer {settings.PLAIN_TOKEN}"},
             timeout=httpx2.Timeout(10.0, connect=5.0),
             # Set a MockTransport if not enabled
@@ -1859,7 +1856,7 @@ class PlainService:
                                 container_content=[
                                     ComponentContainerContentInput(
                                         component_text=ComponentTextInput(
-                                            text=organization.name or organization.slug
+                                            text=organization.display_name
                                         )
                                     ),
                                     ComponentContainerContentInput(

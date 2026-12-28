@@ -77,6 +77,11 @@ const scriptedTerminal = (
   return Terminal.make({
     columns: Effect.succeed(80),
     rows: Effect.succeed(24),
+    size: Effect.gen(function* () {
+      const queue = yield* Queue.unbounded<Terminal.Size, Cause.Done>()
+      yield* Queue.offer(queue, { columns: 80, rows: 24 })
+      return queue
+    }),
     readInput: Effect.gen(function* () {
       if (shared !== undefined) return shared
       const queue = yield* Queue.unbounded<Terminal.UserInput, Cause.Done>()

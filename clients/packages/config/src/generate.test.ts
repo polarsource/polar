@@ -99,11 +99,10 @@ const cases: [string, PolarConfig][] = [
       ],
     },
   ],
-  ['duplicate IDs', { meters: [meter, { ...meter, name: 'Other meter' }] }],
   [
-    'numeric ID ordering',
+    'integer-like IDs',
     {
-      meters: ['10', '2', '0'].map((external_id) => ({
+      meters: ['0', '2', '10'].map((external_id) => ({
         ...meter,
         external_id,
       })),
@@ -143,17 +142,6 @@ const cases: [string, PolarConfig][] = [
     },
   ],
   ['empty benefits', { meters: [], benefits: [] }],
-  [
-    'duplicate benefit IDs',
-    {
-      meters: [],
-      benefits: ['First', 'Second'].map((description) => ({
-        external_id: 'flag',
-        type: 'feature_flag' as const,
-        description,
-      })),
-    },
-  ],
   [
     'products with every price type',
     api
@@ -353,6 +341,40 @@ const cases: [string, PolarConfig][] = [
       .toJSON(),
   ],
   [
+    'custom benefits',
+    api
+      .defineConfig({
+        meters: () => ({}),
+        benefits: ({ custom }) => ({
+          support: custom('Priority support').note('Email support@acme.com'),
+          swag: custom('Swag').private().metadata({ tier: 2 }).deprecated(),
+        }),
+      })
+      .toJSON(),
+  ],
+  [
+    'license key benefits',
+    api
+      .defineConfig({
+        meters: () => ({}),
+        benefits: ({ licenseKey }) => ({
+          license: licenseKey('License key')
+            .prefix('ACME')
+            .expires(1, 'year')
+            .activations(3)
+            .usageLimit(100),
+          trial: licenseKey('Trial key')
+            .expires(30, 'days')
+            .activations(1, { allowCustomerDeactivation: false })
+            .private()
+            .metadata({ tier: 2 })
+            .deprecated(),
+          plain: licenseKey(),
+        }),
+      })
+      .toJSON(),
+  ],
+  [
     'deprecated meters, benefits and products',
     api
       .defineConfig({
@@ -486,6 +508,24 @@ test('renders a Slack channel exported without a welcome message', async () => {
   )
   expect(source).toContain(".channel('acme-{customer_name}'),")
   expect(source).not.toContain('.welcome(')
+})
+
+test('renders a custom benefit exported without a note', async () => {
+  const source = await Effect.runPromise(
+    generateConfig({
+      meters: [],
+      benefits: [
+        {
+          type: 'custom',
+          external_id: 'support',
+          description: 'Priority support',
+          properties: {},
+        },
+      ],
+    }),
+  )
+  expect(source).toContain("custom('Priority support')")
+  expect(source).not.toContain('.note(')
 })
 
 test('renders free tiers with free() and included()', async () => {
@@ -647,6 +687,25 @@ test('rejects rates with more digits than whole amounts can hold', async () => {
   ).rejects.toThrow('too many digits')
 })
 
+test.each([
+  ['meters', { meters: [meter, { ...meter, name: 'Other meter' }] }],
+  [
+    'benefits',
+    {
+      meters: [],
+      benefits: ['First', 'Second'].map((description) => ({
+        external_id: 'tokens',
+        type: 'feature_flag' as const,
+        description,
+      })),
+    },
+  ],
+])('rejects %s with a duplicate key', async (section, config) => {
+  await expect(Effect.runPromise(generateConfig(config))).rejects.toThrow(
+    `Cannot write ${section} with the duplicate key "tokens".`,
+  )
+})
+
 test('rejects invalid input before generating code', async () => {
   await expect(
     Effect.runPromise(
@@ -697,16 +756,42 @@ test('leaves empty metadata out of the generated code', async () => {
   expect(source).not.toContain('.metadata(')
 })
 
-test('renders settings as an object literal', async () => {
+test('renders settings as an object literal, a group per line', async () => {
   const source = await Effect.runPromise(
     generateConfig({
-      settings: { payments: { currency: 'eur', tax: 'location' } },
+      settings: {
+        payments: { currency: 'eur', tax: 'location' },
+        subscriptions: {
+          proration_behavior: 'invoice',
+          prevent_trial_abuse: true,
+          benefit_revocation_grace_period: 0,
+        },
+        customer_portal: { allow_pausing: true },
+        customer_notifications: {
+          send_order_confirmation: false,
+          send_card_expiring: false,
+        },
+      },
       meters: [],
     }),
   )
   expect(source).toContain(
-    "  settings: { payments: { currency: 'eur', tax: 'location' } },",
+    [
+      '  settings: {',
+      "    payments: { currency: 'eur', tax: 'location' },",
+      "    subscriptions: { prorationBehavior: 'invoice', benefitRevocationGracePeriod: 'immediately', preventTrialAbuse: true },",
+      '    customerPortal: { allowPausing: true },',
+      '    customerNotifications: { sendOrderConfirmation: false, sendCardExpiring: false },',
+      '  },',
+    ].join('\n'),
   )
+})
+
+test('renders settings without any setting as an empty object', async () => {
+  const source = await Effect.runPromise(
+    generateConfig({ settings: {}, meters: [] }),
+  )
+  expect(source).toContain('  settings: {},\n')
 })
 
 test('renders the subscription settings an organization exports', async () => {
@@ -717,15 +802,17 @@ test('renders the subscription settings an organization exports', async () => {
         subscriptions: {
           allow_multiple_subscriptions: false,
           proration_behavior: 'prorate',
-          benefit_revocation_grace_period: 0,
+          benefit_revocation_grace_period: 7,
+          trial_ended_reactivation_period: 14,
           prevent_trial_abuse: false,
         },
       },
       meters: [],
     }),
   )
-  expect(source).toContain("proration_behavior: 'prorate'")
-  expect(source).toContain('benefit_revocation_grace_period: 0')
+  expect(source).toContain("prorationBehavior: 'prorate'")
+  expect(source).toContain("benefitRevocationGracePeriod: '7 days'")
+  expect(source).toContain("trialEndedReactivationPeriod: '14 days'")
 })
 
 test('renders date bounds as the UTC day they fall on', async () => {

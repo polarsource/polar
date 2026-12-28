@@ -12,8 +12,12 @@ _DISPUTE_STATUS_BADGES: dict[DisputeStatus, tuple[str, str]] = {
 }
 
 
-def dispute_status_badge(status: DisputeStatus, *, size: str = "badge-sm") -> None:
+def dispute_status_badge(
+    status: DisputeStatus, *, waiting_on: str | None = None, size: str = "badge-sm"
+) -> None:
     classes, label = _DISPUTE_STATUS_BADGES[status]
+    if status == DisputeStatus.needs_response and waiting_on == "Merchant":
+        classes, label = "badge-ghost", "Waiting on merchant"
     with tag.div(classes=f"badge {classes} {size}"):
         text(label)
 

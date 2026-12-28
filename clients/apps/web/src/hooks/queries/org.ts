@@ -1,4 +1,8 @@
-import { refreshOrganization, refreshUser } from '@/app/actions'
+import {
+  refreshOrganization,
+  refreshUser,
+  revalidateOrganization,
+} from '@/app/actions'
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import {
@@ -8,7 +12,12 @@ import {
   unwrap,
 } from '@polar-sh/client'
 import * as Sentry from '@sentry/nextjs'
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  skipToken,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useListOrganizationMembers = (id: string) =>
@@ -23,15 +32,15 @@ export const useListOrganizationMembers = (id: string) =>
 
 export const useInviteOrganizationMember = (id: string) =>
   useMutation({
-    mutationFn: (email: string) => {
+    mutationFn: (body: schemas['OrganizationMemberInvite']) => {
       return api.POST('/v1/organizations/{id}/members/invite', {
         params: { path: { id } },
-        body: { email },
+        body,
       })
     },
     onSuccess: async () => {
       getQueryClient().invalidateQueries({
-        queryKey: ['organizationMembers', id],
+        queryKey: ['organizationInvitations', id],
       })
     },
   })
@@ -111,7 +120,11 @@ export const useCreateOrganization = () =>
       getQueryClient().invalidateQueries({
         queryKey: ['organizations', data.id],
       })
-      await refreshOrganization(data.slug)
+      // The organization exists either way: a failed refresh is reported, not
+      // passed on as a failed creation, which a retry would duplicate.
+      await refreshOrganization(data.slug).catch((error) =>
+        Sentry.captureException(error),
+      )
     },
   })
 
@@ -141,6 +154,38 @@ export const useUpdateOrganization = () =>
         queryKey: ['organization_email', { organizationId: data.id }],
       })
       await refreshOrganization(data.slug)
+    },
+  })
+
+export const useOrganizationSlugState = (id: string) =>
+  useQuery({
+    queryKey: ['organizationSlugState', id],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/organizations/{id}/slug', { params: { path: { id } } }),
+      ),
+    retry: defaultRetry,
+  })
+
+export const useUpdateOrganizationSlug = () =>
+  useMutation({
+    mutationFn: (variables: { id: string; slug: string }) =>
+      api.PATCH('/v1/organizations/{id}/slug', {
+        params: { path: { id: variables.id } },
+        body: { slug: variables.slug },
+      }),
+    onSuccess: async (result) => {
+      const { data, error } = result
+      if (error) {
+        return
+      }
+      await getQueryClient().invalidateQueries({ queryKey: ['organizations'] })
+      await getQueryClient().invalidateQueries({
+        queryKey: ['organizationSlugState', data.id],
+      })
+      // No route refresh: the current URL still holds the old slug and would
+      // render a 404. The caller navigates to the new slug instead.
+      await revalidateOrganization(data.slug)
     },
   })
 
@@ -176,6 +221,18 @@ export const useOrganization = (
     enabled,
     initialData,
     ...(refetchOnMount !== undefined ? { refetchOnMount } : {}),
+  })
+
+export const useOrganizationSlugCheck = (
+  body: schemas['OrganizationSlugCheck'] | null,
+) =>
+  useQuery({
+    queryKey: ['organizationSlugCheck', body],
+    placeholderData: keepPreviousData,
+    queryFn: body
+      ? () => unwrap(api.POST('/v1/organizations/check-slug', { body }))
+      : skipToken,
+    retry: defaultRetry,
   })
 
 export const useOrganizationKYC = (id: string, enabled: boolean = true) =>
@@ -320,6 +377,36 @@ export const useOrganizationEmbedStatus = (id: string, enabled = true) =>
       ),
     retry: defaultRetry,
     enabled: !!id && enabled,
+  })
+
+const invalidateOrganization = (id: string) =>
+  getQueryClient().invalidateQueries({ queryKey: ['organizations', id] })
+
+export const useAddOrganizationEmbedHosts = (id: string) =>
+  useMutation({
+    mutationFn: (hosts: string[]) =>
+      api.POST('/v1/organizations/{id}/embed-hosts', {
+        params: { path: { id } },
+        body: { hosts },
+      }),
+    onSuccess: async ({ error }) => {
+      if (!error) {
+        await invalidateOrganization(id)
+      }
+    },
+  })
+
+export const useRemoveOrganizationEmbedHost = (id: string) =>
+  useMutation({
+    mutationFn: (host: string) =>
+      api.DELETE('/v1/organizations/{id}/embed-hosts', {
+        params: { path: { id }, query: { host } },
+      }),
+    onSuccess: async ({ error }) => {
+      if (!error) {
+        await invalidateOrganization(id)
+      }
+    },
   })
 
 export const useOrganizationPaymentStatus = (id: string) =>

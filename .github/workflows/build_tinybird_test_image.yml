@@ -1,0 +1,83 @@
+name: Build Tinybird Test Image
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "server/tinybird/**"
+      - "server/scripts/tinybird_test_workspace.py"
+      - ".github/tinybird-test-image/**"
+      - ".github/actions/build-tinybird-test-image/**"
+      - ".github/workflows/build_tinybird_test_image.yml"
+  pull_request:
+    paths:
+      - "server/tinybird/**"
+      - "server/scripts/tinybird_test_workspace.py"
+      - ".github/tinybird-test-image/**"
+      - ".github/actions/build-tinybird-test-image/**"
+      - ".github/workflows/build_tinybird_test_image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: "Check Tinybird test image 🐦"
+    if: github.event_name == 'pull_request'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-tinybird-test-image
+        with:
+          image: ghcr.io/polarsource/polar-tinybird-test
+
+  publish:
+    name: "Build Tinybird test image 🐦"
+    if: github.event_name != 'pull_request'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-tinybird-test-image
+        id: build
+        with:
+          image: ghcr.io/polarsource/polar-tinybird-test
+
+      - name: Log in to GHCR
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push
+        env:
+          IMAGE_REF: ${{ steps.build.outputs.image }}
+        run: docker push "$IMAGE_REF"

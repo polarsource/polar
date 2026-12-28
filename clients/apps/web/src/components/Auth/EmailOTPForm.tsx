@@ -1,5 +1,8 @@
 'use client'
 
+import { RateLimitAlert } from '@/components/Auth/RateLimitAlert'
+import { TurnstileChallenge } from '@/components/Auth/TurnstileChallenge'
+import { useRateLimitCooldown } from '@/components/Auth/useRateLimitCooldown'
 import { useAuthSessionStart, useEmailOTPRequest } from '@/hooks'
 import { usePostHog, type EventName } from '@/hooks/posthog'
 import { TURNSTILE_SCRIPT_URL, useTurnstile } from '@/hooks/useTurnstile'
@@ -7,6 +10,7 @@ import { setValidationErrors } from '@/utils/api/errors'
 import { isValidationError, schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Input } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 import {
   Form,
   FormControl,
@@ -23,7 +27,9 @@ interface EmailOTPFormProps {
   authenticationSession: schemas['AuthenticationSession'] | null
   returnTo?: string
   signup?: boolean
+  email?: string
   onCodeSent?: (email: string) => void
+  onSubmitted?: () => void
 }
 
 const TURNSTILE_ACTION = 'turnstile-spin-v2'
@@ -32,17 +38,21 @@ const EmailOTPForm = ({
   authenticationSession,
   returnTo,
   signup,
+  email = '',
   onCodeSent,
+  onSubmitted,
 }: EmailOTPFormProps) => {
   const form = useForm<{ email: string }>({
     defaultValues: {
-      email: '',
+      email,
     },
   })
   const { control, handleSubmit, setError } = form
   const [loading, setLoading] = useState(false)
+  const cooldown = useRateLimitCooldown()
   const {
     containerRef: turnstileContainerRef,
+    interactionRequired,
     render: renderTurnstile,
     execute: executeTurnstile,
     getToken: getTurnstileToken,
@@ -54,6 +64,8 @@ const EmailOTPForm = ({
   const router = useRouter()
 
   const onSubmit: SubmitHandler<{ email: string }> = async ({ email }) => {
+    if (cooldown.isRateLimited) return
+    onSubmitted?.()
     setLoading(true)
     try {
       const turnstileToken = await getTurnstileToken()
@@ -74,13 +86,21 @@ const EmailOTPForm = ({
       })
 
       if (!authenticationSession) {
-        await authSessionStart.mutateAsync(returnTo)
+        const { response } = await authSessionStart.mutateAsync(returnTo)
+        if (response.status === 429) {
+          cooldown.start(response)
+          return
+        }
       }
 
-      const { error } = await emailOTPRequest.mutateAsync({
+      const { error, response } = await emailOTPRequest.mutateAsync({
         email,
         turnstileToken,
       })
+      if (response.status === 429) {
+        cooldown.start(response)
+        return
+      }
       if (error) {
         if ('error' in error && error.error === 'SSORequired') {
           window.location.assign(error.redirect_url)
@@ -126,6 +146,11 @@ const EmailOTPForm = ({
           className="flex w-full flex-col"
           onSubmit={handleSubmit(onSubmit)}
         >
+          {cooldown.isRateLimited && (
+            <Box marginBottom="m">
+              <RateLimitAlert secondsLeft={cooldown.secondsLeft} />
+            </Box>
+          )}
           <FormField
             control={control}
             name="email"
@@ -140,6 +165,7 @@ const EmailOTPForm = ({
                       autoComplete="off"
                       data-1p-ignore
                       {...field}
+                      readOnly={loading}
                       onFocus={executeTurnstile}
                     />
                   </FormControl>
@@ -148,14 +174,17 @@ const EmailOTPForm = ({
               )
             }}
           />
-          <div ref={turnstileContainerRef} />
+          <TurnstileChallenge
+            containerRef={turnstileContainerRef}
+            interactionRequired={interactionRequired}
+          />
 
           <Button
             type="submit"
             variant="secondary"
             fullWidth
             loading={loading}
-            disabled={loading}
+            disabled={loading || cooldown.isRateLimited}
           >
             {signup ? 'Sign up with email' : 'Sign in with email'}
           </Button>

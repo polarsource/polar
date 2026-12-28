@@ -1,12 +1,13 @@
 import builtins
 import uuid
-from typing import Annotated, Any, cast
+from collections.abc import Generator
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4, BeforeValidator
 from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload
-from tagflow import tag, text
+from tagflow import classes, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
 from polar.benefit import sorting
@@ -41,6 +42,24 @@ class BenefitTypeDescriptionListItem(description_list.DescriptionListAttrItem[Be
         return item.type.get_display_name()
 
 
+class BenefitStatusColumn(datatable.DatatableColumn[Benefit]):
+    def __init__(self) -> None:
+        super().__init__("Status")
+
+    def render(self, request: Request, item: Benefit) -> Generator[None] | None:
+        with tag.div(classes="badge whitespace-nowrap"):
+            if item.deleted_at is not None:
+                classes("badge-error")
+                text("Deleted")
+            elif not item.is_current:
+                classes("badge-warning")
+                text("Old version")
+            else:
+                classes("badge-success")
+                text("Active")
+        return None
+
+
 class OrganizationColumn(datatable.DatatableAttrColumn[Benefit, BenefitSortProperty]):
     def __init__(self) -> None:
         super().__init__("organization.name", "Organization")
@@ -58,12 +77,22 @@ async def list(
     benefit_type: Annotated[
         BenefitType | None, BeforeValidator(empty_str_to_none), Query()
     ] = None,
+    status: Literal["active", "old", "deleted", "all"] = Query("active"),
     session: AsyncSession = Depends(get_db_read_session),
 ) -> None:
     repository = BenefitRepository.from_session(session)
-    statement = repository.get_base_statement().options(
+    statement = repository.get_base_statement(include_deleted=True).options(
         joinedload(Benefit.organization)
     )
+
+    if status == "active":
+        statement = statement.where(Benefit.deleted_at.is_(None), Benefit.is_current)
+    elif status == "old":
+        statement = statement.where(
+            Benefit.deleted_at.is_(None), Benefit.is_current.is_(False)
+        )
+    elif status == "deleted":
+        statement = statement.where(Benefit.deleted_at.is_not(None))
 
     if query:
         try:
@@ -118,6 +147,17 @@ async def list(
                     name="benefit_type",
                 ):
                     pass
+                with input.select(
+                    [
+                        ("Active", "active"),
+                        ("Old versions", "old"),
+                        ("Deleted", "deleted"),
+                        ("All", "all"),
+                    ],
+                    status,
+                    name="status",
+                ):
+                    pass
                 with button(type="submit"):
                     text("Filter")
 
@@ -137,6 +177,7 @@ async def list(
                     "Description",
                     sorting=BenefitSortProperty.description,
                 ),
+                BenefitStatusColumn(),
                 OrganizationColumn(),
             ).render(request, items, sorting=sorting):
                 pass
@@ -211,8 +252,8 @@ async def get(
     with layout(
         request,
         [
-            (f"Benefit {benefit.description}", str(request.url)),
             ("Benefits", str(request.url_for("benefits:list"))),
+            (f"Benefit {benefit.description}", str(request.url)),
         ],
         "benefits:get",
     ):

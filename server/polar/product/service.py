@@ -2,10 +2,11 @@ import builtins
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import MISSING
 from sqlalchemy import select
+from sqlalchemy.exc import MultipleResultsFound
 from sqlalchemy.orm import contains_eager, selectinload, undefer
 
 from polar.auth.models import Agent, AuthSubject
@@ -17,7 +18,10 @@ from polar.authz.service import (
 )
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.service import benefit as benefit_service
+from polar.catalog.copy import omitted_columns
 from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import CatalogArchiveNotSupported
+from polar.catalog.service import catalog as catalog_service
 from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.custom_field.service import custom_field as custom_field_service
 from polar.customer_meter.repository import CustomerMeterRepository
@@ -34,6 +38,7 @@ from polar.exceptions import (
 )
 from polar.file.service import file as file_service
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.repository import Options
@@ -43,6 +48,7 @@ from polar.models import (
     Benefit,
     Organization,
     OrganizationRiskSignal,
+    Platform,
     Product,
     ProductBenefit,
     ProductMedia,
@@ -101,6 +107,17 @@ class ProductNotDeletable(ProductError):
         super().__init__(message, 409)
 
 
+class AmbiguousExternalProductID(ProductError):
+    def __init__(self, external_id: str) -> None:
+        self.external_id = external_id
+        super().__init__(
+            "Several products across your organizations share this external ID. "
+            "Use an organization-scoped token, the Polar product ID, "
+            "or a unique external ID to disambiguate.",
+            409,
+        )
+
+
 class _SavepointRollback(Exception):
     """Sentinel used to trigger a nested savepoint rollback while accumulating
     validation errors, without changing the observable control flow."""
@@ -110,7 +127,7 @@ class ProductService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         id: Sequence[uuid.UUID] | None = None,
         external_id: Sequence[str] | None = None,
@@ -122,6 +139,8 @@ class ProductService:
         is_recurring: bool | None = None,
         visibility: Sequence[ProductVisibility] | None = None,
         benefit_id: Sequence[uuid.UUID] | None = None,
+        meter_id: Sequence[uuid.UUID] | None = None,
+        custom_field_slug: Sequence[str] | None = None,
         metadata: MetadataQuery | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[ProductSortProperty]] = (
@@ -184,6 +203,14 @@ class ProductService:
                 .options(contains_eager(Product.product_benefits))
             )
 
+        if meter_id is not None:
+            statement = statement.where(repository.get_metered_by_clause(meter_id))
+
+        if custom_field_slug is not None:
+            statement = statement.where(
+                repository.get_custom_field_attached_clause(custom_field_slug)
+            )
+
         if metadata is not None:
             statement = apply_metadata_clause(Product, statement, metadata)
 
@@ -202,7 +229,7 @@ class ProductService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Product | None:
         repository = ProductRepository.from_session(session)
@@ -216,10 +243,30 @@ class ProductService:
         )
         return await repository.get_one_or_none(statement)
 
+    async def get_external(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
+        external_id: str,
+    ) -> Product | None:
+        repository = ProductRepository.from_session(session)
+        org_ids = await get_accessible_org_ids(
+            session, auth_subject, permission=OrganizationPermission.products_read
+        )
+        statement = (
+            repository.get_statement_by_org_ids(org_ids)
+            .where(Product.external_id == external_id, Product.is_current)
+            .options(undefer(Product.is_deletable), *repository.get_eager_options())
+        )
+        try:
+            return await repository.get_one_or_none(statement)
+        except MultipleResultsFound as e:
+            raise AmbiguousExternalProductID(external_id) from e
+
     async def get_by_external_ids(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         external_ids: Sequence[str],
     ) -> Sequence[Product]:
         repository = ProductRepository.from_session(session)
@@ -352,7 +399,7 @@ class ProductService:
         self,
         session: AsyncSession,
         create_schema: ProductCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -371,6 +418,9 @@ class ProductService:
         )
         if not declarative_config and organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = not declarative_config and organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(create_schema)
 
         await CatalogRepository.from_session(session).lock(organization.id)
         if (
@@ -381,22 +431,33 @@ class ProductService:
                 f"Organization has reached its limit of {organization.products_limit} products."
             )
 
-        if (
-            create_schema.external_id is not MISSING
-            and await repository.get_by_external_id_and_organization(
-                create_schema.external_id, organization.id
+        live: Product | None = None
+        if create_schema.external_id is not MISSING:
+            if in_draft:
+                await catalog_service.assert_not_in_draft(
+                    session, organization, Product, create_schema.external_id
+                )
+            live = await repository.get_by_external_id_and_organization(
+                create_schema.external_id,
+                organization.id,
+                options=repository.get_eager_options(),
             )
-        ):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "external_id"),
-                        "msg": "A product with this external ID already exists.",
-                        "input": create_schema.external_id,
-                    }
-                ]
-            )
+            if live is not None and (not in_draft or live.is_archived):
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "external_id"),
+                            "msg": "A product with this external ID already exists.",
+                            "input": create_schema.external_id,
+                        }
+                    ]
+                )
+
+        inherited: dict[str, Any] = {}
+        if live is not None:
+            self._validate_same_cycles(live, create_schema)
+            inherited = self._inherited_values(live, create_schema)
 
         errors: list[ValidationError] = []
         prices, _, _, prices_errors = await self.get_validated_prices(
@@ -415,18 +476,22 @@ class ProductService:
                 organization=organization,
                 prices=prices,
                 all_prices=prices,
-                product_benefits=[],
-                product_medias=[],
-                attached_custom_fields=[],
-                **create_schema.model_dump(
-                    exclude={
-                        "organization_id",
-                        "prices",
-                        "medias",
-                        "attached_custom_fields",
-                    },
-                    by_alias=True,
-                ),
+                is_current=not in_draft,
+                **{
+                    "product_benefits": [],
+                    "product_medias": [],
+                    "attached_custom_fields": [],
+                    **create_schema.model_dump(
+                        exclude={
+                            "organization_id",
+                            "prices",
+                            "medias",
+                            "attached_custom_fields",
+                        },
+                        by_alias=True,
+                    ),
+                    **inherited,
+                },
             ),
             flush=True,
         )
@@ -480,17 +545,84 @@ class ProductService:
 
         await session.flush()
 
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, product)
         if notify:
             await self.notify_created(session, product)
 
         return product
+
+    def _validate_same_cycles(
+        self, live: Product, create_schema: ProductCreate
+    ) -> None:
+        """The billing and meter cycles can't change between versions."""
+        sent = create_schema.model_fields_set
+        compared = ["recurring_interval"]
+        if "recurring_interval_count" in sent:
+            compared.append("recurring_interval_count")
+        if "meter_interval" in sent:
+            compared.extend(("meter_interval", "meter_interval_count"))
+        for name in compared:
+            value = getattr(create_schema, name)
+            if value != getattr(live, name):
+                cycle = "meter cycle" if "meter" in name else "billing interval"
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", name),
+                            "msg": f"The {cycle} of an existing product can't be changed.",
+                            "input": value,
+                        }
+                    ]
+                )
+
+    def _inherited_values(
+        self, live: Product, create_schema: ProductCreate
+    ) -> dict[str, Any]:
+        """What the next version of `live` takes from it: its benefits, its
+        billing and meter cycles, and everything the request doesn't set."""
+        sent = create_schema.model_fields_set
+        # An interval and its count are only valid together.
+        trial = {"trial_interval", "trial_interval_count"}
+        inherited = {
+            **omitted_columns(
+                live,
+                create_schema,
+                exclude=trial if trial & sent else (),
+            ),
+            "recurring_interval_count": live.recurring_interval_count,
+            "meter_interval": live.meter_interval,
+            "meter_interval_count": live.meter_interval_count,
+            "product_benefits": [
+                ProductBenefit(
+                    benefit=product_benefit.benefit, order=product_benefit.order
+                )
+                for product_benefit in live.product_benefits
+            ],
+        }
+        if "medias" not in sent:
+            inherited["product_medias"] = [
+                ProductMedia(file=media.file, order=media.order)
+                for media in live.product_medias
+            ]
+        if "attached_custom_fields" not in sent:
+            inherited["attached_custom_fields"] = [
+                ProductCustomField(
+                    custom_field=attached.custom_field,
+                    order=attached.order,
+                    required=attached.required,
+                )
+                for attached in live.attached_custom_fields
+            ]
+        return inherited
 
     async def update(
         self,
         session: AsyncSession,
         product: Product,
         update_schema: ProductUpdate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         declarative_config: bool = False,
     ) -> Product:
@@ -499,6 +631,12 @@ class ProductService:
         )
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if product.organization.is_catalog_versioning_enabled:
+                if update_schema.is_archived is True:
+                    raise CatalogArchiveNotSupported()
+                await catalog_service.assert_in_draft(
+                    session, product.organization, product
+                )
 
         errors: list[ValidationError] = []
 
@@ -706,6 +844,14 @@ class ProductService:
 
         await session.refresh(product, {"prices", "all_prices"})
 
+        if (
+            update_schema.attached_custom_fields is not MISSING
+            and not declarative_config
+            and product.organization.is_catalog_versioning_enabled
+        ):
+            # Swap attached live custom fields for the draft's versions of them.
+            await catalog_service.add_to_draft(session, product.organization, product)
+
         await self.notify_updated(session, product)
         self._enqueue_organization_review(product)
 
@@ -716,7 +862,7 @@ class ProductService:
         session: AsyncSession,
         product: Product,
         benefits: Sequence[uuid.UUID],
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         notify: bool = True,
         declarative_config: bool = False,
@@ -728,6 +874,10 @@ class ProductService:
         )
         if not declarative_config:
             await assert_catalog_editable(session, product.organization_id)
+            if product.organization.is_catalog_versioning_enabled:
+                await catalog_service.assert_in_draft(
+                    session, product.organization, product
+                )
 
         previous_benefits = set(product.benefits)
         new_benefits: set[Benefit] = set()
@@ -810,6 +960,13 @@ class ProductService:
             # risk profile, so it does not warrant a review.
             self._enqueue_organization_review(product)
 
+        if (
+            not declarative_config
+            and product.organization.is_catalog_versioning_enabled
+        ):
+            # Swap attached live benefits for the draft's versions of them.
+            await catalog_service.add_to_draft(session, product.organization, product)
+
         if notify:
             await self.notify_updated(session, product)
 
@@ -819,12 +976,17 @@ class ProductService:
         self,
         session: AsyncSession,
         product: Product,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> Product:
         await assert_resource_permission(
             session, auth_subject, product, OrganizationPermission.products_manage
         )
         await assert_catalog_editable(session, product.organization_id)
+        if product.organization.is_catalog_versioning_enabled:
+            await catalog_service.remove_from_draft(
+                session, product.organization, product
+            )
+            return product
 
         if not product.is_deletable:
             raise ProductNotDeletable(product.id)
@@ -842,7 +1004,7 @@ class ProductService:
         prices_schema: Sequence[ExistingProductPrice | ProductPriceCreate],
         recurring_interval: SubscriptionRecurringInterval | None,
         product: Product | None,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         source: ProductPriceSource = ProductPriceSource.catalog,
         error_prefix: tuple[str, ...] = ("body", "prices"),
         *,

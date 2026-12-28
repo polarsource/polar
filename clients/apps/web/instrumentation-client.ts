@@ -3,13 +3,18 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import { CONFIG } from '@/utils/config'
-import { isInjectedScriptError } from '@/utils/sentry'
+import {
+  dataCollection,
+  isExtensionTokenExpiredRejection,
+  isInjectedScriptError,
+} from '@/utils/sentry'
 import { redactClaimTokens } from '@/utils/telemetry'
 import * as Sentry from '@sentry/nextjs'
 
 Sentry.init({
   dsn: CONFIG.SENTRY_DSN,
   environment: CONFIG.ENVIRONMENT,
+  dataCollection,
 
   // Add optional integrations for additional features
   integrations: [
@@ -58,7 +63,10 @@ Sentry.init({
   beforeSend: (rawEvent) => {
     const event = redactClaimTokens(rawEvent)
 
-    if (isInjectedScriptError(event)) {
+    if (
+      isInjectedScriptError(event) ||
+      isExtensionTokenExpiredRejection(event)
+    ) {
       return null
     }
 
@@ -85,7 +93,7 @@ Sentry.init({
     return event
   },
 
-  beforeSendTransaction: (event) => redactClaimTokens(event),
+  beforeSendSpan: (span) => redactClaimTokens(span),
 
   beforeBreadcrumb: (breadcrumb) => redactClaimTokens(breadcrumb),
 })

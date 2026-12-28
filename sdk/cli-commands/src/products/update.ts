@@ -55,23 +55,6 @@ export const command = Command.make(
         Flag.optional,
         Flag.withDescription('The description of the product.'),
       ),
-      recurring_interval: Flag.Literals('recurring-interval', [
-        'day',
-        'week',
-        'month',
-        'year',
-      ]).pipe(
-        Flag.optional,
-        Flag.withDescription(
-          "The recurring interval of the product. If `None`, the product is a one-time purchase. Can only be set on legacy recurring products. Once set, it can't be changed.",
-        ),
-      ),
-      recurring_interval_count: Flag.Int('recurring-interval-count').pipe(
-        Flag.optional,
-        Flag.withDescription(
-          "Number of interval units of the subscription. If this is set to 1 the charge will happen every interval (e.g. every month), if set to 2 it will be every other month, and so on. Once set, it can't be changed.",
-        ),
-      ),
       is_archived: Flag.Boolean('is-archived').pipe(
         Flag.optional,
         Flag.withDescription(
@@ -106,6 +89,23 @@ export const command = Command.make(
           'attached_custom_fields JSON: array of {"custom_field_id": string, "required": boolean}',
         ),
       ),
+      recurring_interval: Flag.Literals('recurring-interval', [
+        'day',
+        'week',
+        'month',
+        'year',
+      ]).pipe(
+        Flag.optional,
+        Flag.withDescription(
+          "The recurring interval of the product. If `None`, the product is a one-time purchase. Can only be set on legacy recurring products. Once set, it can't be changed.",
+        ),
+      ),
+      recurring_interval_count: Flag.Int('recurring-interval-count').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          "Number of interval units of the subscription. If this is set to 1 the charge will happen every interval (e.g. every month), if set to 2 it will be every other month, and so on. Once set, it can't be changed.",
+        ),
+      ),
     },
   },
   (config) =>
@@ -117,13 +117,13 @@ export const command = Command.make(
         trial_interval_count: config.input.trial_interval_count,
         name: config.input.name,
         description: config.input.description,
-        recurring_interval: config.input.recurring_interval,
-        recurring_interval_count: config.input.recurring_interval_count,
         is_archived: config.input.is_archived,
         visibility: config.input.visibility,
         prices: config.input.prices,
         medias: config.input.medias,
         attached_custom_fields: config.input.attached_custom_fields,
+        recurring_interval: config.input.recurring_interval,
+        recurring_interval_count: config.input.recurring_interval_count,
       })
       const confirmationInput = yield* Schema.decodeUnknownEffect(
         Schema.Struct({

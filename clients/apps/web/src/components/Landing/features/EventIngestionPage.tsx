@@ -96,11 +96,6 @@ export const EventIngestionPage = () => {
               'Wrap the AWS S3 client and every byte uploaded is reported for you.',
           },
           {
-            title: 'Delta-time strategy',
-            description:
-              'Measure how long any piece of execution takes and report the duration.',
-          },
-          {
             title: 'Manual ingestion',
             description:
               'When no strategy fits, post events directly through the SDK or the API.',

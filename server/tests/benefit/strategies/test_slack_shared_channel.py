@@ -138,6 +138,36 @@ def _strategy(
 
 @pytest.mark.anyio
 class TestSlackSharedChannelGrant:
+    async def test_grant_uses_customer_email_domain(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        mocker: MockerFixture,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        customer.email = "admin@acme.com"
+        benefit = await create_benefit(
+            save_fixture,
+            organization=organization,
+            type=BenefitType.slack_shared_channel,
+            properties={
+                **_BASE_PROPERTIES,
+                "channel_name_template": "support-{customer_email_local}-{customer_email_domain}",
+            },
+        )
+        await _create_integration(save_fixture, benefit)
+        client = _mock_client(mocker)
+        strategy = _strategy(session, redis, client)
+
+        await strategy.grant(benefit, customer, {"invited_email": "owner@example.com"})
+
+        assert (
+            client.conversations_create.await_args.kwargs["name"]
+            == "support-admin-acme"
+        )
+
     async def test_grant_happy_path(
         self,
         session: AsyncSession,
@@ -215,7 +245,9 @@ class TestSlackSharedChannelGrant:
         assert result["invite_id"] == "I123"
         assert "invite_url" not in result
 
-    async def test_grant_reuses_existing_public_channel_by_rendered_name(
+    @pytest.mark.parametrize("private", [True, False])
+    @pytest.mark.parametrize("archived", [True, False])
+    async def test_grant_never_adopts_a_channel_by_name(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -223,398 +255,8 @@ class TestSlackSharedChannelGrant:
         mocker: MockerFixture,
         customer: Customer,
         organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                return_value={"ok": False, "error": "name_taken"}
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "CEXIST",
-                            "name": "support-acme",
-                            "is_private": False,
-                            "is_member": True,
-                        }
-                    ],
-                }
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "CEXIST"
-        assert result["channel_name"] == "support-acme"
-        client.conversations_create.assert_awaited_once()
-        client.conversations_join.assert_not_awaited()
-        client.conversations_invite_shared.assert_awaited_once_with(
-            bot_token="xoxb-test-token",
-            channel="CEXIST",
-            email="admin@customer.example",
-        )
-
-    async def test_grant_joins_and_reuses_existing_public_channel_by_rendered_name(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                return_value={"ok": False, "error": "name_taken"}
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "CEXIST",
-                            "name": "support-acme",
-                            "is_private": False,
-                            "is_member": False,
-                        }
-                    ],
-                }
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "CEXIST"
-        client.conversations_join.assert_awaited_once_with(
-            bot_token="xoxb-test-token", channel="CEXIST"
-        )
-        client.conversations_create.assert_awaited_once()
-        client.conversations_invite_shared.assert_awaited_once_with(
-            bot_token="xoxb-test-token",
-            channel="CEXIST",
-            email="admin@customer.example",
-        )
-
-    async def test_grant_reuses_existing_private_channel_when_app_is_member(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties={**_BASE_PROPERTIES, "private": True},
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                return_value={"ok": False, "error": "name_taken"}
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "GEXIST",
-                            "name": "support-acme",
-                            "is_private": True,
-                            "is_member": True,
-                        }
-                    ],
-                }
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "GEXIST"
-        client.conversations_create.assert_awaited_once()
-        client.conversations_invite_shared.assert_awaited_once_with(
-            bot_token="xoxb-test-token",
-            channel="GEXIST",
-            email="admin@customer.example",
-        )
-
-    async def test_grant_unarchives_existing_public_channel_by_rendered_name(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                return_value={"ok": False, "error": "name_taken"}
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "CEXIST",
-                            "name": "support-acme",
-                            "is_private": False,
-                            "is_member": False,
-                            "is_archived": True,
-                        }
-                    ],
-                }
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "CEXIST"
-        assert result["channel_name"] == "support-acme"
-        client.conversations_unarchive.assert_awaited_once_with(
-            bot_token="xoxb-test-token", channel="CEXIST"
-        )
-        client.conversations_join.assert_awaited_once_with(
-            bot_token="xoxb-test-token", channel="CEXIST"
-        )
-        client.conversations_create.assert_awaited_once()
-        client.conversations_invite_shared.assert_awaited_once_with(
-            bot_token="xoxb-test-token",
-            channel="CEXIST",
-            email="admin@customer.example",
-        )
-
-    async def test_grant_unarchives_existing_private_channel_when_app_is_member(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties={**_BASE_PROPERTIES, "private": True},
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                return_value={"ok": False, "error": "name_taken"}
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "GEXIST",
-                            "name": "support-acme",
-                            "is_private": True,
-                            "is_member": True,
-                            "is_archived": True,
-                        }
-                    ],
-                }
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "GEXIST"
-        client.conversations_unarchive.assert_awaited_once_with(
-            bot_token="xoxb-test-token", channel="GEXIST"
-        )
-        client.conversations_join.assert_not_awaited()
-        client.conversations_create.assert_awaited_once()
-
-    async def test_grant_creates_suffixed_channel_when_unarchive_fails(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                side_effect=[
-                    {"ok": False, "error": "name_taken"},
-                    {"ok": True, "channel": {"id": "C123", "name": "support-acme"}},
-                ]
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "CEXIST",
-                            "name": "support-acme",
-                            "is_private": False,
-                            "is_member": False,
-                            "is_archived": True,
-                        }
-                    ],
-                }
-            ),
-            conversations_unarchive=AsyncMock(
-                return_value={"ok": False, "error": "restricted_action"}
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "C123"
-        client.conversations_unarchive.assert_awaited_once_with(
-            bot_token="xoxb-test-token", channel="CEXIST"
-        )
-        client.conversations_join.assert_not_awaited()
-        assert client.conversations_create.await_count == 2
-
-    async def test_grant_creates_channel_when_existing_public_channel_cannot_be_joined(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                side_effect=[
-                    {"ok": False, "error": "name_taken"},
-                    {"ok": True, "channel": {"id": "C123", "name": "support-acme"}},
-                ]
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "CEXIST",
-                            "name": "support-acme",
-                            "is_private": False,
-                            "is_member": False,
-                        }
-                    ],
-                }
-            ),
-            conversations_join=AsyncMock(
-                return_value={"ok": False, "error": "missing_scope"}
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "C123"
-        client.conversations_join.assert_awaited_once_with(
-            bot_token="xoxb-test-token", channel="CEXIST"
-        )
-        assert client.conversations_create.await_count == 2
-        client.conversations_invite_shared.assert_awaited_once_with(
-            bot_token="xoxb-test-token",
-            channel="C123",
-            email="admin@customer.example",
-        )
-
-    async def test_grant_adopted_channel_skips_welcome_and_team_invite(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
+        private: bool,
+        archived: bool,
     ) -> None:
         customer.name = "Acme"
         benefit = await create_benefit(
@@ -623,6 +265,7 @@ class TestSlackSharedChannelGrant:
             type=BenefitType.slack_shared_channel,
             properties={
                 **_BASE_PROPERTIES,
+                "private": private,
                 "welcome_message": "Welcome!",
                 "team_invitees": ["U01"],
             },
@@ -638,10 +281,11 @@ class TestSlackSharedChannelGrant:
                     "ok": True,
                     "channels": [
                         {
-                            "id": "CEXIST",
+                            "id": "COTHER",
                             "name": "support-acme",
-                            "is_private": False,
-                            "is_member": True,
+                            "is_private": private,
+                            "is_member": private,
+                            "is_archived": archived,
                         }
                     ],
                 }
@@ -649,20 +293,19 @@ class TestSlackSharedChannelGrant:
         )
         strategy = _strategy(session, redis, client)
 
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
+        with pytest.raises(BenefitActionRequiredError, match="already exists") as exc:
+            await strategy.grant(
+                benefit, customer, {"invited_email": "admin@customer.example"}
+            )
 
-        assert result["channel_id"] == "CEXIST"
-        client.chat_post_message.assert_not_awaited()
+        assert exc.value.grant_properties is None
+        client.conversations_create.assert_awaited_once()
+        client.conversations_list.assert_not_awaited()
+        client.conversations_join.assert_not_awaited()
+        client.conversations_unarchive.assert_not_awaited()
         client.conversations_invite.assert_not_awaited()
-        client.conversations_invite_shared.assert_awaited_once_with(
-            bot_token="xoxb-test-token",
-            channel="CEXIST",
-            email="admin@customer.example",
-        )
+        client.chat_post_message.assert_not_awaited()
+        client.conversations_invite_shared.assert_not_awaited()
 
     async def test_grant_adopts_channel_from_sibling_grant(
         self,
@@ -1319,45 +962,6 @@ class TestSlackSharedChannelGrant:
         assert grant_properties["channel_id"] == "C123"
         assert grant_properties["channel_name"] == "support-acme"
 
-    async def test_grant_retries_on_name_taken(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                side_effect=[
-                    {"ok": False, "error": "name_taken"},
-                    {
-                        "ok": True,
-                        "channel": {"id": "C456", "name": "support-acme-1234"},
-                    },
-                ]
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
-        )
-
-        assert result["channel_id"] == "C456"
-        assert client.conversations_create.await_count == 2
-
     async def test_grant_retry_after_transient_invite_error_reuses_channel(
         self,
         session: AsyncSession,
@@ -1365,9 +969,10 @@ class TestSlackSharedChannelGrant:
         save_fixture: SaveFixture,
         mocker: MockerFixture,
         customer: Customer,
+        customer_second: Customer,
         organization: Organization,
     ) -> None:
-        customer.name = "Acme"
+        customer.name = customer_second.name = "Acme"
         benefit = await create_benefit(
             save_fixture,
             organization=organization,
@@ -1383,28 +988,10 @@ class TestSlackSharedChannelGrant:
                     {"ok": False, "error": "name_taken"},
                 ]
             ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "C123",
-                            "name": "support-acme",
-                            "is_private": True,
-                            "is_member": True,
-                            "is_archived": False,
-                        }
-                    ],
-                }
-            ),
             conversations_invite_shared=AsyncMock(
                 side_effect=[
                     {"ok": False, "error": "internal_error"},
-                    {
-                        "ok": True,
-                        "invite_id": "I123",
-                        "url": "https://slack.com/share/I123",
-                    },
+                    {"ok": True, "invite_id": "I123"},
                 ]
             ),
         )
@@ -1412,81 +999,29 @@ class TestSlackSharedChannelGrant:
 
         with pytest.raises(BenefitRetriableError):
             await strategy.grant(
-                benefit,
-                customer,
-                {"invited_email": "admin@customer.example"},
+                benefit, customer, {"invited_email": "admin@customer.example"}
+            )
+
+        with pytest.raises(BenefitActionRequiredError, match="already exists"):
+            await strategy.grant(
+                benefit, customer_second, {"invited_email": "admin@other.example"}
             )
 
         result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
+            benefit, customer, {"invited_email": "admin@customer.example"}, attempt=2
         )
 
         assert result["channel_id"] == "C123"
+        assert result["channel_name"] == "support-acme"
         assert result["invite_id"] == "I123"
         assert client.conversations_create.await_count == 2
-
-    async def test_grant_retry_adopts_suffixed_channel(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        customer.name = "Acme"
-        suffixed_name = f"support-acme-{customer.id.hex[:4]}"
-        benefit = await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.slack_shared_channel,
-            properties=_BASE_PROPERTIES,
-        )
-        await _create_integration(save_fixture, benefit)
-        client = _mock_client(
-            mocker,
-            conversations_create=AsyncMock(
-                return_value={"ok": False, "error": "name_taken"}
-            ),
-            conversations_list=AsyncMock(
-                return_value={
-                    "ok": True,
-                    "channels": [
-                        {
-                            "id": "CTAKEN",
-                            "name": "support-acme",
-                            "is_private": True,
-                            "is_member": False,
-                            "is_archived": False,
-                        },
-                        {
-                            "id": "CSUFFIXED",
-                            "name": suffixed_name,
-                            "is_private": True,
-                            "is_member": True,
-                            "is_archived": False,
-                        },
-                    ],
-                }
-            ),
-        )
-        strategy = _strategy(session, redis, client)
-
-        result = await strategy.grant(
-            benefit,
-            customer,
-            {"invited_email": "admin@customer.example"},
+        client.conversations_list.assert_not_awaited()
+        assert client.conversations_invite_shared.await_count == 2
+        client.conversations_invite_shared.assert_awaited_with(
+            bot_token="xoxb-test-token", channel="C123", email="admin@customer.example"
         )
 
-        assert result["channel_id"] == "CSUFFIXED"
-        assert result["channel_name"] == suffixed_name
-        client.conversations_create.assert_awaited_with(
-            bot_token="xoxb-test-token", name=suffixed_name, is_private=True
-        )
-
-    async def test_grant_name_taken_twice_raises(
+    async def test_grant_reports_name_taken_without_adding_a_suffix(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -1510,12 +1045,18 @@ class TestSlackSharedChannelGrant:
         )
         strategy = _strategy(session, redis, client)
 
-        with pytest.raises(BenefitActionRequiredError, match="name_taken"):
+        with pytest.raises(
+            BenefitActionRequiredError,
+            match="A Slack channel with this name already exists",
+        ):
             await strategy.grant(
                 benefit,
                 customer,
                 {"invited_email": "admin@customer.example"},
             )
+
+        client.conversations_create.assert_awaited_once()
+        client.conversations_invite_shared.assert_not_awaited()
 
     async def test_grant_without_integration_raises_action_required(
         self,

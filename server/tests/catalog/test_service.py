@@ -2,11 +2,13 @@ import uuid
 from datetime import timedelta
 
 import pytest
+from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 from sqlalchemy import update
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog.schemas import CatalogUpdate
 from polar.catalog.service import (
     CatalogMembers,
@@ -14,12 +16,13 @@ from polar.catalog.service import (
     CatalogNotDraft,
     CatalogNotFound,
     CatalogRemovals,
+    CatalogUniqueAggregationUnsupported,
 )
 from polar.catalog.service import catalog as catalog_service
 from polar.enums import TaxBehaviorOption
 from polar.exceptions import NotPermitted
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import UniqueAggregation
 from polar.models import (
     Catalog,
     CatalogBenefit,
@@ -194,6 +197,7 @@ class TestGetCatalogMeters:
 
 
 @pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled")
 class TestPublishDraft:
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_discarded_meanwhile(
@@ -207,7 +211,49 @@ class TestPublishDraft:
         await catalog_service.discard_draft(session, draft)
 
         with pytest.raises(CatalogNotDraft):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
+                session, auth_subject, organization, draft
+            )
+
+    @pytest.mark.parametrize("unique_meters", [False, True])
+    @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
+    async def test_unique_aggregation_meter(
+        self,
+        unique_meters: bool,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
+    ) -> None:
+        mocker.patch("polar.meter.service.enqueue_job")
+        _, _, draft, _ = catalogs
+        organization.feature_settings = {
+            **organization.feature_settings,
+            "reducer_unique_meters_enabled": unique_meters,
+        }
+        await save_fixture(organization)
+        meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=UniqueAggregation(property="user_id"),
+            is_current=False,
+            catalog=draft,
+        )
+        await save_fixture(
+            CatalogMeter(catalog=draft, meter=meter, external_id="seats")
+        )
+
+        if unique_meters:
+            await catalog_publish_service.publish_draft(
+                session, auth_subject, organization, draft
+            )
+            assert meter.is_current
+            return
+
+        with pytest.raises(CatalogUniqueAggregationUnsupported):
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 
@@ -221,14 +267,16 @@ class TestPublishDraft:
         organization: Organization,
         catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
     ) -> None:
-        send_mock = mocker.patch("polar.catalog.service.webhook_service.send")
+        send_mock = mocker.patch("polar.catalog.publish.webhook_service.send")
         _, _, draft, _ = catalogs
         draft.settings = {"default_tax_behavior": "exclusive"}
         organization.default_presentment_currency = PresentmentCurrency.eur
         for model in (draft, organization):
             await save_fixture(model)
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert draft.settings == {
             "default_presentment_currency": "eur",
@@ -236,14 +284,38 @@ class TestPublishDraft:
             "allow_multiple_subscriptions": False,
             "proration_behavior": "prorate",
             "benefit_revocation_grace_period": 0,
+            "trial_ended_reactivation_period": 14,
             "prevent_trial_abuse": False,
+            "customer_portal_usage_show": True,
+            "customer_portal_subscription_update_plan": True,
+            "customer_portal_subscription_update_seats": True,
+            "customer_portal_subscription_update_units": False,
+            "customer_portal_subscription_pause": False,
+            "customer_portal_customer_allow_email_change": False,
+            "customer_email_order_confirmation": True,
+            "customer_email_payment_method_expiration_reminder": True,
+            "customer_email_subscription_cancellation": True,
+            "customer_email_subscription_confirmation": True,
+            "customer_email_subscription_cycled": True,
+            "customer_email_subscription_cycled_after_trial": True,
+            "customer_email_subscription_past_due": True,
+            "customer_email_subscription_paused": True,
+            "customer_email_subscription_resumed": True,
+            "customer_email_subscription_renewal_reminder": True,
+            "customer_email_subscription_revoked": True,
+            "customer_email_subscription_trial_conversion_reminder": True,
+            "customer_email_subscription_uncanceled": True,
+            "customer_email_subscription_updated": True,
         }
         send_mock.assert_called_once_with(
             session, organization, WebhookEventType.organization_updated, organization
         )
 
     @pytest.mark.auth(
-        AuthSubjectFixture(subject="organization", scopes={Scope.products_write})
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.products_write, Scope.catalogs_write},
+        )
     )
     async def test_unchanged_settings(
         self,
@@ -254,14 +326,40 @@ class TestPublishDraft:
         organization: Organization,
         catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
     ) -> None:
-        send_mock = mocker.patch("polar.catalog.service.webhook_service.send")
+        send_mock = mocker.patch("polar.catalog.publish.webhook_service.send")
         _, _, draft, _ = catalogs
         draft.settings = {"default_tax_behavior": "location"}
         await save_fixture(draft)
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         send_mock.assert_not_called()
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.products_write, Scope.catalogs_write},
+        )
+    )
+    async def test_name_replaces_draft_name(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        catalogs: tuple[Catalog, Catalog, Catalog, Catalog],
+    ) -> None:
+        _, _, draft, _ = catalogs
+        draft.name = "Spring launch"
+        await save_fixture(draft)
+
+        published = await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft, name="BFCM"
+        )
+
+        assert published.name == "BFCM"
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
     async def test_currency_missing_on_product(
@@ -280,12 +378,15 @@ class TestPublishDraft:
         await save_fixture(draft)
 
         with pytest.raises(CatalogMissingCurrency):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 
     @pytest.mark.auth(
-        AuthSubjectFixture(subject="organization", scopes={Scope.products_write})
+        AuthSubjectFixture(
+            subject="organization",
+            scopes={Scope.products_write, Scope.catalogs_write},
+        )
     )
     async def test_settings_require_organizations_scope(
         self,
@@ -300,7 +401,7 @@ class TestPublishDraft:
         await save_fixture(draft)
 
         with pytest.raises(InsufficientScopeError):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 
@@ -321,7 +422,7 @@ class TestPublishDraft:
         await save_fixture(draft)
 
         with pytest.raises(NotPermitted):
-            await catalog_service.publish_draft(
+            await catalog_publish_service.publish_draft(
                 session, auth_subject, organization, draft
             )
 

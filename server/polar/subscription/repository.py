@@ -1,14 +1,23 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 from uuid import UUID
 
 import sqlalchemy as sa
-from sqlalchemy import ColumnElement, Select, and_, case, func, or_, select
-from sqlalchemy.orm import contains_eager, undefer, with_polymorphic
-from sqlalchemy.orm.attributes import set_committed_value
-from sqlalchemy.orm.strategy_options import joinedload, raiseload, selectinload
+from sqlalchemy import (
+    ColumnElement,
+    ColumnExpressionArgument,
+    Select,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    or_,
+    select,
+)
+from sqlalchemy.orm import aliased, undefer, with_polymorphic
+from sqlalchemy.orm.strategy_options import joinedload, selectinload
 
 from polar.auth.models import (
     AuthSubject,
@@ -18,6 +27,7 @@ from polar.auth.models import (
     is_customer,
     is_member,
     is_organization,
+    is_platform,
     is_user,
 )
 from polar.auth.models import (
@@ -44,21 +54,21 @@ from polar.models import (
     Customer,
     CustomerSeat,
     Discount,
+    Platform,
     Product,
     ProductPrice,
     ProductPriceMeteredTiers,
     ProductPriceMeteredUnit,
     Subscription,
-    SubscriptionBulkUpdate,
     SubscriptionMeter,
     SubscriptionProductPrice,
     SubscriptionUpdate,
 )
 from polar.models.benefit import BenefitType
+from polar.models.catalog_migration import OutdatedSubscriptionOutcome
 from polar.models.customer_seat import SeatStatus
 from polar.models.email_log import EmailLog
 from polar.models.subscription import SubscriptionStatus
-from polar.product.guard import is_metered_price
 
 from .sorting import SubscriptionSortProperty
 
@@ -66,19 +76,16 @@ if TYPE_CHECKING:
     from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 
-@dataclass
-class CustomerSubscriptionProductPrice:
-    """
-    Result of looking up a customer's subscription product price for a meter.
-
-    Contains the paying customer ID (which may be different from the queried customer
-    if they are a seat holder) and the associated subscription product price.
-
-    The full customer object can be accessed via subscription_product_price.subscription.customer.
-    """
-
-    customer_id: UUID
-    subscription_product_price: SubscriptionProductPrice
+class CatalogMigrationProductCounts(NamedTuple):
+    live_product_id: UUID
+    external_id: str
+    name: str
+    movable: int
+    canceling: int
+    switching: int
+    changing: int
+    past_due: int
+    paused: int
 
 
 class SubscriptionRepository(
@@ -89,35 +96,153 @@ class SubscriptionRepository(
 ):
     model = Subscription
 
-    def get_bulk_update_statement(
+    def _get_movable_clauses(self) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """Active, not canceling, and without a pending change."""
+        return (
+            Subscription.active,
+            ~Subscription.cancel_at_period_end,
+            ~sa.exists().where(
+                SubscriptionUpdate.subscription_id == Subscription.id,
+                SubscriptionUpdate.applied_at.is_(None),
+                SubscriptionUpdate.deleted_at.is_(None),
+            ),
+        )
+
+    def get_catalog_migration_statement(
         self,
         organization_id: UUID,
-        product_external_id: str,
         *,
-        exclude_product_id: UUID,
+        customer_ids: Sequence[UUID] | None = None,
         after_id: UUID | None = None,
     ) -> Select[Subscription]:
-        """Active subscriptions of any version of a product that a bulk update can
-        move: not canceling, and without a pending change."""
+        """Active subscriptions on an archived product version whose `external_id`
+        has a live version: not canceling, and without a pending change."""
+        statement = self._get_catalog_migration_base_statement(
+            organization_id, customer_ids=customer_ids
+        ).where(*self._get_movable_clauses())
+        if after_id is not None:
+            statement = statement.where(Subscription.id > after_id)
+        return statement
+
+    async def count_catalog_migration_by_product(
+        self,
+        organization_id: UUID,
+        *,
+        customer_ids: Sequence[UUID] | None = None,
+    ) -> Sequence[CatalogMigrationProductCounts]:
+        """Per live product, count the subscriptions on an archived version by
+        what a catalog migration started now would do with them. By product name."""
+        live_product = aliased(Product)
+        outcomes = self._get_catalog_outdated_clauses()
+        statement = (
+            self._get_catalog_migration_base_statement(
+                organization_id, customer_ids=customer_ids
+            )
+            .join(live_product, sa.and_(*self._get_live_version_clauses(live_product)))
+            .with_only_columns(
+                live_product.id,
+                live_product.external_id,
+                live_product.name,
+                sa.func.count().filter(
+                    outcomes[OutdatedSubscriptionOutcome.switch_at_renewal]
+                ),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.canceling]),
+                sa.func.count().filter(
+                    outcomes[OutdatedSubscriptionOutcome.already_switching]
+                ),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.changing]),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.past_due]),
+                sa.func.count().filter(outcomes[OutdatedSubscriptionOutcome.paused]),
+            )
+            .group_by(live_product.id)
+            .order_by(live_product.name, live_product.id)
+        )
+        result = await self.session.execute(statement)
+        return [CatalogMigrationProductCounts._make(row) for row in result.all()]
+
+    def get_catalog_outdated_statement(
+        self,
+        organization_id: UUID,
+        outcomes: Sequence[OutdatedSubscriptionOutcome] | None = None,
+    ) -> Select[Subscription]:
+        """The subscriptions `count_catalog_migration_by_product` counts, with
+        one of `outcomes` if given."""
+        statement = self._get_catalog_migration_base_statement(
+            organization_id, customer_ids=None
+        )
+        if outcomes is not None:
+            clauses = self._get_catalog_outdated_clauses()
+            statement = statement.where(sa.or_(*(clauses[o] for o in outcomes)))
+        return statement
+
+    def _get_catalog_outdated_clauses(
+        self,
+    ) -> dict[OutdatedSubscriptionOutcome, ColumnElement[bool]]:
+        live_product = aliased(Product)
+        pending = sa.exists().where(
+            SubscriptionUpdate.subscription_id == Subscription.id,
+            SubscriptionUpdate.applied_at.is_(None),
+            SubscriptionUpdate.deleted_at.is_(None),
+        )
+        switching = pending.where(
+            SubscriptionUpdate.product_id == live_product.id,
+            *self._get_live_version_clauses(live_product),
+        )
+        canceling = Subscription.cancel_at_period_end
+        return {
+            OutdatedSubscriptionOutcome.switch_at_renewal: sa.and_(
+                *self._get_movable_clauses()
+            ),
+            OutdatedSubscriptionOutcome.already_switching: sa.and_(
+                Subscription.active, ~canceling, switching
+            ),
+            OutdatedSubscriptionOutcome.canceling: sa.and_(
+                Subscription.active, canceling
+            ),
+            OutdatedSubscriptionOutcome.changing: sa.and_(
+                Subscription.active, ~canceling, pending, ~switching
+            ),
+            OutdatedSubscriptionOutcome.past_due: (
+                Subscription.status == SubscriptionStatus.past_due
+            ),
+            OutdatedSubscriptionOutcome.paused: (
+                Subscription.status == SubscriptionStatus.paused
+            ),
+        }
+
+    def _get_catalog_migration_base_statement(
+        self, organization_id: UUID, *, customer_ids: Sequence[UUID] | None
+    ) -> Select[Subscription]:
+        """Active, past due and paused subscriptions on an archived product
+        version whose `external_id` has a live version."""
+        live_product = aliased(Product)
         statement = (
             self.get_base_statement()
             .join(Product, Product.id == Subscription.product_id)
             .where(
                 Product.organization_id == organization_id,
-                Product.external_id == product_external_id,
-                Subscription.product_id != exclude_product_id,
-                Subscription.active,
-                ~Subscription.cancel_at_period_end,
-                ~sa.exists().where(
-                    SubscriptionUpdate.subscription_id == Subscription.id,
-                    SubscriptionUpdate.applied_at.is_(None),
-                    SubscriptionUpdate.deleted_at.is_(None),
-                ),
+                Product.external_id.is_not(None),
+                ~Product.is_current,
+                sa.exists().where(*self._get_live_version_clauses(live_product)),
+                Subscription.status.in_(SubscriptionStatus.cancelable_statuses()),
+                Subscription.ended_at.is_(None),
             )
         )
-        if after_id is not None:
-            statement = statement.where(Subscription.id > after_id)
+        if customer_ids is not None:
+            statement = statement.where(Subscription.customer_id.in_(customer_ids))
         return statement
+
+    def _get_live_version_clauses(
+        self, live_product: type[Product]
+    ) -> tuple[ColumnExpressionArgument[bool], ...]:
+        """`live_product` is the live version of the joined `Product`."""
+        return (
+            live_product.organization_id == Product.organization_id,
+            live_product.external_id == Product.external_id,
+            live_product.is_current,
+            ~live_product.is_archived,
+            live_product.deleted_at.is_(None),
+        )
 
     async def release_scheduler_lock(self, subscription: Subscription) -> Subscription:
         statement = (
@@ -180,36 +305,8 @@ class SubscriptionRepository(
         """Whether another billable subscription owns the customer's meter: the
         earliest that bills it, or the earliest that credits it when none bills
         it. A paused subscription doesn't renew, so it can't reset the meter."""
-        price = with_polymorphic(
-            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
-        )
-        other_bills_meter = (
-            select(SubscriptionProductPrice.id)
-            .join(
-                price,
-                price.id == SubscriptionProductPrice.product_price_id,
-            )
-            .where(
-                SubscriptionProductPrice.subscription_id == Subscription.id,
-                ~SubscriptionProductPrice.is_deleted,
-                Subscription.customer_id == customer_id,
-                price.is_metered,
-                price.ProductPriceMeteredUnit.meter_id == meter_id,
-            )
-            .exists()
-        )
-        other_credits_meter = (
-            select(BenefitGrant.id)
-            .join(Benefit, Benefit.id == BenefitGrant.benefit_id)
-            .where(
-                BenefitGrant.subscription_id == Subscription.id,
-                BenefitGrant.customer_id == customer_id,
-                BenefitGrant.is_granted,
-                ~BenefitGrant.is_deleted,
-                Benefit.type == BenefitType.meter_credit,
-                Benefit.properties["meter_id"].as_string() == str(meter_id),
-            )
-            .exists()
+        other_bills_meter, other_credits_meter = self._meter_use_clauses(
+            customer_id, meter_id
         )
         started_earlier = or_(
             Subscription.started_at < subscription.started_at,
@@ -223,13 +320,145 @@ class SubscriptionRepository(
             if bills_meter
             else or_(other_bills_meter, and_(other_credits_meter, started_earlier))
         )
+        return await self._exists_other_billable(subscription, customer_id, owns_meter)
+
+    async def is_meter_used_by_other_subscription(
+        self, subscription: Subscription, customer_id: UUID, meter_id: UUID
+    ) -> bool:
+        """Whether another billable subscription of the customer bills or credits
+        the meter."""
+        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
+        return await self._exists_other_billable(
+            subscription, customer_id, or_(bills_meter, credits_meter)
+        )
+
+    async def is_meter_used_by_customer(
+        self, customer_id: UUID, meter_id: UUID
+    ) -> bool:
+        """Whether a billable subscription of the customer bills or credits the
+        meter."""
+        statement = select(
+            self.get_meter_used_by_customer_clause(customer_id, meter_id)
+        )
+        return bool(await self.session.scalar(statement))
+
+    def get_meter_used_by_customer_clause(
+        self,
+        customer_id: UUID | ColumnExpressionArgument[UUID],
+        meter_id: UUID | ColumnExpressionArgument[UUID],
+    ) -> ColumnElement[bool]:
+        """`is_meter_used_by_customer` as a clause, which can correlate to
+        columns such as `CustomerMeter.customer_id`."""
+        bills_meter, credits_meter = self._meter_use_clauses(customer_id, meter_id)
+        return (
+            self.get_base_statement()
+            .where(
+                self._customer_subscription_clause(customer_id),
+                Subscription.billable,
+                Subscription.ended_at.is_(None),
+                or_(bills_meter, credits_meter),
+            )
+            .exists()
+        )
+
+    def get_customer_switching_subscription_clause(
+        self, customer_id: UUID | ColumnExpressionArgument[UUID]
+    ) -> ColumnElement[bool]:
+        """Whether the customer pays for a subscription, paused ones included,
+        that a catalog migration switches to the live version: on an archived
+        product version whose `external_id` has a live version, and not
+        canceling. Its renewal moves the customer's other credits, so a catalog
+        migration leaves them in place."""
+        live_product = aliased(Product)
+        return (
+            self.get_base_statement()
+            .join(Product, Product.id == Subscription.product_id)
+            .where(
+                Subscription.customer_id == customer_id,
+                Subscription.status.in_(SubscriptionStatus.cancelable_statuses()),
+                Subscription.ended_at.is_(None),
+                ~Subscription.cancel_at_period_end,
+                ~Product.is_current,
+                sa.exists().where(*self._get_live_version_clauses(live_product)),
+            )
+            .exists()
+        )
+
+    def _meter_use_clauses(
+        self,
+        customer_id: UUID | ColumnExpressionArgument[UUID],
+        meter_id: UUID | ColumnExpressionArgument[UUID],
+    ) -> tuple[ColumnElement[bool], ColumnElement[bool]]:
+        """Correlated clauses: the subscription bills the customer's meter, and it
+        credits it through a granted meter-credit benefit."""
+        price = with_polymorphic(
+            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
+        )
+        bills_meter = (
+            select(SubscriptionProductPrice.id)
+            .join(
+                price,
+                price.id == SubscriptionProductPrice.product_price_id,
+            )
+            .where(
+                SubscriptionProductPrice.subscription_id == Subscription.id,
+                ~SubscriptionProductPrice.is_deleted,
+                Subscription.customer_id == customer_id,
+                price.is_metered,
+                price.ProductPriceMeteredUnit.meter_id == meter_id,
+            )
+            .correlate_except(SubscriptionProductPrice, price)
+            .exists()
+        )
+        credits_meter = (
+            select(BenefitGrant.id)
+            .join(Benefit, Benefit.id == BenefitGrant.benefit_id)
+            .where(
+                BenefitGrant.subscription_id == Subscription.id,
+                BenefitGrant.customer_id == customer_id,
+                BenefitGrant.is_granted,
+                ~BenefitGrant.is_deleted,
+                Benefit.type == BenefitType.meter_credit,
+                Benefit.properties["meter_id"].as_string()
+                == (
+                    str(meter_id)
+                    if isinstance(meter_id, UUID)
+                    else cast(meter_id, String)
+                ),
+            )
+            .correlate_except(BenefitGrant, Benefit)
+            .exists()
+        )
+        return bills_meter, credits_meter
+
+    def _customer_subscription_clause(
+        self, customer_id: UUID | ColumnExpressionArgument[UUID]
+    ) -> ColumnElement[bool]:
+        """Subscriptions the customer pays for or holds a grant on, such as a
+        seat. Narrows the scan before the correlated meter clauses."""
+        return or_(
+            Subscription.customer_id == customer_id,
+            Subscription.id.in_(
+                select(BenefitGrant.subscription_id)
+                .where(BenefitGrant.customer_id == customer_id)
+                .correlate_except(BenefitGrant)
+            ),
+        )
+
+    async def _exists_other_billable(
+        self,
+        subscription: Subscription,
+        customer_id: UUID,
+        clause: ColumnElement[bool],
+    ) -> bool:
         statement = select(
             self.get_base_statement()
             .where(
+                self._customer_subscription_clause(customer_id),
                 Subscription.id != subscription.id,
                 Subscription.billable,
                 Subscription.ended_at.is_(None),
-                owns_meter,
+                clause,
             )
             .exists()
         )
@@ -326,27 +555,23 @@ class SubscriptionRepository(
         result = await self.session.execute(statement)
         return result.scalars().all()
 
-    async def exists_live_by_customer_and_product(
+    async def get_live_ids_by_customer_and_product(
         self, customer_id: UUID, product_id: UUID
-    ) -> bool:
+    ) -> Sequence[UUID]:
         # "Live" = could still bill: not canceled/unpaid/incomplete, not ended.
         dead_statuses = (
             SubscriptionStatus.revoked_statuses()
             | SubscriptionStatus.incomplete_statuses()
         )
-        statement = (
-            select(Subscription.id)
-            .where(
-                Subscription.customer_id == customer_id,
-                Subscription.product_id == product_id,
-                Subscription.status.not_in(dead_statuses),
-                Subscription.ended_at.is_(None),
-                ~Subscription.is_deleted,
-            )
-            .limit(1)
+        statement = select(Subscription.id).where(
+            Subscription.customer_id == customer_id,
+            Subscription.product_id == product_id,
+            Subscription.status.not_in(dead_statuses),
+            Subscription.ended_at.is_(None),
+            ~Subscription.is_deleted,
         )
         result = await self.session.execute(statement)
-        return result.first() is not None
+        return result.scalars().all()
 
     async def get_churn_breakdown(
         self,
@@ -509,7 +734,7 @@ class SubscriptionRepository(
 
     async def get_readable_by_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         id: UUID,
         *,
         options: Options = (),
@@ -526,7 +751,7 @@ class SubscriptionRepository(
 
     async def get_readable_by_checkout_id(
         self,
-        auth_subject: AuthSubject[User | Organization | Customer | Member],
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
         checkout_id: UUID,
         *,
         options: Options = (),
@@ -557,11 +782,12 @@ class SubscriptionRepository(
         )
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization | Customer | Member]
+        self,
+        auth_subject: AuthSubject[Platform | User | Organization | Customer | Member],
     ) -> Select[Subscription]:
         statement = self.get_base_statement()
 
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 Subscription.organization_id.in_(
                     select_accessible_org_ids(
@@ -618,7 +844,7 @@ class SubscriptionRepository(
     ) -> Sequence[Subscription]:
         """
         Find active subscriptions with long billing cycles (> 180 days)
-        whose current_period_end is within the next 7 days,
+        whose current_period_end is within the next 30 days,
         and where no matching EmailLog row exists for dedup.
         """
         # Long billing cycle conditions:
@@ -855,185 +1081,6 @@ class SubscriptionRepository(
         return {subscription_id: started_at for subscription_id, started_at in result}
 
 
-class SubscriptionProductPriceRepository(
-    RepositorySoftDeletionIDMixin[SubscriptionProductPrice, UUID],
-    RepositorySoftDeletionMixin[SubscriptionProductPrice],
-    RepositoryBase[SubscriptionProductPrice],
-):
-    model = SubscriptionProductPrice
-
-    async def get_by_customer_and_meter(
-        self, customer_id: UUID, meter_id: UUID
-    ) -> CustomerSubscriptionProductPrice | None:
-        """
-        Get the paying customer and subscription product price for a customer and meter.
-
-        If the customer has a direct subscription with the meter, returns that.
-        If the customer is a seat holder, returns the billing manager's subscription.
-        """
-        result = await self._get_direct_subscription_price(customer_id, meter_id)
-        if result is not None:
-            return result
-
-        return await self._get_seat_subscription_price(customer_id, meter_id)
-
-    async def get_by_customers_and_meter(
-        self, customer_ids: Sequence[UUID], meter_id: UUID
-    ) -> dict[UUID, CustomerSubscriptionProductPrice | None]:
-        """
-        Get prices for multiple customers in two queries.
-
-        Direct subscriptions take priority over seat-derived subscriptions.
-        """
-        unique_customer_ids = list(dict.fromkeys(customer_ids))
-        if not unique_customer_ids:
-            return {}
-
-        direct_prices = await self._get_direct_subscription_prices(
-            unique_customer_ids, meter_id
-        )
-        seat_prices = await self._get_seat_subscription_prices(
-            unique_customer_ids, meter_id
-        )
-
-        return {
-            customer_id: direct_prices.get(customer_id, seat_prices.get(customer_id))
-            for customer_id in unique_customer_ids
-        }
-
-    async def _get_direct_subscription_price(
-        self, customer_id: UUID, meter_id: UUID
-    ) -> CustomerSubscriptionProductPrice | None:
-        return (
-            await self._get_direct_subscription_prices([customer_id], meter_id)
-        ).get(customer_id)
-
-    async def _get_direct_subscription_prices(
-        self, customer_ids: Sequence[UUID], meter_id: UUID
-    ) -> dict[UUID, CustomerSubscriptionProductPrice]:
-        price = with_polymorphic(
-            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
-        )
-        customer_ids_parameter = sa.bindparam(
-            "customer_ids", customer_ids, type_=sa.ARRAY(sa.Uuid())
-        )
-        statement = (
-            self.get_base_statement()
-            .join(
-                price,
-                SubscriptionProductPrice.product_price_id == price.id,
-            )
-            .join(
-                Subscription,
-                Subscription.id == SubscriptionProductPrice.subscription_id,
-            )
-            .where(
-                price.is_metered,
-                price.ProductPriceMeteredUnit.meter_id == meter_id,
-                Subscription.billable,
-                Subscription.customer_id == sa.any_(customer_ids_parameter),
-            )
-            # In case customer has several subscriptions, take the earliest one
-            .distinct(Subscription.customer_id)
-            .order_by(Subscription.customer_id, Subscription.started_at.asc())
-            .options(
-                contains_eager(SubscriptionProductPrice.product_price),
-                contains_eager(SubscriptionProductPrice.subscription).options(
-                    joinedload(Subscription.customer).raiseload(Customer.owner),
-                    raiseload(Subscription.subscription_product_prices),
-                    raiseload(Subscription.meters),
-                ),
-            )
-        )
-
-        subscription_product_prices = await self.get_all(statement)
-        return {
-            subscription_product_price.subscription.customer_id: CustomerSubscriptionProductPrice(
-                customer_id=subscription_product_price.subscription.customer_id,
-                subscription_product_price=subscription_product_price,
-            )
-            for subscription_product_price in subscription_product_prices
-        }
-
-    async def _get_seat_subscription_price(
-        self, customer_id: UUID, meter_id: UUID
-    ) -> CustomerSubscriptionProductPrice | None:
-        return (await self._get_seat_subscription_prices([customer_id], meter_id)).get(
-            customer_id
-        )
-
-    async def _get_seat_subscription_prices(
-        self, customer_ids: Sequence[UUID], meter_id: UUID
-    ) -> dict[UUID, CustomerSubscriptionProductPrice]:
-        seats = await self._get_active_seats_for_customers(customer_ids)
-        customer_prices: dict[UUID, CustomerSubscriptionProductPrice] = {}
-        for seat in seats:
-            if seat.customer_id is None or seat.subscription is None:
-                continue
-
-            metered_price = self._find_metered_price_in_subscription(
-                seat.subscription, meter_id
-            )
-            if metered_price is None:
-                continue
-
-            set_committed_value(metered_price, "subscription", seat.subscription)
-            customer_prices[seat.customer_id] = CustomerSubscriptionProductPrice(
-                customer_id=seat.subscription.customer_id,
-                subscription_product_price=metered_price,
-            )
-
-        return customer_prices
-
-    async def _get_active_seats_for_customers(
-        self, customer_ids: Sequence[UUID]
-    ) -> Sequence[CustomerSeat]:
-        """Get active seats for customers, with subscription data eagerly loaded."""
-        customer_ids_parameter = sa.bindparam(
-            "customer_ids", customer_ids, type_=sa.ARRAY(sa.Uuid())
-        )
-        statement = (
-            select(CustomerSeat)
-            .where(
-                CustomerSeat.customer_id == sa.any_(customer_ids_parameter),
-                CustomerSeat.status == SeatStatus.claimed,
-            )
-            .distinct(CustomerSeat.customer_id)
-            # In case a customer holds several claimed seats across
-            # different subscriptions, take the oldest claimed one.
-            # Without this tiebreaker, PostgreSQL's DISTINCT ON picks an
-            # arbitrary row, leading to non-deterministic metered pricing.
-            .order_by(CustomerSeat.customer_id, CustomerSeat.claimed_at.asc())
-            .options(
-                joinedload(CustomerSeat.subscription).options(
-                    joinedload(Subscription.customer).raiseload(Customer.owner),
-                    joinedload(Subscription.subscription_product_prices).options(
-                        joinedload(SubscriptionProductPrice.product_price),
-                    ),
-                    raiseload(Subscription.meters),
-                )
-            )
-        )
-        result = await self.session.execute(statement)
-        return result.scalars().unique().all()
-
-    def _find_metered_price_in_subscription(
-        self, subscription: Subscription, meter_id: UUID
-    ) -> SubscriptionProductPrice | None:
-        """
-        Find a metered price for the given meter in a subscription.
-
-        Returns None if no matching metered price is found.
-        """
-        for spp in subscription.subscription_product_prices:
-            if (
-                is_metered_price(spp.product_price)
-                and spp.product_price.meter_id == meter_id
-            ):
-                return spp
-        return None
-
-
 class SubscriptionUpdateRepository(
     RepositorySoftDeletionIDMixin[SubscriptionUpdate, UUID],
     RepositorySoftDeletionMixin[SubscriptionUpdate],
@@ -1055,6 +1102,7 @@ class SubscriptionUpdateRepository(
         existing.applies_at = object.applies_at
         if object.product is not None:
             existing.product = object.product
+            existing.catalog_migration_id = object.catalog_migration_id
             existing.new_cycle_start = object.new_cycle_start
             existing.new_cycle_end = object.new_cycle_end
         if object.seats is not None:
@@ -1087,29 +1135,3 @@ class SubscriptionUpdateRepository(
             .options(*options)
         )
         return await self.get_one_or_none(statement)
-
-
-class SubscriptionBulkUpdateRepository(
-    RepositorySoftDeletionIDMixin[SubscriptionBulkUpdate, UUID],
-    RepositorySoftDeletionMixin[SubscriptionBulkUpdate],
-    RepositoryBase[SubscriptionBulkUpdate],
-):
-    model = SubscriptionBulkUpdate
-
-    def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization]
-    ) -> Select[SubscriptionBulkUpdate]:
-        statement = self.get_base_statement()
-        if is_user(auth_subject):
-            statement = statement.where(
-                SubscriptionBulkUpdate.organization_id.in_(
-                    select_accessible_org_ids(
-                        auth_subject, permission=OrganizationPermission.sales_read
-                    )
-                )
-            )
-        elif is_organization(auth_subject):
-            statement = statement.where(
-                SubscriptionBulkUpdate.organization_id == auth_subject.subject.id
-            )
-        return statement

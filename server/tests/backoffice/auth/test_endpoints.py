@@ -119,6 +119,16 @@ async def start_login(
 
 @pytest.mark.anyio
 class TestGoogleLogin:
+    async def test_missing_state_cookie(
+        self, client: httpx2.AsyncClient, claims: dict[str, object]
+    ) -> None:
+        state = await start_login(client, claims)
+        del client.cookies[settings.BACKOFFICE_OAUTH2_STATE_COOKIE_KEY]
+        response = await client.get(
+            "/backoffice/auth/callback", params={"state": state, "code": "google-code"}
+        )
+        assert response.status_code == 401
+
     async def test_provision_reuse_and_logout(
         self,
         client: httpx2.AsyncClient,
@@ -134,6 +144,7 @@ class TestGoogleLogin:
         assert (
             settings.BACKOFFICE_AUTHENTICATION_SESSION_COOKIE_KEY not in client.cookies
         )
+        assert settings.BACKOFFICE_OAUTH2_STATE_COOKIE_KEY not in client.cookies
         token = client.cookies[settings.BACKOFFICE_USER_SESSION_COOKIE_KEY]
         user = (await session.scalars(select(BackofficeUser))).one()
         assert user.provider_id == "google-subject"

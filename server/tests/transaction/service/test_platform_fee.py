@@ -30,7 +30,12 @@ from polar.transaction.service.platform_fee import (
     platform_fee_transaction as platform_fee_transaction_service,
 )
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_account, create_payout_account
+from tests.fixtures.random_objects import (
+    create_account,
+    create_dispute,
+    create_payment,
+    create_payout_account,
+)
 
 
 async def create_balance_transactions(
@@ -435,6 +440,7 @@ class TestCreateDisputeFeesBalances:
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
+        organization: Organization,
         account_processor_fees: Account,
         transaction_order_subscription: Order,
     ) -> None:
@@ -443,6 +449,10 @@ class TestCreateDisputeFeesBalances:
             account=account_processor_fees,
             order=transaction_order_subscription,
             payment_charge_id="STRIPE_CHARGE_ID",
+        )
+        payment = await create_payment(save_fixture, organization)
+        dispute = await create_dispute(
+            save_fixture, transaction_order_subscription, payment
         )
 
         dispute_fee = Transaction(
@@ -460,6 +470,7 @@ class TestCreateDisputeFeesBalances:
         fees_balances = (
             await platform_fee_transaction_service.create_dispute_fees_balances(
                 session,
+                dispute=dispute,
                 dispute_fees=[dispute_fee],
                 balance_transactions=payment_balance_transactions,
             )
@@ -473,6 +484,7 @@ class TestCreateDisputeFeesBalances:
         assert reversal_outgoing.amount == -1500
         assert reversal_outgoing.account == payment_balance_transactions[1].account
         assert reversal_outgoing.platform_fee_type == PlatformFeeType.dispute
+        assert reversal_outgoing.dispute == dispute
         assert (
             reversal_outgoing.incurred_by_transaction == payment_balance_transactions[1]
         )
@@ -480,6 +492,7 @@ class TestCreateDisputeFeesBalances:
         assert reversal_incoming.amount == 1500
         assert reversal_incoming.account is None
         assert reversal_incoming.platform_fee_type == PlatformFeeType.dispute
+        assert reversal_incoming.dispute == dispute
         assert (
             reversal_incoming.incurred_by_transaction == payment_balance_transactions[0]
         )

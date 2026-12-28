@@ -5,6 +5,7 @@ from fastapi import Depends
 from polar.auth.dependencies import Authenticator
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.scope import Scope
+from polar.models import Platform
 from polar.models.organization import Organization
 
 SECTION_SCOPES = {
@@ -17,20 +18,25 @@ SECTION_SCOPES = {
 
 _ConfigRead = Authenticator(
     required_scopes={scope for scopes in SECTION_SCOPES.values() for scope in scopes},
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
-ConfigRead = Annotated[AuthSubject[User | Organization | Agent], Depends(_ConfigRead)]
+ConfigRead = Annotated[
+    AuthSubject[Platform | User | Organization | Agent], Depends(_ConfigRead)
+]
 
 _ConfigWrite = Authenticator(
     required_scopes={write_scope for _, write_scope in SECTION_SCOPES.values()},
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
-ConfigWrite = Annotated[AuthSubject[User | Organization | Agent], Depends(_ConfigWrite)]
+ConfigWrite = Annotated[
+    AuthSubject[Platform | User | Organization | Agent], Depends(_ConfigWrite)
+]
 
 _ConfigOrganizationWrite = Authenticator(
     required_scopes={Scope.organizations_write},
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
 ConfigOrganizationWrite = Annotated[
-    AuthSubject[User | Organization | Agent], Depends(_ConfigOrganizationWrite)
+    AuthSubject[Platform | User | Organization | Agent],
+    Depends(_ConfigOrganizationWrite),
 ]

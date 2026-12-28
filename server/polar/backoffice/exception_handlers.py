@@ -17,7 +17,7 @@ async def backoffice_polar_exception_handler(
         await add_toast(request, exc.message, "error")
         return TagResponse(status_code=200)
 
-    with layout(request, [], "index"):
+    with layout(request, [("Error", str(request.url))], "index"):
         with tag.div(classes="alert alert-error"):
             text(exc.message)
 

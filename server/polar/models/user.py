@@ -194,7 +194,6 @@ class User(RecordModel):
         return relationship(
             Account,
             lazy="raise",
-            back_populates="users",
             foreign_keys="[User.account_id]",
         )
 

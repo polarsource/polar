@@ -48,6 +48,37 @@ describe('checkAuthenticationSession', () => {
       ),
     ).resolves.toBeNull()
   })
+
+  it('returns null when the session only accepts SSO', async () => {
+    const session = makeAuthenticationSession([
+      {
+        type: 'sso',
+        connection_id: 'connection-id',
+        organization_slug: 'acme',
+        name: null,
+      },
+    ])
+
+    await expect(
+      checkAuthenticationSession(makeApi(200, true, undefined, session)),
+    ).resolves.toBeNull()
+  })
+
+  it('keeps a session that also accepts a standard login method', async () => {
+    const session = makeAuthenticationSession([
+      {
+        type: 'sso',
+        connection_id: 'connection-id',
+        organization_slug: 'acme',
+        name: null,
+      },
+      { type: 'email_otp' },
+    ])
+
+    await expect(
+      checkAuthenticationSession(makeApi(200, true, undefined, session)),
+    ).resolves.toBe(session)
+  })
 })
 
 describe('getAuthenticationSessionRedirectPath', () => {

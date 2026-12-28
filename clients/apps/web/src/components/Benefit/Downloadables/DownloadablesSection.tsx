@@ -1,19 +1,17 @@
 'use client'
 
-import { OrderSection } from '@/components/Orders/OrderSection'
+import { SectionTable } from '@/components/Shared/SectionTable'
+import {
+  type CondensedTableColumn,
+  CondensedTableEmpty,
+} from '@/components/Shared/CondensedTable'
 import { toast } from '@/components/Toast/use-toast'
 import { useBenefitFiles } from '@/hooks/queries/benefits'
 import { useDownloadFile } from '@/hooks/queries/files'
 import { extractApiErrorMessage } from '@/utils/api/errors'
-import { ArrowDownward } from '@polar-sh/orbit/icons'
+import { ArrowDownward, File } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import {
-  Button,
-  DataTable,
-  Text,
-  type DataTableColumnDef,
-  type DataTablePaginationState,
-} from '@polar-sh/orbit'
+import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { useCallback, useState } from 'react'
 import { FlaggedMaliciousStatus } from './FlaggedMaliciousStatus'
@@ -49,8 +47,8 @@ const DownloadFileButton = ({
   return (
     <Button
       size="icon"
-      variant="secondary"
-      className="h-8 w-8"
+      variant="ghost"
+      className="h-7 w-7"
       onClick={onDownload}
       loading={downloadFile.isPending}
       disabled={file.flagged_malicious_at !== null}
@@ -61,80 +59,61 @@ const DownloadFileButton = ({
   )
 }
 
-const columns: DataTableColumnDef<schemas['BenefitDownloadableFile']>[] = [
+const NUMBER = { width: 112, align: 'end' as const }
+
+const columns: CondensedTableColumn<schemas['BenefitDownloadableFile']>[] = [
   {
-    accessorKey: 'name',
+    id: 'name',
     header: 'File',
+    meta: { grow: 1, minWidth: 140, skeleton: [160, 120, 180] },
     cell: ({ row: { original } }) => (
-      <Box flexDirection="column" alignItems="start" rowGap="xs" minWidth={0}>
+      <Box
+        alignItems="center"
+        columnGap="m"
+        rowGap="xs"
+        flexWrap="wrap"
+        minWidth={0}
+      >
         <Text truncate>{original.name}</Text>
         {original.flagged_malicious_at !== null && <FlaggedMaliciousStatus />}
       </Box>
     ),
   },
   {
-    accessorKey: 'downloaders',
-    header: () => (
-      <Box width="100%" justifyContent="end">
-        <Text variant="caption" color="muted">
-          Downloaders
-        </Text>
-      </Box>
-    ),
-    size: 120,
+    id: 'downloaders',
+    header: 'Downloaders',
+    meta: { ...NUMBER, skeleton: [32, 24] },
     cell: ({ row: { original } }) => (
-      <Box justifyContent="end">
-        <Text color="muted" formatter="number" tabularNums>
-          {original.downloaders}
-        </Text>
-      </Box>
+      <Text color="muted" formatter="number" tabularNums>
+        {original.downloaders}
+      </Text>
     ),
   },
   {
-    accessorKey: 'downloads',
-    header: () => (
-      <Box width="100%" justifyContent="end">
-        <Text variant="caption" color="muted">
-          Downloads
-        </Text>
-      </Box>
-    ),
-    size: 120,
+    id: 'downloads',
+    header: 'Downloads',
+    meta: { ...NUMBER, skeleton: [32, 40] },
     cell: ({ row: { original } }) => (
-      <Box justifyContent="end">
-        <Text color="muted" formatter="number" tabularNums>
-          {original.downloads}
-        </Text>
-      </Box>
+      <Text color="muted" formatter="number" tabularNums>
+        {original.downloads}
+      </Text>
     ),
   },
   {
-    accessorKey: 'size_readable',
-    header: () => (
-      <Box width="100%" justifyContent="end">
-        <Text variant="caption" color="muted">
-          Size
-        </Text>
-      </Box>
-    ),
-    size: 100,
+    id: 'size',
+    header: 'Size',
+    meta: { ...NUMBER, skeleton: [48, 56] },
     cell: ({ row: { original } }) => (
-      <Box justifyContent="end">
-        <Text color="muted" tabularNums>
-          {original.size_readable}
-        </Text>
-      </Box>
+      <Text color="muted" tabularNums>
+        {original.size_readable}
+      </Text>
     ),
   },
   {
     id: 'actions',
-    header: () => null,
-    size: 56,
-    cell: ({ row: { original } }) => (
-      <Box justifyContent="end">
-        <DownloadFileButton file={original} />
-      </Box>
-    ),
+    header: '',
+    meta: { width: 32, align: 'end' },
+    cell: ({ row: { original } }) => <DownloadFileButton file={original} />,
   },
 ]
 
@@ -146,43 +125,37 @@ export const DownloadablesSection = ({
   const { files, archived } = benefit.properties
   const activeFileIds = files.filter((id) => !archived[id])
   const archivedCount = files.length - activeFileIds.length
-  const [pagination, setPagination] = useState<DataTablePaginationState>({
-    pageIndex: 0,
-    pageSize: 20,
+  const [page, setPage] = useState(1)
+  const { data, isLoading, isError } = useBenefitFiles(benefit.id, {
+    page,
+    limit: 20,
   })
-  const { data, isLoading } = useBenefitFiles(
-    benefit.id,
-    {
-      page: pagination.pageIndex + 1,
-      limit: pagination.pageSize,
-    },
-    activeFileIds.length > 0,
-  )
   const activeCount = data?.pagination.total_count ?? activeFileIds.length
 
   return (
-    <OrderSection
+    <SectionTable
       title="Files"
-      description={
-        <Text color="muted">
+      aside={
+        <Text color="muted" tabularNums>
           {activeCount} active
           {archivedCount > 0 ? `, ${archivedCount} archived` : ''}
         </Text>
       }
-    >
-      {activeFileIds.length === 0 ? (
-        <Text color="muted">No files uploaded yet</Text>
-      ) : (
-        <DataTable
-          columns={columns}
-          data={data?.items ?? []}
-          isLoading={isLoading}
-          rowCount={data?.pagination.total_count ?? 0}
-          pageCount={data?.pagination.max_page ?? 1}
-          pagination={pagination}
-          onPaginationChange={setPagination}
+      columns={columns}
+      rows={data?.items ?? []}
+      getRowId={(file) => file.id}
+      isLoading={isLoading}
+      pagination={{
+        page,
+        totalPages: data?.pagination.max_page ?? 1,
+        onPageChange: setPage,
+      }}
+      empty={
+        <CondensedTableEmpty
+          icon={File}
+          title={isError ? 'Files failed to load' : 'No files uploaded yet'}
         />
-      )}
-    </OrderSection>
+      }
+    />
   )
 }

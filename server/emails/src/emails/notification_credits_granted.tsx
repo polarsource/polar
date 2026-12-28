@@ -6,14 +6,15 @@ export function NotificationCreditsGranted({
   organization_name,
   formatted_amount,
 }: schemas['MaintainerAccountCreditsGrantedNotificationPayload']) {
+  const organizationName = organization_name ?? 'Your organization'
   return (
     <WrapperPolar
-      preview={`${organization_name} has received ${formatted_amount} in fee credits`}
+      preview={`${organizationName} has received ${formatted_amount} in fee credits`}
     >
       <Intro>
         Great news!{' '}
         <Text as="span" weight="bold">
-          {organization_name}
+          {organizationName}
         </Text>{' '}
         has received{' '}
         <Text as="span" weight="bold">
@@ -28,7 +29,7 @@ export function NotificationCreditsGranted({
       </Text>
       <CreditSummaryTable
         formatted_amount={formatted_amount}
-        organization_name={organization_name}
+        organization_name={organizationName}
       />
       <Footer email={null} />
     </WrapperPolar>

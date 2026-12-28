@@ -1,7 +1,8 @@
 from datetime import datetime as dt
 from decimal import Decimal
 
-from polar.kit.currency import format_currency
+from polar_currency import format_currency
+
 from polar.tax.tax_id import TaxID
 
 

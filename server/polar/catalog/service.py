@@ -8,22 +8,19 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, undefer
 
 from polar.auth.models import Agent, AuthSubject, User
 from polar.auth.permission import OrganizationPermission
-from polar.auth.scope import Scope
-from polar.authz.service import assert_organization_permission, get_accessible_org_ids
+from polar.authz.service import get_accessible_org_ids
 from polar.authz.types import AccessibleOrganizationID
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
-from polar.checkout_link.repository import CheckoutLinkRepository
 from polar.custom_field.repository import CustomFieldRepository
-from polar.exceptions import PolarError, PolarRequestValidationError
+from polar.exceptions import NotPermitted, PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.meter.repository import MeterRepository
-from polar.meter.service import meter as meter_service
 from polar.models import (
     Benefit,
     Catalog,
@@ -34,18 +31,21 @@ from polar.models import (
     CustomField,
     Meter,
     Organization,
+    Platform,
     Product,
+    ProductBenefit,
+    ProductCustomField,
     ProductMedia,
 )
 from polar.models.catalog import CatalogStatus
+from polar.models.organization import resolve_default_customer_email_settings
 from polar.models.webhook_endpoint import WebhookEventType
-from polar.oauth2.exceptions import InsufficientScopeError
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.repository import ProductRepository
-from polar.product.service import product as product_service
 from polar.webhook.service import webhook as webhook_service
 
+from .copy import copy_product
 from .repository import (
     CatalogBenefitRepository,
     CatalogCustomFieldRepository,
@@ -55,6 +55,7 @@ from .repository import (
     CatalogRepository,
 )
 from .schemas import (
+    CatalogChangeCounts,
     CatalogChanges,
     CatalogUpdate,
     RemovedCatalogItem,
@@ -153,17 +154,51 @@ SUBSCRIPTION_SETTINGS = (
     "allow_multiple_subscriptions",
     "proration_behavior",
     "benefit_revocation_grace_period",
+    "trial_ended_reactivation_period",
     "prevent_trial_abuse",
 )
-CATALOG_SETTINGS = (*PAYMENT_SETTINGS, *SUBSCRIPTION_SETTINGS)
+PORTAL_SETTINGS = {
+    "customer_portal_usage_show": ("usage", "show"),
+    "customer_portal_subscription_update_plan": ("subscription", "update_plan"),
+    "customer_portal_subscription_update_seats": ("subscription", "update_seats"),
+    "customer_portal_subscription_update_units": ("subscription", "update_units"),
+    "customer_portal_subscription_pause": ("subscription", "pause"),
+    "customer_portal_customer_allow_email_change": ("customer", "allow_email_change"),
+}
+EMAIL_SETTINGS = {
+    "customer_email_order_confirmation": "order_confirmation",
+    "customer_email_subscription_confirmation": "subscription_confirmation",
+    "customer_email_subscription_trial_conversion_reminder": "subscription_trial_conversion_reminder",
+    "customer_email_subscription_cycled_after_trial": "subscription_cycled_after_trial",
+    "customer_email_subscription_renewal_reminder": "subscription_renewal_reminder",
+    "customer_email_subscription_cycled": "subscription_cycled",
+    "customer_email_payment_method_expiration_reminder": "payment_method_expiration_reminder",
+    "customer_email_subscription_past_due": "subscription_past_due",
+    "customer_email_subscription_updated": "subscription_updated",
+    "customer_email_subscription_paused": "subscription_paused",
+    "customer_email_subscription_resumed": "subscription_resumed",
+    "customer_email_subscription_cancellation": "subscription_cancellation",
+    "customer_email_subscription_uncanceled": "subscription_uncanceled",
+    "customer_email_subscription_revoked": "subscription_revoked",
+}
+CATALOG_SETTINGS = (
+    *PAYMENT_SETTINGS,
+    *SUBSCRIPTION_SETTINGS,
+    *PORTAL_SETTINGS,
+    *EMAIL_SETTINGS,
+)
 
 
-def _settings(organization: Organization) -> dict[str, Any]:
-    return {name: getattr(organization, name) for name in CATALOG_SETTINGS}
-
-
-def _ids(rows: Mapping[str, Benefit | Meter | CustomField]) -> dict[str, uuid.UUID]:
-    return {external_id: row.id for external_id, row in rows.items()}
+def current_settings(organization: Organization) -> dict[str, Any]:
+    emails: Mapping[str, Any] = resolve_default_customer_email_settings(
+        organization.customer_email_settings
+    )
+    return {
+        name: emails[EMAIL_SETTINGS[name]]
+        if name in EMAIL_SETTINGS
+        else getattr(organization, name)
+        for name in CATALOG_SETTINGS
+    }
 
 
 @dataclass
@@ -172,6 +207,31 @@ class CatalogMembers:
     benefits: dict[str, Benefit] = field(default_factory=dict)
     meters: dict[str, Meter] = field(default_factory=dict)
     custom_fields: dict[str, CustomField] = field(default_factory=dict)
+
+
+def _field(model: type[Product | Benefit | CustomField]) -> str:
+    """The `CatalogMembers` and `CatalogRemovals` field that holds this model."""
+    if issubclass(model, Product):
+        return "products"
+    if issubclass(model, Benefit):
+        return "benefits"
+    return "custom_fields"
+
+
+def _key(member: Product | Benefit | CustomField) -> str | None:
+    """What identifies a member across its versions."""
+    return member.slug if isinstance(member, CustomField) else member.external_id
+
+
+def _entries(members: CatalogMembers) -> CatalogEntries:
+    return CatalogEntries(
+        products={key: str(member.id) for key, member in members.products.items()},
+        benefits={key: str(member.id) for key, member in members.benefits.items()},
+        meters={key: str(member.id) for key, member in members.meters.items()},
+        custom_fields={
+            key: str(member.id) for key, member in members.custom_fields.items()
+        },
+    )
 
 
 @dataclass
@@ -237,22 +297,36 @@ def _removed_items(
 CatalogKeys = Mapping[tuple[RemovedCatalogItemResource, str], uuid.UUID]
 
 
-def _catalog_changes(
-    catalog: Catalog,
-    members: Mapping[uuid.UUID, CatalogKeys],
-) -> CatalogChanges | None:
-    """Compare a catalog's keys with its parent's: a key listing another item
-    is a new version of it."""
-    if catalog.parent_id is None:
-        return None
-    before = members.get(catalog.parent_id, {})
-    after = members.get(catalog.id, {})
-    return CatalogChanges(
+def _change_counts(before: CatalogKeys, after: CatalogKeys) -> CatalogChangeCounts:
+    return CatalogChangeCounts(
         added_count=len(after.keys() - before.keys()),
         changed_count=sum(
             before[key] != item_id for key, item_id in after.items() if key in before
         ),
         removed_count=len(before.keys() - after.keys()),
+    )
+
+
+def _catalog_changes(
+    catalog: Catalog,
+    members: Mapping[uuid.UUID, CatalogKeys],
+) -> CatalogChanges:
+    """Compare a catalog's keys with its parent's: a key listing another item
+    is a new version of it. The first catalog adds every key."""
+    before = members.get(catalog.parent_id, {}) if catalog.parent_id else {}
+    after = members.get(catalog.id, {})
+
+    def of(resource: RemovedCatalogItemResource) -> CatalogChangeCounts:
+        return _change_counts(
+            {key: id for key, id in before.items() if key[0] == resource},
+            {key: id for key, id in after.items() if key[0] == resource},
+        )
+
+    return CatalogChanges(
+        **_change_counts(before, after).model_dump(),
+        products=of(RemovedCatalogItemResource.product),
+        benefits=of(RemovedCatalogItemResource.benefit),
+        meters=of(RemovedCatalogItemResource.meter),
     )
 
 
@@ -275,11 +349,51 @@ class CatalogMissingCurrency(PolarError):
         )
 
 
+class CatalogUniqueAggregationUnsupported(PolarError):
+    def __init__(self, meter: Meter) -> None:
+        super().__init__(
+            f"The meter {meter.name} uses a unique aggregation, which isn't supported.",
+            409,
+        )
+
+
+class CatalogExternalIDRequired(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization versions its catalog, and this item has no "
+            "external ID, so it can't be changed.",
+            409,
+        )
+
+
+class CatalogArchiveNotSupported(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization versions its catalog, so products aren't "
+            "archived. Delete the product to remove it from the next version.",
+            409,
+        )
+
+
+class CatalogVersionNotEditable(PolarError):
+    def __init__(self, message: str) -> None:
+        super().__init__(message, 409)
+
+
+class CatalogDraftVersionExists(PolarError):
+    def __init__(self, id: uuid.UUID) -> None:
+        super().__init__(
+            "The draft catalog already has its own version of this item. "
+            f"Update the one with ID {id} instead.",
+            409,
+        )
+
+
 class CatalogService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         status: Sequence[CatalogStatus] | None = None,
@@ -308,7 +422,7 @@ class CatalogService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Catalog | None:
         org_ids = await self._get_readable_org_ids(session, auth_subject)
@@ -326,7 +440,7 @@ class CatalogService:
 
     async def get_changes(
         self, session: AsyncReadSession, catalogs: Sequence[Catalog]
-    ) -> dict[uuid.UUID, CatalogChanges | None]:
+    ) -> dict[uuid.UUID, CatalogChanges]:
         catalog_ids = builtins.list(
             {catalog.id for catalog in catalogs}
             | {catalog.parent_id for catalog in catalogs if catalog.parent_id}
@@ -363,7 +477,7 @@ class CatalogService:
     async def list_removed(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization_id: uuid.UUID,
     ) -> builtins.list[RemovedCatalogItem]:
         if organization_id not in await self._get_readable_org_ids(
@@ -437,7 +551,7 @@ class CatalogService:
     async def get_for_write(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Catalog:
         org_ids = await get_accessible_org_ids(
@@ -446,14 +560,14 @@ class CatalogService:
         catalog = await CatalogRepository.from_session(
             session
         ).get_by_id_with_organization(set(org_ids), id)
-        if catalog is None or not catalog.organization.is_config_as_code_enabled:
+        if catalog is None or not catalog.organization.is_catalog_versioning_enabled:
             raise CatalogNotFound(id)
         return catalog
 
     async def get_draft_for_write(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> Catalog:
         catalog = await self.get_for_write(session, auth_subject, id)
@@ -488,14 +602,16 @@ class CatalogService:
     async def _get_readable_org_ids(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> set[AccessibleOrganizationID]:
         org_ids = await get_accessible_org_ids(
             session, auth_subject, permission=OrganizationPermission.products_read
         )
         enabled_org_ids = await OrganizationRepository.from_session(
             session
-        ).get_ids_with_feature(set(org_ids), "config_as_code_enabled")
+        ).get_ids_with_feature(
+            set(org_ids), "config_as_code_enabled", "catalog_versioning_enabled"
+        )
         return {oid for oid in org_ids if oid in enabled_org_ids}
 
     async def resolve(
@@ -576,7 +692,7 @@ class CatalogService:
     ) -> dict[str, Any]:
         """Settings of a catalog, by `Organization` attribute name: a draft's
         changes or an archived catalog's snapshot over the organization's."""
-        settings = _settings(organization)
+        settings = current_settings(organization)
         if (
             catalog is not None
             and catalog.status != CatalogStatus.live
@@ -593,20 +709,27 @@ class CatalogService:
     ) -> None:
         """Set these settings, by `Organization` attribute name, on the
         organization."""
-        update_dict = {
-            name: value
-            for name, value in settings.items()
-            if name not in SUBSCRIPTION_SETTINGS
-        }
-        if len(update_dict) < len(settings):
-            update_dict["subscription_settings"] = {
-                **organization.subscription_settings,
-                **{
-                    name: value
-                    for name, value in settings.items()
-                    if name in SUBSCRIPTION_SETTINGS
-                },
-            }
+        update_dict: dict[str, Any] = {}
+        subscription: dict[str, Any] = dict(organization.subscription_settings)
+        portal: dict[str, Any] = dict(organization.customer_portal_settings)
+        emails: dict[str, Any] = dict(
+            resolve_default_customer_email_settings(
+                organization.customer_email_settings
+            )
+        )
+        for name, value in settings.items():
+            if name in SUBSCRIPTION_SETTINGS:
+                subscription[name] = value
+                update_dict["subscription_settings"] = subscription
+            elif name in PORTAL_SETTINGS:
+                group, key = PORTAL_SETTINGS[name]
+                portal[group] = {**portal.get(group, {}), key: value}
+                update_dict["customer_portal_settings"] = portal
+            elif name in EMAIL_SETTINGS:
+                emails[EMAIL_SETTINGS[name]] = value
+                update_dict["customer_email_settings"] = emails
+            else:
+                update_dict[name] = value
         await OrganizationRepository.from_session(session).update(
             organization, update_dict=update_dict
         )
@@ -797,7 +920,7 @@ class CatalogService:
                 version_hash=version_hash,
                 status=CatalogStatus.live,
                 published_at=utc_now(),
-                settings=_settings(organization),
+                settings=current_settings(organization),
             ),
             flush=True,
         )
@@ -825,7 +948,7 @@ class CatalogService:
         new: CatalogMembers,
         removed: CatalogRemovals,
     ) -> CatalogMembers:
-        members = await self._get_members(session, organization, live)
+        members = await self.get_members(session, organization, live)
         for external_id in removed.products:
             members.products.pop(external_id)
         for external_id in removed.benefits:
@@ -841,7 +964,7 @@ class CatalogService:
             custom_fields={**members.custom_fields, **new.custom_fields},
         )
 
-    async def _get_members(
+    async def get_members(
         self,
         session: AsyncReadSession,
         organization: Organization,
@@ -862,37 +985,6 @@ class CatalogService:
                 session, organization, catalog
             ),
         )
-
-    async def publish(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-        live: Catalog | None,
-        new: CatalogMembers,
-        version_hash: str,
-        removed: CatalogRemovals,
-        name: str | None = None,
-    ) -> Catalog:
-        repository = CatalogRepository.from_session(session)
-        await repository.lock(organization.id)
-        members = await self._next_members(session, organization, live, new, removed)
-        await self._replace_live(session, organization, live, members)
-        catalog = await repository.create(
-            Catalog(
-                organization=organization,
-                name=name
-                if name is not None
-                else await self.get_default_name(session, organization),
-                version_hash=version_hash,
-                parent=live,
-                status=CatalogStatus.live,
-                published_at=utc_now(),
-                settings=_settings(organization),
-            ),
-            flush=True,
-        )
-        await self._add_members(session, catalog, members)
-        return catalog
 
     async def save_draft(
         self,
@@ -957,209 +1049,6 @@ class CatalogService:
         # A later draft or publish may reach the same contents and hash.
         await repository.update(draft, update_dict={"version_hash": None})
         await repository.soft_delete(draft, flush=True)
-
-    async def publish_draft(
-        self,
-        session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
-        organization: Organization,
-        draft: Catalog,
-    ) -> Catalog:
-        """Make the draft live: its new rows become current, the live rows it
-        replaces or leaves out stop being current, and checkout links follow
-        the new product rows. Its new meters start matching events, and the
-        organization takes the settings it changes.
-
-        A draft that changes benefits, meters or custom fields also needs
-        `benefits:write`, `meters:write` or `custom_fields:write`, and one that
-        changes settings needs `organizations:write` and permission to manage
-        the organization, as applying them does."""
-        repository = CatalogRepository.from_session(session)
-        await repository.lock(organization.id)
-        await self._assert_still_draft(session, draft)
-        live = await repository.get_live(organization.id)
-
-        members = await self._get_members(session, organization, draft)
-        live_members = await self._get_members(session, organization, live)
-        rows: Mapping[str, Benefit | Meter | CustomField]
-        live_rows: Mapping[str, Benefit | Meter | CustomField]
-        for scope, rows, live_rows in (
-            (Scope.benefits_write, members.benefits, live_members.benefits),
-            (Scope.meters_write, members.meters, live_members.meters),
-            (
-                Scope.custom_fields_write,
-                members.custom_fields,
-                live_members.custom_fields,
-            ),
-        ):
-            if _ids(rows) != _ids(live_rows) and scope not in auth_subject.scopes:
-                raise InsufficientScopeError({str(scope)})
-        settings = {
-            name: value
-            for name, value in (draft.settings or {}).items()
-            if getattr(organization, name) != value
-        }
-        if settings:
-            if Scope.organizations_write not in auth_subject.scopes:
-                raise InsufficientScopeError({str(Scope.organizations_write)})
-            await assert_organization_permission(
-                session,
-                auth_subject,
-                organization.id,
-                OrganizationPermission.organization_manage,
-            )
-        await self._replace_live(session, organization, live, members)
-        product_repository = ProductRepository.from_session(session)
-        for product in members.products.values():
-            if product.catalog_id == draft.id:
-                await product_repository.update(
-                    product, update_dict={"is_current": True}, flush=True
-                )
-        benefit_repository = BenefitRepository.from_session(session)
-        for benefit in members.benefits.values():
-            if benefit.catalog_id == draft.id:
-                await benefit_repository.update(
-                    benefit, update_dict={"is_current": True}, flush=True
-                )
-        meter_repository = MeterRepository.from_session(session)
-        for meter in members.meters.values():
-            if meter.catalog_id == draft.id:
-                await meter_repository.update(
-                    meter, update_dict={"is_current": True}, flush=True
-                )
-                await meter_service.activate(session, meter)
-        custom_field_repository = CustomFieldRepository.from_session(session)
-        for custom_field in members.custom_fields.values():
-            if custom_field.catalog_id == draft.id:
-                await custom_field_repository.update(
-                    custom_field, update_dict={"is_current": True}, flush=True
-                )
-        if settings:
-            await self.update_settings(session, organization, settings)
-            await webhook_service.send(
-                session,
-                organization,
-                WebhookEventType.organization_updated,
-                organization,
-            )
-        missing_currency = await product_repository.get_products_without_currency(
-            organization.id, organization.default_presentment_currency
-        )
-        if missing_currency:
-            raise CatalogMissingCurrency(
-                organization.default_presentment_currency, missing_currency
-            )
-        return await repository.update(
-            draft,
-            update_dict={
-                "status": CatalogStatus.live,
-                "published_at": utc_now(),
-                "settings": _settings(organization),
-                "name": draft.name
-                or await self.get_default_name(session, organization),
-            },
-            flush=True,
-        )
-
-    async def _replace_live(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-        live: Catalog | None,
-        members: CatalogMembers,
-    ) -> None:
-        replaced = await self._retire(session, organization, live, members)
-        await self._repoint_checkout_links(session, replaced)
-        if live is not None:
-            await CatalogRepository.from_session(session).update(
-                live, update_dict={"status": CatalogStatus.archived}, flush=True
-            )
-
-    async def _retire(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-        live: Catalog | None,
-        members: CatalogMembers,
-    ) -> Sequence[tuple[Product, Product]]:
-        """Stop selling the live rows the next catalog replaces or leaves out.
-        Return the replaced products with their replacement.
-
-        Send `product.updated` and `benefit.updated` for the rows this retires.
-        Apply already retired, and announced, the rows it replaced."""
-        if live is None:
-            return ()
-        replaced: builtins.list[tuple[Product, Product]] = []
-        product_repository = ProductRepository.from_session(session)
-        for member in await CatalogProductRepository.from_session(
-            session
-        ).get_all_by_catalog(live.id):
-            product = members.products.get(member.external_id)
-            if product is not None and product.id == member.product_id:
-                continue
-            was_current = member.product.is_current
-            await product_repository.update(
-                member.product, update_dict={"is_current": False}, flush=True
-            )
-            if was_current:
-                await product_service.notify_retired(session, member.product)
-            if product is not None:
-                replaced.append((member.product, product))
-        benefit_repository = BenefitRepository.from_session(session)
-        for external_id, benefit in (
-            await self.get_catalog_benefits(session, organization, live)
-        ).items():
-            next_benefit = members.benefits.get(external_id)
-            if next_benefit is not None and next_benefit.id == benefit.id:
-                continue
-            was_current = benefit.is_current
-            await benefit_repository.update(
-                benefit, update_dict={"is_current": False}, flush=True
-            )
-            if was_current:
-                await webhook_service.send(
-                    session, organization, WebhookEventType.benefit_updated, benefit
-                )
-        meter_repository = MeterRepository.from_session(session)
-        for external_id, meter in (
-            await self.get_catalog_meters(session, organization, live)
-        ).items():
-            next_meter = members.meters.get(external_id)
-            if next_meter is not None and next_meter.id == meter.id:
-                continue
-            await meter_repository.update(
-                meter, update_dict={"is_current": False}, flush=True
-            )
-        custom_field_repository = CustomFieldRepository.from_session(session)
-        for slug, custom_field in (
-            await self.get_catalog_custom_fields(session, organization, live)
-        ).items():
-            next_custom_field = members.custom_fields.get(slug)
-            if (
-                next_custom_field is not None
-                and next_custom_field.id == custom_field.id
-            ):
-                continue
-            await custom_field_repository.update(
-                custom_field, update_dict={"is_current": False}, flush=True
-            )
-        return replaced
-
-    async def _repoint_checkout_links(
-        self, session: AsyncSession, replaced: Sequence[tuple[Product, Product]]
-    ) -> None:
-        """Point checkout links at the new version. Discounts restricted to a
-        product already cover all its versions."""
-        checkout_link_repository = CheckoutLinkRepository.from_session(session)
-        for previous, product in replaced:
-            await checkout_link_repository.replace_product(previous.id, product.id)
-
-    async def _assert_still_draft(self, session: AsyncSession, draft: Catalog) -> None:
-        """Re-read the draft under the catalog lock: a concurrent publish or
-        discard may have committed since it was loaded."""
-        await CatalogRepository.from_session(session).refresh(draft)
-        if draft.status != CatalogStatus.draft or draft.deleted_at is not None:
-            raise CatalogNotDraft(draft.id)
 
     async def _clear_draft(
         self,
@@ -1262,9 +1151,236 @@ class CatalogService:
                 )
             )
 
+    async def assert_in_draft(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        member: Product | Benefit | CustomField,
+    ) -> None:
+        """Reject an API change to a live or earlier version of a member: it goes
+        to its draft version."""
+        draft, _ = await self._draft_key(session, organization, member)
+        if draft is None or member.catalog_id != draft.id:
+            resource = _field(type(member)).replace("_", "-")
+            key = "slug" if isinstance(member, CustomField) else "external ID"
+            raise CatalogVersionNotEditable(
+                "Only the draft version can be changed. Create the next version "
+                f"with POST /v1/{resource}/ and the same {key} instead."
+            )
+
+    async def assert_not_in_draft(
+        self,
+        session: AsyncReadSession,
+        organization: Organization,
+        model: type[Product | Benefit | CustomField],
+        key: str,
+    ) -> None:
+        """Reject creating a member the draft already has its own version of:
+        that one is updated instead."""
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        if draft is None:
+            return
+        members = await self.get_members(session, organization, draft)
+        version = getattr(members, _field(model)).get(key)
+        if version is not None and version.catalog_id == draft.id:
+            raise CatalogDraftVersionExists(version.id)
+
+    async def add_to_draft(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        member: Product | Benefit | CustomField,
+    ) -> None:
+        """Make the organization's draft list this member for its key, and give
+        the live products using an earlier version of it a draft version. Those
+        products and a benefit are announced as created here; a product passed in
+        is announced by the caller."""
+        key = _key(member)
+        assert key is not None
+        new = CatalogMembers()
+        getattr(new, _field(type(member)))[key] = member
+        await self._update_draft(session, organization, new, CatalogRemovals())
+
+    async def remove_from_draft(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        member: Product | Benefit | CustomField,
+    ) -> None:
+        """Take this member's key out of the catalog the organization's draft
+        publishes, like removing it from the config. The live products using a
+        removed benefit or custom field get a draft version without it,
+        announced as created."""
+        draft, key = await self._draft_key(session, organization, member)
+        if not member.is_current and (draft is None or member.catalog_id != draft.id):
+            raise CatalogVersionNotEditable(
+                "This is an earlier version. Delete the current version instead."
+            )
+        await self._update_draft(
+            session,
+            organization,
+            CatalogMembers(),
+            CatalogRemovals(**{_field(type(member)): [key]}),
+        )
+
+    async def _draft_key(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        member: Product | Benefit | CustomField,
+    ) -> tuple[Catalog | None, str]:
+        """Under the catalog lock, the organization's draft and the key of
+        `member` in it."""
+        if not organization.is_catalog_versioning_enabled:
+            raise NotPermitted(
+                "Catalog versioning isn't enabled for this organization."
+            )
+        repository = CatalogRepository.from_session(session)
+        await repository.lock(organization.id)
+        # A publish before the lock may have made the member current.
+        await session.refresh(member, {"is_current", "catalog_id"})
+        draft = await repository.get_draft(organization.id)
+        key = _key(member)
+        if key is None:
+            raise CatalogExternalIDRequired()
+        return draft, key
+
+    async def _update_draft(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        new: CatalogMembers,
+        removed: CatalogRemovals,
+    ) -> None:
+        """Add these new versions and removals to the organization's draft, on top
+        of what it already changes. A draft left without changes is discarded.
+        New benefits are announced as created, then the products that get a new
+        draft version to use the changed benefits and custom fields, as config
+        does."""
+        live = await self.get_or_create_live(session, organization)
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        live_members = await self.get_members(session, organization, live)
+        current = (
+            live_members
+            if draft is None
+            else await self.get_members(session, organization, draft)
+        )
+        settings = {} if draft is None else (draft.settings or {})
+
+        def apply[M: Product | Benefit | Meter | CustomField](
+            members: Mapping[str, M], added: Mapping[str, M], dropped: Collection[str]
+        ) -> dict[str, M]:
+            return {
+                key: member for key, member in members.items() if key not in dropped
+            } | dict(added)
+
+        members = CatalogMembers(
+            products=apply(current.products, new.products, removed.products),
+            benefits=apply(current.benefits, new.benefits, removed.benefits),
+            meters=apply(current.meters, new.meters, removed.meters),
+            custom_fields=apply(
+                current.custom_fields, new.custom_fields, removed.custom_fields
+            ),
+        )
+        copies = await self._repoint_products(
+            session, live_members, before=current, after=members
+        )
+        removals = CatalogRemovals(
+            products=live_members.products.keys() - members.products.keys(),
+            benefits=live_members.benefits.keys() - members.benefits.keys(),
+            meters=live_members.meters.keys() - members.meters.keys(),
+            custom_fields=live_members.custom_fields.keys()
+            - members.custom_fields.keys(),
+        )
+        entries = _entries(members)
+        if entries == _entries(live_members) and not settings:
+            if draft is not None:
+                await self.discard_draft(session, draft)
+            return
+        _, version_hash = await self.get_next_version_hash(
+            session, organization, live, entries, removals, settings
+        )
+        assert version_hash is not None
+        await self.save_draft(
+            session, organization, live, members, version_hash, removals, settings
+        )
+        for benefit in new.benefits.values():
+            await webhook_service.send(
+                session, organization, WebhookEventType.benefit_created, benefit
+            )
+        for product in copies:
+            await webhook_service.send(
+                session, organization, WebhookEventType.product_created, product
+            )
+
+    async def _repoint_products(
+        self,
+        session: AsyncSession,
+        live: CatalogMembers,
+        before: CatalogMembers,
+        after: CatalogMembers,
+    ) -> builtins.list[Product]:
+        """Make the draft's products use its benefits and custom fields. `before`
+        and `after` are the draft without and with this change. Live products that
+        have to change are replaced in `after` by a draft version. Returns those
+        versions."""
+
+        def resolve[M: (Benefit, CustomField)](member: M) -> M | None:
+            """The version of `member` the draft uses, or None if it was removed."""
+            name, key = _field(type(member)), _key(member)
+            if key is None:
+                return member
+            if key in getattr(after, name):
+                return getattr(after, name)[key]
+            removed = key in getattr(live, name) or key in getattr(before, name)
+            return None if removed else member
+
+        outdated = {
+            product.id: key
+            for key, product in after.products.items()
+            if any(resolve(benefit) != benefit for benefit in product.benefits)
+            or any(
+                resolve(attached.custom_field) != attached.custom_field
+                for attached in product.attached_custom_fields
+            )
+        }
+        if not outdated:
+            return []
+
+        live_ids = {product.id for product in live.products.values()}
+        repository = ProductRepository.from_session(session)
+        copies: builtins.list[Product] = []
+        for product in await repository.get_all(
+            repository.get_base_statement()
+            .where(Product.id.in_(outdated))
+            .options(undefer(Product.is_deletable), *repository.get_eager_options())
+        ):
+            if product.id in live_ids:
+                key = outdated[product.id]
+                product = copy_product(product)
+                session.add(product)
+                after.products[key] = product
+                copies.append(product)
+            granted: dict[Benefit, ProductBenefit] = {}
+            for product_benefit in product.product_benefits:
+                benefit = resolve(product_benefit.benefit)
+                # The product may already grant the draft's version too.
+                if benefit is not None and benefit not in granted:
+                    product_benefit.benefit = benefit
+                    granted[benefit] = product_benefit
+            product.product_benefits = list(granted.values())
+            attached: dict[CustomField, ProductCustomField] = {}
+            for product_custom_field in product.attached_custom_fields:
+                custom_field = resolve(product_custom_field.custom_field)
+                if custom_field is not None and custom_field not in attached:
+                    product_custom_field.custom_field = custom_field
+                    attached[custom_field] = product_custom_field
+            product.attached_custom_fields = list(attached.values())
+        await session.flush()
+        return copies
+
     def copy_product_settings(self, product: Product, new_product: Product) -> None:
         """Copy what config doesn't describe onto a product's new version."""
-        new_product.is_archived = product.is_archived
         new_product.is_tax_applicable = product.is_tax_applicable
         new_product.tax_code = product.tax_code
         new_product.product_medias = [

@@ -20,7 +20,7 @@ With a 20% tax rate:
 
 Either way, the tax amount is itemized at checkout and on receipts.
 
-## Location-based behavior
+### Location-based behavior
 
 With **Location based**, Polar resolves the behavior at checkout from the customer's billing address. This follows regional conventions:
 
@@ -29,58 +29,13 @@ With **Location based**, Polar resolves the behavior at checkout from the custom
 | United States, Canada, India | Exclusive: tax is added on top |
 | All other countries | Inclusive: tax is included in the price |
 
-## Set the default
+## Managing your tax behavior
 
-The default applies to every price that doesn't set its own.
+You can choose your default tax behavior under **Settings → Payments** → **Default tax behavior**.
 
-- Open **Settings → Payments**
-- Under **Default tax behavior**, choose **Location based**, **Inclusive** or **Exclusive**
+You can also set it as `settings.payments.tax` in your Polar config file.
 
-Over the API, set `default_tax_behavior` with [Update Organization](/api-reference/current/organizations/update-organization).
-
-<Note>
-  Set it in the dashboard, through the API, or with `polar config apply` (`payments.tax` in your config file). The MCP server doesn't update organization settings.
-</Note>
-
-## Override a single price
-
-A price can set its own `tax_behavior`, which wins over the default. The dashboard product form has no control for it, so set it through the API, CLI or your agent. All prices in the same currency on a product must use the same tax behavior.
-
-<CodeGroup>
-```typescript TypeScript
-const product = await polar.products.create({
-  name: "Pro",
-  recurring_interval: "month",
-  prices: [
-    { amount_type: "fixed", price_amount: 2000, tax_behavior: "inclusive" },
-  ],
-});
-```
-
-```python Python
-product = polar.products.create(
-    name="Pro",
-    recurring_interval="month",
-    prices=[
-        {"amount_type": "fixed", "price_amount": 2000, "tax_behavior": "inclusive"}
-    ],
-)
-```
-
-```bash cURL
-curl -X POST https://sandbox-api.polar.sh/v1/products/ \
-  -H "Authorization: Bearer $POLAR_ACCESS_TOKEN" \
-  -H "Polar-Version: 2026-10" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Pro",
-    "recurring_interval": "month",
-    "prices": [{ "amount_type": "fixed", "price_amount": 2000, "tax_behavior": "inclusive" }]
-  }'
-```
-</CodeGroup>
-
-From the CLI, pass the same price JSON to `polar products create --prices` or `polar products update <id> --prices`. With an agent, the `products_create` and `products_update` operations take it too.
+It's possible to override a single product's tax behavior under `tax_behavior` on a per-currency basis.
 
 ## Tax and the Merchant of Record
 

@@ -93,13 +93,14 @@ export const ApplyResponse = Schema.Struct({
   settings: Schema.optional(Schema.NullOr(SettingsResult)),
 })
 
+export const CatalogVersion = Schema.Struct({
+  ...Catalog.fields,
+  status: Schema.Literals(['draft', 'live', 'archived']),
+})
+export type CatalogVersion = typeof CatalogVersion.Type
+
 export const CatalogList = Schema.Struct({
-  items: Schema.Array(
-    Schema.Struct({
-      ...Catalog.fields,
-      status: Schema.Literals(['draft', 'live', 'archived']),
-    }),
-  ),
+  items: Schema.Array(CatalogVersion),
 })
 
 export const AppliedEntry = Schema.Struct({
@@ -128,7 +129,7 @@ export const PlanResponse = Schema.Struct({
 export const PruneEntry = Schema.Struct({
   resource: ConfigResource,
   external_id: Schema.String,
-  customers_count: Schema.Number,
+  customers_count: Schema.Finite,
   referenced_by: Schema.Array(
     Schema.Struct({ resource: ConfigResource, external_id: Schema.String }),
   ),
@@ -159,6 +160,7 @@ export const ConfigIssue = Schema.Struct({
   message: Schema.String,
   got: Schema.optional(Schema.String),
   suggestion: Schema.optional(Schema.String),
+  cause: Schema.optional(Schema.String),
   location: Schema.optional(SourceLocation),
 })
 export type ConfigIssue = typeof ConfigIssue.Type
@@ -204,14 +206,25 @@ export type PlanCatalogs = typeof PlanCatalogs.Type
 
 export const PlanOutput = Schema.Struct({
   file: Schema.String,
+  organization: ActiveOrganization,
   ...PlanResult.fields,
+  entries: Schema.Array(
+    Schema.Struct({
+      ...AppliedEntry.fields,
+      summary: Schema.Array(Schema.String),
+    }),
+  ),
   live: Schema.optionalKey(PlanCatalogs.fields.live),
   draft: Schema.optionalKey(PlanCatalogs.fields.draft),
 })
 
 export const ApplyOutput = Schema.Union(
   ApplyResult.members.map((member) =>
-    Schema.Struct({ file: Schema.String, ...member.fields }),
+    Schema.Struct({
+      file: Schema.String,
+      organization: ActiveOrganization,
+      ...member.fields,
+    }),
   ),
 )
 
@@ -221,10 +234,93 @@ export const Catalogs = Schema.Struct({
 })
 export type Catalogs = typeof Catalogs.Type
 
+export const MigrationPreview = Schema.Struct({
+  subscriptions_count: Schema.Finite,
+  scheduled_subscriptions_count: Schema.Finite,
+  canceling_subscriptions_count: Schema.Finite,
+  changing_subscriptions_count: Schema.Finite,
+  past_due_subscriptions_count: Schema.Finite,
+  paused_subscriptions_count: Schema.Finite,
+  customers_count: Schema.Finite,
+})
+export type MigrationPreview = typeof MigrationPreview.Type
+
+export const Migration = Schema.Struct({
+  id: Schema.String,
+  catalog_id: Schema.String,
+  status: Schema.Literals(['running', 'completed']),
+  subscriptions_count: Schema.Finite,
+  switched_subscriptions_count: Schema.Finite,
+  pending_subscriptions_count: Schema.Finite,
+  customers_count: Schema.Finite,
+  customer_ids: Schema.NullOr(Schema.Array(Schema.String)),
+  created_at: Schema.String,
+  modified_at: Schema.NullOr(Schema.String),
+})
+export type Migration = typeof Migration.Type
+
+export const MigrationList = Schema.Struct({ items: Schema.Array(Migration) })
+
+export const OutdatedItem = Schema.Struct({
+  ...MigrationPreview.fields,
+  resource: Schema.Literals(['product', 'meter']),
+  external_id: Schema.String,
+  name: Schema.String,
+})
+export type OutdatedItem = typeof OutdatedItem.Type
+
+export const OutdatedSummary = Schema.Struct({
+  ...MigrationPreview.fields,
+  items: Schema.Array(OutdatedItem),
+})
+
+export const OutdatedSubscriptionPage = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({ current_period_end: Schema.NullOr(Schema.String) }),
+  ),
+  pagination: Schema.Struct({ total_count: Schema.Finite }),
+})
+
+export const DateRange = Schema.Struct({
+  first: Schema.String,
+  last: Schema.String,
+})
+export type DateRange = typeof DateRange.Type
+
+export const MigrationReview = Schema.Struct({
+  version: Schema.NullOr(Schema.String),
+  preview: MigrationPreview,
+  items: Schema.Array(OutdatedItem),
+  takes_effect: Schema.NullOr(DateRange),
+  canceling_ends: Schema.NullOr(DateRange),
+})
+export type MigrationReview = typeof MigrationReview.Type
+
+export const MigrateOutput = Schema.Struct({
+  organization: ActiveOrganization,
+  ...MigrationReview.fields,
+  migration: Schema.NullOr(Migration),
+})
+
+export const Migrations = Schema.Struct({
+  migrations: Schema.Array(Migration),
+  outdated: Schema.NullOr(MigrationPreview),
+  catalogs: Schema.Array(CatalogVersion),
+})
+export type Migrations = typeof Migrations.Type
+
+export const MigrationsOutput = Schema.Struct({
+  organization: ActiveOrganization,
+  ...Migrations.fields,
+})
+
 export const PublishOutput = Schema.Struct({
+  organization: ActiveOrganization,
   ...Catalogs.fields,
   published: Schema.Boolean,
   drift: Schema.NullOr(Schema.Array(AppliedEntry)),
+  subscriptions_to_migrate: Schema.NullOr(Schema.Finite),
+  customers_to_migrate: Schema.NullOr(Schema.Finite),
 })
 
 export const ConfigDocument = Schema.Record(
@@ -245,13 +341,16 @@ export const SkippedResource = Schema.Struct({
   name: Schema.String,
   reason: Schema.String,
   recurring_interval: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  recurring_interval_count: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+  recurring_interval_count: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
 })
 export type SkippedResource = typeof SkippedResource.Type
 
 export const ConfigExport = Schema.Struct({
   enabled: Schema.Boolean,
   config: ConfigDocument,
+  default_settings: Schema.optionalKey(
+    Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
+  ),
   skipped: Schema.Array(SkippedResource),
 })
 export type ConfigExport = typeof ConfigExport.Type
@@ -264,29 +363,33 @@ export const ExternalIdAssignment = Schema.Struct({
 })
 export type ExternalIdAssignment = typeof ExternalIdAssignment.Type
 
-export const InitResult = Schema.Struct({
+const InitFile = {
   file: Schema.String,
   format: Format,
-  imported: Schema.Struct({
-    meters: Schema.Finite,
-    benefits: Schema.Finite,
-    products: Schema.Finite,
-  }),
-  keyed: Schema.Array(ExternalIdAssignment),
   skipped: Schema.Array(SkippedResource),
+  enabled: Schema.Literal(true),
   already_enabled: Schema.Boolean,
+  live: Schema.optionalKey(Schema.NullOr(Catalog)),
   install: Schema.optionalKey(
     Schema.Struct({
       command: Schema.String,
       status: Schema.Literals(['installed', 'failed', 'skipped']),
     }),
   ),
+}
+
+export const InitResult = Schema.Struct({
+  ...InitFile,
+  imported: Schema.Struct({
+    meters: Schema.Finite,
+    benefits: Schema.Finite,
+    products: Schema.Finite,
+  }),
+  keyed: Schema.Array(ExternalIdAssignment),
 })
 export type InitResult = typeof InitResult.Type
 
-export const InitWritten = Schema.Struct({
-  status: Schema.Literal('written'),
-  ...InitResult.fields,
+const InitContext = {
   organization: ActiveOrganization,
   org: Schema.optionalKey(Schema.String),
   caller: Schema.optionalKey(Schema.String),
@@ -297,8 +400,22 @@ export const InitWritten = Schema.Struct({
     }),
   ),
   next: Schema.Array(Schema.String),
+}
+
+export const InitWritten = Schema.Struct({
+  status: Schema.Literal('written'),
+  ...InitResult.fields,
+  ...InitContext,
 })
 export type InitWritten = typeof InitWritten.Type
+
+export const InitKept = Schema.Struct({
+  status: Schema.Literal('kept'),
+  ...InitFile,
+  drafted: Schema.Array(AppliedEntry),
+  ...InitContext,
+})
+export type InitKept = typeof InitKept.Type
 
 export const InitRequired = Schema.Struct({
   status: Schema.Literal('external_ids_required'),
@@ -308,7 +425,7 @@ export const InitRequired = Schema.Struct({
 })
 export type InitRequired = typeof InitRequired.Type
 
-export const InitOutput = Schema.Union([InitWritten, InitRequired])
+export const InitOutput = Schema.Union([InitWritten, InitKept, InitRequired])
 export type InitOutput = typeof InitOutput.Type
 
 export interface LoadedConfig {
@@ -321,4 +438,5 @@ export interface LoadedConfig {
 export class BillingConfigError extends Data.TaggedError('BillingConfigError')<{
   message: string
   hint?: string | undefined
+  cause?: unknown
 }> {}

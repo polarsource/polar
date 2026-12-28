@@ -5,30 +5,20 @@ import { Output } from '@/utils/output'
 import { agent } from '@/commands/agent'
 import { auth } from '@/commands/auth'
 import { config } from '@/commands/config'
+import { docs } from '@/commands/docs'
 import { polar } from '@/commands/home'
 import { update } from '@/commands/update'
 import { webhook } from '@/commands/webhook'
 
-// Add new preview commands in this array, e.g [config, newFeature]
-const previews = [config].map((command) =>
-  command.pipe(Command.withDescription(`${command.description} (preview)`)),
+const cliCommands = [auth, agent, config, docs, webhook, update]
+
+export const program = polar.pipe(
+  Command.withSubcommands([
+    { group: 'CLI COMMANDS', commands: cliCommands },
+    { group: 'API RESOURCES', commands },
+  ]),
+  Command.withGlobalFlags([Output]),
 )
-
-interface ProgramOptions {
-  readonly preview: boolean
-}
-
-export const program = ({ preview }: ProgramOptions) =>
-  polar.pipe(
-    Command.withSubcommands([
-      {
-        group: 'CLI COMMANDS',
-        commands: [auth, agent, webhook, update, ...(preview ? previews : [])],
-      },
-      { group: 'API RESOURCES', commands },
-    ]),
-    Command.withGlobalFlags([Output]),
-  )
 
 const sharedBuiltIns = [
   GlobalFlag.Version,

@@ -1,12 +1,11 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import CustomerPortalOrder from '@/components/CustomerPortal/CustomerPortalOrder'
 import { PortalBackLink } from '@/components/CustomerPortal/PortalPrimitives'
 import { createClientSideAPI } from '@/utils/client'
 import { schemas } from '@polar-sh/client'
 import { useParams } from 'next/navigation'
-import { getThemePreset } from '@polar-sh/ui/hooks/theming'
-import { useTheme } from 'next-themes'
 
 const ClientPage = ({
   order,
@@ -15,15 +14,13 @@ const ClientPage = ({
   order: schemas['CustomerOrder']
   customerSessionToken: string
 }) => {
-  const theme = useTheme()
-  const themingPreset = getThemePreset(theme.resolvedTheme as 'light' | 'dark')
   const params = useParams<{ organization: string }>()
   const api = createClientSideAPI(customerSessionToken)
 
   return (
     <>
       <PortalBackLink
-        href={`/${params.organization}/portal/orders?customer_session_token=${customerSessionToken}`}
+        href={`${getCustomerPortalPath(params.organization)}/orders?customer_session_token=${customerSessionToken}`}
       >
         Orders
       </PortalBackLink>
@@ -31,7 +28,6 @@ const ClientPage = ({
         api={api}
         order={order}
         customerSessionToken={customerSessionToken}
-        themingPreset={themingPreset}
       />
     </>
   )

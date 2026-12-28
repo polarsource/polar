@@ -19,7 +19,7 @@ from polar.postgres import AsyncSession
 
 from .repository import UserSessionRepository
 from .schemas import LoginMethod
-from .scope import Scope
+from .scope import ENABLED_SCOPES, Scope
 
 log: Logger = structlog.get_logger()
 
@@ -43,7 +43,7 @@ class AuthService:
             session=session,
             user=user,
             user_agent=request.headers.get("User-Agent", ""),
-            scopes=list(Scope),
+            scopes=[s for s in ENABLED_SCOPES if s != Scope.identity_tokens_write],
             organization_ids=organization_ids,
         )
 
@@ -57,11 +57,15 @@ class AuthService:
         return response
 
     async def get_logout_response(
-        self, session: AsyncSession, request: Request, user_session: UserSession | None
+        self,
+        session: AsyncSession,
+        request: Request,
+        user_session: UserSession | None,
+        return_to: str,
     ) -> RedirectResponse:
         if user_session is not None:
             await session.delete(user_session)
-        response = RedirectResponse(settings.FRONTEND_BASE_URL)
+        response = RedirectResponse(return_to)
         response = self._set_user_session_cookie(request, response, "", 0)
         return response
 

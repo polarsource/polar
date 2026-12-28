@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import InstrumentedAttribute, raiseload
 
+from polar.kit.email import email_domain_variants, transparent_local_part_chars
 from polar.kit.repository import RepositoryBase, RepositoryIDMixin
 from polar.models import (
     Checkout,
@@ -27,6 +28,22 @@ from polar.models import (
 from polar.models.order import OrderStatus
 from polar.models.payment import PaymentStatus
 from polar.models.refund import RefundReason, RefundStatus
+
+
+def _matches_normalized_email(
+    column: InstrumentedAttribute[str | None], normalized_email: str
+) -> ColumnElement[bool]:
+    """Match stored addresses using only the rules for the target mailbox's domain."""
+    local_part, domain = normalized_email.rsplit("@", 1)
+    address = func.lower(column)
+    stored_domain = func.split_part(address, "@", 2)
+    stored_local = func.split_part(func.split_part(address, "@", 1), "+", 1)
+    if transparent := transparent_local_part_chars(domain):
+        stored_local = func.translate(stored_local, transparent, "")
+    return and_(
+        stored_domain.in_(email_domain_variants(domain)),
+        stored_local == local_part,
+    )
 
 
 class DiscountRepository(RepositoryBase[Discount], RepositoryIDMixin[Discount, UUID]):
@@ -86,7 +103,7 @@ class DiscountRedemptionRepository(
         Count past redemptions of a discount attributable to a given customer.
 
         The customer is identified by any of the provided hints (OR logic), mirroring
-        the trial-abuse feature: customer ID, unaliased email, or payment method
+        the trial-abuse feature: customer ID, normalized email, or payment method
         fingerprint. Identity is derived by joining the redemption's linked checkout
         (customer ID + email), its subscription (customer ID + email, for discounts
         applied to an existing subscription) and payment (card fingerprint, only
@@ -99,12 +116,6 @@ class DiscountRedemptionRepository(
         The current, in-progress redemption is excluded via ``exclude_checkout_id``.
         """
 
-        def unalias(column: InstrumentedAttribute[str | None]) -> ColumnElement[str]:
-            # Strip the `+alias` suffix from the local part in SQL, mirroring
-            # `polar.kit.email.unalias_email`. The provided `customer_email` is
-            # expected to be already unaliased and lowercased.
-            return func.regexp_replace(func.lower(column), r"\+[^@]*", "")
-
         clauses: list[ColumnExpressionArgument[bool]] = []
 
         if customer_id is not None:
@@ -112,8 +123,10 @@ class DiscountRedemptionRepository(
             clauses.append(Subscription.customer_id == customer_id)
 
         if customer_email is not None:
-            clauses.append(unalias(Checkout.customer_email) == customer_email)
-            clauses.append(unalias(Customer.email) == customer_email)
+            clauses.append(
+                _matches_normalized_email(Checkout.customer_email, customer_email)
+            )
+            clauses.append(_matches_normalized_email(Customer.email, customer_email))
 
         if payment_method_fingerprint is not None:
             clauses.append(

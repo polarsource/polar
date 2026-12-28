@@ -1,7 +1,8 @@
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Ge, MaxLen, MinLen
+from polar_currency import PresentmentCurrency
 from pydantic import (
     MISSING,
     UUID4,
@@ -35,8 +36,9 @@ from polar.discount.schemas import (
 )
 from polar.enums import PaymentProcessor, TaxBehavior
 from polar.kit.address import Address, AddressInput
-from polar.kit.currency import PresentmentCurrency
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.email import EmailStrDNS
+from polar.kit.external_id import ExternalID
 from polar.kit.http import SuccessUrl
 from polar.kit.locale import Locale
 from polar.kit.metadata import (
@@ -62,13 +64,20 @@ from polar.kit.trial import (
     TrialConfigurationOutputMixin,
     TrialInterval,
 )
-from polar.kit.versioning import Omissible, QuerySchema, Version
+from polar.kit.versioning import (
+    DescriptionSuffix,
+    MutuallyExclusive,
+    Omissible,
+    QuerySchema,
+    Version,
+)
 from polar.models.checkout import (
     CheckoutBillingAddressFields,
     CheckoutCustomerBillingAddressFields,
     CheckoutStatus,
 )
 from polar.models.discount import DiscountDuration, DiscountType
+from polar.models.organization import OrganizationPaymentUnavailableReason
 from polar.organization.schemas import OrganizationID, OrganizationPublicBase
 from polar.product.schemas import (
     BenefitPublicList,
@@ -80,6 +89,7 @@ from polar.product.schemas import (
     ProductPriceList,
     ProductVersionOutputMixin,
 )
+from polar.ucp.schemas import UCP
 from polar.version import V2026_10, V2027_01
 
 Amount = Annotated[
@@ -298,7 +308,13 @@ class CheckoutCreateBase(
         return self
 
     allow_trial: bool = Field(default=True, description=_allow_trial_description)
-    customer_id: UUID4 | None = Field(
+    customer_id: Annotated[
+        UUID4 | None,
+        DescriptionSuffix(
+            "Can't be combined with `external_customer_id`.",
+            starting_from=V2027_01,
+        ),
+    ] = Field(
         default=None,
         description=(
             "ID of an existing customer in the organization. "
@@ -309,7 +325,12 @@ class CheckoutCreateBase(
     is_business_customer: bool = Field(
         default=False, description=_is_business_customer_description
     )
-    external_customer_id: str | None = Field(
+    external_customer_id: Annotated[
+        str | None,
+        DescriptionSuffix(
+            "Can't be combined with `customer_id`.", starting_from=V2027_01
+        ),
+    ] = Field(
         default=None,
         description=_external_customer_id_description,
         validation_alias=AliasChoices("external_customer_id", "customer_external_id"),
@@ -415,7 +436,7 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
     """
 
     currency: CheckoutCurrency | None = None
-    external_products: list[str] = Field(
+    external_products: list[Annotated[str, CatalogReference("products")]] = Field(
         description=(
             "List of product external IDs available to select at that checkout. "
             "The first one will be selected by default."
@@ -437,7 +458,13 @@ class CheckoutProductsExternalCreate(CheckoutCreateBase):
             raise ValueError("Product external IDs must be unique.")
         return v
 
-    prices: dict[str, ProductPriceCreateList] | None = Field(
+    prices: (
+        dict[
+            Annotated[str, CatalogReference("products")],
+            ProductPriceCreateList,
+        ]
+        | None
+    ) = Field(
         default=None,
         description=(
             "Optional mapping of product external IDs to a list of ad-hoc prices "
@@ -457,6 +484,11 @@ CheckoutCreate = Annotated[
     Annotated[CheckoutProductsCreate, Tag("products")]
     | Annotated[CheckoutProductsExternalCreate, Tag("external")],
     Discriminator(_checkout_create_discriminator),
+    MutuallyExclusive(
+        ("customer_id",),
+        ("external_customer_id", "customer_external_id"),
+        starting_from=V2027_01,
+    ),
     SetSchemaReference("CheckoutCreate"),
 ]
 
@@ -495,6 +527,18 @@ class CheckoutUpdate(
 ):
     """Update an existing checkout session using an access token."""
 
+    external_product_id: Annotated[
+        Omissible[Annotated[ExternalID, CatalogReference("products")]],
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "ID in your system of the product to checkout. "
+                "Must be present in the checkout's product list. "
+                "Can't be combined with `product_id`."
+            ),
+            examples=["ext_1337"],
+        ),
+    ] = MISSING
     currency: Omissible[CheckoutCurrency] = MISSING
     discount_id: Omissible[UUID4 | None] = Field(
         default=MISSING, description="ID of the discount to apply to the checkout."
@@ -515,6 +559,12 @@ class CheckoutUpdate(
     success_url: Omissible[SuccessURL] = MISSING
     return_url: Omissible[ReturnURL] = MISSING
     embed_origin: Omissible[EmbedOrigin] = MISSING
+
+    @model_validator(mode="after")
+    def _validate_product_reference(self) -> Self:
+        if self.product_id is not MISSING and self.external_product_id is not MISSING:
+            raise ValueError("product_id and external_product_id can't be set together")
+        return self
 
 
 class CheckoutUpdatePublic(CheckoutUpdateBase):
@@ -554,7 +604,9 @@ class CheckoutConfirmSharedPaymentToken(CheckoutConfirmBase):
     """
     Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
-    Only supported for one-time payments.
+    Subscriptions require a recurring token matching the product's interval and
+    currency, which is then charged on every renewal. On a trial, the token is
+    first charged when the trial ends. Not supported for free checkouts.
     """
 
     shared_payment_token_id: str = Field(
@@ -772,7 +824,18 @@ class CheckoutBase(CustomFieldDataOutputMixin, TimestampedSchema, IDSchema):
         return self.net_amount
 
 
-class CheckoutOrganization(OrganizationPublicBase): ...
+class CheckoutOrganization(OrganizationPublicBase):
+    has_hosted_portal: Annotated[bool, Version(starting_from=V2027_01)] = Field(
+        description="Whether this organization has a Polar-hosted customer portal."
+    )
+    payment_ready: Annotated[bool, Version(starting_from=V2027_01)] = Field(
+        validation_alias="can_accept_payments",
+        description="Whether the organization can accept payments.",
+    )
+    payment_unavailable_reason: Annotated[
+        OrganizationPaymentUnavailableReason | None,
+        Version(starting_from=V2027_01),
+    ] = Field(description="Why the organization can't accept payments.")
 
 
 class CheckoutProduct(ProductVersionOutputMixin, ProductBase):
@@ -896,6 +959,7 @@ class CheckoutPublic(CheckoutBase):
         Version(starting_from=V2027_01),
         Field(description="Payment method types to offer in the payment form."),
     ]
+    ucp: Annotated[UCP, Version(starting_from=V2027_01)]
 
 
 class CheckoutPublicConfirmed(CheckoutPublic):
@@ -924,7 +988,8 @@ class CheckoutListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[Annotated[str, CatalogReference("products")]] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",

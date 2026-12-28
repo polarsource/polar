@@ -1,5 +1,6 @@
 import { ApiCommandError } from '@polar-sh/cli-commands'
 import { describe, expect, test } from 'vitest'
+import { Data } from 'effect'
 import { ListenError } from '@/services/listen'
 import { TriggerError } from '@/schemas/Trigger'
 import { UpdateError } from '@/services/update'
@@ -10,6 +11,8 @@ import { GitHubReleaseError } from '@/services/github-releases'
 const releasesHint =
   'Releases are published at https://github.com/polarsource/polar/releases'
 
+class Other extends Data.TaggedClass('Other') {}
+
 describe('reportedError', () => {
   test('writes the JSON error envelope for --json=true', () => {
     expect(
@@ -18,6 +21,17 @@ describe('reportedError', () => {
       error: 'UnexpectedError',
       message: 'boom',
     })
+  })
+
+  test('includes the HTTP status of a failed API request', () => {
+    expect(
+      JSON.parse(
+        reportedError(
+          ['--json'],
+          new AuthError({ message: 'Server error', statusCode: 500 }),
+        ),
+      ),
+    ).toEqual({ error: 'AuthError', message: 'Server error', status: 500 })
   })
 })
 
@@ -33,7 +47,7 @@ describe('describeError', () => {
     expect(describeError(null)).toEqual({
       title: 'An unexpected error occurred',
     })
-    expect(describeError({ _tag: 'Other' })).toEqual({
+    expect(describeError(new Other())).toEqual({
       title: 'An unexpected error occurred',
     })
   })

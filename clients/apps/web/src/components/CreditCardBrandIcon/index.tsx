@@ -1,8 +1,11 @@
 import { SVGProps } from 'react'
 import amex from './amex'
+import cartesBancaires from './cartes_bancaires'
 import diners from './diners'
 import discover from './discover'
+import eftposAu from './eftpos_au'
 import hipercard from './hipercard'
+import interac from './interac'
 import jcb from './jcb'
 import mastercard from './mastercard'
 import unionpay from './unionpay'
@@ -13,12 +16,18 @@ const getCardIcon = (brand: string) => {
   switch (brand) {
     case 'amex':
       return amex
+    case 'cartes_bancaires':
+      return cartesBancaires
     case 'diners':
       return diners
     case 'discover':
       return discover
+    case 'eftpos_au':
+      return eftposAu
     case 'hipercard':
       return hipercard
+    case 'interac':
+      return interac
     case 'jcb':
       return jcb
     case 'mastercard':
@@ -31,6 +40,9 @@ const getCardIcon = (brand: string) => {
       return unknown
   }
 }
+
+export const hasCreditCardBrandIcon = (brand: string) =>
+  getCardIcon(brand) !== unknown
 
 const CreditCardBrandIcon = ({
   brand,

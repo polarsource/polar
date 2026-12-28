@@ -87,14 +87,14 @@ export function LogoSection() {
           <LogoIcon size={88} />
         </Panel>
         <Panel inverse>
-          <LogoType width={240} />
+          <LogoType width={266} />
         </Panel>
         <Panel>
-          <LogoType width={240} />
+          <LogoType width={266} />
         </Panel>
         <button type="button" onClick={() => setRevealRun((run) => run + 1)}>
           <Panel caption="Reveal. Click to replay">
-            <LogoReveal key={revealRun} size={240} />
+            <LogoReveal key={revealRun} size={266} />
           </Panel>
         </button>
         <Panel inverse caption="Loading">

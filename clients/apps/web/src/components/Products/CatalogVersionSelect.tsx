@@ -2,7 +2,7 @@ import { useCatalogVersionLabels } from '@/hooks/queries/catalogs'
 import { schemas } from '@polar-sh/client'
 import { Button, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { Check, ChevronDown } from '@polar-sh/orbit/icons'
+import { Check, ChevronDown, History } from '@polar-sh/orbit/icons'
 import {
   Command,
   CommandEmpty,
@@ -30,11 +30,13 @@ export const CatalogVersionSelect = ({
   versions: items,
   selectedId,
   basePath,
+  iconOnly = false,
 }: {
   organization: schemas['Organization']
   versions: CatalogVersion[] | undefined
   selectedId: string
   basePath: string
+  iconOnly?: boolean
 }) => {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -67,25 +69,37 @@ export const CatalogVersionSelect = ({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="secondary">
-          <Box
-            as="span"
-            display="inline-flex"
-            alignItems="center"
-            columnGap="xs"
+        {iconOnly ? (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="dark:data-[state=open]:bg-polar-700 h-7 w-7 data-[state=open]:bg-gray-200 [&_svg]:size-4!"
+            aria-label="Versions"
+            title="Versions"
           >
-            <span>{selected.name}</span>
-            <Text as="span" color="muted">
-              ·{' '}
-              {selected.isCurrent
-                ? 'Current'
-                : selected.isDraft
-                  ? 'Draft'
-                  : selected.date}
-            </Text>
-            <ChevronDown size={14} />
-          </Box>
-        </Button>
+            <History />
+          </Button>
+        ) : (
+          <Button variant="secondary">
+            <Box
+              as="span"
+              display="inline-flex"
+              alignItems="center"
+              columnGap="xs"
+            >
+              <span>{selected.name}</span>
+              <Text as="span" color="muted">
+                ·{' '}
+                {selected.isCurrent
+                  ? 'Current'
+                  : selected.isDraft
+                    ? 'Draft'
+                    : selected.date}
+              </Text>
+              <ChevronDown size={14} />
+            </Box>
+          </Button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="end"

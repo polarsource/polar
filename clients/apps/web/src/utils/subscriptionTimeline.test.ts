@@ -109,6 +109,27 @@ describe('getSubscriptionTimeline', () => {
     })
   })
 
+  it('draws no billed cycles for a trial that ran out unpaid', () => {
+    const { segments, marker } = timeline({
+      status: 'trial_ended',
+      started_at: '2026-06-01T00:00:00Z',
+      trial_start: '2026-06-01T00:00:00Z',
+      trial_end: '2026-06-08T00:00:00Z',
+      current_period_start: '2026-06-01T00:00:00Z',
+      current_period_end: '2026-06-08T00:00:00Z',
+      ends_at: '2026-06-22T00:00:00Z',
+    })
+
+    expect(segments).toEqual([
+      {
+        kind: 'trial',
+        start: time('2026-06-01T00:00:00Z'),
+        end: time('2026-06-08T00:00:00Z'),
+      },
+    ])
+    expect(marker).toEqual({ kind: 'ending', at: time('2026-06-22T00:00:00Z') })
+  })
+
   it('follows a pause with a paused segment up to the resume date', () => {
     const { segments, marker } = timeline({
       status: 'paused',

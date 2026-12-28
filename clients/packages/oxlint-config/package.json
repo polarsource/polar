@@ -2,5 +2,12 @@
   "name": "@polar-sh/oxlint-config",
   "version": "0.0.0",
   "type": "module",
-  "private": true
+  "private": true,
+  "scripts": {
+    "test": "for f in anti-slop-effect/rules/*.test.ts; do node \"$f\" || exit 1; done"
+  },
+  "devDependencies": {
+    "@oxlint/plugins": "catalog:",
+    "oxlint": "catalog:"
+  }
 }

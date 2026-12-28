@@ -1,5 +1,18 @@
 # @polar-sh/checkout
 
+## 0.6.2
+
+### Patch Changes
+
+- 23ff6db: Pass checkout payment method types to Stripe Elements as `allowedPaymentMethodTypes`. Requires `@stripe/stripe-js` 7.7.0 or later.
+- 7a839c5: Show disambiguated currency symbols for non-USD dollar currencies, e.g. `COP 760,000` and `CA$12` instead of `$`.
+
+## 0.6.1
+
+### Patch Changes
+
+- 649b647: Bundle lucide-react 1.
+
 ## 0.6.0
 
 ### Minor Changes

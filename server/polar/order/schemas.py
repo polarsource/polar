@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Annotated, Any, Self
 
 from fastapi import Path
+from polar_currency import format_currency
 from pydantic import (
     MISSING,
     UUID4,
@@ -24,9 +25,10 @@ from polar.custom_field.data import (
 )
 from polar.customer.schemas.customer import CustomerBase, CustomerID, ExternalCustomerID
 from polar.discount.schemas import DiscountMinimal
+from polar.enums import TaxBehavior
 from polar.exceptions import ResourceNotFound
 from polar.kit.address import Address, AddressInput
-from polar.kit.currency import format_currency
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputMixin
 from polar.kit.schemas import (
@@ -54,6 +56,7 @@ from polar.product.schemas import (
     ProductVersionOutputMixin,
 )
 from polar.subscription.schemas import SubscriptionBase, SubscriptionID
+from polar.tax.tax_id import TaxID
 from polar.version import V2026_10, V2027_01
 
 OrderID = Annotated[UUID4, Path(description="The order ID.")]
@@ -81,6 +84,16 @@ class OrderBase(TimestampedSchema, IDSchema):
     )
 
     tax_amount: int = Field(description="Sales tax amount in cents.", examples=[720])
+    tax_behavior: Annotated[TaxBehavior | None, Version(starting_from=V2027_01)] = (
+        Field(
+            description=(
+                "Tax behavior of the order. "
+                "`inclusive` means the price includes tax, "
+                "`exclusive` means tax is added on top. "
+                "`null` if tax was not calculated."
+            )
+        )
+    )
     total_amount: int = Field(
         description="Amount in cents, after discounts and taxes.", examples=[9720]
     )
@@ -107,6 +120,7 @@ class OrderBase(TimestampedSchema, IDSchema):
         description="The name of the customer that should appear on the invoice. "
     )
     billing_address: Address | None
+    tax_id: Annotated[TaxID | None, Version(starting_from=V2027_01)]
 
     @field_serializer("billing_reason")
     def serialize_billing_reason(
@@ -380,13 +394,23 @@ class OrderCreateBase(MetadataInputMixin, CustomFieldDataInputMixin):
         return self
 
 
-class OrderCreate(OrderCreateBase):
-    """Schema to create a draft order for an off-session charge."""
-
+class OrderCustomerIDReference(Schema):
     customer_id: UUID4 = Field(
         description="The ID of the customer the order is for. "
         "Must belong to the order's organization."
     )
+
+
+class OrderExternalCustomerIDReference(Schema):
+    external_customer_id: str = Field(
+        min_length=1,
+        description="The ID of the customer in your system the order is for. "
+        "Must belong to the order's organization.",
+        examples=["usr_1337"],
+    )
+
+
+class OrderProductIDReference(Schema):
     product_id: UUID4 = Field(
         description="The ID of the one-time product to charge for. "
         "Must belong to the order's organization. "
@@ -394,21 +418,8 @@ class OrderCreate(OrderCreateBase):
     )
 
 
-class OrderCreateExternal(OrderCreateBase):
-    """
-    Schema to create a draft order for an off-session charge,
-    referencing the customer and product by their external IDs.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    external_customer_id: str = Field(
-        min_length=1,
-        description="The ID of the customer in your system the order is for. "
-        "Must belong to the order's organization.",
-        examples=["usr_1337"],
-    )
-    external_product_id: ExternalID = Field(
+class OrderExternalProductIDReference(Schema):
+    external_product_id: Annotated[ExternalID, CatalogReference("products")] = Field(
         description="The ID of the one-time product in your system to charge for. "
         "Resolves to the current version of the product. "
         "Must belong to the order's organization. "
@@ -417,16 +428,60 @@ class OrderCreateExternal(OrderCreateBase):
     )
 
 
+class OrderCreate(OrderProductIDReference, OrderCustomerIDReference, OrderCreateBase):
+    """Schema to create a draft order for an off-session charge."""
+
+
+class OrderCreateExternalCustomer(
+    OrderProductIDReference, OrderExternalCustomerIDReference, OrderCreateBase
+):
+    """
+    Schema to create a draft order for an off-session charge,
+    referencing the customer by its external ID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class OrderCreateExternalProduct(
+    OrderExternalProductIDReference, OrderCustomerIDReference, OrderCreateBase
+):
+    """
+    Schema to create a draft order for an off-session charge,
+    referencing the product by its external ID.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class OrderCreateExternal(
+    OrderExternalProductIDReference, OrderExternalCustomerIDReference, OrderCreateBase
+):
+    """
+    Schema to create a draft order for an off-session charge,
+    referencing the customer and product by their external IDs.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
 def _order_create_discriminator(v: Any) -> str:
     if isinstance(v, dict):
-        external = "external_customer_id" in v or "external_product_id" in v
-        return "external" if external else "polar"
-    return "external" if isinstance(v, OrderCreateExternal) else "polar"
+        customer = "external" if "external_customer_id" in v else "polar"
+        product = "external" if "external_product_id" in v else "polar"
+        return f"{customer}_customer_{product}_product"
+    customer = (
+        "external" if isinstance(v, OrderExternalCustomerIDReference) else "polar"
+    )
+    product = "external" if isinstance(v, OrderExternalProductIDReference) else "polar"
+    return f"{customer}_customer_{product}_product"
 
 
 OrderCreateV2027_01 = Annotated[
-    Annotated[OrderCreate, Tag("polar")]
-    | Annotated[OrderCreateExternal, Tag("external")],
+    Annotated[OrderCreate, Tag("polar_customer_polar_product")]
+    | Annotated[OrderCreateExternalCustomer, Tag("external_customer_polar_product")]
+    | Annotated[OrderCreateExternalProduct, Tag("polar_customer_external_product")]
+    | Annotated[OrderCreateExternal, Tag("external_customer_external_product")],
     Discriminator(_order_create_discriminator),
 ]
 
@@ -495,7 +550,8 @@ class OrderListParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[Annotated[str, CatalogReference("products")]] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",
@@ -530,6 +586,21 @@ class OrderListParams(QuerySchema):
     )
     status: MultipleQueryFilter[OrderStatus] | None = Field(
         None, title="Status Filter", description="Filter by order status."
+    )
+    billing_reason: Annotated[
+        MultipleQueryFilter[OrderBillingReason] | None,
+        Version(starting_from=V2027_01),
+    ] = Field(
+        None, title="BillingReason Filter", description="Filter by billing reason."
+    )
+    custom_field_slug: Annotated[
+        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="CustomFieldSlug Filter",
+        description=(
+            "Only include orders with a value for one of these custom fields."
+        ),
     )
     query: Annotated[str | None, Version(starting_from=V2027_01)] = Field(
         None,

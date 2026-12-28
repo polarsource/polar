@@ -14,7 +14,7 @@ from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.utils import utc_now
 from polar.models import Organization as OrganizationModel
 from polar.models import PayoutAccount as PayoutAccountModel
-from polar.models import UserSession
+from polar.models import Platform, UserSession
 from polar.models.account import Account as AccountModel
 from polar.oauth2.exceptions import InsufficientScopeError
 from polar.organization.repository import OrganizationRepository
@@ -30,7 +30,7 @@ from .types import PolicyFn
 
 
 @dataclass(frozen=True)
-class AuthzContext[S: User | Organization | Agent]:
+class AuthzContext[S: Platform | User | Organization | Agent]:
     """Result of an OrgPolicyGuard dependency.
 
     Contains both the resolved organization and the authenticated subject,
@@ -44,18 +44,27 @@ class AuthzContext[S: User | Organization | Agent]:
     auth_subject: AuthSubject[S]
 
 
+def _organization_id(id: OrganizationID) -> UUID:
+    return id
+
+
+def _external_organization_id(external_id: str) -> str:
+    return external_id
+
+
 def OrgPolicyGuard(
     policy_fn: PolicyFn | None = None,
     *,
     allowed_subjects: set[type] | None = None,
     required_scopes: set[Scope] | None = None,
+    by_external_id: bool = False,
 ) -> Any:
     """Create a FastAPI dependency that authenticates, resolves an organization,
     and (optionally) checks a policy.
 
     Steps:
     1. Authenticate the subject via Authenticator.
-    2. Resolve the organization from the ``{id}`` path parameter.
+    2. Resolve the organization by ID or external ID.
     3. Verify the subject is a member of the organization.
     4. Evaluate the policy function if provided.
     5. Return an ``AuthzContext`` (organization + auth_subject).
@@ -71,7 +80,7 @@ def OrgPolicyGuard(
             subject is a member but lacks `finance:read` for finance endpoints).
     """
 
-    _allowed = allowed_subjects or {User, Organization}
+    _allowed = allowed_subjects or {Platform, User, Organization}
     _scopes = required_scopes or {
         Scope.organizations_read,
         Scope.organizations_write,
@@ -82,13 +91,15 @@ def OrgPolicyGuard(
         required_scopes=_scopes,
     )
 
+    identifier = _external_organization_id if by_external_id else _organization_id
+
     async def dependency(
-        id: OrganizationID,
+        id: Annotated[UUID | str, Depends(identifier)],
         auth_subject: Annotated[
-            AuthSubject[User | Organization | Agent], Depends(_authenticator)
+            AuthSubject[Platform | User | Organization | Agent], Depends(_authenticator)
         ],
         session: AsyncSession = Depends(get_db_session),
-    ) -> AuthzContext[User | Organization | Agent]:
+    ) -> AuthzContext[Platform | User | Organization | Agent]:
         organization = await get_accessible_organization(session, auth_subject, id)
         if organization is None:
             raise ResourceNotFound()
@@ -103,7 +114,7 @@ def OrgPolicyGuard(
 
 
 AuthorizeFinanceRead = Annotated[
-    AuthzContext[User | Organization],
+    AuthzContext[Platform | User | Organization],
     Depends(
         OrgPolicyGuard(
             finance_policy.can_read,
@@ -117,7 +128,7 @@ AuthorizeFinanceRead = Annotated[
     ),
 ]
 AuthorizeMembersRead = Annotated[
-    AuthzContext[User | Organization],
+    AuthzContext[Platform | User | Organization],
     Depends(
         OrgPolicyGuard(
             members.can_read,
@@ -154,7 +165,7 @@ AuthorizeMembersSetRole = Annotated[
     ),
 ]
 AuthorizeOrgManage = Annotated[
-    AuthzContext[User | Organization],
+    AuthzContext[Platform | User | Organization],
     Depends(
         OrgPolicyGuard(
             org_policy.can_manage,
@@ -167,7 +178,7 @@ AuthorizeOrgManage = Annotated[
 # read or write scope, so read-only sessions (e.g. backoffice impersonation)
 # can hit GET endpoints that expose admin-only data.
 AuthorizeOrgManageRead = Annotated[
-    AuthzContext[User | Organization],
+    AuthzContext[Platform | User | Organization],
     Depends(
         OrgPolicyGuard(
             org_policy.can_manage,
@@ -203,7 +214,7 @@ AuthorizeOrgManageUserRead = Annotated[
     ),
 ]
 AuthorizeOrgAccess = Annotated[
-    AuthzContext[User | Organization], Depends(OrgPolicyGuard())
+    AuthzContext[Platform | User | Organization], Depends(OrgPolicyGuard())
 ]
 AuthorizeOrgAccessUser = Annotated[
     AuthzContext[User],

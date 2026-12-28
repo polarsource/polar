@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { BunServices } from '@effect/platform-bun'
 import { Effect, FileSystem } from 'effect'
+import type { BillingConfigError } from '@/schemas/BillingConfig'
 import { loader } from '@/services/billing-config/load'
 import { loadFailure } from '@/services/billing-config/languages/typescript'
 
@@ -37,17 +38,24 @@ afterEach(async () => {
 
 const write = async (content: string, name = 'polar.json') => {
   const file = join(directory, name)
+  await mkdir(dirname(file), { recursive: true })
   await writeFile(file, content)
   return file
 }
+
+const explain = (file: string, error: unknown) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      return yield* loadFailure(yield* FileSystem.FileSystem, file, error)
+    }).pipe(Effect.provide(BunServices.layer)),
+  )
 
 const failure = (promise: Promise<unknown>) =>
   promise.then(
     () => {
       throw new Error('expected failure')
     },
-    (error: unknown) =>
-      error as { _tag: string; message: string; hint?: string },
+    (error: unknown) => error as BillingConfigError,
   )
 
 describe('load', () => {
@@ -97,6 +105,31 @@ describe('load', () => {
     )
     expect(error.message).toContain('Could not load')
     expect(error.hint).toContain('boom')
+  })
+
+  test('points at an unknown key and suggests the closest one', async () => {
+    const thrown = (extra: string) =>
+      [
+        "const price = { meter: 'extra_hd_image' }",
+        `throw Object.assign(new Error('Product "pro" references unknown meter "' + price.meter + '".'), ${extra})`,
+      ].join('\n')
+    const current = await failure(
+      load(
+        await write(
+          thrown("{ reference: price.meter, known: ['extra_hd_images'] }"),
+          'current.ts',
+        ),
+      ),
+    )
+    expect(current.message).toMatch(/Could not load .*current\.ts:1:24$/)
+    expect(current.hint).toBe(
+      'Product "pro" references unknown meter "extra_hd_image". Did you mean "extra_hd_images"?',
+    )
+    const older = await failure(load(await write(thrown('{}'), 'older.ts')))
+    expect(older.message).toMatch(/Could not load .*older\.ts:1:24$/)
+    expect(older.hint).toBe(
+      'Product "pro" references unknown meter "extra_hd_image".',
+    )
   })
 
   test('requires a default exported object from a script', async () => {
@@ -164,11 +197,11 @@ describe('load', () => {
     expect(error.hint).toBeUndefined()
   })
 
-  test('points at the line of a syntax error', () => {
+  test('points at the line of a syntax error', async () => {
     const bunBuildMessage = Object.assign(new Error('Unexpected end of file'), {
       position: { line: 2, column: 12, lineText: '  meters: (' },
     })
-    const error = loadFailure('broken.ts', bunBuildMessage)
+    const error = await explain('broken.ts', bunBuildMessage)
     expect(error.message).toBe('Could not parse broken.ts:2:12')
     expect(error.hint).toBe('Unexpected end of file')
   })
@@ -185,6 +218,95 @@ describe('load', () => {
     expect(error.message).toContain('Could not load')
     expect(error.hint).toBe(
       'It imports @polar-sh/nope, which is not installed. Run npm install @polar-sh/nope.',
+    )
+  })
+
+  const importing = async (specifier: string) =>
+    failure(
+      load(
+        await write(
+          `import config from '${specifier}'\nexport default config`,
+          'polar.config.ts',
+        ),
+      ),
+    )
+
+  const installPackage = (name: string, entry: string) =>
+    Promise.all([
+      write(
+        JSON.stringify({
+          name,
+          type: 'module',
+          exports: { '.': './index.js' },
+        }),
+        `node_modules/${name}/package.json`,
+      ),
+      write(entry, `node_modules/${name}/index.js`),
+    ])
+
+  test('names the package manager of the project in the install hint', async () => {
+    await write('', 'pnpm-lock.yaml')
+    const error = await importing('lodash/fp')
+    expect(error.hint).toBe(
+      'It imports lodash/fp, which is not installed. Run pnpm add lodash.',
+    )
+  })
+
+  test('does not tell you to install a specifier that is not a package name', async () => {
+    const error = await importing('@/plans')
+    expect(error.hint).toBe('It imports @/plans, which could not be resolved.')
+  })
+
+  test('does not tell you to install a specifier under the tsconfig baseUrl', async () => {
+    await write(
+      '{\n  // the project root\n  "compilerOptions": { "baseUrl": "." },\n}',
+      'tsconfig.json',
+    )
+    await write('', 'lib/other.ts')
+    const error = await importing('lib/extra')
+    expect(error.hint).toBe(
+      'It imports lib/extra, which could not be resolved.',
+    )
+  })
+
+  test('does not tell you to install a specifier matching a tsconfig path', async () => {
+    await write(
+      '{ "compilerOptions": { "paths": { "plans/*": ["./missing/*"] } } }',
+      'tsconfig.json',
+    )
+    const error = await importing('plans/free')
+    expect(error.hint).toBe(
+      'It imports plans/free, which could not be resolved.',
+    )
+  })
+
+  test('says when an installed package does not export the subpath', async () => {
+    await installPackage('pkg', 'export default {}')
+    const file = await realpath(await write('', 'polar.config.ts'))
+    const bunResolveMessage = Object.assign(
+      new Error(`Cannot find package 'pkg' imported from ${file}`),
+      { specifier: 'pkg/nope', referrer: file },
+    )
+    const error = await explain(file, bunResolveMessage)
+    expect(error.hint).toBe('It imports pkg/nope, which pkg does not export.')
+  })
+
+  test('names the dependency that imports a package that is missing', async () => {
+    await installPackage(
+      'outer',
+      "import inner from 'inner'\nexport default inner",
+    )
+    const error = await importing('outer')
+    expect(error.hint).toBe(
+      `${join('node_modules', 'outer', 'index.js')} imports inner, which could not be resolved.`,
+    )
+  })
+
+  test("says Yarn Plug'n'Play is not supported", async () => {
+    await write('', '.pnp.cjs')
+    const error = await importing('@polar-sh/nope')
+    expect(error.hint).toBe(
+      "It imports @polar-sh/nope, which could not be resolved. Yarn Plug'n'Play is not supported.",
     )
   })
 })

@@ -15,7 +15,7 @@ from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Order
-from polar.openapi import APITag
+from polar.openapi import APITag, cli_api_version, destructive, open_world
 from polar.organization.resolver import get_payload_organization
 from polar.postgres import (
     AsyncReadSession,
@@ -89,7 +89,10 @@ GET_INVOICE_MINTLIFY_CONTENT = dedent(
     summary="List Orders",
     response_model=ListResource[OrderSchema],
     tags=[APITag.mcp, APITag.cli],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     filters: Annotated[OrderListParams, Query()],
@@ -113,6 +116,8 @@ async def list(
         checkout_id=filters.checkout_id,
         subscription_id=filters.subscription_id,
         status=filters.status,
+        billing_reason=filters.billing_reason,
+        custom_field_slug=filters.custom_field_slug,
         query=filters.query,
         created_after=filters.created_after,
         created_before=filters.created_before,
@@ -179,6 +184,7 @@ async def get(
     status_code=201,
     summary="Create Order",
     response_model=OrderSchema,
+    tags=[APITag.mcp, APITag.cli],
 )
 async def create(
     order_create: OrderCreate,
@@ -213,6 +219,8 @@ async def create(
             "model": OffSessionChargesNotEnabled.schema(),
         },
     },
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra=cli_api_version(V2027_01),
 )
 @version(starting_from=V2027_01)
 async def create_v2027_01(
@@ -225,7 +233,8 @@ async def create_v2027_01(
     method. The order is created with `status=draft` and no invoice number;
     call `POST /v1/orders/{id}/finalize` to attempt the charge.
 
-    Reference the customer and the product both by Polar ID or both by external ID.
+    Reference the customer by `customer_id` or `external_customer_id`, and the
+    product by `product_id` or `external_product_id`.
 
     The organization must have the `off_session_charges_enabled` feature flag.
     """
@@ -280,6 +289,8 @@ async def update(
             "model": OrderNotDraft.schema(),
         },
     },
+    tags=[APITag.mcp, APITag.cli],
+    openapi_extra={**destructive(), **open_world()},
 )
 async def finalize(
     authorized: auth.OrderSalesManage,
@@ -292,6 +303,11 @@ async def finalize(
     On success, the order transitions to `paid` and benefit grants fire
     before the response returns. On failure (decline, missing payment method,
     SCA challenge), the order stays in `draft` and a 4xx error is returned.
+
+    If the charge requires customer authentication (`PaymentActionRequired`),
+    send the customer to `https://polar.sh/<org-slug>/portal/orders/<order-id>/pay`
+    (`https://sandbox.polar.sh/...` in the sandbox) to authenticate and pay it in
+    the customer portal.
 
     The request fails with 412 if the order is not in `draft` status.
     """

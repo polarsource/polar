@@ -161,7 +161,7 @@ const handleMcp = Effect.fn('handleMcp')(function* (
 })
 
 export default {
-  fetch(request: Request) {
+  fetch(request: Request): Promise<Response> {
     if (request.method === 'OPTIONS') {
       return Promise.resolve(
         new Response(null, { status: 204, headers: CORS_HEADERS }),

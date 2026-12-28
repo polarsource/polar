@@ -1,8 +1,10 @@
 import pytest
+from polar_currency import PresentmentCurrency
 from pydantic import ValidationError
+from pytest_mock import MockerFixture
 
+from polar.config import settings
 from polar.enums import SubscriptionProrationBehavior
-from polar.kit.currency import PresentmentCurrency
 from polar.models.organization import (
     OrganizationSubscriptionSettings,
     resolve_default_customer_email_settings,
@@ -21,7 +23,6 @@ def test_reset_proration_behavior_accepted_in_schema() -> None:
         slug="test-org",
         email=None,
         website=None,
-        socials=None,
         details=None,
         country=None,
         subscription_settings=OrganizationSubscriptionSettings(
@@ -101,6 +102,34 @@ class TestBlockedWords:
     def test_update_rejects_null_name(self) -> None:
         with pytest.raises(ValidationError, match="name"):
             OrganizationUpdate.model_validate({"name": None})
+
+
+class TestName:
+    def test_strips_whitespace_on_create(self) -> None:
+        org = OrganizationCreate(name="  Acme Inc  ", slug="acme")
+        assert org.name == "Acme Inc"
+
+    def test_strips_whitespace_on_update(self) -> None:
+        update = OrganizationUpdate(name="\tAcme Inc\n")
+        assert update.name == "Acme Inc"
+
+    def test_rejects_name_too_short_after_strip(self) -> None:
+        with pytest.raises(ValidationError):
+            OrganizationCreate(name="  ab  ", slug="acme")
+
+
+class TestSlugReservedKeywords:
+    def test_email_from_local_rejected(self, mocker: MockerFixture) -> None:
+        mocker.patch.object(settings, "EMAIL_FROM_LOCAL", "hello")
+        with pytest.raises(ValidationError, match="reserved"):
+            OrganizationCreate(name="Clean Name", slug="hello")
+
+
+class TestSlugStatementDescriptorLetter:
+    @pytest.mark.parametrize("slug", ["123", "123456789012345-abc"])
+    def test_no_letter_in_statement_descriptor_rejected(self, slug: str) -> None:
+        with pytest.raises(ValidationError, match="must contain a letter"):
+            OrganizationCreate(name="Clean Name", slug=slug)
 
 
 class TestSlugMaxLength:

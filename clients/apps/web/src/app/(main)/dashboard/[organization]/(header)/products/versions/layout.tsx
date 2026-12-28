@@ -1,10 +1,14 @@
+import { MasterDetailLayout } from '@/components/Layout/MasterDetailLayout'
 import { getOrganizationBySlugOrNotFound } from '@/utils/organization'
 import { notFound } from 'next/navigation'
-import { PropsWithChildren } from 'react'
+import { PropsWithChildren, ReactNode } from 'react'
+import { VersionsListSidebar } from './VersionsListSidebar'
 
 export default async function Layout(
   props: PropsWithChildren<{
     params: Promise<{ organization: string }>
+    // The open version's details, beside its page.
+    properties: ReactNode
   }>,
 ) {
   const params = await props.params
@@ -15,5 +19,12 @@ export default async function Layout(
     notFound()
   }
 
-  return props.children
+  return (
+    <MasterDetailLayout
+      listView={<VersionsListSidebar organization={organization} />}
+      detailView={props.properties}
+    >
+      {props.children}
+    </MasterDetailLayout>
+  )
 }

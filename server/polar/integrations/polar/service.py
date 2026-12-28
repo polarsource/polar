@@ -1,8 +1,29 @@
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, cast
 
 import logfire
+from polar_sdk.v2026_04.inputs import (
+    CustomerBenefitGrantSlackSharedChannelPropertiesUpdate,
+    CustomerBenefitGrantSlackSharedChannelUpdate,
+    CustomerBenefitGrantUpdate,
+    CustomerPortalCustomerUpdate,
+)
+from polar_sdk.v2026_04.literals import SubscriptionProrationBehavior
+from polar_sdk.v2026_04.outputs import (
+    CustomerBenefitGrantSlackSharedChannel,
+    ProductPriceFixed,
+)
+from polar_sdk.v2026_04.webhooks import (
+    WebhookBenefitGrantCreatedPayload,
+    WebhookBenefitGrantRevokedPayload,
+    WebhookBenefitGrantUpdatedPayload,
+    WebhookOrderCreatedPayload,
+    WebhookSubscriptionCanceledPayload,
+    WebhookSubscriptionPastDuePayload,
+    WebhookSubscriptionRevokedPayload,
+)
 
 from polar.account.repository import AccountRepository
 from polar.config import settings
@@ -17,6 +38,7 @@ from polar.email.schemas import (
 from polar.email.sender import Attachment, enqueue_email_template
 from polar.integrations.plain.service import plain as plain_service
 from polar.kit.concurrency import create_task_group
+from polar.kit.utils import utc_now
 from polar.models.member import MemberRole
 from polar.models.organization import OrganizationStatus, SupportTier
 from polar.models.user_organization import OrganizationRole
@@ -27,26 +49,6 @@ from polar.startup_program.service import (
 )
 from polar.startup_program.service import (
     startup_program as startup_program_service,
-)
-from polar.v2026_04.inputs import (
-    CustomerBenefitGrantSlackSharedChannelPropertiesUpdate,
-    CustomerBenefitGrantSlackSharedChannelUpdate,
-    CustomerBenefitGrantUpdate,
-    CustomerPortalCustomerUpdate,
-)
-from polar.v2026_04.literals import SubscriptionProrationBehavior
-from polar.v2026_04.outputs import (
-    CustomerBenefitGrantSlackSharedChannel,
-    ProductPriceFixed,
-)
-from polar.v2026_04.webhooks import (
-    WebhookBenefitGrantCreatedPayload,
-    WebhookBenefitGrantRevokedPayload,
-    WebhookBenefitGrantUpdatedPayload,
-    WebhookOrderCreatedPayload,
-    WebhookSubscriptionCanceledPayload,
-    WebhookSubscriptionPastDuePayload,
-    WebhookSubscriptionRevokedPayload,
 )
 from polar.worker import enqueue_job
 
@@ -59,6 +61,7 @@ from .exceptions import (
     PolarSelfOrderNotFound,
     PolarSelfPaidSubscriptionAlreadyExists,
     PolarSelfPlanNotFound,
+    PolarSelfUncancelConflict,
     PolarSelfWebhookError,
     SupportBenefitError,
     TransactionFeeBenefitError,
@@ -70,7 +73,7 @@ from .schemas import (
 )
 
 if TYPE_CHECKING:
-    from polar.v2026_04.outputs import (
+    from polar_sdk.v2026_04.outputs import (
         BenefitGrant,
         Checkout,
         Customer,
@@ -115,7 +118,7 @@ class PolarSelfService:
         *,
         organization_id: uuid.UUID,
         name: str,
-        slug: str,
+        slug: str | None,
         owner_external_id: str,
         owner_email: str,
         owner_name: str,
@@ -407,6 +410,30 @@ class PolarSelfService:
         if subscription is None:
             raise PolarSelfNoActiveSubscription(organization_id)
         return await client.cancel_subscription(subscription_id=subscription.id)
+
+    async def uncancel_subscription(
+        self,
+        *,
+        session: AsyncReadSession,
+        organization_id: uuid.UUID,
+        external_member_id: str,
+    ) -> None:
+        await self._require_approval(session, organization_id=organization_id)
+        subscription = await self.get_subscription(organization_id)
+        if subscription is None:
+            raise PolarSelfNoActiveSubscription(organization_id)
+        if (
+            not subscription.cancel_at_period_end
+            or datetime.fromisoformat(subscription.current_period_end) <= utc_now()
+        ):
+            raise PolarSelfUncancelConflict(
+                "This subscription has no pending cancellation."
+            )
+        await get_client().portal_uncancel_subscription(
+            external_customer_id=str(organization_id),
+            external_member_id=external_member_id,
+            subscription_id=subscription.id,
+        )
 
     async def claim_startup_program(
         self,

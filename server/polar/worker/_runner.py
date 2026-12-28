@@ -60,7 +60,7 @@ def _unwrap_to_coroutine(fn: Any, actor_name: str) -> Any:
     """Unwrap decorator layers until reaching the async function.
 
     Stops at our ``actor`` wrapper (``_wrapped_fn``), which is itself a
-    coroutine and opens its own JobQueueManager for sub-task flushing.
+    coroutine that manages the database session and flushes queued jobs.
     """
     for _ in range(_MAX_UNWRAP_DEPTH):
         if inspect.iscoroutinefunction(fn):
@@ -225,15 +225,6 @@ async def run_task(
     if message_id is not None:
         message = message.copy(message_id=message_id)
     set_sentry_task_context(message)
-
-    max_age = actor_obj.options.get("max_age")
-    if max_age and int(time.time() * 1000) - message.message_timestamp >= max_age:
-        log.warning(
-            "polar.worker.task_age_limit_exceeded",
-            actor_name=actor_name,
-            max_age=max_age,
-        )
-        return
 
     correlation_id = CorrelationID.set()
     structlog.contextvars.bind_contextvars(

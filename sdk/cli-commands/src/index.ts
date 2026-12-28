@@ -8,6 +8,7 @@ import { command as customerMeters } from './customer_meters'
 import { command as customerSeats } from './customer_seats'
 import { command as customers } from './customers'
 import { command as discounts } from './discounts'
+import { command as disputes } from './disputes'
 import { command as eventTypes } from './event_types'
 import { command as events } from './events'
 import { command as files } from './files'
@@ -15,6 +16,7 @@ import { command as licenseKeys } from './license_keys'
 import { command as meters } from './meters'
 import { command as metrics } from './metrics'
 import { command as orders } from './orders'
+import { command as organizationDomains } from './organization_domains'
 import { command as organizations } from './organizations'
 import { command as payments } from './payments'
 import { command as products } from './products'
@@ -32,6 +34,7 @@ export {
   customerSeats,
   customers,
   discounts,
+  disputes,
   eventTypes,
   events,
   files,
@@ -39,6 +42,7 @@ export {
   meters,
   metrics,
   orders,
+  organizationDomains,
   organizations,
   payments,
   products,
@@ -56,6 +60,7 @@ export const commands = [
   customerSeats,
   customers,
   discounts,
+  disputes,
   eventTypes,
   events,
   files,
@@ -63,6 +68,7 @@ export const commands = [
   meters,
   metrics,
   orders,
+  organizationDomains,
   organizations,
   payments,
   products,

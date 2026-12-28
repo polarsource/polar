@@ -2,7 +2,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import Column, ColumnElement, and_, func, or_, select
+from sqlalchemy import Column, ColumnElement, and_, func, select
 from sqlalchemy.sql.visitors import iterate
 
 from polar.checkout.repository import expired_pending_anonymization
@@ -30,7 +30,7 @@ from polar.models import (
     WebhookEvent,
 )
 from polar.models.merchant_migration import MERCHANT_MIGRATION_FINISHED_STEPS
-from polar.oauth2.repository import stale_oauth2_client
+from polar.oauth2.repository import OAuth2TokenRepository, stale_oauth2_client
 
 from .base import Invariant, InvariantError
 
@@ -93,16 +93,7 @@ CLEANUP_TASKS: tuple[CleanupTask, ...] = (
     CleanupTask(
         "oauth2_token.delete_expired",
         OAuth2Token,
-        lambda cutoff: and_(
-            OAuth2Token.issued_at + OAuth2Token.expires_in < int(cutoff.timestamp()),
-            or_(
-                OAuth2Token.refresh_token.is_(None),
-                and_(
-                    OAuth2Token.refresh_token_revoked_at != 0,
-                    OAuth2Token.refresh_token_revoked_at < int(cutoff.timestamp()),
-                ),
-            ),
-        ),
+        OAuth2TokenRepository.expired_clause,
     ),
     CleanupTask(
         "oauth2_client.delete_stale",

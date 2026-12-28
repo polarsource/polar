@@ -8,16 +8,29 @@ import { createRequire } from "node:module";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ClientBase, PolarError } from "../base";
+import { workloadIdentity } from "../auth";
+import { PolarEventClient } from "../metering/client";
+import { createIngest } from "../metering/event";
+import type { EventQueueHooks } from "../metering/queue/index";
+import { RedisEventQueue } from "../metering/queue/redis";
 import { UnknownMeterError } from "../metering/errors";
 import { NotReadyError } from "./index";
 import { createPolar } from "../{{ (ir.versions[-2] | default(ir.versions[0])).version }}/client";
-import { Outpost, outpost, type OutpostOptions, isSampled } from "./client";
-import { MissingExternalIdError, PolarOutpostError, UnavailableRedisError } from "./errors";
-import { decodeState } from "./state";
-import { BUCKET_SIZE, getBucketStart, type Reducer } from "./reducer";
-import { APPLY_SNAPSHOT_SCRIPT, CONFIRM_SCRIPT } from "./scripts";
-import { SAMPLE_RATE_ATTRIBUTE, TELEMETRY_ENV } from "./telemetry";
-import { startRedisServer, type RedisServer } from "./testing";
+import { Outpost, outpost, type OutpostOptions, grantsSnapshots, isSampled, TELEMETRY_ENV } from "./client";
+import { PolarOutpostError, UnavailableRedisError } from "./errors";
+import { consumedUnits, decodeState } from "./state";
+import { BUCKET_SIZE, getBucketStart, hashUniqueValue, type Reducer } from "./reducer";
+import {
+  APPLY_GRANTS_SCRIPT,
+  APPLY_SNAPSHOT_SCRIPT,
+  CONFIRM_SCRIPT,
+  READ_GRANTS_SCRIPT,
+  READ_STATES_SCRIPT,
+  WRITE_BUCKET_SCRIPT,
+} from "./scripts";
+import { SAMPLE_RATE_ATTRIBUTE } from "./telemetry";
+import { failOver, startRedisServer, type RedisServer } from "./testing";
+import stateWebhooks from "./state_webhooks.json";
 
 const { exported, metrics } = vi.hoisted(() => ({
   exported: [] as ReadableSpan[],
@@ -83,12 +96,18 @@ let redis: Redis;
 let server: Server;
 let core: ClientBase;
 let reducers: Reducer[];
+// Every version of the organization's benefits, in the configuration.
+let benefits: Record<string, unknown>[] | undefined;
 let snapshot: Record<string, unknown> | undefined;
 let refuseConnections = false;
 // The organization Polar configures the next Outpost with: it namespaces its Redis keys.
 let organization = "org-1";
 // Polar's change log: the next pull of any instance takes them.
 let changes: Record<string, unknown>[] = [];
+let grantChanges: Record<string, unknown>[] = [];
+// The benefits Polar grants every customer asked for; none for a customer it does not know.
+let benefitGrants: Record<string, unknown>[] | undefined;
+const benefitGrantsRequests: Record<string, unknown>[][] = [];
 let resetChanges = false;
 let configurationChanged = false;
 let configurationRequests = 0;
@@ -129,11 +148,17 @@ let ingestStatuses: number[] = [];
 let ingestRefused = new Set<string>();
 let ingestDelay = 0;
 const outposts: Outpost[] = [];
+const redisQueues: RedisEventQueue[] = [];
 
+const meterVersion = (id: string, external_id: string | null = null, is_current = true) => ({
+  id,
+  external_id,
+  is_current,
+});
 const creditReducer = (id: string, meterId: string): Reducer => ({
   id,
   kind: "credit",
-  meter_ids: [meterId],
+  meters: [meterVersion(meterId)],
   filter: {
     conjunction: "and",
     clauses: [
@@ -144,14 +169,14 @@ const creditReducer = (id: string, meterId: string): Reducer => ({
   },
   aggregation: { func: "sum", property: "units" },
 });
-// Polar's totals of every credit granted up to the version: their cutoff is the version.
+// Polar's sum of every credit granted up to the version, its cutoff: Polar sends nothing else.
 const creditSnapshot = (units: number, version: number) => ({
   cold_until: version,
   version,
-  count: 1,
+  count: 0,
   sum: units,
-  min: units,
-  max: units,
+  min: null,
+  max: null,
 });
 const applySnapshot = (
   identity: string,
@@ -200,6 +225,11 @@ const respond = (response: ServerResponse, body: unknown, status = 200, headers 
 
 // Polar's side of Outpost: the configuration, the snapshots, the confirmations and the changes.
 const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+  if (request.url === "/v1/oauth2/token") {
+    let data = "";
+    for await (const chunk of request) data += chunk;
+    return respond(response, { access_token: new URLSearchParams(data).get("subject_token"), expires_in: 3600 });
+  }
   // Each organization's token: organizations can share a Redis.
   const token = request.headers.authorization;
   expect(["Bearer test-token", "Bearer other-token", "Bearer org-2-token"]).toContain(token);
@@ -216,6 +246,7 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
       const configuration = {
         organization_id: token === "Bearer org-2-token" ? "org-2" : organization,
         reducers,
+        ...(benefits && { benefits }),
       };
       setTimeout(() => respond(response, configuration), configurationDelay);
       return;
@@ -261,6 +292,21 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
         respond(response, payloads);
       }, delay);
       return;
+    }
+    case "POST /v1/outpost/benefit-grants": {
+      const identities: Record<string, unknown>[] = body.identities;
+      benefitGrantsRequests.push(identities);
+      return respond(
+        response,
+        identities.map((identity) => ({
+          customer_id: null,
+          external_customer_id: null,
+          ...identity,
+          customer_exists: benefitGrants !== undefined,
+          version: 1,
+          benefits: benefitGrants ?? [],
+        })),
+      );
     }
     case "POST /v1/outpost/confirm": {
       confirmRequests.push(body);
@@ -308,6 +354,7 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
       if (changesStatus !== 200) return respond(response, {}, changesStatus);
       const page = {
         changes: changes.splice(0).map((change) => ({ customer_exists: true, ...change })),
+        grants: grantChanges.splice(0),
         cursor: `${++cursor}-0`,
         has_more: false,
         reset: resetChanges,
@@ -329,13 +376,17 @@ beforeEach(async () => {
     {
       id: "tokens",
       kind: "usage",
-      meter_ids: ["meter"],
+      meters: [meterVersion("meter")],
       filter: { conjunction: "and", clauses: [] },
       aggregation: { func: "sum", property: "tokens" },
     },
     creditReducer("credits", "meter"),
   ];
   snapshot = undefined;
+  benefits = undefined;
+  grantChanges = [];
+  benefitGrants = undefined;
+  benefitGrantsRequests.length = 0;
   refuseConnections = false;
   organization = "org-1";
   changes = [];
@@ -374,6 +425,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  await Promise.all(redisQueues.splice(0).map((queue) => queue.close()));
   await Promise.all(outposts.splice(0).map((outpost) => outpost.close()));
   server.closeAllConnections();
 });
@@ -461,6 +513,32 @@ it("talks to Redis over one connection", async () => {
   expect(await clients()).toBe(before + 1);
 });
 
+it.each([
+  ["matching URLs", 1],
+  ["different URLs", 2],
+  ["a caller-owned client", 0],
+] as const)("shares Redis connections with %s", async (mode, connections) => {
+  const clients = async () => ((await redis.client("LIST")) as string).trim().split("\n").length;
+  const before = await clients();
+  const listeners = redis.listenerCount("close");
+  const source = mode === "a caller-owned client" ? redis : redisServer.socket;
+  const queueSource = mode === "different URLs"
+    ? redisServer.socket.replace(/\/([^/]+)$/, "/./$1")
+    : source;
+  const queue = new RedisEventQueue(queueSource, { stream: "outpost:v1:org-1:queue" });
+  const helper = new PolarEventClient(core, { eventQueue: queue, outpost: outpost({ redis: source }) });
+  try {
+    await helper.track(usage("shared-redis", 3));
+    await helper.flush();
+    expect(delivered()).toEqual([["shared-redis"]]);
+    expect(await clients()).toBe(before + connections);
+  } finally {
+    await helper.close();
+  }
+  await vi.waitFor(async () => expect(await clients()).toBe(before));
+  expect(redis.listenerCount("close")).toBe(listeners);
+});
+
 it("reads another instance's write at once, with no message to wait for", async () => {
   await seed();
   const [writer, reader] = [await start(), await start()];
@@ -472,7 +550,7 @@ it("reads another instance's write at once, with no message to wait for", async 
 it("rejects an event without an external_id", async () => {
   const outpost = await start();
   await expect(outpost.track({ ...customer, name: "api_call", timestamp })).rejects.toThrow(
-    MissingExternalIdError,
+    TypeError,
   );
 });
 
@@ -493,14 +571,14 @@ it.each([
   reducers = Array.from({ length: bucketCount }, (_, i) => ({
     ...reducer,
     id: `tokens-${i}`,
-    meter_ids: [`meter-${i}`],
+    meters: [meterVersion(`meter-${i}`)],
   }));
   for (let i = 0; i < bucketCount; i++)
     await redis.hset(`outpost:v1:${organization}:state:external:alice:tokens-${i}`, "cold_until", bucket);
   const outpost = await start();
   const execute = vi.spyOn(Pipeline.prototype, "exec");
   await ingest(outpost, 3);
-  expect(execute).toHaveBeenCalledOnce();
+  expect(execute).toHaveBeenCalledTimes(bucketCount ? 1 : 0);
   for (let i = 0; i < bucketCount; i++) {
     expect(await outpost.meter({ ...customer, meter_id: `meter-${i}` })).toMatchObject({
       consumed_units: 3,
@@ -537,6 +615,34 @@ it("reports a missing customer snapshot and an unknown meter", async () => {
   await expect(outpost.meter({ ...customer, meter_id: "unknown" })).rejects.toThrow(
     UnknownMeterError,
   );
+});
+
+it("reduces a meter Polar aggregates by unique values", async () => {
+  reducers = [
+    ...reducers,
+    {
+      ...reducers[0],
+      id: "visitors",
+      meters: [meterVersion("visitors")],
+      aggregation: { func: "unique", property: "visitor" },
+    },
+  ];
+  // Polar already counted alice and bob.
+  const hashes = ["alice", "bob"].map((visitor) => hashUniqueValue(visitor)!);
+  snapshot = aliceSnapshot;
+  reducerSnapshots = {
+    visitors: { count: 2, sum: 0, min: null, max: null, unique_hashes: Buffer.concat(hashes).toString("base64") },
+  };
+  const outpost = await start();
+  for (const visitor of ["bob", "carol", "carol"])
+    await outpost.track({
+      ...customer,
+      name: "visit",
+      external_id: eventId(),
+      timestamp,
+      metadata: { visitor, tokens: 1 },
+    });
+  expect((await outpost.meter({ ...customer, meter_id: "visitors" }))?.consumed_units).toBe(3);
 });
 
 it("propagates snapshots, rejects older cutoffs, and counts a late write until Polar confirms it", async () => {
@@ -704,7 +810,7 @@ it("asks Polar again on the next read for a state it could not revalidate", asyn
 
 it("fetches the configuration again when Polar changed it", async () => {
   const outpost = await start();
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await outpost["pull"]();
   snapshot = aliceSnapshot;
@@ -717,11 +823,23 @@ it("reads the configuration another instance kept in Redis, without asking Polar
   expect(configurationRequests).toBe(1);
 });
 
+it("shares configuration across WIF token rotations but separates platforms", async () => {
+  for (const [platformId, token, count] of [
+    ["first", "test-token", 1],
+    ["first", "other-token", 1],
+    ["second", "org-2-token", 2],
+  ] as const) {
+    const accessToken = workloadIdentity({ platformId, organizationExternalId: "acme", provider: () => token });
+    await start({ client: new ClientBase({ ...core["options"], accessToken }) });
+    expect(configurationRequests).toBe(count);
+  }
+});
+
 it("reloads the configuration another instance pulled", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   const puller = await start();
   const other = await start();
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   vi.advanceTimersByTime(30_000);
@@ -739,7 +857,7 @@ it("reloads a configuration another instance pulled while this one started", asy
     const configured = await configure(...args);
     if (args.length) return configured;
     // Another instance pulls a new configuration before this one reads the pull hash.
-    reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+    reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
     const pulled = JSON.stringify({ organization_id: organization, reducers });
     const [stored] = await redis.keys("outpost:v1:configuration:*");
     await redis.set(stored, pulled);
@@ -774,7 +892,7 @@ it("keeps the organization's configuration a pull wrote while another instance s
   });
   await vi.waitFor(() => expect(configurationRequests).toBe(2));
   configurationDelay = 0;
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   await starting;
@@ -787,7 +905,7 @@ it("reloads a configuration another token of the organization pulled", async () 
   const other = await start({
     client: new ClientBase({ ...core["options"], accessToken: "other-token" }),
   });
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
+  reducers = [...reducers, { ...reducers[0], id: "requests", meters: [meterVersion("requests")] }];
   configurationChanged = true;
   await puller["pull"]();
   snapshot = aliceSnapshot;
@@ -1014,6 +1132,24 @@ it("changes nothing for an older snapshot or one already applied", async () => {
   expect(await applySnapshot("external:alice:tokens", bucket, 4, 3, 9, 3, 5)).not.toEqual([]);
 });
 
+it.each([
+  ["a write", (outpost: Outpost) => expect(ingest(outpost, 3)).rejects.toThrow(UnavailableRedisError)],
+  ["a pull", (outpost: Outpost) => outpost["pull"]()],
+])("follows a failover %s runs into", async (_, runInto) => {
+  const [demoted, promoted] = await Promise.all([startRedisServer(), startRedisServer()]);
+  const outpost = new Outpost(demoted.socket, { client: core, snapshotTimeout: 100 });
+  outposts.push(outpost);
+  try {
+    await outpost.start();
+    await failOver(demoted, promoted);
+    await runInto(outpost);
+    await vi.waitFor(() => ingest(outpost, 3), { timeout: 2_000 });
+  } finally {
+    await outpost.close();
+    await Promise.all([demoted.stop(), promoted.stop()]);
+  }
+});
+
 it("reads again once Redis reconnects", async () => {
   await seed();
   const outpost = await start();
@@ -1095,11 +1231,11 @@ it("ships the Outpost entrypoint for both ESM and CommonJS", async () => {
 });
 
 it("keeps reducer cutoffs and meter credits independent under concurrent writes", async () => {
-  reducers[0].meter_ids!.push("shared");
+  reducers[0].meters!.push(meterVersion("shared"));
   reducers.push(creditReducer("shared-credits", "shared"), {
     id: "average",
     kind: "usage",
-    meter_ids: ["average-meter"],
+    meters: [meterVersion("average-meter")],
     filter: { conjunction: "and", clauses: [] },
     aggregation: { func: "avg", property: "tokens" },
   });
@@ -1128,7 +1264,7 @@ it("keeps reducer cutoffs and meter credits independent under concurrent writes"
   expect(
     await redis.hmget(key, ...["count", "sum", "min", "max"].map((name) => `bucket:${bucket}:${name}`)),
   ).toEqual(["20", "100", "2", "8"]);
-  await first.flush();
+  await first.onAck(events.flat());
   await first.track({
     ...customer,
     name: "api",
@@ -1199,7 +1335,7 @@ it("preserves microsecond cutoffs and counts a late write as pending", async () 
   await vi.waitFor(async () => expect((await outpost.meter(meter))?.consumed_units).toBe(0));
   const settled = usage(eventId(), 2);
   await outpost.track(settled);
-  await outpost.flush();
+  await outpost.onAck([settled]);
   await outpost.track({
     ...customer,
     name: "api",
@@ -1285,9 +1421,8 @@ it("settles an event once however many times CONFIRM names it", async () => {
   const outpost = await warm();
   const events = [usage("event-0", 10), usage("event-1", 10)];
   for (const event of events) await outpost.track(event);
-  const outbox = `outpost:v1:${organization}:outbox`;
   const pending = `outpost:v1:${organization}:pending:external:alice:tokens:${bucket}`;
-  await redis.eval(CONFIRM_SCRIPT, 4, outbox, outbox, key, pending, "", "", 0, 0, bucket, 2, "event-0", "event-0");
+  await redis.eval(CONFIRM_SCRIPT, 2, key, pending, "", bucket, 2, "event-0", "event-0");
   expect(await redis.hget(key, `pending:${bucket}:count`)).toBe("1");
   expect(await redis.hget(key, `pending:${bucket}:sum`)).toBe("10");
 });
@@ -1296,10 +1431,97 @@ it("settles a hot bucket's events on Polar's receipt", async () => {
   const outpost = await warm();
   const events = [usage("event-0", 10), usage("event-1", 10)];
   for (const event of events) await outpost.track(event);
-  await outpost.flush();
+  await outpost.onAck(events);
   expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
   expect(await redis.hget(key, `bucket:${bucket}:count`)).toBe("2");
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
+});
+
+it("counts an event replayed into a sealed bucket once Polar acknowledges it again", async () => {
+  const outpost = await warm();
+  const event = usage("replayed", 10);
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  ingested = new Set([event.external_id]);
+  snapshot = {
+    ...customer,
+    customer_id: null,
+    reducer_id: "tokens",
+    cold_until: bucket + BUCKET_SIZE,
+    version: 1791807000000001,
+    count: 1,
+    sum: 10,
+    min: 10,
+    max: 10,
+  };
+  await outpost["receiveSnapshot"]({ ...snapshot, customer_exists: true } as never, false, null);
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(20);
+  snapshot = { ...snapshot, version: 1791807000000002 };
+  await outpost.onAck([event]);
+  await outpost.flush();
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
+it("counts an event replayed into a hot bucket once Polar acknowledged it", async () => {
+  const outpost = await warm();
+  // Settled ids live until their bucket ends, on Redis's clock.
+  const event = { ...usage("replayed", 10), timestamp: new Date().toISOString() };
+  await outpost.track(event);
+  await outpost.onAck([event]);
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
+it.each([false, true])("rejection wins over local reduction (before apply: %s)", async (early) => {
+  const outpost = await warm();
+  const accepted = usage("accepted", 3);
+  const pending = usage("pending", 5);
+  const refused = usage("refused", 8);
+  await outpost.track(accepted);
+  await outpost.onAck([accepted]);
+  await outpost.track(pending);
+  if (early) await outpost.onRejected([refused], "permanent_error");
+  await outpost.track(refused);
+  await outpost.onRejected([refused], "permanent_error");
+  await outpost.onRejected([refused], "permanent_error");
+  await outpost.track(refused);
+  expect(await redis.hexists(`outpost:v1:org-1:settled:external:alice:tokens:${bucket}`, "refused")).toBe(1);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(8);
+  expect(await redis.hmget(key, `bucket:${bucket}:count`, `bucket:${bucket}:min`, `bucket:${bucket}:max`)).toEqual(["2", "3", "5"]);
+});
+
+it("uses the API when a rejected event invalidates a legacy bucket extremum", async () => {
+  reducers[0].aggregation = { func: "max", property: "tokens" };
+  await seed(0);
+  await redis.hset(key, {
+    [`bucket:${bucket}:count`]: 1,
+    [`bucket:${bucket}:sum`]: 3,
+    [`bucket:${bucket}:min`]: 3,
+    [`bucket:${bucket}:max`]: 3,
+  });
+  const transport = new RedisEventQueue(redisServer.socket, { stream: "outpost:v1:org-1:queue" });
+  const helper = new PolarEventClient(core, { eventQueue: transport, outpost: outpost({ redis: redisServer.socket, snapshotTimeout: 100 }) });
+  const actualFetch = globalThis.fetch;
+  const apiResult = { meter_id: meter.meter_id, consumed_units: 7, credited_units: 100, balance: 93 };
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((url, options) =>
+    String(url).includes("/v1/customer-meters/")
+      ? Promise.resolve(new Response(JSON.stringify({ items: [apiResult] })))
+      : actualFetch(url, options),
+  );
+  try {
+    const refused = usage("refused", 8);
+    await helper.track(refused);
+    ingestRefused = new Set(["refused"]);
+    await helper.flush();
+    await expect(helper.meter(meter)).resolves.toEqual(apiResult);
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/v1/customer-meters/"), expect.anything());
+    const cutoff = bucket + BUCKET_SIZE;
+    await applySnapshot("external:alice:tokens", cutoff, cutoff + 1, 1, 3, 3, 3);
+    expect((await helper.meter(meter))?.consumed_units).toBe(3);
+  } finally {
+    await helper.close();
+  }
 });
 
 it("keeps a cold bucket's events pending on Polar's receipt until a snapshot counts them", async () => {
@@ -1308,7 +1530,7 @@ it("keeps a cold bucket's events pending on Polar's receipt until a snapshot cou
   for (const event of events) await outpost.track(event);
   await seal(bucket + BUCKET_SIZE);
   // Received is not counted: the snapshot that sealed the bucket did not have them.
-  await outpost.flush();
+  await outpost.onAck(events);
   expect(await redis.hget(key, `pending:${bucket}:count`)).toBe("2");
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
   ingested = new Set(["event-0", "event-1"]);
@@ -1318,130 +1540,104 @@ it("keeps a cold bucket's events pending on Polar's receipt until a snapshot cou
   expect((await outpost.meter(meter))?.consumed_units).toBe(20);
 });
 
-// The events Outpost queued for Polar, as Polar ingests them.
+// The events in the Redis queue, as Polar ingests them.
 const queued = async (): Promise<unknown[]> =>
-  (await redis.xrange("outpost:v1:org-1:outbox", "-", "+")).map(([, fields]) =>
+  (await redis.xrange("outpost:v1:org-1:queue", "-", "+")).map(([, fields]) =>
     JSON.parse(fields[1]),
   );
 
-it("queues a tracked event for Polar", async () => {
-  const outpost = await warm();
-  await outpost.track(usage("event-1", 10));
-  expect(await queued()).toEqual([usage("event-1", 10)]);
-});
-
-it("queues an event once however many times it is tracked", async () => {
-  const outpost = await warm();
-  await outpost.track(usage("same", 10));
-  await outpost.track(usage("same", 10));
-  expect(await queued()).toEqual([usage("same", 10)]);
-});
-
-it("queues an event once when two meters count it", async () => {
-  reducers = [...reducers, { ...reducers[0], id: "requests", meter_ids: ["requests"] }];
-  const outpost = await warm();
-  await outpost.track(usage("event-1", 10));
-  expect(await queued()).toEqual([usage("event-1", 10)]);
-});
-
-it("queues an event no meter counts", async () => {
-  reducers = [
-    {
-      ...reducers[0],
-      filter: {
-        conjunction: "and",
-        clauses: [{ property: "name", operator: "eq", value: "other" }],
-      },
-    },
-    reducers[1],
-  ];
-  const outpost = await warm();
-  await outpost.track(usage("event-1", 10));
-  expect(await queued()).toEqual([usage("event-1", 10)]);
-});
+const startQueue = async (hooks?: EventQueueHooks): Promise<RedisEventQueue> => {
+  const queue = new RedisEventQueue(redisServer.socket, { stream: "outpost:v1:org-1:queue" });
+  redisQueues.push(queue);
+  return queue.start({ ingest: createIngest(core), ...hooks });
+};
 
 // The external_ids Polar received, request by request.
 const delivered = () => ingestRequests.map((events) => events.map((event) => event.external_id));
 
 it("delivers what it queued on its own, without a flush", async () => {
-  const outpost = await warm();
-  await outpost.track(usage("event-0", 10));
+  const outpost = await startQueue();
+  await outpost.enqueue(usage("event-0", 10));
   await vi.waitFor(() => expect(delivered()).toEqual([["event-0"]]), { timeout: 3000 });
 });
 
 it("delivers the stream to Polar in batches of a thousand, whichever instance flushes", async () => {
-  const outposts = [await warm(), await start()];
+  const outposts = [await startQueue(), await startQueue()];
   for (let index = 0; index < 2500; index += 1)
-    await outposts[index % 2].track(usage(`event-${index}`, 1));
+    await outposts[index % 2].enqueue(usage(`event-${index}`, 1));
   await Promise.all(outposts.map((outpost) => outpost.flush()));
   // The periodic drain may send part of the stream while it is written.
   expect(Math.max(...ingestRequests.map((events) => events.length))).toBe(1000);
   expect(new Set(delivered().flat()).size).toBe(2500);
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
+  expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
 });
 
 it("settles the events Polar received and reports them", async () => {
-  const onDelivered = vi.fn();
-  const outpost = await warm({ onDelivered });
+  await seed(0);
+  const transport = new RedisEventQueue(redisServer.socket, { stream: "outpost:v1:org-1:queue" });
+  const helper = new PolarEventClient(core, { eventQueue: transport, outpost: outpost({ redis: redisServer.socket, snapshotTimeout: 100 }) });
   const events = [usage("event-0", 10), usage("event-1", 10)];
-  for (const event of events) await outpost.track(event);
-  await outpost.flush();
-  expect(ingestRequests).toEqual([events]);
-  expect(onDelivered).toHaveBeenCalledWith(events);
-  expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
-  expect((await outpost.meter(meter))?.consumed_units).toBe(20);
+  try {
+    for (const event of events) await helper.track(event);
+    await helper.flush();
+    expect(ingestRequests).toEqual([events]);
+    expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+    expect((await helper.meter(meter))?.consumed_units).toBe(20);
+  } finally {
+    await helper.close();
+  }
 });
 
-const BACKOFF = "outpost:v1:org-1:outbox:backoff";
+const BACKOFF = "outpost:v1:org-1:queue:backoff";
 
-it("keeps a batch Polar fails to take, and the fleet waits before sending it again", async () => {
-  const [outpost, other] = [await warm(), await start()];
-  await outpost.track(usage("event-0", 10));
-  ingestStatuses = [503];
+it.each([503, 408])("retries a batch after HTTP %i using the shared backoff", async (status) => {
+  const [outpost, other] = [await startQueue(), await startQueue()];
+  await outpost.enqueue(usage("event-0", 10));
+  ingestStatuses = [status];
   const failed = Date.now();
-  await outpost.flush();
+  await outpost["drain"]();
   expect(await queued()).toEqual([usage("event-0", 10)]);
   expect(Number(await redis.hget(BACKOFF, "retry_at"))).toBeGreaterThanOrEqual(failed + 1000);
-  await other.track(usage("event-1", 10));
-  await other.flush();
+  await other.enqueue(usage("event-1", 10));
+  await other["drain"]();
   expect(ingestRequests).toHaveLength(1);
   await redis.hset(BACKOFF, "retry_at", 0);
-  await outpost.flush();
+  await outpost["drain"]();
   expect(delivered()).toEqual([["event-0"], ["event-0"], ["event-1"]]);
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
+  expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
   expect(await redis.exists(BACKOFF)).toBe(0);
 });
 
 it("sends a batch that failed on another slot again once the backoff ends", async () => {
-  const outpost = await warm();
-  clearInterval(outpost["drainTimer"]);
+  const outpost = await startQueue();
+  clearInterval(outpost["timer"]);
   // Two full batches: two flushers, and Polar fails both.
   await Promise.all(
-    Array.from({ length: 2000 }, (_, index) => outpost.track(usage(`event-${index}`, 1))),
+    Array.from({ length: 2000 }, (_, index) => outpost.enqueue(usage(`event-${index}`, 1))),
   );
   ingestStatuses = [503, 503];
-  await outpost.flush();
+  await outpost["drain"]();
   expect(ingestRequests).toHaveLength(2);
   await redis.hset(BACKOFF, "retry_at", 0);
   // Nothing new waits, so the next drain starts one flusher: it sends both batches.
-  await outpost.flush();
+  await outpost["drain"]();
   expect(new Set(delivered().flat()).size).toBe(2000);
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
+  expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
 });
 
 it("waits as long as a Polar that rate-limits it asks", async () => {
-  const outpost = await warm();
-  await outpost.track(usage("event-0", 10));
+  const outpost = await startQueue();
+  await outpost.enqueue(usage("event-0", 10));
   ingestStatuses = [429];
   const failed = Date.now();
-  await outpost.flush();
+  await outpost["drain"]();
   const retryAt = Number(await redis.hget(BACKOFF, "retry_at"));
   expect(retryAt).toBeGreaterThanOrEqual(failed + 30_000);
   expect(retryAt).toBeLessThanOrEqual(Date.now() + 30_000);
 });
 
 it("counts the failures flushers meet during one wait as one, and keeps the longest wait", async () => {
-  const outpost = await warm();
+  const outpost = await start();
   const failed = Date.now();
   const backOff = (first: number) => outpost["backOff"](BACKOFF, { first, max: 60_000 });
   await Promise.all(Array.from({ length: 8 }, () => backOff(1000)));
@@ -1453,13 +1649,13 @@ it("counts the failures flushers meet during one wait as one, and keeps the long
 
 it("keeps a backoff another flusher set while this one delivered", async () => {
   const later = Date.now() + 60_000;
-  const outpost = await warm({
-    onDelivered: async () => {
+  const outpost = await startQueue({
+    onAck: async () => {
       await redis.hset(BACKOFF, "retry_at", later);
     },
   });
   await redis.hset(BACKOFF, { failures: 1, retry_at: 1 });
-  await outpost.track(usage("event-0", 10));
+  await outpost.enqueue(usage("event-0", 10));
   await outpost.flush();
   expect(await redis.hget(BACKOFF, "retry_at")).toBe(String(later));
 });
@@ -1468,114 +1664,133 @@ it.each([
   ["event", '{"external_id":"unreadable","ratio":NaN}'],
   ["event", '{"external_id":"unreadable","ratio":1e999}'],
   ["other", "unreadable"],
-])("skips an outbox entry it cannot read (%s %s), and delivers the rest", async (field, value) => {
-  const outpost = await warm();
-  await redis.xadd("outpost:v1:org-1:outbox", "*", field, value);
-  await outpost.track(usage("event-0", 10));
+])("skips a queue entry it cannot read (%s %s), and delivers the rest", async (field, value) => {
+  const outpost = await startQueue();
+  await redis.xadd("outpost:v1:org-1:queue", "*", field, value);
+  await outpost.enqueue(usage("event-0", 10));
   await outpost.flush();
   expect(delivered()).toEqual([["event-0"]]);
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
+  expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
 });
 
 it("delivers an event another SDK queued in a form it cannot parse", async () => {
-  const outpost = await warm();
+  const outpost = await startQueue();
   // Another SDK takes a timestamp this one refuses.
   const foreign = { ...usage("foreign", 10), timestamp: "2026-10-12 12:00:00.123456+00" };
-  await redis.xadd("outpost:v1:org-1:outbox", "*", "event", JSON.stringify(foreign));
-  await outpost.track(usage("event-0", 10));
+  await redis.xadd("outpost:v1:org-1:queue", "*", "event", JSON.stringify(foreign));
+  await outpost.enqueue(usage("event-0", 10));
   await outpost.flush();
   expect(delivered()).toEqual([["foreign", "event-0"]]);
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
+  expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
 });
 
 it("drops only the events Polar names when it refuses a batch, and delivers the rest", async () => {
-  const [onDelivered, onDropped] = [vi.fn(), vi.fn()];
-  const outpost = await warm({ onDelivered, onDropped });
+  await seed(0);
+  const transport = new RedisEventQueue(redisServer.socket, { stream: "outpost:v1:org-1:queue" });
+  const helper = new PolarEventClient(core, { eventQueue: transport, outpost: outpost({ redis: redisServer.socket, snapshotTimeout: 100 }) });
   const events = [usage("event-0", 10), usage("refused", 10), usage("event-1", 10)];
-  for (const event of events) await outpost.track(event);
-  ingestRefused = new Set(["refused"]);
-  await outpost.flush();
-  expect(delivered()).toEqual([
-    ["event-0", "refused", "event-1"],
-    ["event-0", "event-1"],
-  ]);
-  expect(onDropped).toHaveBeenCalledWith([events[1]], "permanent_error");
-  expect(onDelivered).toHaveBeenCalledWith([events[0], events[2]]);
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
-  expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+  try {
+    for (const event of events) await helper.track(event);
+    ingestRefused = new Set(["refused"]);
+    await helper.flush();
+    expect(delivered()).toEqual([
+      ["event-0", "refused", "event-1"],
+      ["event-0", "event-1"],
+    ]);
+    expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
+    expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+  } finally {
+    await helper.close();
+  }
 });
 
 it("drops a batch Polar refuses, settles its events and reports them", async () => {
-  const onDropped = vi.fn();
-  const outpost = await warm({ onDropped });
+  await seed(0);
+  const transport = new RedisEventQueue(redisServer.socket, { stream: "outpost:v1:org-1:queue" });
+  const helper = new PolarEventClient(core, { eventQueue: transport, outpost: outpost({ redis: redisServer.socket, snapshotTimeout: 100 }) });
   const events = [usage("event-0", 10), usage("event-1", 10)];
-  for (const event of events) await outpost.track(event);
-  ingestStatuses = [422];
-  await outpost.flush();
-  expect(onDropped).toHaveBeenCalledWith(events, "permanent_error");
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
-  expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
-  await outpost.flush();
-  expect(ingestRequests).toHaveLength(1);
+  try {
+    for (const event of events) await helper.track(event);
+    ingestStatuses = [422];
+    await helper.flush();
+    expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
+    expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+    await helper.flush();
+    expect(ingestRequests).toHaveLength(1);
+  } finally {
+    await helper.close();
+  }
 });
 
 it("takes back the batch of a flusher that died on the next drain once it sat idle long enough", async () => {
-  const outpost = await warm();
-  await outpost.track(usage("event-0", 10));
+  const outpost = await startQueue();
+  await outpost.enqueue(usage("event-0", 10));
   // A flusher read the batch and froze before Polar answered.
-  const stream = "outpost:v1:org-1:outbox";
+  const stream = "outpost:v1:org-1:queue";
   const read = await redis.xreadgroup("GROUP", "polar", "frozen", "STREAMS", stream, ">");
   const [[, entries]] = read as [string, [string, string[]][]][];
-  await outpost.flush();
+  await outpost["drain"]();
   expect(ingestRequests).toHaveLength(0);
   await redis.xclaim(stream, "polar", "frozen", 0, ...entries.map(([id]) => id), "IDLE", 60_000);
-  await outpost.track(usage("event-1", 10));
-  await outpost.flush();
+  await outpost.enqueue(usage("event-1", 10));
+  await outpost["drain"]();
   expect(delivered().flat().sort()).toEqual(["event-0", "event-1"]);
   expect(await redis.xlen(stream)).toBe(0);
 });
 
 it("sends only full batches while another flusher delivers, and the rest once none does", async () => {
-  const outpost = await warm();
-  const stream = "outpost:v1:org-1:outbox";
-  await outpost.track(usage("event-0", 10));
+  const outpost = await startQueue();
+  const stream = "outpost:v1:org-1:queue";
+  await outpost.enqueue(usage("event-0", 10));
   // Another flusher holds a batch in flight.
   await redis.xreadgroup("GROUP", "polar", "other", "STREAMS", stream, ">");
-  for (let index = 1; index <= 1_001; index += 1) await outpost.track(usage(`event-${index}`, 1));
-  await outpost.flush();
+  for (let index = 1; index <= 1_001; index += 1) await outpost.enqueue(usage(`event-${index}`, 1));
+  await outpost["drain"]();
   expect(delivered().map((ids) => ids.length)).toEqual([1000]);
   // The other flusher delivered its batch.
   const [[entry]] = await redis.xrange(stream, "-", "+", "COUNT", 1);
   await redis.xack(stream, "polar", entry);
   await redis.xdel(stream, entry);
-  await outpost.flush();
+  await outpost["drain"]();
   expect(delivered().map((ids) => ids.length)).toEqual([1000, 1]);
   expect(delivered()[1]).toEqual(["event-1001"]);
 });
 
+it("returns from a flush once its drain ends, while another flusher still delivers", async () => {
+  const outpost = await startQueue();
+  const stream = "outpost:v1:org-1:queue";
+  await outpost.enqueue(usage("event-0", 10));
+  // Another flusher holds a batch in flight.
+  await redis.xreadgroup("GROUP", "polar", "other", "STREAMS", stream, ">");
+  await outpost.enqueue(usage("event-1", 10));
+  // A serverless instance flushes after each response: it must not wait on the fleet's stream.
+  await expect(outpost.flush({ timeoutMs: 500 })).resolves.toBeUndefined();
+  expect(delivered()).toEqual([]);
+});
+
 it("delivers what another instance queued while it flushed", async () => {
-  const [first, second] = [await warm(), await start()];
-  await first.track(usage("event-0", 10));
+  const [first, second] = [await startQueue(), await startQueue()];
+  await first.enqueue(usage("event-0", 10));
   ingestDelay = 100;
   const flushing = first.flush();
   await vi.waitFor(() => expect(ingestRequests).toHaveLength(1));
-  await second.track(usage("event-1", 10));
+  await second.enqueue(usage("event-1", 10));
   await second.flush();
   await flushing;
   expect(delivered().flat().sort()).toEqual(["event-0", "event-1"]);
-  expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
+  expect(await redis.xlen("outpost:v1:org-1:queue")).toBe(0);
 });
 
 it("hands its slot over a few seconds into a drain a flush waits on, while the fleet writes", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  const [first, second] = [await warm(), await start()];
-  await first.track(usage("event-0", 10));
+  const [first, second] = [await startQueue(), await startQueue()];
+  await first.enqueue(usage("event-0", 10));
   ingestDelay = 40;
   let writing = true;
   // Another instance queues events during each of the flusher's ingest round trips.
   const writer = (async () => {
     for (let index = 0; writing; index += 1) {
-      await second.track(usage(`other-${index}`, 1));
+      await second.enqueue(usage(`other-${index}`, 1));
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   })();
@@ -1583,7 +1798,7 @@ it("hands its slot over a few seconds into a drain a flush waits on, while the f
     let flushed = false;
     void first.flush().then(() => (flushed = true));
     await vi.waitFor(() => expect(ingestRequests.length).toBeGreaterThan(2));
-    vi.advanceTimersByTime({{ outpost_constants.flush_tenure }});
+    vi.advanceTimersByTime({{ redis_constants.queue_flush_tenure }});
     await vi.waitFor(() => expect(flushed).toBe(true), { timeout: 2_000 });
   } finally {
     writing = false;
@@ -1592,26 +1807,29 @@ it("hands its slot over a few seconds into a drain a flush waits on, while the f
   expect(delivered().flat()).toContain("event-0");
 });
 
-it("hands its slot over a few seconds into the drain of a close, with nothing of its own queued", async () => {
+it("hands its slot over when close waits on a background drain", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  const [first, second] = [await warm(), await start()];
+  const [first, second] = [await startQueue(), await startQueue()];
   // The writer leaves its events to the next drain: the closing instance delivers them.
-  clearInterval(second["drainTimer"]);
+  clearInterval(second["timer"]);
   ingestDelay = 40;
   let writing = true;
   const writer = (async () => {
     for (let index = 0; writing; index += 1) {
-      await second.track(usage(`other-${index}`, 1));
+      await second.enqueue(usage(`other-${index}`, 1));
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
   })();
   try {
-    await vi.waitFor(async () => expect(await redis.xlen("outpost:v1:org-1:outbox")).toBeGreaterThan(0));
+    await vi.waitFor(async () => expect(await redis.xlen("outpost:v1:org-1:queue")).toBeGreaterThan(0));
+    const draining = first["drain"]();
+    await vi.waitFor(() => expect(ingestRequests.length).toBeGreaterThan(0));
     let closed = false;
     void first.close().then(() => (closed = true));
     await vi.waitFor(() => expect(ingestRequests.length).toBeGreaterThan(2));
-    vi.advanceTimersByTime({{ outpost_constants.flush_tenure }});
+    vi.advanceTimersByTime({{ redis_constants.queue_flush_tenure }});
     await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2_000 });
+    await draining;
   } finally {
     writing = false;
     await writer;
@@ -1858,16 +2076,17 @@ it("sends telemetry spans tagged with the connection ID", async () => {
     expect(span.attributes["outpost.connection_id"]).toBe(connectionId);
 });
 
-it.each([
-  ["option", false, undefined],
-  ["environment", true, "0"],
-] as const)("turns telemetry off through the %s", async (_, telemetry, environment) => {
-  if (environment !== undefined) vi.stubEnv(TELEMETRY_ENV, environment);
-  const outpost = new Outpost(redisServer.socket, {
-    client: core,
-    telemetry,
-    snapshotTimeout: 100,
-  });
+it("refuses a start that overlaps another", async () => {
+  const outpost = new Outpost(redisServer.socket, { client: core, snapshotTimeout: 100 });
+  outposts.push(outpost);
+  const [first, second] = await Promise.allSettled([outpost.start(), outpost.start()]);
+  expect(first.status).toBe("fulfilled");
+  expect(second).toMatchObject({ status: "rejected", reason: new Error("Outpost is already connected") });
+});
+
+it("turns telemetry off through the environment", async () => {
+  vi.stubEnv(TELEMETRY_ENV, "0");
+  const outpost = new Outpost(redisServer.socket, { client: core, snapshotTimeout: 100 });
   outposts.push(outpost);
   await outpost.start();
   await ingest(outpost, 3);
@@ -2093,7 +2312,7 @@ it("gives the state a day to live, refreshed by each read, write and confirmatio
   expect(pending).toBeGreaterThan(0);
   expect(pending).toBeLessThanOrEqual(3_900);
   await redis.expire(key, 60);
-  await outpost.flush();
+  await outpost.onAck([settled]);
   expect(await redis.ttl(key)).toBeGreaterThan(60);
 });
 
@@ -2334,6 +2553,62 @@ it("reads no credits for a meter without a credit reducer", async () => {
   expect(await readOutcomes(outpost)).toEqual([["meter", "ready"]]);
 });
 
+describe("a meter read by its external ID", () => {
+  const byExternalId = { ...customer, external_meter_id: "tokens" };
+  const secondVersion = { sum: 7, min: 7, max: 7 };
+
+  beforeEach(() => {
+    reducers = [
+      { ...reducers[0], meters: [meterVersion("meter", "tokens", false)] },
+      creditReducer("credits", "meter"),
+      { ...reducers[0], id: "tokens-2", meters: [meterVersion("meter-2", "tokens")] },
+      creditReducer("credits-2", "meter-2"),
+    ];
+    snapshot = aliceSnapshot;
+    reducerSnapshots = { "tokens-2": secondVersion };
+  });
+
+  it("reads the version the customer is billed on", async () => {
+    reducerSnapshots.tokens = { is_billed: true };
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toEqual({
+      ...customer,
+      meter_id: "meter",
+      consumed_units: 3,
+      credited_units: 100,
+      balance: 97,
+    });
+  });
+
+  it("reads the current version when the customer is billed on none", async () => {
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toMatchObject({
+      meter_id: "meter-2",
+      consumed_units: 7,
+    });
+  });
+
+  it("follows the customer to another version whose usage did not change", async () => {
+    reducerSnapshots.tokens = { is_billed: true };
+    const outpost = await start();
+    expect(await outpost.meter(byExternalId)).toMatchObject({ meter_id: "meter" });
+    const version = aliceSnapshot.version + 1;
+    await deliver(
+      outpost,
+      { ...aliceSnapshot, version, is_billed: false },
+      { ...aliceSnapshot, ...secondVersion, reducer_id: "tokens-2", version, is_billed: true },
+    );
+    expect(await outpost.meter(byExternalId)).toMatchObject({ meter_id: "meter-2" });
+  });
+
+  it("refuses an external ID no meter Outpost reduces carries", async () => {
+    const outpost = await start();
+    await expect(
+      outpost.meter({ ...customer, external_meter_id: "other" }),
+    ).rejects.toThrow(UnknownMeterError);
+  });
+});
+
 it("never counts a local event in a credit reducer", async () => {
   await seed();
   const outpost = await start();
@@ -2392,7 +2667,7 @@ it("fails fast while Redis is unavailable", async () => {
   expect(await readOutcomes(outpost)).toEqual([["meter", "redis_unavailable"]]);
 });
 
-it("delivers each event once, through Outpost, when the client factory starts it", async () => {
+it("delivers each event once, through the default queue with Outpost enabled", async () => {
   const polarFetch = globalThis.fetch;
   const fetch = vi
     .spyOn(globalThis, "fetch")
@@ -2405,23 +2680,24 @@ it("delivers each event once, through Outpost, when the client factory starts it
     fetch.mock.calls.filter(([input]) => String(input).includes("/v1/events/ingest"));
   await seed();
   const [baseUrl] = core.buildRequest("GET", "");
-  const polar = createPolar({ baseUrl, accessToken: "test-token", organizationId: "org" });
+  const polar = createPolar({
+    baseUrl,
+    accessToken: "test-token",
+    organizationId: "org",
+    outpost: outpost({ redis: redisServer.socket }),
+  });
   const reader = await start();
-  {
-    const metering = polar.metering({ outpost: outpost({ redisUrl: redisServer.socket }) });
-    try {
-      await metering.track({
-        ...customer,
-        name: "api",
-        external_id: eventId(),
-        timestamp,
-        metadata: { tokens: 2 },
-      });
-      expect((await reader.meter(meter))?.consumed_units).toBe(12);
-      expect(ingested()).toHaveLength(0);
-    } finally {
-      await metering.close();
-    }
+  try {
+    await polar.actor(customer).track({
+      name: "api",
+      external_id: eventId(),
+      timestamp,
+      metadata: { tokens: 2 },
+    });
+    expect((await reader.meter(meter))?.consumed_units).toBe(12);
+    expect(ingested()).toHaveLength(0);
+  } finally {
+    await polar.close();
   }
   expect(ingested()).toHaveLength(1);
 });
@@ -2497,7 +2773,10 @@ describe("Redis cost", () => {
     };
   };
   // Telemetry relays its exports through Redis after a pull: only its own test counts them.
-  const quiet = (options: Partial<OutpostOptions> = {}) => start({ telemetry: false, ...options });
+  const quiet = (options: Partial<OutpostOptions> = {}) => {
+    vi.stubEnv(TELEMETRY_ENV, "0");
+    return start(options);
+  };
   const event = () => ({
     ...customer,
     name: "api_call",
@@ -2539,60 +2818,16 @@ describe("Redis cost", () => {
     expect((await redisCost(() => outpost.track(event()))).commands).toEqual({ evalsha: 1 });
   });
 
-  it("flushes a thousand events in as many commands as one", async () => {
-    await seed();
-    const outpost = await quiet();
-    const flushCost = async (events: number) => {
-      for (let index = 0; index < events; index += 1) await outpost.track(event());
-      const { commands } = await redisCost(() => outpost.flush());
-      expect(await redis.xlen("outpost:v1:org-1:outbox")).toBe(0);
-      return commands;
-    };
-    await flushCost(1);
-    expect(await flushCost(1000)).toEqual(await flushCost(1));
-  });
-
-  it("flushes twenty concurrent requests for the commands of one, and one more look at most", async () => {
-    await seed();
-    const outpost = await quiet();
-    await deliver(outpost);
-    await outpost.track(event());
-    await outpost.flush();
-    const flushCost = async (concurrent: number) => {
-      await outpost.track(event());
-      const { commands } = await redisCost(() =>
-        Promise.all(Array.from({ length: concurrent }, () => outpost.flush())),
-      );
-      return commands;
-    };
-    const { evalsha: once, ...single } = await flushCost(1);
-    const { evalsha: concurrent, ...twenty } = await flushCost(20);
-    // The flushes of one instance share its drain, which looks once more for their events.
-    expect(twenty).toEqual(single);
-    expect(concurrent - once).toBeLessThanOrEqual(1);
-  });
-
-  it("tracks and flushes in one command while another instance drains the stream", async () => {
-    await seed();
-    const [first, second] = [await quiet(), await quiet()];
-    await deliver(first);
-    await deliver(second);
-    const queued = event();
-    await first.track(queued);
-    // A duplicate queues nothing: it loads the script on the second instance's connection.
-    await second.track(queued);
-    // Polar holds the first instance's batch past the measure, which counts every connection.
-    ingestDelay = 1_000;
-    const draining = first.flush();
-    await vi.waitFor(() => expect(ingestRequests).toHaveLength(1));
+  it("queues an event in two commands and flushes at no cost while a flusher holds the first slot", async () => {
+    const queue = await startQueue();
+    clearInterval(queue["timer"]);
+    // A serverless instance flushes on every request: the flusher in flight delivers its event.
+    await redis.set("outpost:v1:org-1:queue:flusher:0", "other", "PX", 30_000);
     const cost = await redisCost(async () => {
-      await second.track(event());
-      await second.flush();
+      await queue.enqueue(event());
+      await queue.flush();
     });
-    // The instance draining reads the stream again once it lets go of its slot.
-    expect(cost.commands).toEqual({ evalsha: 1 });
-    await draining;
-    expect(ingestRequests.flat()).toHaveLength(2);
+    expect(cost.commands).toEqual({ xadd: 1, exists: 1 });
   });
 
   it("warms a known customer over eleven reducers in one command, readiness alone", async () => {
@@ -2602,7 +2837,7 @@ describe("Redis cost", () => {
         (_, index): Reducer => ({
           ...reducers[0],
           id: `tokens-${index}`,
-          meter_ids: [`meter-${index}`],
+          meters: [meterVersion(`meter-${index}`)],
         }),
       ),
       reducers[1],
@@ -2713,5 +2948,544 @@ describe("Redis cost", () => {
     // One poller per instance: the first waits on its own fetch, the second on the first's.
     expect(polls.reduce((sum, calls) => sum + calls)).toBeLessThanOrEqual(2 * (500 / 25 + 2));
     await fetching;
+  });
+});
+
+describe("a unique reducer's state", () => {
+  const identity = "external:alice:visitors";
+  const key = `outpost:v1:org-1:state:${identity}`;
+  const pending = `outpost:v1:org-1:pending:${identity}:${bucket}`;
+  const settled = `outpost:v1:org-1:settled:${identity}:${bucket}`;
+  // What WRITE_BUCKET receives for a visitor: their unique value's hash.
+  const visitor = (name: string) => `u:${hashUniqueValue(name)!.toString("hex")}`;
+  const [alice, bob] = [visitor("alice"), visitor("bob")];
+  const write = (value: string, externalId: string) =>
+    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, settled, bucket, value, externalId);
+  const confirm = (mode: "" | "reject", ...ids: string[]) =>
+    mode === "reject"
+      ? redis.eval(CONFIRM_SCRIPT, 3, key, pending, settled, mode, bucket, ids.length, ...ids)
+      : redis.eval(CONFIRM_SCRIPT, 2, key, pending, mode, bucket, ids.length, ...ids);
+
+  it("counts each event under its unique value in its bucket", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await write(bob, "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "3",
+      [`bucket:${bucket}:${alice}`]: "2",
+      [`bucket:${bucket}:${bob}`]: "1",
+      [`pending:${bucket}:count`]: "3",
+      [`pending:${bucket}:${alice}`]: "2",
+      [`pending:${bucket}:${bob}`]: "1",
+    });
+  });
+
+  it("takes a confirmed event off its unique value", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await confirm("", "first", "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "3",
+      [`bucket:${bucket}:${alice}`]: "2",
+      [`bucket:${bucket}:${bob}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+    });
+  });
+
+  it("takes a rejected event off its unique value in its bucket", async () => {
+    await write(alice, "first");
+    await write(alice, "second");
+    await write(bob, "third");
+    await confirm("reject", "first", "third");
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+    });
+  });
+
+  it("forgets a cold bucket's unique values once Polar confirms its events", async () => {
+    await write(alice, "first");
+    await write(bob, "second");
+    await redis.hset(key, "cold_until", bucket + BUCKET_SIZE);
+    await confirm("", "first", "second");
+    expect(await redis.hgetall(key)).toEqual({ cold_until: String(bucket + BUCKET_SIZE) });
+  });
+
+  // A snapshot of the unique reducer: 'u' and Polar's values come after its 8 other arguments.
+  const applySnapshot = (version: number, ...values: string[]) =>
+    redis.eval(APPLY_SNAPSHOT_SCRIPT, 1, key, bucket, version, 2, 0, "", "", "", "", "u", ...values);
+
+  it("keeps the unique values of Polar's snapshot", async () => {
+    await write(alice, "first");
+    await applySnapshot(1, alice, bob);
+    expect(await redis.hgetall(key)).toEqual({
+      [`bucket:${bucket}:count`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`pending:${bucket}:count`]: "1",
+      [`pending:${bucket}:${alice}`]: "1",
+      cold_until: String(bucket),
+      snapshot_version: "1",
+      "cold:count": "2",
+      "cold:sum": "0",
+      [`cold:${alice}`]: "1",
+      [`cold:${bob}`]: "1",
+    });
+  });
+
+  it("replaces the unique values of an older snapshot, without returning them", async () => {
+    await applySnapshot(1, alice, bob);
+    const replaced = (await applySnapshot(2, bob)) as string[];
+    const fields = replaced.filter((_, index) => index % 2 === 0);
+    expect(fields.sort()).toEqual(["cold:count", "cold:sum", "cold_until"]);
+    expect(await redis.hgetall(key)).toEqual({
+      cold_until: String(bucket),
+      snapshot_version: "2",
+      "cold:count": "2",
+      "cold:sum": "0",
+      [`cold:${bob}`]: "1",
+    });
+  });
+
+  it("reads a unique meter as its number of distinct values", async () => {
+    const [carol, dave, erin] = [visitor("carol"), visitor("dave"), visitor("erin")];
+    const cold = bucket - BUCKET_SIZE;
+    await redis.hset(key, {
+      cold_until: bucket,
+      [`cold:${alice}`]: "1",
+      [`cold:${bob}`]: "1",
+      // Polar counts a cold bucket: only its pending events add to the snapshot.
+      [`bucket:${cold}:${erin}`]: "1",
+      [`pending:${cold}:${dave}`]: "1",
+      [`bucket:${bucket}:${alice}`]: "1",
+      [`bucket:${bucket}:${carol}`]: "2",
+      [`pending:${bucket}:${carol}`]: "1",
+    });
+    const [[, kept]] = (await redis.eval(
+      READ_STATES_SCRIPT,
+      3,
+      key,
+      `outpost:v1:org-1:missing:${identity}`,
+      "outpost:v1:org-1:pull",
+      "u",
+    )) as [[string | null, string[]]];
+    const fields = Object.fromEntries(
+      kept.flatMap((field, index) => (index % 2 ? [] : [[field, kept[index + 1]]])),
+    );
+    expect(fields).toEqual({ cold_until: String(bucket), unique: "4" });
+    expect(consumedUnits(decodeState(kept), "unique")).toBe(4);
+  });
+});
+
+describe("a last reducer's state", () => {
+  const identity = "external:alice:seats";
+  const key = `outpost:v1:org-1:state:${identity}`;
+  const pending = `outpost:v1:org-1:pending:${identity}:${bucket}`;
+  const settled = `outpost:v1:org-1:settled:${identity}:${bucket}`;
+  const entry = (offset: number, value: number) => `l:${bucket + offset}:${value}`;
+  const write = (value: string, externalId: string) =>
+    redis.eval(WRITE_BUCKET_SCRIPT, 3, key, pending, settled, bucket, value, externalId);
+  const settle = (mode: "ack" | "reject", ...ids: string[]) =>
+    redis.eval(CONFIRM_SCRIPT, 3, key, pending, settled, mode, bucket, ids.length, ...ids);
+  const applySnapshot = (version: number, ...last: string[]) =>
+    redis.eval(APPLY_SNAPSHOT_SCRIPT, 1, key, bucket, version, 1, 0, "", "", "", "", ...last);
+  const last = (group: "bucket" | "pending") => redis.hget(key, `${group}:${bucket}:last`);
+
+  it.each([
+    ["the latest timestamp", [entry(2, 5), entry(1, 9), entry(10, 3)], entry(10, 3)],
+    ["the greatest value on a tie", [entry(1, 9), entry(1, 10), entry(1, 5)], entry(1, 10)],
+    ["a negative value over a lower one on a tie", [entry(1, -5), entry(1, -3)], entry(1, -3)],
+  ])("keeps %s, whatever the order of the events", async (_, entries, expected) => {
+    for (const ordered of [entries, [...entries].reverse()]) {
+      await redis.del(key, pending);
+      for (const [index, value] of ordered.entries()) await write(value, `event-${index}`);
+      expect([await last("bucket"), await last("pending")]).toEqual([expected, expected]);
+    }
+  });
+
+  it("falls back to the previous event once Polar rejects the latest", async () => {
+    await write(entry(1, 5), "acknowledged");
+    await write(entry(2, 6), "pending");
+    await write(entry(3, 7), "rejected");
+    await settle("ack", "acknowledged");
+    await settle("reject", "rejected");
+    expect([await last("bucket"), await last("pending")]).toEqual([entry(2, 6), entry(2, 6)]);
+    await settle("reject", "pending");
+    expect([await last("bucket"), await last("pending")]).toEqual([entry(1, 5), null]);
+  });
+
+  it("holds the last value of Polar's newest snapshot", async () => {
+    await applySnapshot(1, entry(-2, 5));
+    expect(await redis.hget(key, "cold:last")).toBe(entry(-2, 5));
+    // Python spells the same value differently: nothing changed.
+    expect(await applySnapshot(2, `${entry(-2, 5)}.0`)).toEqual([]);
+    expect(await applySnapshot(3, entry(-1, 4))).toContain(entry(-2, 5));
+    expect(await redis.hget(key, "cold:last")).toBe(entry(-1, 4));
+    await applySnapshot(4);
+    expect(await redis.hget(key, "cold:last")).toBeNull();
+  });
+});
+
+describe("a last meter", () => {
+  const seats = (id: string, value: number, at: string) => ({
+    ...customer,
+    external_id: id,
+    name: "seats_changed",
+    timestamp: at,
+    metadata: { seats: value },
+  });
+  const read = async (outpost: Outpost) =>
+    (await outpost.meter({ ...customer, meter_id: "seats" }))?.consumed_units;
+
+  beforeEach(() => {
+    reducers = [
+      ...reducers,
+      {
+        ...reducers[0],
+        id: "seats",
+        meters: [meterVersion("seats")],
+        aggregation: { func: "last", property: "seats" },
+      },
+    ];
+    snapshot = aliceSnapshot;
+  });
+
+  it("reads the value of the latest event, Polar's or its own", async () => {
+    reducerSnapshots = {
+      seats: { count: 1, sum: 0, min: null, max: null, last: 10, last_at: bucket - 1 },
+    };
+    const outpost = await start();
+    expect(await read(outpost)).toBe(10);
+    // Older than Polar's last event: it changes nothing.
+    await outpost.track(seats("late", 99, "2026-10-12T11:50:00Z"));
+    expect(await read(outpost)).toBe(10);
+    await outpost.track(seats("new", 4, "2026-10-12T12:00:00.000002Z"));
+    await outpost.track(seats("before", 8, "2026-10-12T12:00:00.000001Z"));
+    expect(await read(outpost)).toBe(4);
+    await outpost.track(seats("tied", 6, "2026-10-12T12:00:00.000002Z"));
+    expect(await read(outpost)).toBe(6);
+  });
+
+  it("reads zero before any event", async () => {
+    reducerSnapshots = {
+      seats: { count: 0, sum: 0, min: null, max: null, last: null, last_at: null },
+    };
+    expect(await read(await start())).toBe(0);
+  });
+});
+
+describe("a benefit check", () => {
+  const granted = (id: string, fields: Record<string, unknown> = {}) => ({
+    id,
+    external_id: null,
+    member_id: null,
+    external_member_id: null,
+    ...fields,
+  });
+  const benefit = (outpost: Outpost, selector: Record<string, string>) =>
+    outpost.benefit({ ...customer, ...selector } as Parameters<Outpost["benefit"]>[0]);
+  const check = async (outpost: Outpost, selector: Record<string, string>) =>
+    (await benefit(outpost, selector)) !== null;
+
+  it("returns the granted benefit with its metadata from the configuration", async () => {
+    benefits = [
+      { id: "pro-v1", external_id: "pro-plan", metadata: { fees_percent: 5 } },
+      { id: "pro-v2", external_id: "pro-plan", metadata: { fees_percent: 3 } },
+    ];
+    benefitGrants = [granted("pro-v1", { external_id: "pro-plan" })];
+    const outpost = await start();
+    const expected = { id: "pro-v1", external_id: "pro-plan", metadata: { fees_percent: 5 } };
+    expect(await benefit(outpost, { benefit_id: "pro-v1" })).toEqual(expected);
+    expect(await benefit(outpost, { external_benefit_id: "pro-plan" })).toEqual(expected);
+    expect(await benefit(outpost, { benefit_id: "pro-v2" })).toBeNull();
+  });
+
+  it("returns a granted benefit the configuration does not hold yet without metadata", async () => {
+    benefitGrants = [granted("pro", { external_id: "pro-plan" })];
+    const outpost = await start();
+    expect(await benefit(outpost, { external_benefit_id: "pro-plan" })).toEqual({
+      id: "pro",
+      external_id: "pro-plan",
+      metadata: {},
+    });
+  });
+
+  it("answers from the benefits Polar grants the customer, by ID or external ID", async () => {
+    benefitGrants = [granted("pro", { external_id: "pro-plan" })];
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    expect(await check(outpost, { external_benefit_id: "pro-plan" })).toBe(true);
+    expect(await check(outpost, { benefit_id: "beta" })).toBe(false);
+    expect(benefitGrantsRequests).toEqual([[{ external_customer_id: "alice" }]]);
+  });
+
+  it("grants a seat to the member who holds it, and the customer's benefits to every member", async () => {
+    benefitGrants = [
+      granted("seat", { member_id: "member-bob", external_member_id: "bob" }),
+      granted("team"),
+    ];
+    const outpost = await start();
+    expect(await check(outpost, { external_member_id: "bob", benefit_id: "seat" })).toBe(true);
+    expect(await check(outpost, { external_member_id: "carol", benefit_id: "seat" })).toBe(false);
+    expect(await check(outpost, { external_member_id: "carol", benefit_id: "team" })).toBe(true);
+    expect(await check(outpost, { benefit_id: "seat" })).toBe(true);
+  });
+
+  it("answers no for a customer Polar does not know", async () => {
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(false);
+  });
+
+  it("revokes a benefit a pulled change takes away, without asking Polar again", async () => {
+    benefitGrants = [granted("pro")];
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    grantChanges.push({
+      customer_id: null,
+      external_customer_id: "alice",
+      customer_exists: true,
+      version: 2,
+      benefits: [],
+    });
+    await outpost["pull"]();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(false);
+    expect(benefitGrantsRequests).toHaveLength(1);
+  });
+
+  it("serves grants a reset left unconfirmed while Polar confirms them", async () => {
+    benefitGrants = [granted("pro")];
+    const outpost = await start();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    benefitGrants = [];
+    resetChanges = true;
+    await outpost["pull"]();
+    expect(await check(outpost, { benefit_id: "pro" })).toBe(true);
+    await vi.waitFor(async () => expect(await check(outpost, { benefit_id: "pro" })).toBe(false));
+  });
+
+  it("asks Polar for a customer's grants apart from its meters, in the same fetch", async () => {
+    snapshot = aliceSnapshot;
+    benefitGrants = [granted("pro")];
+    const outpost = await start();
+    const [, checked] = await Promise.all([
+      outpost.meter(meter),
+      check(outpost, { benefit_id: "pro" }),
+    ]);
+    expect(checked).toBe(true);
+    expect(benefitGrantsRequests).toEqual([[{ external_customer_id: "alice" }]]);
+    expect(meterUsageRequests.map(({ reducer_id }) => reducer_id).sort()).toEqual([
+      "credits",
+      "tokens",
+    ]);
+  });
+});
+
+describe("a customer's benefit grants", () => {
+  const key = "outpost:v1:org-1:grants:external:alice";
+  const missing = "outpost:v1:org-1:missing:external:alice:grants";
+  const pull = "outpost:v1:org-1:pull";
+  const apply = (pulled: boolean, version: number, reset: string, ...benefits: string[]) =>
+    redis.eval(APPLY_GRANTS_SCRIPT, 2, key, missing, pulled ? "1" : "", version, reset, ...benefits);
+  const read = (...fields: string[]) =>
+    redis.eval(READ_GRANTS_SCRIPT, 3, key, missing, pull, ...fields) as Promise<unknown[]>;
+
+  it("holds the fields of Polar's snapshot with the granted benefit, and knows the customer again", async () => {
+    await redis.hset(missing, "retry_at", "123");
+    expect(await apply(false, 1, "2", "id:pro", "pro", "external:pro-plan", "pro")).toBe(1);
+    expect(await redis.hgetall(key)).toEqual({
+      version: "1",
+      reset: "2",
+      "id:pro": "pro",
+      "external:pro-plan": "pro",
+    });
+    expect(await redis.exists(missing)).toBe(0);
+  });
+
+  it("replaces the grants with a newer snapshot", async () => {
+    await apply(false, 1, "2", "id:pro", "pro", "id:beta", "beta");
+    await apply(false, 2, "", "id:beta", "beta");
+    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "beta" });
+  });
+
+  it("ignores an older snapshot", async () => {
+    await apply(false, 2, "", "id:beta", "beta");
+    expect(await apply(false, 1, "", "id:pro", "pro")).toBe(0);
+    expect(await redis.hgetall(key)).toEqual({ version: "2", "id:beta": "beta" });
+  });
+
+  it("skips a pulled snapshot of a customer nobody here reads", async () => {
+    expect(await apply(true, 1, "", "id:pro", "pro")).toBe(0);
+    expect(await redis.exists(key)).toBe(0);
+  });
+
+  it("reads the benefit of the first asked field held, and keeps the grants another day", async () => {
+    await apply(false, 1, "2", "id:pro:", "pro", "id:pro:x:bob", "pro");
+    await redis.expire(key, 10);
+    await redis.hset(pull, "reset", "2", "fetched", "5");
+    expect(await read("id:pro:x:alice", "id:pro:")).toEqual([null, "1", "2", "pro", "2", "5"]);
+    expect(await read("id:beta")).toEqual([null, "1", "2", null, "2", "5"]);
+    expect(await redis.ttl(key)).toBeGreaterThan(10);
+  });
+
+  it("reads a customer Polar has no snapshot of as not ready", async () => {
+    await redis.hset(missing, "retry_at", "123");
+    expect(await read("id:pro")).toEqual(["123", null, null, null, null, null]);
+  });
+});
+
+describe("a customer's state webhook", () => {
+  const key = "outpost:v1:org-1:grants:external:alice";
+  // The webhook's timestamp, in microseconds since the epoch.
+  const at = (microseconds: number) =>
+    new Date(Math.floor(microseconds / 1000))
+      .toISOString()
+      .replace("Z", `${String(microseconds % 1000).padStart(3, "0")}Z`);
+  const stateChanged = (
+    version: number,
+    grants: Record<string, unknown>[],
+    data: Record<string, unknown> = {},
+  ) => ({
+    ...stateWebhooks.event,
+    timestamp: at(version),
+    data: {
+      ...stateWebhooks.event.data,
+      ...data,
+      granted_benefits: grants.map((grant) => ({ ...stateWebhooks.grant, ...grant })),
+    },
+  });
+  const check = async (outpost: Outpost, benefit_id: string) =>
+    (await outpost.benefit({ ...customer, benefit_id })) !== null;
+  const pro = { id: "pro", external_id: null, member_id: null, external_member_id: null };
+
+  it.each(stateWebhooks.cases)("maps $name to its grants snapshots", ({ data, grants, snapshots }) => {
+    expect(grantsSnapshots({ ...stateChanged(0, grants, data), timestamp: stateWebhooks.event.timestamp })).toEqual(
+      snapshots,
+    );
+  });
+
+  it("grants a benefit to a customer Outpost holds, without asking Polar", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.apply(stateChanged(2, [{}]));
+    expect(await check(outpost, "pro")).toBe(true);
+    expect(benefitGrantsRequests).toHaveLength(1);
+  });
+
+  it("revokes a benefit at once", async () => {
+    benefitGrants = [pro];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(true);
+    await outpost.apply(stateChanged(2, []));
+    expect(await check(outpost, "pro")).toBe(false);
+  });
+
+  it("ignores a state older than the one Outpost holds", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.apply(stateChanged(3, [{}]));
+    await outpost.apply(stateChanged(2, []));
+    expect(await check(outpost, "pro")).toBe(true);
+  });
+
+  it("keeps a webhook's state over an older pulled change", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(false);
+    await outpost.apply(stateChanged(3, [{}]));
+    grantChanges.push({
+      customer_id: null,
+      external_customer_id: "alice",
+      customer_exists: true,
+      version: 2,
+      benefits: [],
+    });
+    await outpost["pull"]();
+    expect(await check(outpost, "pro")).toBe(true);
+  });
+
+  it("drops the grants of a deleted customer", async () => {
+    benefitGrants = [pro];
+    const outpost = await start();
+    expect(await check(outpost, "pro")).toBe(true);
+    await outpost.apply(stateChanged(2, [{}], { deleted_at: "2026-12-10T12:00:00Z" }));
+    expect(await redis.exists(key)).toBe(0);
+    expect(await check(outpost, "pro")).toBe(false);
+  });
+
+  it("leaves a customer nobody here read to its first fetch", async () => {
+    benefitGrants = [];
+    const outpost = await start();
+    await outpost.apply(stateChanged(2, [{}]));
+    expect(await redis.exists(key)).toBe(0);
+  });
+
+  it("credits a meter of a customer Outpost holds, without asking Polar", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    expect((await outpost.meter(meter))?.credited_units).toBe(100);
+    const asked = meterUsageRequests.length;
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({ credited_units: 150, balance: 147 });
+    expect(meterUsageRequests).toHaveLength(asked);
+  });
+
+  it("keeps the usage Outpost counted since Polar's snapshot", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    await ingest(outpost, 5);
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 150 }],
+      }),
+    );
+    expect(await outpost.meter(meter)).toMatchObject({ consumed_units: 8, credited_units: 150, balance: 142 });
+  });
+
+  it("leaves the credits as they are when the webhook brings the sum Polar sent", async () => {
+    snapshot = aliceSnapshot;
+    const outpost = await start();
+    await outpost.actor(customer);
+    await outpost.meter(meter);
+    exported.length = 0;
+    await outpost.apply(
+      stateChanged(aliceSnapshot.version + 1, [], {
+        active_meters: [{ ...stateWebhooks.meter, credited_units: 100 }],
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(
+        exported.find(
+          (span) =>
+            span.name === "outpost.snapshot.received" &&
+            span.attributes["outpost.reducer_id"] === "credits",
+        )?.attributes,
+      ).toMatchObject({ "outpost.snapshot.delta": false }),
+    );
+  });
+
+  it("refuses a state sent before API version 2027-01, which lists no grant's member", async () => {
+    const outpost = await start();
+    const event = stateChanged(2, [{}]);
+    const { member_id: _, external_member_id: __, ...grant } = event.data.granted_benefits[0];
+    await expect(
+      outpost.apply({ ...event, data: { ...event.data, granted_benefits: [grant] } } as never),
+    ).rejects.toThrow("2027-01");
+  });
+
+  it("ignores any other event", async () => {
+    const outpost = await start();
+    await expect(outpost.apply({ type: "customer.updated" })).resolves.toBeUndefined();
   });
 });

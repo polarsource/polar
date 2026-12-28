@@ -21,6 +21,7 @@ from polar.enums import (
     TaxProcessor,
 )
 from polar.kit.address import Address
+from polar.kit.crypto import get_token_hash
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
@@ -46,11 +47,11 @@ from polar.models import (
     EmailLog,
     Event,
     EventType,
+    FederationPolicy,
     File,
     IssueReward,
     Member,
     Meter,
-    MeterEvent,
     MeterReducer,
     OAuth2Client,
     Order,
@@ -74,6 +75,7 @@ from polar.models import (
     ProductPriceSeatUnit,
     ProductPriceUnit,
     Reducer,
+    ReducerBucket,
     Refund,
     Subscription,
     SubscriptionProductPrice,
@@ -147,9 +149,10 @@ from polar.models.user_organization import OrganizationRole
 from polar.models.wallet import WalletType
 from polar.models.webhook_endpoint import WebhookEventType, WebhookFormat
 from polar.notification_recipient.schemas import NotificationRecipientPlatform
-from polar.oauth2.constants import CLAIM_GRANT_TYPE
+from polar.oauth2.constants import CLAIM_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE
 from polar.product.price_set import PriceSet
 from polar.product.tiers import SeatTierType, Tiers, TierType
+from polar.reducer.buckets import REDUCER_BUCKET_SIZE
 from polar.tax.calculation import TaxBreakdownItem
 from polar.tax.tax_id import TaxID
 from tests.fixtures.database import SaveFixture
@@ -293,6 +296,42 @@ async def agent(save_fixture: SaveFixture, organization: Organization) -> Agent:
     return await create_agent(save_fixture, organization=organization)
 
 
+async def create_federation_policy(
+    save_fixture: SaveFixture,
+    *,
+    organization: Organization | None = None,
+    issuer: str = "https://token.actions.githubusercontent.com",
+    audience: str = "polar",
+    subject: str = "repo:acme/app:ref:refs/heads/main",
+    scope: str = "products:read orders:read",
+    **kwargs: Any,
+) -> FederationPolicy:
+    id = FederationPolicy.generate_id()
+    oauth2_client = OAuth2Client(client_id=f"polar_ci_fpi_{id}")
+    oauth2_client.set_client_metadata(
+        {
+            "client_name": "Test Federation Policy",
+            "token_endpoint_auth_method": "none",
+            "redirect_uris": [],
+            "grant_types": [TOKEN_EXCHANGE_GRANT_TYPE],
+            "response_types": [],
+            "scope": scope,
+        }
+    )
+    federation_policy = FederationPolicy(
+        id=id,
+        issuer=issuer,
+        audience=audience,
+        subject=subject,
+        scope=scope,
+        organization=organization,
+        oauth2_client=oauth2_client,
+        **kwargs,
+    )
+    await save_fixture(federation_policy)
+    return federation_policy
+
+
 @pytest.fixture
 async def config_as_code_enabled(
     save_fixture: SaveFixture, organization: Organization
@@ -300,6 +339,18 @@ async def config_as_code_enabled(
     organization.feature_settings = {
         **organization.feature_settings,
         "config_as_code_enabled": True,
+    }
+    await save_fixture(organization)
+
+
+@pytest.fixture
+async def catalog_versioning_enabled(
+    save_fixture: SaveFixture, organization: Organization
+) -> None:
+    organization.feature_settings = {
+        **organization.feature_settings,
+        "catalog_versioning_enabled": True,
+        "reducer_billing_enabled": True,
     }
     await save_fixture(organization)
 
@@ -2247,7 +2298,6 @@ async def create_event(
     root_id: uuid.UUID | None = None,
     metadata: dict[str, str | int | bool | float | Any] | None = None,
     event_type: EventType | None = None,
-    meter: Meter | None = None,
 ) -> Event:
     event_id = uuid.uuid4()
     if root_id is None:
@@ -2268,18 +2318,6 @@ async def create_event(
         event_type_id=event_type.id if event_type else None,
     )
     await save_fixture(event)
-    if meter is not None:
-        await save_fixture(
-            MeterEvent(
-                meter_id=meter.id,
-                event_id=event.id,
-                customer_id=event.customer_id,
-                external_customer_id=event.external_customer_id,
-                organization_id=event.organization_id,
-                ingested_at=event.ingested_at,
-                timestamp=event.timestamp,
-            )
-        )
     return event
 
 
@@ -2349,6 +2387,43 @@ async def create_reducer(
     for m in meters:
         await save_fixture(MeterReducer(meter=m, reducer=reducer))
     return reducer
+
+
+async def create_reducer_bucket(
+    save_fixture: SaveFixture,
+    *,
+    reducer: Reducer,
+    bucket_start: datetime,
+    bucket_end: datetime | None = None,
+    customer: Customer | None = None,
+    external_customer_id: str | None = None,
+    generation: int = 1,
+    count: int = 1,
+    sum: Decimal = Decimal(0),
+    min: Decimal | None = None,
+    max: Decimal | None = None,
+    hashes: list[uuid.UUID] | None = None,
+    last: Any = None,
+    last_at: datetime | None = None,
+) -> ReducerBucket:
+    bucket = ReducerBucket(
+        organization_id=reducer.organization_id,
+        reducer=reducer,
+        customer=customer,
+        external_customer_id=external_customer_id,
+        bucket_start=bucket_start,
+        bucket_end=bucket_end or bucket_start + REDUCER_BUCKET_SIZE,
+        generation=generation,
+        count=count,
+        sum=sum,
+        min=min,
+        max=max,
+        hashes=hashes,
+        last=last,
+        last_at=last_at,
+    )
+    await save_fixture(bucket)
+    return bucket
 
 
 async def create_notification_recipient(
@@ -2488,10 +2563,12 @@ async def create_payment(
     trigger: PaymentTrigger | None = None,
     checkout: Checkout | None = None,
     order: Order | None = None,
+    created_at: datetime | None = None,
 ) -> Payment:
     if method_metadata is None:
         method_metadata = {}
     payment = Payment(
+        created_at=created_at or utc_now(),
         processor=processor,
         status=status,
         amount=amount,
@@ -2596,6 +2673,10 @@ async def create_billing_entry(
     return billing_entry
 
 
+def get_seat_invitation_token(seat_id: uuid.UUID) -> str:
+    return f"seat_invitation_{seat_id}"
+
+
 async def create_customer_seat(
     save_fixture: SaveFixture,
     *,
@@ -2615,13 +2696,17 @@ async def create_customer_seat(
     if subscription is not None and order is not None:
         raise ValueError("Only one of subscription or order can be provided")
 
+    id = CustomerSeat.generate_id()
     if invitation_token is None and status == SeatStatus.pending:
-        invitation_token = secrets.token_urlsafe(32)
+        invitation_token = get_seat_invitation_token(id)
 
     seat = CustomerSeat(
+        id=id,
         status=status,
         customer_id=customer.id if customer else None,
-        invitation_token=invitation_token,
+        invitation_token_hash=(
+            get_token_hash(invitation_token) if invitation_token is not None else None
+        ),
         claimed_at=claimed_at,
         revoked_at=revoked_at,
         seat_metadata=metadata or {},
@@ -2784,6 +2869,14 @@ async def event_type(
     return await create_event_type(save_fixture, organization=organization)
 
 
+async def webhook_endpoint_secret(secret: str) -> dict[str, Any]:
+    id = WebhookEndpoint.generate_id()
+    return {
+        "id": id,
+        "secret_encrypted": await WebhookEndpoint.encrypt_secret(id, secret),
+    }
+
+
 async def create_webhook_endpoint(
     save_fixture: SaveFixture,
     *,
@@ -2793,7 +2886,7 @@ async def create_webhook_endpoint(
     webhook_endpoint = WebhookEndpoint(
         url="https://example.com/webhook",
         format=WebhookFormat.raw,
-        secret="SECRET",
+        **await webhook_endpoint_secret("SECRET"),
         events=events or list(WebhookEventType),
         organization=organization,
     )
@@ -2907,6 +3000,7 @@ async def create_dispute_case(
     payment_processor_id: str | None = "STRIPE_DISPUTE_ID",
     evidence_due_by: datetime | None = None,
     past_due: bool = False,
+    amount: int = 1000,
 ) -> DisputeSupportCase:
     order = await create_order(save_fixture, customer=customer, product=product)
     payment = await create_payment(save_fixture, organization, order=order)
@@ -2918,6 +3012,7 @@ async def create_dispute_case(
         payment_processor_id=payment_processor_id,
         evidence_due_by=evidence_due_by,
         past_due=past_due,
+        amount=amount,
     )
     case = DisputeSupportCase(dispute=dispute, organization=organization)
     await save_fixture(case)

@@ -20,6 +20,8 @@ class MerchantMigrationRecordType(StrEnum):
     subscription = "subscription"
     order = "order"
     discount = "discount"
+    # Lemon Squeezy only: what a product gives its buyers, read at precheck.
+    benefit = "benefit"
 
 
 class MerchantMigrationRecordStatus(StrEnum):

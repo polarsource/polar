@@ -15,6 +15,7 @@ polar products <subcommand> [flags]
 - [`polar products create`](#polar-products-create) Create a product.
 - [`polar products delete`](#polar-products-delete) Delete a product.
 - [`polar products get`](#polar-products-get) Get a product by ID.
+- [`polar products get_external`](#polar-products-get_external) Get a product by external ID. (preview, API 2027-01)
 - [`polar products list`](#polar-products-list) List products.
 - [`polar products update`](#polar-products-update) Update a product.
 - [`polar products update_benefits`](#polar-products-update_benefits) Update benefits granted by a product.
@@ -90,6 +91,27 @@ polar products get [flags] <id>
 | `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
 | `--org` | `string` | Organization ID or slug for this invocation only |
 
+## polar products get_external
+
+Get a product by external ID. (preview, API 2027-01)
+
+```bash
+polar products get_external [flags] <external_id>
+```
+
+**Arguments**
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `external_id` | `string` |  |
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--org` | `string` | Organization ID or slug for this invocation only |
+
 ## polar products list
 
 List products.
@@ -105,12 +127,16 @@ polar products list [flags]
 | `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
 | `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
 | `--id` | `string` | Filter by product ID. |
+| `--external-id` | `string` | Filter by product external ID. |
 | `--organization-id`, `--org` | `string` | Filter by organization ID. Defaults to the active organization. |
+| `--catalog-id` | `string` | Filter by catalog ID. |
+| `--catalog-status` | `choice` | Filter by catalog status. (choices: draft, live, archived) |
 | `--query` | `string` | Filter by product name. |
 | `--is-archived` | `boolean` | Filter on archived products. |
 | `--is-recurring` | `boolean` | Filter on recurring products. If `true`, only subscriptions tiers are returned. If `false`, only one-time purchase products are returned.  |
 | `--benefit-id` | `string` | Filter products granting specific benefit. |
 | `--visibility` | `choice` | Filter by visibility. (choices: draft, private, public) |
+| `--meter-id` | `string` | Filter products with a metered price on one of these meters. |
 | `--page` | `integer` | Page number, defaults to 1. |
 | `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
 | `--sorting` | `choice` | Sorting criterion. Several criteria can be used simultaneously and will be applied in order. Add a minus sign `-` before the criteria name to sort by descending order. (choices: created_at, -created_at, name, -name, price_amount_type, -price_amount_type, price_amount, -price_amount) |
@@ -143,13 +169,13 @@ polar products update [flags] <id>
 | `--trial-interval-count` | `integer` | The number of interval units for the trial period. |
 | `--name` | `string` | name |
 | `--description` | `string` | The description of the product. |
-| `--recurring-interval` | `choice` | The recurring interval of the product. If `None`, the product is a one-time purchase. Can only be set on legacy recurring products. Once set, it can't be changed. (choices: day, week, month, year) |
-| `--recurring-interval-count` | `integer` | Number of interval units of the subscription. If this is set to 1 the charge will happen every interval (e.g. every month), if set to 2 it will be every other month, and so on. Once set, it can't be changed. |
 | `--is-archived` | `boolean` | Whether the product is archived. If `true`, the product won't be available for purchase anymore. Existing customers will still have access to their benefits, and subscriptions will continue normally. |
 | `--visibility` | `choice` | The visibility of the product. (choices: draft, private, public) |
 | `--prices` | `string` | List of available prices for this product. If you want to keep existing prices, include them in the list as an `ExistingProductPrice` object. JSON: array of (&#123;"id": string&#125; \| &#123;"amount_type": "fixed", "price_amount": integer, ...&#125; \| &#123;"amount_type": "custom", ...&#125; \| &#123;"amount_type": "seat_based", "seat_tiers": &#123;"tiers": array of &#123;...&#125;, ...&#125;, ...&#125; \| &#123;"amount_type": "unit_based", "tiers": &#123;"type": "volume" \| "graduated", "tiers": array of &#123;...&#125;&#125;, ...&#125; \| &#123;"amount_type": "metered_unit", "meter_id": string, "unit_amount": number \| string, ...&#125; \| &#123;"amount_type": "metered_tiers", "meter_id": string, "tiers": &#123;"type": "volume" \| "graduated", "tiers": array of &#123;...&#125;&#125;, ...&#125;) |
 | `--medias` | `string` | List of file IDs. Each one must be on the same organization as the product, of type `product_media` and correctly uploaded. |
 | `--attached-custom-fields` | `string` | attached_custom_fields JSON: array of &#123;"custom_field_id": string, "required": boolean&#125; |
+| `--recurring-interval` | `choice` | The recurring interval of the product. If `None`, the product is a one-time purchase. Can only be set on legacy recurring products. Once set, it can't be changed. (choices: day, week, month, year) |
+| `--recurring-interval-count` | `integer` | Number of interval units of the subscription. If this is set to 1 the charge will happen every interval (e.g. every month), if set to 2 it will be every other month, and so on. Once set, it can't be changed. |
 
 ## polar products update_benefits
 

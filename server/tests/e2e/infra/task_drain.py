@@ -12,6 +12,7 @@ from typing import Any, Protocol
 import dramatiq
 from dramatiq import Retry
 from dramatiq.middleware.current_message import CurrentMessage
+from dramatiq.middleware.group_callbacks import GroupCallbacks
 
 from polar.config import settings
 from polar.event.service import event as event_service
@@ -36,7 +37,7 @@ DEFAULT_IGNORED_ACTORS: frozenset[str] = frozenset(
         "order.invoice",
         # Tinybird analytics ingestion
         "tinybird.ingest",
-        # Uses Retry for concurrency — AsyncSessionMaker rollback corrupts the
+        # Uses Retry for concurrency — the task rollback corrupts the
         # test session.  Safe to skip: in tests there are no concurrent payments.
         "order.void_pending_orders_for_subscription",
     }
@@ -74,6 +75,15 @@ class DrainFn(Protocol):
         ignored_actors: set[str] | None = None,
         raise_on_failure: bool = True,
     ) -> DrainResult: ...
+
+
+def _run_group_callbacks(message: dramatiq.Message[Any]) -> None:
+    """Enqueue a group's completion callbacks once its last message succeeded,
+    as the worker's ``GroupCallbacks`` middleware does."""
+    broker = dramatiq.get_broker()
+    for middleware in broker.middleware:
+        if isinstance(middleware, GroupCallbacks):
+            middleware.after_process_message(broker, message)
 
 
 class TaskDrainError(Exception):
@@ -132,7 +142,7 @@ class TaskDrain:
         # Flush the HTTP request's JQM to Redis
         try:
             jqm = JobQueueManager.get()
-            await jqm.flush(broker, self._redis)
+            await jqm.flush(broker, self._redis, None)
         except RuntimeError as exc:
             # Only suppress "not initialized" — let other RuntimeErrors propagate
             if "not initialized" not in str(exc).lower():
@@ -142,7 +152,7 @@ class TaskDrain:
         jqm = JobQueueManager.set()
         while await event_service.move_staged_events(self._session, 1000):
             pass
-        await jqm.flush(broker, self._redis)
+        await jqm.flush(broker, self._redis, None)
 
         for _ in range(MAX_DRAIN_ITERATIONS):
             message = await self._pop_next_message()
@@ -239,7 +249,7 @@ class TaskDrain:
         """Execute a single task function with proper CurrentMessage context.
 
         Each task runs inside an outer SAVEPOINT so that if the task
-        fails (and ``AsyncSessionMaker`` calls ``session.rollback()``),
+        fails (and the worker calls ``session.rollback()``),
         the rollback is contained and cannot corrupt the shared test
         session.  Successful tasks release the SAVEPOINT, making their
         changes visible in the connection's transaction for subsequent
@@ -282,6 +292,7 @@ class TaskDrain:
                 # are visible in the outer transaction.
                 if nested.is_active:
                     await nested.commit()
+                _run_group_callbacks(msg)
                 return None
         finally:
             CurrentMessage._MESSAGE.set(None)

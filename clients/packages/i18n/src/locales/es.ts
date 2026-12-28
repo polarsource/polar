@@ -210,6 +210,7 @@ export default {
         activationDeleted: 'Activación de clave de licencia eliminada',
         activationDeletedDescription: 'Activación eliminada correctamente',
         activationDeactivationFailed: 'Error al desactivar la activación',
+        copyFailed: 'No se pudo copiar',
       },
       slackSharedChannel: {
         connected: 'Conectado a tu espacio de trabajo de Slack.',
@@ -231,6 +232,12 @@ export default {
         tryAgain: 'Intentar de nuevo',
         requestInvite: 'Solicitar invitación de Slack',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Tu sesión ha expirado',
+        sessionExpiredDescription:
+          'Inicia sesión de nuevo para descargar tus archivos.',
+        signInAgain: 'Inicia sesión de nuevo',
+      },
     },
     confirmation: {
       confirmPayment: 'Confirmar pago',
@@ -240,6 +247,8 @@ export default {
       failedDescription: 'Inténtalo de nuevo o contacta con soporte.',
       successTitle: '¡Gracias por tu pedido!',
       successDescription: 'Ahora tienes acceso a {product}.',
+      completeInPayingApp:
+        'Completa la autenticación en la aplicación que usaste para pagar.',
     },
     loading: {
       processingOrder: 'Procesando pedido...',
@@ -251,6 +260,7 @@ export default {
       paymentNotCompleted: 'El pago no se completó. Inténtalo de nuevo.',
       paymentFormNotLoaded:
         'No se pudo cargar el formulario de pago. Actualiza la página e inténtalo de nuevo.',
+      confirmFailed: 'Algo salió mal, inténtalo de nuevo.',
     },
     cta: {
       startTrial: 'Iniciar prueba',
@@ -302,14 +312,6 @@ export default {
     meter_credit: 'Créditos de consumo',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Canal compartido de Slack',
-  },
-  ordinal: {
-    zero: 'º',
-    one: 'º',
-    two: 'º',
-    few: 'º',
-    many: 'º',
-    other: 'º',
   },
   embedPaymentMethod: {
     title: 'Añadir método de pago',

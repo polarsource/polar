@@ -28,6 +28,14 @@ const EVIDENCE_ACCEPT = {
   ],
 }
 
+const CARD_NETWORK_MAX_FILE_SIZE = 4_500_000
+
+const CARD_NETWORK_ACCEPT = {
+  'application/pdf': ['.pdf'],
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+}
+
 export interface DisputeEvidenceState {
   fileIds: string[]
   isUploading: boolean
@@ -36,15 +44,25 @@ export interface DisputeEvidenceState {
 interface Props {
   organization: schemas['Organization']
   onChange: (evidence: DisputeEvidenceState) => void
+  single?: boolean
 }
 
-export const DisputeEvidenceUpload = ({ organization, onChange }: Props) => {
+export const DisputeEvidenceUpload = ({
+  organization,
+  onChange,
+  single = false,
+}: Props) => {
+  const fileRequirements = single
+    ? 'One PDF, JPEG or PNG up to 4.5 MB'
+    : 'PDF, images, or documents up to 50 MB'
+
   const { files, getRootProps, getInputProps, isDragActive, removeFile } =
     useFileUpload<schemas['SupportCaseAttachmentFileRead']>({
       organization,
       service: 'support_case_attachment',
-      accept: EVIDENCE_ACCEPT,
-      maxSize: MAX_FILE_SIZE,
+      accept: single ? CARD_NETWORK_ACCEPT : EVIDENCE_ACCEPT,
+      maxSize: single ? CARD_NETWORK_MAX_FILE_SIZE : MAX_FILE_SIZE,
+      multiple: !single,
       initialFiles: [],
       onFilesUpdated: (updated) =>
         onChange({
@@ -59,7 +77,7 @@ export const DisputeEvidenceUpload = ({ organization, onChange }: Props) => {
         if (rejections.length === 0) return
         toast({
           title: 'File not accepted',
-          description: 'Use a PDF, image, or document under 50 MB.',
+          description: `Use ${fileRequirements}.`,
         })
       },
       onFileUploadError: (fileName) =>
@@ -73,23 +91,27 @@ export const DisputeEvidenceUpload = ({ organization, onChange }: Props) => {
 
   return (
     <Box flexDirection="column" rowGap="xs">
-      <div
-        {...getRootProps()}
-        className={twMerge(
-          'flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed px-4 py-8 text-center',
-          isDragActive
-            ? 'dark:border-polar-600 dark:bg-polar-800 border-blue-300 bg-blue-50'
-            : 'dark:border-polar-700 border-gray-200 bg-gray-50 dark:bg-transparent',
-        )}
-      >
-        <input {...getInputProps()} />
-        <p className="dark:text-polar-200 text-sm font-medium text-gray-700">
-          {isDragActive ? 'Drop files here' : 'Drag & drop or click to upload'}
-        </p>
-        <p className="dark:text-polar-500 text-xs text-gray-500">
-          PDF, images, or documents up to 50 MB
-        </p>
-      </div>
+      {(!single || files.length === 0) && (
+        <div
+          {...getRootProps()}
+          className={twMerge(
+            'flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-dashed px-4 py-8 text-center',
+            isDragActive
+              ? 'dark:border-polar-600 dark:bg-polar-800 border-blue-300 bg-blue-50'
+              : 'dark:border-polar-700 border-gray-200 bg-gray-50 dark:bg-transparent',
+          )}
+        >
+          <input {...getInputProps()} />
+          <p className="dark:text-polar-200 text-sm font-medium text-gray-700">
+            {isDragActive
+              ? 'Drop files here'
+              : 'Drag & drop or click to upload'}
+          </p>
+          <p className="dark:text-polar-500 text-xs text-gray-500">
+            {fileRequirements}
+          </p>
+        </div>
+      )}
 
       {files.length > 0 && (
         <Box flexWrap="wrap" gap="s">

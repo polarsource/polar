@@ -4,7 +4,17 @@ from typing import Annotated
 from fastapi import Depends, Query
 from pydantic import UUID4
 
-from polar.exceptions import ResourceNotFound
+from polar.catalog.publish import catalog_publish as catalog_publish_service
+from polar.catalog_migration.schemas import (
+    CatalogOutdatedParams,
+    CatalogOutdatedSubscriptionsParams,
+    CatalogOutdatedSummary,
+)
+from polar.catalog_migration.service import NoLiveCatalog
+from polar.catalog_migration.service import (
+    catalog_migration as catalog_migration_service,
+)
+from polar.exceptions import NotPermitted, ResourceNotFound
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.openapi import APITag
 from polar.postgres import (
@@ -14,17 +24,24 @@ from polar.postgres import (
     get_db_session,
 )
 from polar.routing import APIRouter
+from polar.subscription.schemas import Subscription as SubscriptionSchema
 
 from . import auth
 from .schemas import Catalog as CatalogSchema
 from .schemas import (
     CatalogListParams,
+    CatalogPublish,
     CatalogUpdate,
     CatalogVersion,
     RemovedCatalogItem,
     RemovedCatalogItemsParams,
 )
-from .service import CatalogMissingCurrency, CatalogNotDraft, CatalogNotFound
+from .service import (
+    CatalogMissingCurrency,
+    CatalogNotDraft,
+    CatalogNotFound,
+    CatalogUniqueAggregationUnsupported,
+)
 from .service import catalog as catalog_service
 
 router = APIRouter(prefix="/catalogs", tags=["catalogs", APITag.private])
@@ -77,6 +94,67 @@ async def list_removed(
     use them, and removed once nobody does."""
     return await catalog_service.list_removed(
         session, auth_subject, filters.organization_id
+    )
+
+
+@router.get(
+    "/outdated",
+    summary="Get Outdated Catalog Summary",
+    response_model=CatalogOutdatedSummary,
+    responses={
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        },
+        409: {
+            "description": "The organization has no live catalog.",
+            "model": NoLiveCatalog.schema(),
+        },
+    },
+)
+async def get_outdated(
+    params: Annotated[CatalogOutdatedParams, Query()],
+    auth_subject: auth.CatalogRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> CatalogOutdatedSummary:
+    """Count the customers still on older versions of the live catalog's
+    products and meters, and what a migration started now would do with them.
+    To count for some customers only, create a migration with `dry_run`."""
+    return await catalog_migration_service.get_outdated(session, auth_subject, params)
+
+
+@router.get(
+    "/outdated/subscriptions",
+    summary="List Outdated Subscriptions",
+    response_model=ListResource[SubscriptionSchema],
+    responses={
+        403: {
+            "description": (
+                "You can't read this organization's subscriptions, or it "
+                "doesn't use config as code."
+            ),
+            "model": NotPermitted.schema(),
+        }
+    },
+)
+async def list_outdated_subscriptions(
+    params: Annotated[CatalogOutdatedSubscriptionsParams, Query()],
+    auth_subject: auth.CatalogRead,
+    pagination: PaginationParamsQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> ListResource[SubscriptionSchema]:
+    """List the subscriptions still on older versions of the live catalog's
+    products, by next renewal."""
+    results, count = await catalog_migration_service.list_outdated_subscriptions(
+        session, auth_subject, params, pagination
+    )
+    return ListResource.from_paginated_results(
+        [SubscriptionSchema.model_validate(result) for result in results],
+        count,
+        pagination,
     )
 
 
@@ -138,29 +216,43 @@ async def update(
             "description": "No catalog with this ID.",
             "model": CatalogNotFound.schema(),
         },
+        403: {
+            "description": "Not allowed to publish this organization's catalog.",
+            "model": NotPermitted.schema(),
+        },
         409: {
             "description": (
-                "The catalog isn't a draft, or publishing it would leave an "
-                "active product without a price in the default currency."
+                "The catalog isn't a draft, publishing it would leave an "
+                "active product without a price in the default currency, or it "
+                "adds a meter with an unsupported aggregation."
             ),
-            "model": CatalogNotDraft.schema() | CatalogMissingCurrency.schema(),
+            "model": CatalogNotDraft.schema()
+            | CatalogMissingCurrency.schema()
+            | CatalogUniqueAggregationUnsupported.schema(),
         },
     },
 )
 async def publish(
     id: UUID4,
     auth_subject: auth.CatalogWrite,
+    catalog_publish: CatalogPublish | None = None,
     session: AsyncSession = Depends(get_db_session),
 ) -> CatalogSchema:
     """Publish the draft catalog. Its new products and benefits replace the live
     ones for new sales. Existing customers stay on their versions until moved.
 
-    Requires `products:write`, `benefits:write` when the draft changes
-    benefits, `meters:write` when it changes meters, and `organizations:write`
-    when it changes settings."""
+    Requires `catalogs:write` and `products:write`, `benefits:write` when the
+    draft changes benefits, `meters:write` when it changes meters,
+    `custom_fields:write` when it changes custom fields, and
+    `organizations:write` when it changes settings. Users need the owner or
+    admin role."""
     draft = await catalog_service.get_draft_for_write(session, auth_subject, id)
-    catalog = await catalog_service.publish_draft(
-        session, auth_subject, draft.organization, draft
+    catalog = await catalog_publish_service.publish_draft(
+        session,
+        auth_subject,
+        draft.organization,
+        draft,
+        name=catalog_publish.name if catalog_publish is not None else None,
     )
     changes = await catalog_service.get_changes(session, [catalog])
     return CatalogSchema.model_validate_overlay(catalog, changes=changes[catalog.id])

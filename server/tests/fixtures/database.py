@@ -11,6 +11,7 @@ from alembic.config import Config
 from psycopg import sql as psycopg_sql
 from pydantic_core import Url
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy_utils import create_database, database_exists, drop_database
 
@@ -32,6 +33,19 @@ def _ensure_database_initialized(worker_id: str) -> None:
     global _initialized_worker_id
     if _initialized_worker_id == worker_id:
         return
+    try:
+        _create_worker_database(worker_id)
+    except (OperationalError, psycopg.OperationalError) as e:
+        if _cloud_services_starting():
+            raise RuntimeError(
+                "PostgreSQL is still starting. "
+                "Run `.claude/hooks/session-start.sh --wait` from the repo root first."
+            ) from e
+        raise
+    _initialized_worker_id = worker_id
+
+
+def _create_worker_database(worker_id: str) -> None:
     sync_database_url = get_database_url(worker_id, "psycopg")
     if database_exists(sync_database_url):
         drop_database(sync_database_url)
@@ -40,7 +54,13 @@ def _ensure_database_initialized(worker_id: str) -> None:
     else:
         create_database(sync_database_url)
         apply_migrations(get_database_url(worker_id))
-    _initialized_worker_id = worker_id
+
+
+def _cloud_services_starting() -> bool:
+    try:
+        return CLOUD_SERVICES_STATUS_FILE.read_text().strip() == "starting"
+    except OSError:
+        return False
 
 
 def _get_or_create_engine(worker_id: str) -> AsyncEngine:
@@ -99,6 +119,10 @@ def get_database_url(worker_id: str, driver: str = "asyncpg") -> str:
 
 TEMPLATE_DATABASE = os.environ.get("POLAR_TEST_DATABASE_TEMPLATE")
 SKIP_DB_DROP = os.environ.get("POLAR_TEST_SKIP_DB_DROP") == "true"
+# Written by .claude/hooks/session-start.sh in Claude Code cloud sessions.
+CLOUD_SERVICES_STATUS_FILE = (
+    pathlib.Path(os.environ.get("TMPDIR", "/tmp")) / "polar-services.status"
+)
 
 ALEMBIC_CONFIG_FILE = pathlib.Path(__file__).parent.parent.parent / "alembic.ini"
 

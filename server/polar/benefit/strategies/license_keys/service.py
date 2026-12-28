@@ -6,7 +6,7 @@ import structlog
 from polar.auth.models import Agent, AuthSubject
 from polar.license_key.service import license_key as license_key_service
 from polar.logging import Logger
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 
 from ..base.service import BenefitServiceProtocol
@@ -21,6 +21,7 @@ class BenefitLicenseKeysService(
     ]
 ):
     should_revoke_individually = True
+    grant_follows_versions = True
 
     async def grant(
         self,
@@ -81,6 +82,7 @@ class BenefitLicenseKeysService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantLicenseKeysProperties:
         license_key_id = grant_properties.get("license_key_id")
         if not license_key_id:
@@ -116,7 +118,7 @@ class BenefitLicenseKeysService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitLicenseKeysProperties:

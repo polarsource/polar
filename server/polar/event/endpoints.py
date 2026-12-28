@@ -216,6 +216,7 @@ async def get_histogram(
         source=filters.source,
         metadata=metadata,
         query=filters.query,
+        meter_id=filters.meter_id,
     )
 
 

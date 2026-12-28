@@ -116,13 +116,18 @@ def test_payment_method_rule_amount_limits(
     [
         ("US", "usd", 49, ["card", "link"]),
         ("US", "usd", 50, ["card", "link", "amazon_pay", "cashapp"]),
-        ("US", "usd", 100_000_000, ["card", "link"]),
+        ("US", "usd", 99_999_999, ["card", "link", "amazon_pay", "cashapp"]),
+        ("US", "usd", 100_000_000, ["card"]),
         ("BE", "eur", 44, ["card", "link"]),
         ("BE", "eur", 45, ["card", "link", "bancontact"]),
         ("AT", "eur", 99, ["card", "link"]),
         ("AT", "eur", 100, ["card", "link", "eps"]),
         ("NL", "eur", 1, ["card", "link", "ideal"]),
-        ("NL", "eur", 100_000_000, ["card", "link"]),
+        ("NL", "eur", 100_000_000, ["card"]),
+        ("CO", "cop", 99_999_999, ["card", "link"]),
+        ("CO", "cop", 175_999_900, ["card"]),
+        ("ID", "idr", 999_999_999, ["card", "link"]),
+        ("ID", "idr", 1_000_000_000, ["card"]),
         ("IN", "inr", 4999, ["card", "link"]),
         ("IN", "inr", 5000, ["card", "link", "upi"]),
         ("IN", "inr", 10_000_000, ["card", "link", "upi"]),
@@ -142,6 +147,26 @@ def test_get_payment_method_types_amount_limits(
     assert (
         get_payment_method_types(
             mode="payment", country=country, currency=currency, amount=amount
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    ("amount", "expected"),
+    [
+        (1_000_000, ["card", "link", "upi"]),
+        (1_500_000, ["card", "link", "upi"]),
+        (1_500_001, ["card", "link"]),
+        (3_700_000, ["card", "link"]),
+    ],
+)
+def test_get_payment_method_types_upi_subscription_amount_limits(
+    amount: int, expected: list[str]
+) -> None:
+    assert (
+        get_payment_method_types(
+            mode="subscription", country="IN", currency="inr", amount=amount
         )
         == expected
     )

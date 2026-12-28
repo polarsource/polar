@@ -93,7 +93,7 @@ class PaymentStatus(StrEnum):
 
     @classmethod
     def from_stripe_charge(
-        cls, stripe_status: Literal["failed", "pending", "succeeded"]
+        cls, stripe_status: Literal["failed", "pending", "succeeded"] | str
     ) -> Self:
         return cls(stripe_status)
 

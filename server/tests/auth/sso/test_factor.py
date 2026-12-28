@@ -50,7 +50,7 @@ class TestBuildSSOFactor:
         factor = await build_sso_factor(
             connection,
             organization_slug="acme",
-            state_service=OAuth2StateService(session),
+            state_service=OAuth2StateService(await session.connection()),
         )
 
         assert isinstance(factor, SSOClientSecretFactor)
@@ -77,7 +77,7 @@ class TestBuildSSOFactor:
         factor = await build_sso_factor(
             connection,
             organization_slug="acme",
-            state_service=OAuth2StateService(session),
+            state_service=OAuth2StateService(await session.connection()),
         )
 
         assert isinstance(factor, SSOPrivateKeyJWTFactor)
@@ -95,15 +95,19 @@ class TestBuildSSOFactor:
                 "issuer": "https://idp.example.com/",
                 "client_id": "client-id",
                 "auth_method": OIDCAuthMethod.client_secret,
-                "client_secret": "secret",
                 "authorization_parameters": {},
             }
+        )
+        connection.client_secret_encrypted = (
+            await OrganizationSSOConnection.encrypt_client_secret(
+                connection.id, "secret"
+            )
         )
 
         factor = await build_sso_factor(
             connection,
             organization_slug="acme",
-            state_service=OAuth2StateService(session),
+            state_service=OAuth2StateService(await session.connection()),
         )
 
         assert (

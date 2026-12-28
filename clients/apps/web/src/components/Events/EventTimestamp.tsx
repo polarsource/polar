@@ -1,4 +1,5 @@
 import { ENTITY_CHIP_CLASS } from '@/components/Shared/EntityLink'
+import { usePopupSide } from '@/components/Shared/PopupSide'
 import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { type ReactNode } from 'react'
@@ -95,42 +96,47 @@ export const EventTimestamp = ({
   align?: 'start' | 'end'
   // In place of the format, for a moment that needs writing some other way.
   children?: ReactNode
-}) => (
-  <span className={twMerge(CHIP_CLASS, align === 'end' && 'flex-row-reverse')}>
-    <Tooltip delayDuration={300}>
-      <TooltipTrigger asChild>
-        <span
-          className={`${TRIGGER_CLASS} ${align === 'end' ? 'pr-1.5 pl-1' : 'pr-1 pl-1.5'}`}
-          tabIndex={focusable ? 0 : undefined}
-        >
-          {children ?? (
-            <TimestampLabel
-              timestamp={timestamp}
-              format={format}
-              muted={muted}
-            />
-          )}
-        </span>
-      </TooltipTrigger>
-      {/* Above, so it covers neither the arrow nor the rest of the row. */}
-      <TooltipContent
-        side="top"
-        align={align === 'end' ? 'end' : 'start'}
-        className="p-3"
-      >
-        <TimestampDetails date={new Date(timestamp)} />
-      </TooltipContent>
-    </Tooltip>
-    {/* The menu can sit inside a row that is a link or selects on click.
-        Neither should happen for a click that was meant for the menu. */}
+}) => {
+  const popupSide = usePopupSide()
+  return (
     <span
-      className="flex self-stretch"
-      onClick={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-      }}
+      className={twMerge(CHIP_CLASS, align === 'end' && 'flex-row-reverse')}
     >
-      <TimestampMenu timestamp={timestamp} />
+      <Tooltip delayDuration={300}>
+        <TooltipTrigger asChild>
+          <span
+            className={`${TRIGGER_CLASS} ${align === 'end' ? 'pr-1.5 pl-1' : 'pr-1 pl-1.5'}`}
+            tabIndex={focusable ? 0 : undefined}
+          >
+            {children ?? (
+              <TimestampLabel
+                timestamp={timestamp}
+                format={format}
+                muted={muted}
+              />
+            )}
+          </span>
+        </TooltipTrigger>
+        {/* Above, so it covers neither the arrow nor the rest of the row. */}
+        <TooltipContent
+          side={popupSide ?? 'top'}
+          align={align === 'end' ? 'end' : 'start'}
+          className="p-3"
+        >
+          <TimestampDetails date={new Date(timestamp)} />
+        </TooltipContent>
+      </Tooltip>
+      {/* The menu can sit inside a row that is a link or selects on click.
+        Neither should happen for a click that was meant for the menu. */}
+      <span
+        className="flex self-stretch"
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+      >
+        <TimestampMenu timestamp={timestamp} />
+      </span>
     </span>
-  </span>
-)
+  )
+}

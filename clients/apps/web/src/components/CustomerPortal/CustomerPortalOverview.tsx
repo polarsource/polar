@@ -11,13 +11,7 @@ import {
   InactiveSubscriptionsOverview,
 } from './CustomerPortalSubscriptions'
 import { LatestPurchaseOverview } from './LatestPurchaseOverview'
-import {
-  PortalCardList,
-  PortalEmptyState,
-  PortalListItem,
-  PortalPageHeader,
-  PortalSection,
-} from './PortalPrimitives'
+import { PortalEmptyState, PortalPageHeader } from './PortalPrimitives'
 
 export interface CustomerPortalProps {
   organization: schemas['CustomerOrganization']
@@ -85,23 +79,6 @@ export const CustomerPortalOverview = ({
           subscriptions={activeOwnedSubscriptions}
           customerSessionToken={customerSessionToken}
         />
-      )}
-
-      {activeClaimedSubscriptions.length > 0 && (
-        <PortalSection
-          title="Team access"
-          description="Access provided through a team subscription"
-        >
-          <PortalCardList>
-            {activeClaimedSubscriptions.map((s) => (
-              <PortalListItem
-                key={s.id}
-                title={s.product.name}
-                subtitle={s.product.organization.name}
-              />
-            ))}
-          </PortalCardList>
-        </PortalSection>
       )}
 
       {!hasAnyActiveSubscriptions && canManageBilling && latestOrder && (

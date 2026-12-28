@@ -47,6 +47,7 @@ class TestListOAuth2Clients:
         json = response.json()
         assert len(json["items"]) == 1
         assert json["items"][0]["client_id"] == oauth2_client.client_id
+        assert json["items"][0]["id_token_signed_response_alg"] == "RS256"
 
     @pytest.mark.auth(AuthSubjectFixture(subject="user_second"))
     async def test_user_not_owner(

@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Ge, Le
+from polar_currency import PresentmentCurrency
 from pydantic import (
     MISSING,
     UUID4,
@@ -14,7 +15,6 @@ from pydantic import (
     model_validator,
 )
 
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.metadata import (
     MetadataInputMixin,
     MetadataOutputMixin,

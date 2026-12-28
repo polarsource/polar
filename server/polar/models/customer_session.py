@@ -48,6 +48,4 @@ class CustomerSession(RecordModel):
         query_string = urlencode(
             {"customer_session_token": self.raw_token, "email": self.customer.email}
         )
-        return settings.generate_frontend_url(
-            f"/{self.customer.organization.slug}/portal?{query_string}"
-        )
+        return f"{self.customer.organization.hosted_portal_url}?{query_string}"

@@ -108,7 +108,9 @@ Before running an expensive action, read the customer state by your user ID and 
 ```typescript TypeScript
 const state = await polar.customers.getStateExternal("user_123");
 
-const tokens = state.active_meters.find((m) => m.meter_id === meter.id);
+const tokens = state.active_meters.find(
+  (m) => m.meter_id === process.env.POLAR_METER_ID,
+);
 if (!tokens || tokens.balance <= 0) {
   // Upsell, or block the request if you don't bill overage
 }
@@ -117,7 +119,9 @@ if (!tokens || tokens.balance <= 0) {
 ```python Python
 state = polar.customers.get_state_external("user_123")
 
-tokens = next((m for m in state.active_meters if m.meter_id == meter.id), None)
+tokens = next(
+    (m for m in state.active_meters if m.meter_id == os.environ["POLAR_METER_ID"]), None
+)
 if tokens is None or tokens.balance <= 0:
     # Upsell, or block the request if you don't bill overage
     ...
@@ -129,6 +133,28 @@ curl https://sandbox-api.polar.sh/v1/customers/external/user_123/state \
   -H "Polar-Version: 2026-10"
 ```
 </CodeGroup>
+
+### With Pricing as Code <Badge color="gray">Beta</Badge>
+
+<Note>Available from API version 2027-01.</Note>
+
+If you manage your catalog with [Pricing as Code](/features/pricing-as-code/overview), skip `POLAR_METER_ID` and match the meter by its external ID. A Polar ID changes when a new [catalog version](/features/pricing-as-code/versioning) changes the meter, but the external ID matches across versions. On API version `2027-01`, each entry in `active_meters` has an `external_meter_id`:
+
+<CodeGroup>
+```typescript TypeScript
+const tokens = state.active_meters.find(
+  (m) => m.external_meter_id === "ai_tokens",
+);
+```
+
+```python Python
+tokens = next(
+    (m for m in state.active_meters if m.external_meter_id == "ai_tokens"), None
+)
+```
+</CodeGroup>
+
+Use a client on `@polar-sh/sdk/2027-01` or `polar.v2027_01`. Over HTTP, send `Polar-Version: 2027-01`.
 
 Polar never blocks events, so a guardrail like this lives in your application. Then [send the usage event](/quickstart/track-usage) for the action, and the loop is complete.
 

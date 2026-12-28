@@ -48,6 +48,7 @@ export const borderColors = stylex.defineVars({
   'border-primary': `light-dark(${palette.gray200}, ${palette.polar700})`,
   'border-secondary': `light-dark(${palette.gray100}, ${palette.polar800})`,
   'border-warning': `light-dark(${palette.amber300}, ${palette.amber700})`,
+  'border-danger': `light-dark(${palette.red300}, ${palette.red700})`,
 } as const)
 
 // ─── Typography roles ─────────────────────────────────────────────────────────

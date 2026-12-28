@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import Path
-from pydantic import UUID4, Field
+from pydantic import UUID4, AliasChoices, Field
 
 from polar.customer.schemas.customer import CustomerBase
 from polar.exceptions import ResourceNotFound
@@ -11,12 +11,20 @@ from polar.kit.schemas import (
     PAYMENT_ID_EXAMPLE,
     IDSchema,
     MultipleQueryFilter,
+    Schema,
     TimestampedSchema,
 )
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import QuerySchema, Version
 from polar.models.dispute import DisputeStatus
 from polar.order.schemas import OrderID
 from polar.organization.schemas import OrganizationID
+from polar.version import V2027_01
+
+from .evidence import (
+    DisputeEvidenceField,
+    DisputeEvidenceKind,
+    DisputeEvidenceSource,
+)
 
 DisputeID = Annotated[UUID4, Path(description="The dispute ID.")]
 
@@ -28,6 +36,28 @@ DisputeNotFound = {
     "description": "Dispute not found.",
     "model": ResourceNotFound.schema(),
 }
+
+
+class DisputeEvidenceRequirement(Schema):
+    """A piece of evidence that supports countering a dispute."""
+
+    field: Annotated[
+        DisputeEvidenceField,
+        Field(description="The evidence the card network expects."),
+    ]
+    kind: Annotated[
+        DisputeEvidenceKind,
+        Field(description="Whether the evidence is text or an uploaded file."),
+    ]
+    source: Annotated[
+        DisputeEvidenceSource,
+        Field(
+            description=(
+                "Who provides the evidence. "
+                "`platform` evidence is filled in by Polar from the order."
+            ),
+        ),
+    ]
 
 
 class DisputeBase(IDSchema, TimestampedSchema):
@@ -118,7 +148,9 @@ class Dispute(DisputeBase):
     evidence_due_by: Annotated[
         datetime | None,
         Field(
-            validation_alias="merchant_evidence_due_by",
+            validation_alias=AliasChoices(
+                "merchant_evidence_due_by", "evidence_due_by"
+            ),
             description=(
                 "Deadline to submit evidence in response to the dispute. "
                 "`None` when no response is required."
@@ -128,7 +160,7 @@ class Dispute(DisputeBase):
     past_due: Annotated[
         bool,
         Field(
-            validation_alias="merchant_past_due",
+            validation_alias=AliasChoices("merchant_past_due", "past_due"),
             description="Whether the evidence submission deadline has passed.",
             examples=[False],
         ),
@@ -142,6 +174,16 @@ class Dispute(DisputeBase):
         Field(
             description=(
                 "The ID of the support case for this dispute, if one was opened."
+            ),
+        ),
+    ]
+    evidence_requirements: Annotated[
+        list[DisputeEvidenceRequirement],
+        Version(starting_from=V2027_01),
+        Field(
+            description=(
+                "The evidence to provide when countering the dispute, "
+                "based on its `reason`."
             ),
         ),
     ]

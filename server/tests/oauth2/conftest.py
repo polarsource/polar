@@ -27,6 +27,7 @@ from polar.models import (
     OAuth2Token,
     OAuth2TokenOrganization,
     Organization,
+    Platform,
     User,
 )
 from polar.oauth2.authorization_server import AuthorizationServer
@@ -109,6 +110,7 @@ async def create_oauth2_token(
     user: User | None = None,
     organization: Organization | None = None,
     agent: Agent | None = None,
+    platform: Platform | None = None,
     organizations: list[Organization] | None = None,
     access_token_revoked_at: int | None = None,
     refresh_token_revoked_at: int | None = None,
@@ -142,6 +144,9 @@ async def create_oauth2_token(
     if agent is not None:
         token.agent_id = agent.id
         token.sub_type = SubType.agent
+    if platform is not None:
+        token.platform_id = platform.id
+        token.sub_type = SubType.platform
     if organizations is not None:
         token.organization_scopes = [
             OAuth2TokenOrganization(organization_id=organization.id)

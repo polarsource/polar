@@ -1,7 +1,14 @@
+import traceback
+from typing import Any
+
+import pytest
 from pytest_mock import MockerFixture
 from sqlalchemy import create_engine as sqlalchemy_create_engine
+from sqlalchemy.exc import IntegrityError
 
 from polar.kit.db.postgres import create_sync_engine
+from polar.models import BackofficeUser
+from polar.postgres import AsyncSession
 
 
 class TestCreateSyncEngine:
@@ -27,3 +34,19 @@ class TestCreateSyncEngine:
             "sslmode": "require",
         }
         engine.dispose()
+
+
+class TestRedactIntegrityErrorValues:
+    @pytest.mark.anyio
+    async def test_asyncpg(self, session: AsyncSession) -> None:
+        session.add(BackofficeUser(email="staff@example.com"))
+        await session.flush()
+
+        with pytest.raises(IntegrityError) as exc_info:
+            async with session.begin_nested():
+                session.add(BackofficeUser(email="staff@example.com"))
+                await session.flush()
+
+        error: Any = exc_info.value
+        assert "staff@example.com" not in error.orig.detail
+        assert "staff@example.com" not in "".join(traceback.format_exception(error))

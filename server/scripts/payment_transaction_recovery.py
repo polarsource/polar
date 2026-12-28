@@ -7,6 +7,7 @@ import dramatiq
 import structlog
 import typer
 
+from polar import tasks  # noqa: F401
 from polar.integrations.stripe.payment import resolve_order
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.db.postgres import create_async_sessionmaker  # lint-skip: dry-run
@@ -51,9 +52,10 @@ async def payment_transaction_recovery(
 ) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("script")
     async with sessionmaker() as session:
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
+        async with JobQueueManager.open(broker, redis, session) as manager:
             charge = await stripe_service.get_charge(charge_id)
             await payment_transaction_service.create_payment(session, charge=charge)
 
@@ -61,6 +63,7 @@ async def payment_transaction_recovery(
             if order is not None:
                 enqueue_job("order.balance", order_id=order.id, charge_id=charge_id)
 
+            await manager.flush_to_database(broker, session)
             await session.commit()
 
 

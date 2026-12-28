@@ -82,43 +82,43 @@ interface GenericChartProps<T extends Record<string, unknown>> {
   height?: number
   width?: number
   showYAxis?: boolean
+  // How the y-axis labels its ticks. Without it they're plain numbers.
+  yAxisFormatter?: (value: number) => string
   showLegend?: boolean
   chartType?: 'line' | 'bar'
+  // The widest a bar gets, in pixels.
+  maxBarSize?: number
   onDataIndexHover?: (index: number | null) => void
   simple?: boolean
+  animated?: boolean
+  interactive?: boolean
   ticks?: AxisTick[]
   activeCursorIndex?: number | null
 }
 
-interface EdgeTickProps {
+interface AxisTickProps {
   x?: number | string
   y?: number | string
-  index?: number
-  visibleTicksCount?: number
   payload?: { value: unknown }
   fill?: string
 }
 
-// The axis runs edge to edge, so the first and last labels hang inward
-// instead of being cut off at the chart's edges.
-const EdgeAlignedTick = ({
+// Centered on its tick. Recharts moves the first and last ticks inward so
+// their labels fit within the axis, sized by the axis' `tickFormatter`.
+const XAxisTick = ({
   x,
   y,
-  index = 0,
-  visibleTicksCount = 0,
   payload,
   fill,
   format,
-}: EdgeTickProps & { format?: (value: unknown) => string }) => {
+}: AxisTickProps & { format?: (value: unknown) => string }) => {
   const value = payload?.value
-  const anchor =
-    index === 0 ? 'start' : index === visibleTicksCount - 1 ? 'end' : 'middle'
   return (
     <text
       x={x}
       y={y}
       dy={12}
-      textAnchor={anchor}
+      textAnchor="middle"
       fill={fill}
       className="dark:fill-polar-500 fill-gray-500 text-xs"
     >
@@ -138,10 +138,14 @@ export const GenericChart = <T extends Record<string, unknown>>({
   height,
   width,
   showYAxis = false,
+  yAxisFormatter,
   showLegend = false,
   chartType = 'line',
+  maxBarSize = 8,
   onDataIndexHover,
   simple = false,
+  animated = true,
+  interactive = true,
   ticks: customTicks,
   activeCursorIndex,
 }: GenericChartProps<T>) => {
@@ -297,7 +301,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
   const chartBase = useMemo(() => {
     const axisColor = isDark ? '#2c2d33' : '#e5e7eb'
     const commonProps = {
-      accessibilityLayer: true,
+      accessibilityLayer: interactive,
       data: data,
       margin: {
         left: showYAxis ? 4 : 0,
@@ -305,9 +309,12 @@ export const GenericChart = <T extends Record<string, unknown>>({
         top: 24,
         bottom: showLegend ? 12 : undefined,
       },
-      onMouseMove: handleMouseMove,
-      onMouseLeave: handleMouseLeave,
+      ...(interactive && {
+        onMouseMove: handleMouseMove,
+        onMouseLeave: handleMouseLeave,
+      }),
     }
+    const isAnimationActive = animated && 'auto'
 
     // The baseline is a grid line rather than the axis line: Recharts draws
     // axes above the data, which would cover a line resting on zero.
@@ -331,8 +338,11 @@ export const GenericChart = <T extends Record<string, unknown>>({
         tickMargin={8}
         interval="equidistantPreserveStart"
         ticks={ticks}
-        tick={(props: EdgeTickProps) => (
-          <EdgeAlignedTick
+        // Recharts sizes each label with this to fit and space the ticks, so
+        // it has to match what the tick shows.
+        tickFormatter={xAxisFormatter}
+        tick={(props: AxisTickProps) => (
+          <XAxisTick
             {...props}
             format={
               xAxisFormatter ? (value) => xAxisFormatter(value) : undefined
@@ -349,10 +359,11 @@ export const GenericChart = <T extends Record<string, unknown>>({
         allowDecimals={hasDecimalValues}
         tickMargin={4}
         width="auto"
+        tickFormatter={yAxisFormatter}
       />
     ) : undefined
 
-    const tooltip = (
+    const tooltip = interactive && (
       <ChartTooltip
         cursor={false}
         content={({
@@ -427,12 +438,13 @@ export const GenericChart = <T extends Record<string, unknown>>({
                 key={s.key}
                 dataKey={s.key}
                 fill={`var(--color-${s.key})`}
-                maxBarSize={8}
+                maxBarSize={maxBarSize}
                 radius={0}
                 opacity={
                   activeSeries === null || activeSeries === s.key ? 1 : 0.3
                 }
                 shape={<MinHeightBar />}
+                isAnimationActive={isAnimationActive}
               />
             ))}
         </BarChart>
@@ -455,6 +467,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
               type="linear"
               dot={false}
               strokeWidth={1.5}
+              isAnimationActive={isAnimationActive}
               strokeOpacity={
                 activeSeries === null || activeSeries === s.key ? 1 : 0.3
               }
@@ -516,11 +529,15 @@ export const GenericChart = <T extends Record<string, unknown>>({
           fill={`url(#areaGradient-${id})`}
           type="linear"
           strokeWidth={1.5}
+          isAnimationActive={isAnimationActive}
         />
       </AreaChart>
     )
   }, [
     chartType,
+    maxBarSize,
+    animated,
+    interactive,
     data,
     isDark,
     ticks,
@@ -531,6 +548,7 @@ export const GenericChart = <T extends Record<string, unknown>>({
     series,
     primarySeries,
     showYAxis,
+    yAxisFormatter,
     showLegend,
     hasDecimalValues,
     gradientInfo,

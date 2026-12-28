@@ -1,5 +1,5 @@
-// Generated from metrics:get (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from metrics:get (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime, ApiCommandError } from '../runtime'
@@ -648,6 +648,12 @@ export const command = Command.make(
       product_id: Flag.String('product-id')
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by product ID.')),
+      external_product_id: Flag.String('external-product-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by product external ID.'),
+        ),
       billing_type: Flag.Literals('billing-type', ['one_time', 'recurring'])
         .pipe(Flag.atLeast(1))
         .pipe(
@@ -679,6 +685,7 @@ export const command = Command.make(
         interval: config.input.interval,
         organization_id: config.input.organization_id,
         product_id: config.input.product_id,
+        external_product_id: config.input.external_product_id,
         billing_type: config.input.billing_type,
         customer_id: config.input.customer_id,
         metrics: config.input.metrics,
@@ -696,6 +703,7 @@ export const command = Command.make(
       }
       yield* api.execute({
         operationId: 'metrics:get',
+        apiVersion: '2027-01',
         method: 'GET',
         requiresConfirmation: false,
         confirm: false,

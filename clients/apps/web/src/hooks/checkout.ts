@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { PolarEmbedCheckout } from '@polar-sh/checkout/embed'
 import type { schemas } from '@polar-sh/client'
 import { useRouter } from 'next/navigation'
@@ -79,7 +80,11 @@ export const useCheckoutConfirmedRedirect = (
 
       // If we don't have a customer session token, redirect to customer portal login
       // instead of internal success URL
-      if (isInternalSuccessURL && !customerSessionToken) {
+      if (
+        isInternalSuccessURL &&
+        !customerSessionToken &&
+        checkout.organization.has_hosted_portal
+      ) {
         const {
           organization: { slug },
           customer_email,
@@ -87,7 +92,9 @@ export const useCheckoutConfirmedRedirect = (
         if (customer_email) {
           parsedURL.searchParams.set('email', customer_email)
         }
-        router.push(`/${slug}/portal/request?${parsedURL.searchParams}`)
+        router.push(
+          `${getCustomerPortalPath(slug)}/request?${parsedURL.searchParams}`,
+        )
         return
       }
 

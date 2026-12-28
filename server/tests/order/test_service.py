@@ -1,14 +1,21 @@
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, call
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import stripe as stripe_lib
 import time_machine
+from polar_currency import (
+    get_maximum_currency_amount,
+    get_minimum_currency_amount,
+)
 from pydantic import BaseModel
 from pytest_mock import MockerFixture
+from sqlalchemy import update
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject
@@ -16,7 +23,10 @@ from polar.billing_entry.repository import BillingEntryRepository
 from polar.checkout.eventstream import CheckoutEvent
 from polar.checkout.repository import CheckoutRepository
 from polar.config import settings
+from polar.customer_session.service import customer_session as customer_session_service
+from polar.email.react import serialize_email_props
 from polar.email.schemas import (
+    EMAIL_MAX_BENEFITS,
     OrderConfirmationEmail,
     SubscriptionConfirmationEmail,
     SubscriptionCycledEmail,
@@ -33,7 +43,10 @@ from polar.enums import (
 )
 from polar.event.system import SystemEvent
 from polar.exceptions import PolarRequestValidationError
-from polar.integrations.stripe.service import StripeService
+from polar.integrations.stripe.service import (
+    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+    StripeService,
+)
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.address import (
     Address,
@@ -42,18 +55,15 @@ from polar.kit.address import (
     CountryAlpha2,
     CountryAlpha2Input,
 )
-from polar.kit.currency import (
-    get_maximum_currency_amount,
-    get_minimum_currency_amount,
-)
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.math import polar_round
 from polar.kit.pagination import PaginationParams
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
+from polar.member_session.service import member_session as member_session_service
 from polar.models import (
     Account,
-    BillingEntry,
+    BillingInterval,
     Customer,
     CustomerMeter,
     Discount,
@@ -61,6 +71,7 @@ from polar.models import (
     PaymentMethod,
     Product,
     ProductPriceFixed,
+    ReducerBucket,
     Subscription,
     Transaction,
     User,
@@ -68,21 +79,23 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
+from polar.models.billing_interval import UsagePolicy
 from polar.models.checkout import CheckoutStatus
 from polar.models.custom_field import CustomFieldType
 from polar.models.customer import CustomerType
 from polar.models.discount import DiscountDuration, DiscountType
 from polar.models.discount_redemption import DiscountRedemption
 from polar.models.dispute import DisputeStatus
+from polar.models.member import MemberRole
 from polar.models.merchant_migration_record import MerchantMigrationCutoverStatus
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.models.organization import Organization, OrganizationStatus
 from polar.models.payment import PaymentStatus, PaymentTrigger
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.product import ProductBillingType
 from polar.models.refund import RefundStatus
 from polar.models.subscription import SubscriptionStatus
 from polar.models.transaction import PlatformFeeType, TransactionType
-from polar.models.wallet import WalletType
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.order.repository import OrderRepository
 from polar.order.schemas import OrderCreate, OrderUpdate
@@ -105,12 +118,20 @@ from polar.order.service import (
     PaymentFailed,
     PaymentFailedReason,
     RecurringProduct,
+    SubscriptionEnded,
     SubscriptionNotTrialing,
 )
 from polar.order.service import order as order_service
-from polar.product.guard import is_fixed_price, is_seat_price, is_static_price
+from polar.product.guard import (
+    is_fixed_price,
+    is_metered_price,
+    is_seat_price,
+    is_static_price,
+)
 from polar.product.price_set import PriceSet
 from polar.product.tiers import Tiers, TierType
+from polar.reducer.service import REDUCER_BUCKET_SIZE, get_reducer_bucket_start
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.service import SubscriptionService
 from polar.tax.calculation import (
     CalculationExpiredError,
@@ -141,7 +162,7 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_discount,
     create_dispute,
-    create_event,
+    create_member,
     create_meter,
     create_order,
     create_payment,
@@ -152,7 +173,6 @@ from tests.fixtures.random_objects import (
     create_refund,
     create_subscription,
     create_trialing_subscription,
-    create_wallet,
     create_wallet_billing,
     create_wallet_transaction,
     set_product_benefits,
@@ -162,6 +182,8 @@ from tests.merchant_migration._helpers import (
     stage_subscription_record,
 )
 from tests.transaction.conftest import create_transaction
+
+AGENT_CALLBACK_URL = "https://agent.example.com/polar/spt"
 
 
 def build_stripe_payment_intent(
@@ -575,6 +597,16 @@ class TestUpdate:
                 {"country": "BR", "state": "SP", "city": "Campinas"},
                 id="BR city",
             ),
+            pytest.param(
+                {"country": "IN", "state": "TN"},
+                {"country": "IN", "state": "KA"},
+                id="IN state",
+            ),
+            pytest.param(
+                {"country": "IN"},
+                {"country": "FR"},
+                id="IN without state to FR",
+            ),
         ],
     )
     async def test_locked_field_update(
@@ -624,6 +656,16 @@ class TestUpdate:
                     "line1": "1 Market St",
                 },
                 id="US non-tax fields",
+            ),
+            pytest.param(
+                {"country": "IN"},
+                {"country": "IN", "state": "TN"},
+                id="IN missing state",
+            ),
+            pytest.param(
+                {"country": "IN", "state": "XX"},
+                {"country": "IN", "state": "TN"},
+                id="IN invalid state",
             ),
         ],
     )
@@ -1426,6 +1468,42 @@ class ProrationFixture(BaseModel):
     expected_tax: int
 
 
+async def add_metered_usage(
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    subscription: Subscription,
+    *,
+    units: int,
+) -> ReducerBucket:
+    """Usage of the subscription's metered price, in a bucket not billed yet."""
+    [price] = [price for price in subscription.prices if is_metered_price(price)]
+    reducer = await reducer_service.sync_meter(session, price.meter)
+    end = get_reducer_bucket_start(subscription.current_period_start)
+    start = end - REDUCER_BUCKET_SIZE
+    await save_fixture(
+        BillingInterval(
+            organization=subscription.organization,
+            subscription=subscription,
+            customer=subscription.customer,
+            meter=price.meter,
+            product_price=price,
+            period_start=start,
+            usage_policy=UsagePolicy.charge,
+        )
+    )
+    bucket = ReducerBucket(
+        organization=subscription.organization,
+        reducer=reducer,
+        customer=subscription.customer,
+        bucket_start=start,
+        bucket_end=end,
+        count=units,
+        sum=Decimal(units),
+    )
+    await save_fixture(bucket)
+    return bucket
+
+
 @pytest.mark.anyio
 class TestCreateSubscriptionOrder:
     async def test_no_pending_billing_items(
@@ -1435,6 +1513,136 @@ class TestCreateSubscriptionOrder:
             await order_service.create_subscription_order(
                 session, subscription, OrderBillingReasonInternal.subscription_cycle
             )
+
+    @pytest.mark.parametrize(
+        "billing_reason",
+        [
+            OrderBillingReasonInternal.subscription_cycle,
+            OrderBillingReasonInternal.subscription_cycle_after_trial,
+            OrderBillingReasonInternal.subscription_update,
+        ],
+    )
+    async def test_ended_subscription_raises(
+        self,
+        billing_reason: OrderBillingReasonInternal,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        organization: Organization,
+        payment_method: PaymentMethod,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        price = product.prices[0]
+        assert is_fixed_price(price)
+        billing_entry = await create_billing_entry(
+            save_fixture,
+            type=BillingEntryType.cycle,
+            customer=customer,
+            product_price=price,
+            amount=price.price_amount,
+            currency=price.price_currency,
+            subscription=subscription,
+        )
+
+        with pytest.raises(SubscriptionEnded):
+            await order_service.create_subscription_order(
+                session, subscription, billing_reason
+            )
+
+        await session.refresh(billing_entry)
+        assert billing_entry.order_item_id is None
+
+    async def test_stale_subscription_reloads_ended_at_and_raises(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        organization: Organization,
+        payment_method: PaymentMethod,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        price = product.prices[0]
+        assert is_fixed_price(price)
+        billing_entry = await create_billing_entry(
+            save_fixture,
+            type=BillingEntryType.cycle,
+            customer=customer,
+            product_price=price,
+            amount=price.price_amount,
+            currency=price.price_currency,
+            subscription=subscription,
+        )
+        await session.execute(
+            update(Subscription)
+            .where(Subscription.id == subscription.id)
+            .values(ended_at=utc_now())
+            .execution_options(synchronize_session=False)
+        )
+        assert subscription.ended_at is None
+
+        with pytest.raises(SubscriptionEnded):
+            await order_service.create_subscription_order(
+                session, subscription, OrderBillingReasonInternal.subscription_cycle
+            )
+
+        await session.refresh(billing_entry)
+        assert billing_entry.order_item_id is None
+
+    async def test_cancel_allows_ended_subscription(
+        self,
+        calculate_tax_mock: MagicMock,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        organization: Organization,
+        payment_method: PaymentMethod,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            billing_address=Address(country=CountryAlpha2("FR")),
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        price = product.prices[0]
+        assert is_fixed_price(price)
+        await create_billing_entry(
+            save_fixture,
+            type=BillingEntryType.cycle,
+            customer=customer,
+            product_price=price,
+            amount=price.price_amount,
+            currency=price.price_currency,
+            subscription=subscription,
+        )
+
+        order = await order_service.create_subscription_order(
+            session, subscription, OrderBillingReasonInternal.subscription_cancel
+        )
+
+        assert order.billing_reason == OrderBillingReasonInternal.subscription_cancel
+        assert order.subscription == subscription
 
     @pytest.mark.parametrize(
         ("tax_behavior", "amount", "tax_amount", "expected_net_amount"),
@@ -2258,17 +2466,7 @@ class TestCreateSubscriptionOrder:
             save_fixture, product=product_recurring_metered, customer=customer
         )
 
-        event = await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-            timestamp=subscription.current_period_start - timedelta(seconds=1),
-        )
-        await save_fixture(
-            BillingEntry.from_metered_event(
-                customer, subscription.subscription_product_prices[0], event
-            )
-        )
+        await add_metered_usage(save_fixture, session, subscription, units=1)
 
         order = await order_service.create_subscription_order(
             session, subscription, OrderBillingReasonInternal.subscription_cycle
@@ -2279,7 +2477,7 @@ class TestCreateSubscriptionOrder:
 
         subscription_service_mock.reset_meters.assert_not_awaited()
 
-    async def test_subscription_update_leaves_metered_entries_pending(
+    async def test_subscription_update_leaves_metered_usage_pending(
         self,
         mocker: MockerFixture,
         save_fixture: SaveFixture,
@@ -2291,7 +2489,7 @@ class TestCreateSubscriptionOrder:
         """
         Metered usage and its credits belong to the whole billing period, so an
         update order bills the prorated static prices only and leaves the metered
-        entries pending for the next cycle. Meters are not reset either.
+        usage pending for the next cycle. Meters are not reset either.
         """
         subscription_service_mock = mocker.patch(
             "polar.order.service.subscription_service", spec=SubscriptionService
@@ -2318,20 +2516,7 @@ class TestCreateSubscriptionOrder:
             subscription=subscription,
         )
 
-        metered_subscription_price = next(
-            subscription_price
-            for subscription_price in subscription.subscription_product_prices
-            if not is_static_price(subscription_price.product_price)
-        )
-        event = await create_event(
-            save_fixture,
-            organization=organization,
-            customer=customer,
-        )
-        metered_entry = BillingEntry.from_metered_event(
-            customer, metered_subscription_price, event
-        )
-        await save_fixture(metered_entry)
+        bucket = await add_metered_usage(save_fixture, session, subscription, units=1)
 
         order = await order_service.create_subscription_order(
             session, subscription, OrderBillingReasonInternal.subscription_update
@@ -2341,8 +2526,8 @@ class TestCreateSubscriptionOrder:
         assert order.items[0].product_price == fixed_price
         assert order.subtotal_amount == 2000
 
-        await session.refresh(metered_entry)
-        assert metered_entry.order_item_id is None
+        await session.refresh(bucket)
+        assert bucket.billed_at is None
 
         subscription_service_mock.reset_meters.assert_not_awaited()
 
@@ -2976,26 +3161,6 @@ class TestSettleMeterCycleOrder:
             payment_method=payment_method,
         )
 
-    async def _add_metered_usage(
-        self,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-        subscription: Subscription,
-        *,
-        units: int,
-    ) -> None:
-        # The default meter counts events named METER_TEST_EVENT, so each event is
-        # one unit. Each usage event gets a pending metered billing entry.
-        metered_price = subscription.subscription_product_prices[0]
-        for _ in range(units):
-            event = await create_event(
-                save_fixture, organization=organization, customer=customer
-            )
-            await save_fixture(
-                BillingEntry.from_metered_event(customer, metered_price, event)
-            )
-
     async def test_settles_usage(
         self,
         calculate_tax_mock: MagicMock,
@@ -3018,9 +3183,7 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
-        )
+        await add_metered_usage(save_fixture, session, subscription, units=2)
 
         order = await order_service.settle_meter_cycle_order(session, subscription)
 
@@ -3052,9 +3215,7 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
-        )
+        await add_metered_usage(save_fixture, session, subscription, units=2)
         product.is_tax_applicable = False
         await save_fixture(product)
 
@@ -3093,9 +3254,7 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(10),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
-        )
+        await add_metered_usage(save_fixture, session, subscription, units=2)
 
         order = await order_service.settle_meter_cycle_order(session, subscription)
 
@@ -3141,9 +3300,7 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
-        )
+        await add_metered_usage(save_fixture, session, subscription, units=2)
         discount = await create_discount(
             save_fixture,
             type=DiscountType.percentage,
@@ -3183,9 +3340,7 @@ class TestSettleMeterCycleOrder:
             unit_amount=Decimal(30),
             payment_method=payment_method,
         )
-        await self._add_metered_usage(
-            save_fixture, organization, customer, subscription, units=2
-        )
+        await add_metered_usage(save_fixture, session, subscription, units=2)
         discount = await create_discount(
             save_fixture,
             type=DiscountType.fixed,
@@ -3248,76 +3403,6 @@ class TestCreateTrialOrder:
         assert len(order.items) == 1
         assert order.items[0].start_timestamp == subscription.trial_start
         assert order.items[0].end_timestamp == subscription.trial_end
-
-
-@pytest.mark.anyio
-class TestCreateWalletOrder:
-    async def test_basic(
-        self,
-        enqueue_job_mock: MagicMock,
-        tax_service_mock: MagicMock,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        customer = await create_customer(
-            save_fixture,
-            organization=organization,
-            billing_address=Address(country=CountryAlpha2("FR")),
-        )
-        wallet = await create_wallet(
-            save_fixture, customer=customer, type=WalletType.usage
-        )
-        wallet_transaction = await create_wallet_transaction(
-            save_fixture,
-            wallet=wallet,
-            amount=100_00,
-            tax_amount=20_00,
-            tax_breakdown=[
-                {
-                    "rate_type": "percentage",
-                    "rate": 0.2,
-                    "display_name": "Tax",
-                    "country": "US",
-                    "state": None,
-                    "subdivision": None,
-                    "amount": 20_00,
-                    "taxability_reason": TaxabilityReason.standard_rated,
-                }
-            ],
-            tax_calculation_processor_id="TAX_CALCULATION_ID",
-        )
-        payment = await create_payment(
-            save_fixture,
-            organization,
-            amount=120_00,
-            status=PaymentStatus.succeeded,
-        )
-
-        order = await order_service.create_wallet_order(
-            session, wallet_transaction, payment=payment
-        )
-
-        assert order.status == OrderStatus.paid
-        assert order.subtotal_amount == 100_00
-        assert order.tax_amount == 20_00
-        assert order.total_amount == 120_00
-        assert order.tax_breakdown is not None
-        assert len(order.tax_breakdown) == 1
-        assert order.tax_breakdown[0]["amount"] == 20_00
-        assert (
-            order.tax_breakdown[0]["taxability_reason"]
-            == TaxabilityReason.standard_rated
-        )
-
-        enqueue_job_mock.assert_any_call(
-            "order.balance", order_id=order.id, charge_id=payment.processor_id
-        )
-        assert payment.order == order
-
-        assert wallet_transaction.order == order
-
-        tax_service_mock.record.assert_called_once()
 
 
 @pytest.mark.anyio
@@ -3432,6 +3517,96 @@ class TestCreateOrderBalance:
 
 @pytest.mark.anyio
 class TestSendConfirmationEmail:
+    @pytest.mark.parametrize("revoked", [False, True])
+    async def test_team_contact_without_membership(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        revoked: bool,
+    ) -> None:
+        customer.type = CustomerType.team
+        if revoked:
+            former_member = await create_member(
+                save_fixture, customer=customer, organization=organization
+            )
+            former_member.deleted_at = utc_now()
+
+        owner = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            role=MemberRole.owner,
+            email="owner@example.com",
+        )
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        urls = {
+            call.kwargs["to_email_addr"]: call.args[0].props.url
+            for call in enqueue_email_mock.call_args_list
+        }
+        assert set(urls) == {customer.email, owner.email}
+        assert urls[customer.email] == organization.hosted_portal_url
+        params = parse_qs(urlsplit(urls[owner.email]).query)
+        assert params["id"] == [str(order.id)]
+        token = params["customer_session_token"][0]
+        member_session = await member_session_service.get_by_token(session, token)
+        assert member_session is not None
+        assert member_session.member_id == owner.id
+
+    @pytest.mark.parametrize("role", list(MemberRole))
+    async def test_team_contact_uses_own_member_session(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+        role: MemberRole,
+    ) -> None:
+        customer.type = CustomerType.team
+        member = await create_member(
+            save_fixture, customer=customer, organization=organization, role=role
+        )
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        enqueue_email_mock.assert_called_once()
+        url = enqueue_email_mock.call_args.args[0].props.url
+        token = parse_qs(urlsplit(url).query)["customer_session_token"][0]
+        member_session = await member_session_service.get_by_token(session, token)
+        assert member_session is not None
+        assert member_session.member_id == member.id
+
+    async def test_individual_customer_session(
+        self,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        enqueue_email_mock.assert_called_once()
+        url = enqueue_email_mock.call_args.args[0].props.url
+        params = parse_qs(urlsplit(url).query)
+        assert params["email"] == [customer.email]
+        assert params["id"] == [str(order.id)]
+        token = params["customer_session_token"][0]
+        customer_session = await customer_session_service.get_by_token(session, token)
+        assert customer_session is not None
+        assert customer_session.customer_id == customer.id
+
     async def test_billing_not_set(
         self,
         mocker: MockerFixture,
@@ -3549,6 +3724,52 @@ class TestSendConfirmationEmail:
             "Public benefit"
         ]
 
+    @pytest.mark.parametrize(
+        ("benefit_count", "shown_count", "additional_count"),
+        [
+            (EMAIL_MAX_BENEFITS + 1, EMAIL_MAX_BENEFITS + 1, 0),
+            (EMAIL_MAX_BENEFITS + 2, EMAIL_MAX_BENEFITS, 2),
+        ],
+    )
+    async def test_truncates_benefits(
+        self,
+        benefit_count: int,
+        shown_count: int,
+        additional_count: int,
+        mocker: MockerFixture,
+        enqueue_email_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        mocker.patch(
+            "polar.order.service.invoice_service.create_order_invoice",
+            new_callable=AsyncMock,
+        )
+        benefits = [
+            await create_benefit(
+                save_fixture, organization=organization, description=f"Benefit {i}"
+            )
+            for i in range(benefit_count)
+        ]
+        product = await create_product(
+            save_fixture, organization=organization, recurring_interval=None
+        )
+        product = await set_product_benefits(
+            save_fixture, product=product, benefits=benefits
+        )
+        order = await create_order(save_fixture, product=product, customer=customer)
+
+        await order_service.send_confirmation_email(session, order)
+
+        email = enqueue_email_mock.call_args[0][0]
+        props = json.loads(serialize_email_props(email))
+        assert [benefit["description"] for benefit in props["product"]["benefits"]] == [
+            f"Benefit {i}" for i in range(shown_count)
+        ]
+        assert props["product"]["additional_benefits_count"] == additional_count
+
     async def test_cycle_mentions_stripe_migration(
         self,
         mocker: MockerFixture,
@@ -3620,6 +3841,8 @@ class TestSendConfirmationEmail:
             enqueue_email_mock.call_args[0][0], SubscriptionUsageInvoiceEmail
         )
         assert enqueue_email_mock.call_args[1]["subject"].endswith("usage invoice")
+        url = enqueue_email_mock.call_args.args[0].props.url
+        assert parse_qs(urlsplit(url).query)["id"] == [str(subscription.id)]
 
     async def test_meter_cycle_respects_subscription_cycled_setting(
         self,
@@ -4168,6 +4391,30 @@ class TestHandlePayment:
         assert result is order
         assert result.status == OrderStatus.paid
 
+    async def test_drops_next_action_type(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        order.payment_processor_metadata = {
+            "intent_id": "pi_123",
+            "intent_next_action_type": "shared_payment_token_action",
+        }
+        await save_fixture(order)
+
+        result = await order_service.handle_payment(session, order, None)
+
+        assert result.status == OrderStatus.paid
+        assert result.payment_processor_metadata == {"intent_id": "pi_123"}
+
     async def test_sends_confirmation_email_once_on_paid_transition(
         self,
         enqueue_job_mock: MagicMock,
@@ -4583,6 +4830,46 @@ class TestHandlePayment:
         assert result is order
         assert result.status == OrderStatus.paid
         assert subscription.status == SubscriptionStatus.past_due
+
+    async def test_past_due_subscription_ignores_dunning_meter_cycle_order(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=SubscriptionStatus.past_due,
+        )
+        meter_cycle_order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
+            next_payment_attempt_at=utc_now() + timedelta(days=1),
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle,
+            next_payment_attempt_at=utc_now() + timedelta(days=2),
+        )
+
+        result = await order_service.handle_payment(session, order, None)
+
+        assert result is order
+        assert result.status == OrderStatus.paid
+        assert subscription.status == SubscriptionStatus.active
+        assert meter_cycle_order.status == OrderStatus.pending
+        assert meter_cycle_order.next_payment_attempt_at is not None
 
 
 @pytest.mark.anyio
@@ -6215,6 +6502,160 @@ class TestTriggerPayment:
         else:
             stripe_service_mock.create_payment_intent.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "billing_reason",
+        [
+            OrderBillingReasonInternal.subscription_cycle,
+            OrderBillingReasonInternal.subscription_cycle_after_trial,
+        ],
+    )
+    async def test_skips_ended_subscription_renewal(
+        self,
+        billing_reason: OrderBillingReasonInternal,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=billing_reason,
+        )
+
+        result = await order_service.trigger_payment(session, order, payment_method)
+
+        assert result is None
+        stripe_service_mock.create_payment_intent.assert_not_called()
+        await session.refresh(order)
+        assert order.payment_lock_acquired_at is None
+        assert order.status == OrderStatus.pending
+
+    async def test_stale_subscription_reloads_ended_at_and_skips(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle,
+        )
+        await session.execute(
+            update(Subscription)
+            .where(Subscription.id == subscription.id)
+            .values(ended_at=utc_now())
+            .execution_options(synchronize_session=False)
+        )
+        assert order.subscription is not None
+        assert order.subscription.ended_at is None
+
+        result = await order_service.trigger_payment(session, order, payment_method)
+
+        assert result is None
+        stripe_service_mock.create_payment_intent.assert_not_called()
+        await session.refresh(order)
+        assert order.payment_lock_acquired_at is None
+
+    async def test_skips_ended_subscription_renewal_under_minimum(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle,
+            subtotal_amount=10,
+            tax_amount=0,
+        )
+
+        result = await order_service.trigger_payment(session, order, payment_method)
+
+        assert result is None
+        stripe_service_mock.create_payment_intent.assert_not_called()
+        await session.refresh(order)
+        assert order.status == OrderStatus.pending
+
+    @pytest.mark.parametrize(
+        "billing_reason",
+        [
+            OrderBillingReasonInternal.subscription_cancel,
+            OrderBillingReasonInternal.subscription_meter_cycle,
+        ],
+    )
+    async def test_allows_ended_subscription_for_final_settlement(
+        self,
+        billing_reason: OrderBillingReasonInternal,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+            status=SubscriptionStatus.canceled,
+            ended_at=utc_now(),
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=billing_reason,
+        )
+
+        await order_service.trigger_payment(session, order, payment_method)
+
+        stripe_service_mock.create_payment_intent.assert_called_once()
+
     async def test_already_locked(
         self,
         session: AsyncSession,
@@ -6238,7 +6679,7 @@ class TestTriggerPayment:
         with pytest.raises(PaymentAlreadyInProgress):
             await order_service.trigger_payment(session, order, payment_method)
 
-    @pytest.mark.parametrize("method_type", ["card", "sepa_debit"])
+    @pytest.mark.parametrize("method_type", ["card", "link", "sepa_debit"])
     async def test_acquires_lock_successfully(
         self,
         stripe_service_mock: MagicMock,
@@ -6269,9 +6710,7 @@ class TestTriggerPayment:
 
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
         assert params["off_session"] is True
-        assert params.get("payment_method_types") == (
-            ["sepa_debit"] if method_type == "sepa_debit" else None
-        )
+        assert params["allowed_payment_method_types"] == [method_type]
         assert "automatic_payment_methods" not in params
 
         await session.refresh(order)
@@ -6439,7 +6878,6 @@ class TestTriggerPayment:
         )
         await save_fixture(order)
 
-        # An unrelated InvalidRequestError should NOT trigger payment method deletion
         invalid_request_error = stripe_lib.InvalidRequestError(
             "Amount must be at least 50 cents",
             param="amount",
@@ -6451,11 +6889,426 @@ class TestTriggerPayment:
             "polar.order.service.payment_method_service.delete", new=AsyncMock()
         )
 
-        # When/Then - should re-raise the original error, not catch it
         with pytest.raises(stripe_lib.InvalidRequestError):
             await order_service.trigger_payment(session, order, payment_method)
 
         delete_mock.assert_not_called()
+
+    async def test_payment_method_type_not_allowed_triggers_dunning(
+        self,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        # Given
+        payment_method = await create_payment_method(
+            save_fixture, customer=customer, type="link"
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        await save_fixture(order)
+
+        message = (
+            "The PaymentMethod provided (link) is not allowed for this PaymentIntent."
+        )
+        invalid_request_error = stripe_lib.InvalidRequestError(
+            message, param=None, json_body={"error": {"message": message}}
+        )
+        stripe_service_mock.create_payment_intent.side_effect = invalid_request_error
+
+        delete_mock = mocker.patch(
+            "polar.order.service.payment_method_service.delete", new=AsyncMock()
+        )
+        handle_payment_failure_mock = mocker.patch.object(
+            order_service, "handle_payment_failure", new=AsyncMock()
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        handle_payment_failure_mock.assert_awaited_once()
+        delete_mock.assert_not_called()
+
+    async def test_shared_payment_token(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+
+        await order_service.trigger_payment(session, order, payment_method)
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+        create_mock = (
+            stripe_service_mock.create_payment_intent_from_shared_payment_token
+        )
+        create_mock.assert_awaited_once()
+        assert create_mock.call_args.args == ("spt_123",)
+        params = create_mock.call_args.kwargs
+        assert params["off_session"] is True
+        assert params["amount"] == order.due_amount
+        assert params["metadata"][STRIPE_METADATA_SHARED_PAYMENT_TOKEN] == "spt_123"
+        assert "payment_method" not in params
+        assert "allowed_payment_method_types" not in params
+
+    @pytest.mark.parametrize(
+        "granted_token",
+        [
+            pytest.param(
+                {
+                    "deactivated_at": None,
+                    "usage_limits": {"max_amount": 1},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="over budget",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118612,
+                    "deactivated_reason": "expired",
+                    "usage_limits": {"max_amount": 1_000_000},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="expired",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118616,
+                    "deactivated_reason": "revoked",
+                    "usage_limits": {"max_amount": 1_000_000},
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                id="revoked",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_rejected(
+        self,
+        granted_token: dict[str, Any],
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        # Stripe sets neither `code` nor `param` on a rejected grant.
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_lib.InvalidRequestError(
+            "The shared payment granted token cannot be used.", param=None
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = (
+            granted_token
+        )
+        delete_mock = mocker.patch(
+            "polar.order.service.payment_method_service.delete", new=AsyncMock()
+        )
+        handle_payment_failure_mock = mocker.patch.object(
+            order_service, "handle_payment_failure", new=AsyncMock()
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        handle_payment_failure_mock.assert_awaited_once()
+        delete_mock.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("error_message", "expected_exception"),
+        [
+            ("Invalid currency.", stripe_lib.InvalidRequestError),
+            ("The payment failed.", PaymentFailed),
+        ],
+    )
+    async def test_shared_payment_token_usable_grant_is_kept(
+        self,
+        error_message: str,
+        expected_exception: type[Exception],
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+        )
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_lib.InvalidRequestError(
+            error_message,
+            param=None,
+            json_body={"error": {"message": error_message}},
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "deactivated_at": None,
+            "usage_limits": {"max_amount": 1_000_000},
+            "usage_details": {"amount_captured": {"value": 0}},
+        }
+        delete_mock = mocker.patch(
+            "polar.order.service.payment_method_service.delete", new=AsyncMock()
+        )
+
+        with pytest.raises(expected_exception):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        delete_mock.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("granted_token", "stripe_error", "reason"),
+        [
+            pytest.param(
+                {"usage_limits": {"currency": "usd"}},
+                None,
+                "grant_mismatch",
+                id="grant_mismatch",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": None,
+                    "usage_limits": {
+                        "currency": "usd",
+                        "recurring": {"interval": "month", "interval_count": 1},
+                    },
+                },
+                stripe_lib.CardError("Declined.", param=None, code="card_declined"),
+                "declined",
+                id="declined",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": 1796118616,
+                    "deactivated_reason": "revoked",
+                    "usage_limits": {
+                        "currency": "usd",
+                        "recurring": {"interval": "month", "interval_count": 1},
+                    },
+                },
+                stripe_lib.InvalidRequestError("Cannot be used.", param=None),
+                "revoked",
+                id="revoked",
+            ),
+            pytest.param(
+                {
+                    "deactivated_at": None,
+                    "usage_limits": {
+                        "currency": "usd",
+                        "max_amount": 1,
+                        "recurring": {"interval": "month", "interval_count": 1},
+                    },
+                    "usage_details": {"amount_captured": {"value": 0}},
+                },
+                stripe_lib.InvalidRequestError("Cannot be used.", param=None),
+                "consumed",
+                id="over_budget",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_agent_notified(
+        self,
+        granted_token: dict[str, Any],
+        stripe_error: stripe_lib.StripeError | None,
+        reason: str,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        enqueue_job_mock = mocker.patch(
+            "polar.shared_payment_token.service.enqueue_job"
+        )
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            **granted_token,
+            "shared_metadata": {
+                "polar_callback_url": AGENT_CALLBACK_URL,
+                "polar_callback_secret": "whsec_" + "a" * 32,
+            },
+        }
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.side_effect = stripe_error
+        mocker.patch.object(order_service, "handle_payment_failure", new=AsyncMock())
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        enqueue_job_mock.assert_called_once_with(
+            "shared_payment_token.callback",
+            shared_payment_token_id="spt_123",
+            event_id=ANY,
+            timestamp=ANY,
+            data={
+                "subscription_id": str(subscription.id),
+                "order_id": str(order.id),
+                "shared_payment_token_id": "spt_123",
+                "reason": reason,
+            },
+        )
+
+    @pytest.mark.parametrize(
+        ("shared_metadata", "next_payment_attempt_at"),
+        [
+            pytest.param({}, None, id="no_callback"),
+            pytest.param(
+                {
+                    "polar_callback_url": AGENT_CALLBACK_URL,
+                    "polar_callback_secret": "whsec_" + "a" * 32,
+                },
+                datetime(2026, 12, 4, tzinfo=UTC),
+                id="dunning_retry",
+            ),
+        ],
+    )
+    async def test_shared_payment_token_agent_not_notified(
+        self,
+        shared_metadata: dict[str, str],
+        next_payment_attempt_at: datetime | None,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        enqueue_job_mock = mocker.patch(
+            "polar.shared_payment_token.service.enqueue_job"
+        )
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            next_payment_attempt_at=next_payment_attempt_at,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {"currency": "usd"},
+            "shared_metadata": shared_metadata,
+        }
+        mocker.patch.object(order_service, "handle_payment_failure", new=AsyncMock())
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        enqueue_job_mock.assert_not_called()
+
+    async def test_shared_payment_token_granted_for_another_interval(
+        self,
+        stripe_service_mock: MagicMock,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        subscription = await create_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            payment_method=payment_method,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+        )
+        stripe_service_mock.get_shared_payment_granted_token.return_value = {
+            "usage_limits": {
+                "currency": order.currency,
+                "recurring": {
+                    "interval": subscription.recurring_interval,
+                    "interval_count": subscription.recurring_interval_count + 2,
+                },
+            }
+        }
+        handle_payment_failure_mock = mocker.patch.object(
+            order_service, "handle_payment_failure", new=AsyncMock()
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.trigger_payment(session, order, payment_method)
+
+        handle_payment_failure_mock.assert_awaited_once()
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_awaited()
 
     async def test_due_amount_less_than_50(
         self,
@@ -6587,6 +7440,7 @@ class TestTriggerPayment:
         from polar.config import settings
 
         assert len(descriptor) <= settings.stripe_descriptor_suffix_max_length
+        assert organization.slug is not None
         assert descriptor.startswith(organization.slug[:4])
 
 
@@ -6716,7 +7570,7 @@ class TestHandleOnSessionPayment:
         assert params["usage"] == "off_session"
         assert params["metadata"]["order_id"] == str(order.id)
 
-    @pytest.mark.parametrize("method_type", ["card", "sepa_debit"])
+    @pytest.mark.parametrize("method_type", ["card", "link", "sepa_debit"])
     async def test_saved_payment_method_types(
         self,
         stripe_service_mock: MagicMock,
@@ -6752,15 +7606,341 @@ class TestHandleOnSessionPayment:
         assert result.payment_processor_metadata["intent_status"] == "succeeded"
         params = stripe_service_mock.create_payment_intent.call_args.kwargs
         assert params["payment_method"] == payment_method.processor_id
-        if method_type == "sepa_debit":
-            assert params["payment_method_types"] == ["sepa_debit"]
-            assert "automatic_payment_methods" not in params
-        else:
-            assert "payment_method_types" not in params
-            assert params["automatic_payment_methods"] == {
-                "enabled": True,
-                "allow_redirects": "never",
+        assert params["allowed_payment_method_types"] == [method_type]
+        assert "automatic_payment_methods" not in params
+        if method_type == "card":
+            assert params["payment_method_options"] == {
+                "card": {"request_three_d_secure": "any"}
             }
+        else:
+            assert "payment_method_options" not in params
+
+    async def test_requests_3ds(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert params["payment_method_options"] == {
+            "card": {"request_three_d_secure": "any"}
+        }
+
+    async def test_requests_3ds_setup_intent(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            subtotal_amount=0,
+        )
+        stripe_service_mock.create_setup_intent.return_value = (
+            stripe_lib.SetupIntent.construct_from(
+                {
+                    "id": "seti_test",
+                    "status": "requires_action",
+                    "client_secret": "seti_test_secret",
+                },
+                None,
+            )
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
+            intent_type="setup",
+        )
+
+        params = stripe_service_mock.create_setup_intent.call_args.kwargs
+        assert params["payment_method_options"] == {
+            "card": {"request_three_d_secure": "any"}
+        }
+
+    async def test_3ds_not_required(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        organization.checkout_settings = {
+            **organization.checkout_settings,
+            "require_3ds": False,
+        }
+        await save_fixture(organization)
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert "payment_method_options" not in params
+
+    @pytest.mark.parametrize(
+        ("intent_id", "cancel_method"),
+        [
+            ("pi_abandoned", "cancel_payment_intent"),
+            ("seti_abandoned", "cancel_setup_intent"),
+        ],
+    )
+    async def test_cancels_abandoned_intent(
+        self,
+        intent_id: str,
+        cancel_method: str,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            payment_lock_acquired_at=utc_now(),
+        )
+        order.payment_processor_metadata = {
+            "intent_id": intent_id,
+            "intent_status": "requires_action",
+        }
+        await save_fixture(order)
+        getattr(stripe_service_mock, cancel_method).return_value = MagicMock(
+            status="canceled"
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        result = await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
+        )
+
+        getattr(stripe_service_mock, cancel_method).assert_awaited_once_with(intent_id)
+        stripe_service_mock.create_payment_intent.assert_awaited_once()
+        assert result.payment_processor_metadata["intent_id"] == (
+            "STRIPE_PAYMENT_INTENT_ID"
+        )
+
+    async def test_keeps_lock_when_abandoned_intent_completed(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            payment_lock_acquired_at=utc_now(),
+        )
+        order.payment_processor_metadata = {
+            "intent_id": "pi_completed",
+            "intent_status": "requires_action",
+        }
+        await save_fixture(order)
+        stripe_service_mock.cancel_payment_intent.side_effect = (
+            stripe_lib.InvalidRequestError("Cannot cancel", None)
+        )
+        stripe_service_mock.get_payment_intent.return_value = (
+            build_stripe_payment_intent(status="succeeded")
+        )
+
+        with pytest.raises(PaymentAlreadyInProgress):
+            await order_service.handle_on_session_payment(
+                session,
+                order,
+                confirmation_token_id="ctoken_test",
+                payment_processor=PaymentProcessor.stripe,
+            )
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+
+    async def test_keeps_lock_when_stripe_unavailable(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            payment_lock_acquired_at=utc_now(),
+        )
+        order.payment_processor_metadata = {
+            "intent_id": "pi_abandoned",
+            "intent_status": "requires_action",
+        }
+        await save_fixture(order)
+        stripe_service_mock.cancel_payment_intent.side_effect = (
+            stripe_lib.APIConnectionError("Connection error")
+        )
+        stripe_service_mock.get_payment_intent.side_effect = (
+            stripe_lib.APIConnectionError("Connection error")
+        )
+
+        with pytest.raises(PaymentAlreadyInProgress):
+            await order_service.handle_on_session_payment(
+                session,
+                order,
+                confirmation_token_id="ctoken_test",
+                payment_processor=PaymentProcessor.stripe,
+            )
+
+        stripe_service_mock.create_payment_intent.assert_not_called()
+
+    async def test_confirmation_token_offers_reusable_types(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+        organization: Organization,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+            currency="eur",
+            billing_address=Address(country=CountryAlpha2("NL")),
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            confirmation_token_id="ctoken_test",
+            payment_processor=PaymentProcessor.stripe,
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert params["allowed_payment_method_types"] == ["card", "link"]
+        assert params["setup_future_usage"] == "off_session"
+        assert params["use_stripe_sdk"] is True
+        assert params["return_url"] == settings.generate_frontend_url(
+            f"/{organization.slug}/portal/orders/{order.id}/confirmation"
+        )
+        assert "automatic_payment_methods" not in params
+
+    async def test_saved_payment_method_custom_return_url(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        subscription = await create_subscription(
+            save_fixture, customer=customer, product=product
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.pending,
+            subscription=subscription,
+        )
+        stripe_service_mock.create_payment_intent.return_value = (
+            build_stripe_payment_intent(status="requires_action")
+        )
+
+        await order_service.handle_on_session_payment(
+            session,
+            order,
+            payment_method_id=payment_method.id,
+            return_url="https://polar.sh/acme/portal/orders/1/pay?token=abc",
+        )
+
+        params = stripe_service_mock.create_payment_intent.call_args.kwargs
+        assert params["return_url"] == (
+            "https://polar.sh/acme/portal/orders/1/pay?token=abc"
+        )
+        assert params["use_stripe_sdk"] is True
 
     async def test_handle_on_session_payment_success(
         self,
@@ -6785,7 +7965,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "succeeded"
         mock_payment_intent.client_secret = None
@@ -6834,7 +8014,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "requires_action"
         mock_payment_intent.client_secret = "pi_test_client_secret"
@@ -6881,7 +8061,7 @@ class TestHandleOnSessionPayment:
         )
         await save_fixture(order)
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "requires_payment_method"
         mock_payment_intent.client_secret = None
@@ -7024,7 +8204,7 @@ class TestHandleOnSessionPayment:
             next_payment_attempt_at=utc_now(),
         )
 
-        mock_payment_intent = MagicMock()
+        mock_payment_intent = MagicMock(next_action=None)
         mock_payment_intent.id = "pi_test"
         mock_payment_intent.status = "succeeded"
         mock_payment_intent.client_secret = None
@@ -7356,6 +8536,39 @@ class TestUpdateProductBenefitsGrants:
         )
         payment = await create_payment(save_fixture, organization, order=order)
         await create_dispute(save_fixture, order, payment, status=dispute_status)
+
+        await order_service.update_product_benefits_grants(session, product)
+
+        assert enqueue_job_mock.called is expected_grant
+
+    @pytest.mark.parametrize(
+        ("status", "expected_grant"),
+        [
+            (OrderStatus.draft, False),
+            (OrderStatus.pending, False),
+            (OrderStatus.void, False),
+            (OrderStatus.paid, True),
+            (OrderStatus.partially_refunded, True),
+            (OrderStatus.refunded, True),
+        ],
+    )
+    async def test_order_status(
+        self,
+        status: OrderStatus,
+        expected_grant: bool,
+        enqueue_job_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=None,
+            status=status,
+        )
 
         await order_service.update_product_benefits_grants(session, product)
 
@@ -8605,6 +9818,45 @@ class TestFinalizeOrder:
         assert order.invoice_number is None
         assert order.payment_lock_acquired_at is None
 
+    async def test_authentication_required_card_error_requires_action(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        off_session_organization: Organization,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        payment_method = await create_payment_method(save_fixture, customer=customer)
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.draft,
+            invoice_number=None,
+        )
+
+        stripe_service_mock.create_payment_intent.side_effect = stripe_lib.CardError(
+            message="Your card was declined. This transaction requires authentication.",
+            param="card",
+            code="authentication_required",
+            json_body={
+                "error": {
+                    "code": "authentication_required",
+                    "payment_intent": {"id": "pi_3ds", "metadata": {}},
+                }
+            },
+        )
+
+        with pytest.raises(PaymentActionRequired) as exc_info:
+            await order_service.finalize_order(
+                session, order, payment_method_id=payment_method.id
+            )
+
+        assert exc_info.value.payment_intent_id == "pi_3ds"
+        await session.refresh(order)
+        assert order.status == OrderStatus.draft
+
     async def test_requires_action_reverts_to_draft(
         self,
         session: AsyncSession,
@@ -8661,6 +9913,38 @@ class TestFinalizeOrder:
                 session, order, payment_method_id=other_payment_method.id
             )
 
+        await session.refresh(order)
+        assert order.status == OrderStatus.draft
+
+    async def test_explicit_shared_payment_token_rejected(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        off_session_organization: Organization,
+        product: Product,
+        customer: Customer,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer=customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            status=OrderStatus.draft,
+            invoice_number=None,
+        )
+
+        with pytest.raises(PaymentFailed):
+            await order_service.finalize_order(
+                session, order, payment_method_id=payment_method.id
+            )
+
+        stripe_service_mock.create_payment_intent_from_shared_payment_token.assert_not_called()
         await session.refresh(order)
         assert order.status == OrderStatus.draft
 
@@ -8872,12 +10156,17 @@ class TestFinalizeOrder:
         )
 
         assert result.status == OrderStatus.paid
-        enqueue_job_mock.assert_any_call(
-            "benefit.enqueue_benefits_grants",
-            task="grant",
-            customer_id=customer.id,
-            product_id=product.id,
-            order_id=order.id,
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=customer.id,
+                    product_id=product.id,
+                    order_id=order.id,
+                )
+            )
+            == 1
         )
 
     async def test_grants_benefits_for_free_product(
@@ -8906,12 +10195,17 @@ class TestFinalizeOrder:
         )
 
         assert result.status == OrderStatus.paid
-        enqueue_job_mock.assert_any_call(
-            "benefit.enqueue_benefits_grants",
-            task="grant",
-            customer_id=customer.id,
-            product_id=product.id,
-            order_id=order.id,
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=customer.id,
+                    product_id=product.id,
+                    order_id=order.id,
+                )
+            )
+            == 1
         )
 
     async def test_failed_charge_does_not_grant_benefits(
@@ -9033,6 +10327,106 @@ class TestFinalizeOrder:
         assert (
             call("order.admin_notification", order.id)
             not in enqueue_job_mock.call_args_list
+        )
+
+
+@pytest.mark.anyio
+class TestOnOrderPaidOneTimeBenefits:
+    @pytest.mark.parametrize("from_checkout", [True, False])
+    async def test_grants_benefits_and_notifies_merchant(
+        self,
+        from_checkout: bool,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_one_time: Product,
+        customer: Customer,
+    ) -> None:
+        checkout = (
+            await create_checkout(save_fixture, products=[product_one_time])
+            if from_checkout
+            else None
+        )
+        order = await create_order(
+            save_fixture,
+            product=product_one_time,
+            customer=customer,
+            checkout=checkout,
+        )
+
+        await order_service._on_order_paid(session, order)
+
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call(
+                    "benefit.enqueue_benefits_grants",
+                    task="grant",
+                    customer_id=customer.id,
+                    product_id=product_one_time.id,
+                    order_id=order.id,
+                )
+            )
+            == 1
+        )
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call("order.admin_notification", order.id)
+            )
+            == 1
+        )
+
+    async def test_seat_based_order(
+        self,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product_one_time: Product,
+        customer: Customer,
+    ) -> None:
+        order = await create_order(
+            save_fixture, product=product_one_time, customer=customer
+        )
+        order.seats = 3
+        await save_fixture(order)
+
+        await order_service._on_order_paid(session, order)
+
+        assert all(
+            c.args[0] != "benefit.enqueue_benefits_grants"
+            for c in enqueue_job_mock.call_args_list
+        )
+        assert (
+            enqueue_job_mock.call_args_list.count(
+                call("order.admin_notification", order.id)
+            )
+            == 1
+        )
+
+    async def test_subscription_order(
+        self,
+        enqueue_job_mock: MagicMock,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        order = await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            billing_reason=OrderBillingReasonInternal.subscription_create,
+        )
+
+        await order_service._on_order_paid(session, order)
+
+        assert all(
+            c.args[0]
+            not in ("benefit.enqueue_benefits_grants", "order.admin_notification")
+            for c in enqueue_job_mock.call_args_list
         )
 
 

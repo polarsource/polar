@@ -35,7 +35,7 @@ SQL >
             {{ String(tz, 'UTC') }}
         )
         {% if defined(customer_ids) and customer_ids != '' and defined(
-            external_customer_ids
+                external_customer_ids
         ) and external_customer_ids != '' %}
             AND (
                 e.customer_id IN (
@@ -144,7 +144,7 @@ SQL >
         AND quarter_hour
         <= toDateTime({{ String(bounds_end, '2024-01-02 00:00:00') }}, {{ String(tz, 'UTC') }})
         {% if defined(customer_ids) and customer_ids != '' and defined(
-            external_customer_ids
+                external_customer_ids
         ) and external_customer_ids != '' %}
             AND (
                 customer_id IN (SELECT arrayJoin(splitByChar(',', {{ String(customer_ids) }})))

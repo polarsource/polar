@@ -1,9 +1,14 @@
 import json
+from unittest.mock import Mock
 
 import httpx2
 import pytest
 
-from polar.integrations.slack.client import BASE_URL, SlackClient
+from polar.integrations.slack.client import (
+    BASE_URL,
+    SlackClient,
+    SlackClientResponseError,
+)
 
 
 @pytest.mark.anyio
@@ -42,3 +47,54 @@ class TestConversationsInviteShared:
             "emails": ["user@example.com"],
             "external_limited": True,
         }
+
+
+REACTIONS_ADD_URL = f"{BASE_URL}/reactions.add"
+
+
+@pytest.mark.anyio
+class TestReactionsAdd:
+    @pytest.mark.parametrize(
+        "response_json",
+        [{"ok": True}, {"ok": False, "error": "already_reacted"}],
+    )
+    async def test_succeeds(
+        self,
+        http_mocks: dict[tuple[str, str], Mock],
+        response_json: dict[str, object],
+    ) -> None:
+        http_mocks["POST", REACTIONS_ADD_URL] = Mock(
+            return_value=httpx2.Response(200, json=response_json)
+        )
+
+        response = await SlackClient().reactions_add(
+            bot_token="xoxb-test-token",
+            channel="C123",
+            timestamp="1.1",
+            name="white_check_mark",
+        )
+
+        assert response == response_json
+        request = http_mocks["POST", REACTIONS_ADD_URL].call_args.args[0]
+        assert json.loads(request.content) == {
+            "channel": "C123",
+            "timestamp": "1.1",
+            "name": "white_check_mark",
+        }
+
+    async def test_raises_on_other_errors(
+        self, http_mocks: dict[tuple[str, str], Mock]
+    ) -> None:
+        http_mocks["POST", REACTIONS_ADD_URL] = Mock(
+            return_value=httpx2.Response(
+                200, json={"ok": False, "error": "missing_scope"}
+            )
+        )
+
+        with pytest.raises(SlackClientResponseError):
+            await SlackClient().reactions_add(
+                bot_token="xoxb-test-token",
+                channel="C123",
+                timestamp="1.1",
+                name="white_check_mark",
+            )

@@ -18,7 +18,7 @@ class TinybirdEvent(TypedDict):
     event_type_id: str | None
     # Meter fields
     meter_id: str | None
-    units: int | None
+    units: float | None
     rollover: bool | None
     # Core entity IDs
     product_id: str | None

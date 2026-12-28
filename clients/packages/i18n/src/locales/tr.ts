@@ -212,6 +212,7 @@ export default {
         activationDeleted: 'Lisans anahtarı aktivasyonu silindi',
         activationDeletedDescription: 'Aktivasyon başarıyla silindi',
         activationDeactivationFailed: 'Aktivasyon devre dışı bırakılamadı',
+        copyFailed: 'Kopyalanamadı',
       },
       slackSharedChannel: {
         connected: 'Slack çalışma alanınıza bağlandı.',
@@ -233,6 +234,12 @@ export default {
         tryAgain: 'Tekrar dene',
         requestInvite: 'Slack daveti iste',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Oturumunuzun süresi doldu',
+        sessionExpiredDescription:
+          'Dosyalarınızı indirmek için tekrar oturum açın.',
+        signInAgain: 'Tekrar oturum açın',
+      },
     },
     confirmation: {
       confirmPayment: 'Ödemeyi onayla',
@@ -243,6 +250,8 @@ export default {
         'Lütfen tekrar deneyin veya destek ekibiyle iletişime geçin.',
       successTitle: 'Siparişiniz için teşekkürler!',
       successDescription: '{product} erişiminiz artık hazır.',
+      completeInPayingApp:
+        'Ödeme yaptığınız uygulamada kimlik doğrulamasını tamamlayın.',
     },
     loading: {
       processingOrder: 'Sipariş işleniyor...',
@@ -253,6 +262,7 @@ export default {
       paymentNotCompleted: 'Ödeme tamamlanmadı. Lütfen tekrar deneyin.',
       paymentFormNotLoaded:
         'Ödeme formu yüklenemedi. Lütfen sayfayı yenileyip tekrar deneyin.',
+      confirmFailed: 'Bir hata oluştu, lütfen tekrar deneyin.',
     },
     cta: {
       startTrial: 'Denemeyi başlat',
@@ -301,14 +311,6 @@ export default {
     meter_credit: 'Ölçüm kredileri',
     feature_flag: 'Özellik bayrağı',
     slack_shared_channel: 'Paylaşılan Slack kanalı',
-  },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
   },
   embedPaymentMethod: {
     title: 'Ödeme yöntemi ekle',

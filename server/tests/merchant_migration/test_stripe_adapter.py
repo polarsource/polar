@@ -482,7 +482,9 @@ def _listed_prices(
 ) -> None:
     async def list_async(*, params: dict[str, Any]) -> Any:
         active = params.get("active", True)
-        matching = [price for price in prices if bool(price.get("active")) is active]
+        matching = [
+            price for price in prices if bool(getattr(price, "active", None)) is active
+        ]
         return mocker.MagicMock(data=matching, has_more=has_more)
 
     client.v1.prices.list_async = mocker.AsyncMock(side_effect=list_async)
@@ -1392,16 +1394,20 @@ class TestExtractCoupons:
         adapter, client = _adapter(mocker)
         subscription = _stripe_subscription()
         subscription["discounts"] = [
-            {
-                "id": "di_1",
-                "start": 1_700_000_000,
-                "source": {"coupon": {"id": "coupon_old"}},
-            },
-            {
-                "id": "di_2",
-                "start": 1_710_000_000,
-                "source": {"coupon": {"id": "coupon_kept"}},
-            },
+            *stripe_lib.convert_to_stripe_object(
+                [
+                    {
+                        "id": "di_1",
+                        "start": 1_700_000_000,
+                        "source": {"coupon": {"id": "coupon_old"}},
+                    },
+                    {
+                        "id": "di_2",
+                        "start": 1_710_000_000,
+                        "source": {"coupon": {"id": "coupon_kept"}},
+                    },
+                ]
+            ),
             "di_unexpanded",
         ]
         client.v1.subscriptions.list_async = mocker.AsyncMock(
@@ -1527,7 +1533,7 @@ class TestGetSubscription:
         self, mocker: MockerFixture, schedule: Any, expected: bool
     ) -> None:
         stripe_subscription = _stripe_subscription()
-        stripe_subscription["schedule"] = schedule
+        stripe_subscription["schedule"] = stripe_lib.convert_to_stripe_object(schedule)
         adapter, client = _adapter(mocker)
         client.v1.subscriptions.retrieve_async = mocker.AsyncMock(
             return_value=stripe_subscription
@@ -1553,7 +1559,9 @@ class TestGetSubscription:
         self, mocker: MockerFixture, latest_invoice: Any, expected: bool
     ) -> None:
         stripe_subscription = _stripe_subscription()
-        stripe_subscription["latest_invoice"] = latest_invoice
+        stripe_subscription["latest_invoice"] = stripe_lib.convert_to_stripe_object(
+            latest_invoice
+        )
         adapter, client = _adapter(mocker)
         client.v1.subscriptions.retrieve_async = mocker.AsyncMock(
             return_value=stripe_subscription
@@ -2165,7 +2173,9 @@ class TestDiscountAttachments:
         subscription = _stripe_subscription(
             items=[_stripe_item(discounts=[_stripe_discount("coupon_item")])]
         )
-        subscription["discounts"] = [_stripe_discount("coupon_sub", id="di_sub")]
+        subscription["discounts"] = stripe_lib.convert_to_stripe_object(
+            [_stripe_discount("coupon_sub", id="di_sub")]
+        )
 
         record = await _extracted_subscription(mocker, subscription)
 
@@ -2176,10 +2186,12 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription()
-        subscription["discounts"] = [
-            _stripe_discount("coupon_a"),
-            _stripe_discount("coupon_b", id="di_2"),
-        ]
+        subscription["discounts"] = stripe_lib.convert_to_stripe_object(
+            [
+                _stripe_discount("coupon_a"),
+                _stripe_discount("coupon_b", id="di_2"),
+            ]
+        )
 
         record = await _extracted_subscription(mocker, subscription)
 
@@ -2191,10 +2203,12 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription()
-        subscription["discounts"] = [
-            _stripe_discount("coupon_a"),
-            _stripe_discount("coupon_a", id="di_2"),
-        ]
+        subscription["discounts"] = stripe_lib.convert_to_stripe_object(
+            [
+                _stripe_discount("coupon_a"),
+                _stripe_discount("coupon_a", id="di_2"),
+            ]
+        )
 
         record = await _extracted_subscription(mocker, subscription)
 
@@ -2272,11 +2286,15 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription(items=[_stripe_item(product_id="prod_1")])
-        subscription["customer"] = {
-            "id": "cus_1",
-            "object": "customer",
-            "discount": _stripe_discount("coupon_cust", id="di_customer"),
-        }
+        subscription["customer"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "cus_1",
+                "object": "customer",
+                "invoice_settings": None,
+                "default_source": None,
+                "discount": _stripe_discount("coupon_cust", id="di_customer"),
+            }
+        )
         adapter, client = _adapter(mocker)
         client.v1.subscriptions.list_async = mocker.AsyncMock(
             return_value=mocker.MagicMock(data=[subscription], has_more=False)
@@ -2300,11 +2318,15 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription(items=[_stripe_item(product_id="prod_1")])
-        subscription["customer"] = {
-            "id": "cus_1",
-            "object": "customer",
-            "discount": _stripe_discount("coupon_cust", id="di_customer"),
-        }
+        subscription["customer"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "cus_1",
+                "object": "customer",
+                "invoice_settings": None,
+                "default_source": None,
+                "discount": _stripe_discount("coupon_cust", id="di_customer"),
+            }
+        )
 
         record = await _extracted_subscription(
             mocker, subscription, coupon=_coupon_restricted_to(["prod_1"])
@@ -2326,11 +2348,15 @@ class TestDiscountAttachments:
                 _stripe_item(price_id="price_slot", product_id="prod_slot", quantity=2),
             ]
         )
-        subscription["customer"] = {
-            "id": "cus_1",
-            "object": "customer",
-            "discount": _stripe_discount("coupon_cust", id="di_customer"),
-        }
+        subscription["customer"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "cus_1",
+                "object": "customer",
+                "invoice_settings": None,
+                "default_source": None,
+                "discount": _stripe_discount("coupon_cust", id="di_customer"),
+            }
+        )
 
         record = await _extracted_subscription(
             mocker, subscription, coupon=_coupon_restricted_to(["prod_slot"])
@@ -2344,11 +2370,15 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription(items=[_stripe_item(product_id="prod_1")])
-        subscription["customer"] = {
-            "id": "cus_1",
-            "object": "customer",
-            "discount": _stripe_discount("coupon_cust", id="di_customer"),
-        }
+        subscription["customer"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "cus_1",
+                "object": "customer",
+                "invoice_settings": None,
+                "default_source": None,
+                "discount": _stripe_discount("coupon_cust", id="di_customer"),
+            }
+        )
 
         record = await _extracted_subscription(
             mocker, subscription, coupon=_coupon_restricted_to(["prod_other"])
@@ -2362,11 +2392,15 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription(items=[_stripe_item(product_id="prod_1")])
-        subscription["customer"] = {
-            "id": "cus_1",
-            "object": "customer",
-            "discount": _stripe_discount("coupon_cust", id="di_customer"),
-        }
+        subscription["customer"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "cus_1",
+                "object": "customer",
+                "invoice_settings": None,
+                "default_source": None,
+                "discount": _stripe_discount("coupon_cust", id="di_customer"),
+            }
+        )
 
         record = await _extracted_subscription(
             mocker,
@@ -2380,12 +2414,18 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription(items=[_stripe_item(product_id="prod_1")])
-        subscription["discounts"] = [_stripe_discount("coupon_sub")]
-        subscription["customer"] = {
-            "id": "cus_1",
-            "object": "customer",
-            "discount": _stripe_discount("coupon_cust", id="di_customer"),
-        }
+        subscription["discounts"] = stripe_lib.convert_to_stripe_object(
+            [_stripe_discount("coupon_sub")]
+        )
+        subscription["customer"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "cus_1",
+                "object": "customer",
+                "invoice_settings": None,
+                "default_source": None,
+                "discount": _stripe_discount("coupon_cust", id="di_customer"),
+            }
+        )
         adapter, client = _adapter(mocker)
         client.v1.subscriptions.list_async = mocker.AsyncMock(
             return_value=mocker.MagicMock(data=[subscription], has_more=False)
@@ -2407,11 +2447,15 @@ class TestDiscountAttachments:
         subscription = _stripe_subscription(
             items=[_stripe_item(discounts=[_stripe_discount("coupon_item")])]
         )
-        subscription["customer"] = {
-            "id": "cus_1",
-            "object": "customer",
-            "discount": _stripe_discount("coupon_cust", id="di_customer"),
-        }
+        subscription["customer"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "cus_1",
+                "object": "customer",
+                "invoice_settings": None,
+                "default_source": None,
+                "discount": _stripe_discount("coupon_cust", id="di_customer"),
+            }
+        )
         adapter, client = _adapter(mocker)
         client.v1.subscriptions.list_async = mocker.AsyncMock(
             return_value=mocker.MagicMock(data=[subscription], has_more=False)
@@ -2429,28 +2473,35 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription()
-        subscription["discounts"] = [_stripe_discount("coupon_now")]
-        subscription["schedule"] = {
-            "id": "sub_sched_1",
-            "status": "active",
-            "current_phase": {"start_date": 1_700_000_000, "end_date": 1_800_000_000},
-            "phases": [
-                {
+        subscription["discounts"] = stripe_lib.convert_to_stripe_object(
+            [_stripe_discount("coupon_now")]
+        )
+        subscription["schedule"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "sub_sched_1",
+                "status": "active",
+                "current_phase": {
                     "start_date": 1_700_000_000,
                     "end_date": 1_800_000_000,
-                    "discounts": [{"discount": "di_1"}],
-                    "items": [{"price": "price_1", "discounts": []}],
-                    "add_invoice_items": [],
                 },
-                {
-                    "start_date": 1_800_000_000,
-                    "end_date": 1_900_000_000,
-                    "discounts": [{"coupon": "coupon_later"}],
-                    "items": [{"price": "price_1", "discounts": []}],
-                    "add_invoice_items": [],
-                },
-            ],
-        }
+                "phases": [
+                    {
+                        "start_date": 1_700_000_000,
+                        "end_date": 1_800_000_000,
+                        "discounts": [{"discount": "di_1"}],
+                        "items": [{"price": "price_1", "discounts": []}],
+                        "add_invoice_items": [],
+                    },
+                    {
+                        "start_date": 1_800_000_000,
+                        "end_date": 1_900_000_000,
+                        "discounts": [{"coupon": "coupon_later"}],
+                        "items": [{"price": "price_1", "discounts": []}],
+                        "add_invoice_items": [],
+                    },
+                ],
+            }
+        )
 
         record = await _extracted_subscription(mocker, subscription)
 
@@ -2461,21 +2512,28 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription()
-        subscription["discounts"] = [_stripe_discount("coupon_now")]
-        subscription["schedule"] = {
-            "id": "sub_sched_1",
-            "status": "active",
-            "current_phase": {"start_date": 1_700_000_000, "end_date": 1_800_000_000},
-            "phases": [
-                {
-                    "start_date": 1_800_000_000,
-                    "end_date": 1_900_000_000,
-                    "discounts": [{"discount": "di_1"}],
-                    "items": [{"price": "price_1", "discounts": []}],
-                    "add_invoice_items": [],
-                }
-            ],
-        }
+        subscription["discounts"] = stripe_lib.convert_to_stripe_object(
+            [_stripe_discount("coupon_now")]
+        )
+        subscription["schedule"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "sub_sched_1",
+                "status": "active",
+                "current_phase": {
+                    "start_date": 1_700_000_000,
+                    "end_date": 1_800_000_000,
+                },
+                "phases": [
+                    {
+                        "start_date": 1_800_000_000,
+                        "end_date": 1_900_000_000,
+                        "discounts": [{"discount": "di_1"}],
+                        "items": [{"price": "price_1", "discounts": []}],
+                        "add_invoice_items": [],
+                    }
+                ],
+            }
+        )
 
         record = await _extracted_subscription(mocker, subscription)
 
@@ -2484,22 +2542,30 @@ class TestDiscountAttachments:
 
     async def test_invoice_item_discount_blocks(self, mocker: MockerFixture) -> None:
         subscription = _stripe_subscription()
-        subscription["schedule"] = {
-            "id": "sub_sched_1",
-            "status": "active",
-            "current_phase": {"start_date": 1_700_000_000, "end_date": 1_800_000_000},
-            "phases": [
-                {
+        subscription["schedule"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "sub_sched_1",
+                "status": "active",
+                "current_phase": {
                     "start_date": 1_700_000_000,
                     "end_date": 1_800_000_000,
-                    "discounts": [],
-                    "items": [{"price": "price_1", "discounts": []}],
-                    "add_invoice_items": [
-                        {"price": "price_fee", "discounts": [{"coupon": "coupon_fee"}]}
-                    ],
-                }
-            ],
-        }
+                },
+                "phases": [
+                    {
+                        "start_date": 1_700_000_000,
+                        "end_date": 1_800_000_000,
+                        "discounts": [],
+                        "items": [{"price": "price_1", "discounts": []}],
+                        "add_invoice_items": [
+                            {
+                                "price": "price_fee",
+                                "discounts": [{"coupon": "coupon_fee"}],
+                            }
+                        ],
+                    }
+                ],
+            }
+        )
 
         record = await _extracted_subscription(mocker, subscription)
 
@@ -2518,19 +2584,23 @@ class TestDiscountAttachments:
         self, mocker: MockerFixture
     ) -> None:
         subscription = _stripe_subscription()
-        subscription["discounts"] = [_stripe_discount("coupon_now")]
-        subscription["schedule"] = {
-            "id": "sub_sched_1",
-            "status": "released",
-            "phases": [
-                {
-                    "start_date": 1_800_000_000,
-                    "discounts": [{"coupon": "coupon_later"}],
-                    "items": [],
-                    "add_invoice_items": [],
-                }
-            ],
-        }
+        subscription["discounts"] = stripe_lib.convert_to_stripe_object(
+            [_stripe_discount("coupon_now")]
+        )
+        subscription["schedule"] = stripe_lib.convert_to_stripe_object(
+            {
+                "id": "sub_sched_1",
+                "status": "released",
+                "phases": [
+                    {
+                        "start_date": 1_800_000_000,
+                        "discounts": [{"coupon": "coupon_later"}],
+                        "items": [],
+                        "add_invoice_items": [],
+                    }
+                ],
+            }
+        )
 
         record = await _extracted_subscription(mocker, subscription)
 

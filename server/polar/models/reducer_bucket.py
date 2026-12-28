@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -16,6 +16,7 @@ from sqlalchemy import (
     Uuid,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from polar.kit.db.models import RecordModel
@@ -45,6 +46,15 @@ class ReducerBucket(RecordModel):
             "external_customer_id",
             "bucket_end",
             postgresql_where=text("sealed_at IS NULL"),
+        ),
+        Index(
+            "ix_reducer_buckets_identity_bucket_start_totals",
+            "organization_id",
+            "reducer_id",
+            "customer_id",
+            "external_customer_id",
+            "bucket_start",
+            postgresql_include=["count", "sum", "min", "max"],
         ),
         UniqueConstraint(
             "organization_id",
@@ -82,6 +92,11 @@ class ReducerBucket(RecordModel):
     sum: Mapped[Decimal] = mapped_column(Numeric, nullable=False, default=Decimal(0))
     min: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
     max: Mapped[Decimal | None] = mapped_column(Numeric, nullable=True)
+    hashes: Mapped[list[UUID] | None] = mapped_column(ARRAY(Uuid), nullable=True)
+    last: Mapped[Any] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    last_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     sealed_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

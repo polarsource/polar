@@ -20,11 +20,18 @@ export function CustomerSessionCode({
   return (
     <WrapperOrganization
       organization={organization}
-      preview={`Your verification code for ${organization.name}`}
+      preview={`Your verification code for ${organization.display_name}`}
     >
       <Intro>
         You can use the following code to access your purchases on the{' '}
-        <EmailLink href={url}>{organization.name} Customer Portal</EmailLink>.
+        {url ? (
+          <EmailLink href={url}>
+            {organization.display_name} Customer Portal
+          </EmailLink>
+        ) : (
+          <>{organization.display_name} Customer Portal</>
+        )}
+        .
       </Intro>
       <OTPCode code={code} domain={domain} />
       <Text variant="caption" align="center">

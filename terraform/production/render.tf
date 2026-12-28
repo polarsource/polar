@@ -110,39 +110,39 @@ module "production" {
       dramatiq_prom_port = "10000"
     }
     "worker" = {
-      start_command      = "uv run dramatiq polar.worker.run -p 2 -t 8 --queues low_priority"
+      start_command      = "uv run dramatiq polar.worker.run -p 2 -t 8 --queues low_priority -f polar.worker._health:run_health_server"
       custom_domains     = [{ name = "worker.polar.sh" }]
       dramatiq_prom_port = "10000"
     }
     "worker-medium-priority" = {
-      start_command      = "uv run dramatiq polar.worker.run -p 2 -t 4 --queues medium_priority"
+      start_command      = "uv run dramatiq polar.worker.run -p 2 -t 4 --queues medium_priority -f polar.worker._health:run_health_server"
       custom_domains     = [{ name = "worker-medium-priority.polar.sh" }]
       dramatiq_prom_port = "10001"
     }
     "worker-high-priority" = {
-      start_command      = "uv run dramatiq polar.worker.run -p 2 -t 4 --queues high_priority"
+      start_command      = "uv run dramatiq polar.worker.run -p 2 -t 4 --queues high_priority -f polar.worker._health:run_health_server"
       custom_domains     = [{ name = "worker-high-priority.polar.sh" }]
       dramatiq_prom_port = "10001"
     }
     "worker-webhook" = {
-      start_command      = "uv run dramatiq polar.worker.run -p 1 -t 16 --queues webhooks"
+      start_command      = "uv run dramatiq polar.worker.run -p 1 -t 16 --queues webhooks -f polar.worker._health:run_health_server"
       custom_domains     = [{ name = "worker-webhook.polar.sh" }]
       dramatiq_prom_port = "10001"
       database_pool_size = "16"
     }
     worker-tinybird = {
-      start_command      = "uv run dramatiq polar.worker.run_without_db -p 4 -t 32 --queues tinybird"
+      start_command      = "uv run dramatiq polar.worker.run_without_db -p 4 -t 32 --queues tinybird -f polar.worker._health:run_health_server_without_db"
       custom_domains     = [{ name = "worker-tinybird.polar.sh" }]
       dramatiq_prom_port = "10002"
     }
     worker-invoices-receipts = {
-      start_command      = "uv run dramatiq polar.worker.run -p 1 -t 3 --queues invoices_and_receipts"
+      start_command      = "uv run dramatiq polar.worker.run -p 1 -t 3 --queues invoices_and_receipts -f polar.worker._health:run_health_server"
       plan               = "standard"
       custom_domains     = [{ name = "worker-invoices-receipts.polar.sh" }]
       dramatiq_prom_port = "10003"
     }
     worker-event-mover = {
-      start_command      = "uv run python -m polar.event.mover"
+      start_command      = "uv run --package event-mover python -m event_mover"
       num_instances      = 2
       dramatiq_prom_port = "10004"
     }
@@ -217,4 +217,18 @@ resource "cloudflare_dns_record" "worker" {
 
 output "private_backoffice_service_id" {
   value = module.production.private_backoffice_service_id
+}
+
+# =============================================================================
+# Audit Log Export
+# =============================================================================
+
+module "render_audit_log" {
+  source = "../modules/render_audit_log"
+
+  name                     = "polar-production-render-audit-log"
+  workspace_id             = "tea-ch0f74hjvhtkjjvvhnr0"
+  api_key                  = var.render_audit_log_api_key
+  bucket_name              = "polar-sh-render-audit-log"
+  permissions_boundary_arn = data.aws_iam_policy.permission_boundary.arn
 }

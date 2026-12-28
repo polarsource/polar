@@ -1,9 +1,13 @@
 import uuid
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 
 import pytest
 from httpx2 import AsyncClient
 
 from polar.kit.utils import utc_now
+from polar.meter.aggregation import LastAggregation
+from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.models import (
     Catalog,
@@ -17,7 +21,7 @@ from polar.models.catalog import CatalogStatus
 from polar.postgres import AsyncSession
 from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_meter
+from tests.fixtures.random_objects import create_event, create_meter
 
 
 @pytest.fixture
@@ -169,6 +173,82 @@ class TestListMeters:
         [item] = response.json()["items"]
         assert "is_current" not in item
         assert "catalog_id" not in item
+
+
+@pytest.mark.anyio
+class TestGetMetersActivity:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get(
+            "/v1/meters/activity", params={"id": str(uuid.uuid4())}
+        )
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth
+    async def test_last_event_at(
+        self,
+        client: AsyncClient,
+        buffered_save_fixture: SaveFixture,
+        flush_tinybird_events: Callable[[], Awaitable[None]],
+        organization: Organization,
+        user_organization: UserOrganization,
+        meter_organization_second: Meter,
+    ) -> None:
+        meter = await create_meter(buffered_save_fixture, organization=organization)
+        idle_meter = await create_meter(
+            buffered_save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            filter=Filter(
+                conjunction=FilterConjunction.and_,
+                clauses=[
+                    FilterClause(
+                        property="name", operator=FilterOperator.eq, value="idle"
+                    )
+                ],
+            ),
+        )
+        now = utc_now()
+        last_event = await create_event(
+            buffered_save_fixture,
+            organization=organization,
+            timestamp=now - timedelta(days=2),
+            ingested_at=now - timedelta(minutes=1),
+        )
+        await create_event(
+            buffered_save_fixture,
+            organization=organization,
+            timestamp=now - timedelta(hours=1),
+            ingested_at=now - timedelta(hours=1),
+        )
+        await create_event(
+            buffered_save_fixture,
+            organization=organization,
+            name="other",
+            ingested_at=now,
+        )
+        await flush_tinybird_events()
+
+        response = await client.get(
+            "/v1/meters/activity",
+            params=[
+                ("id", str(meter.id)),
+                ("id", str(idle_meter.id)),
+                ("id", str(meter_organization_second.id)),
+            ],
+        )
+
+        assert response.status_code == 200
+        activity = {item["meter_id"]: item for item in response.json()}
+        assert set(activity) == {str(meter.id), str(idle_meter.id)}
+        assert activity[str(idle_meter.id)]["last_event_id"] is None
+        assert activity[str(idle_meter.id)]["last_event_at"] is None
+        assert activity[str(meter.id)]["last_event_id"] == str(last_event.id)
+        assert datetime.fromisoformat(
+            activity[str(meter.id)]["last_event_at"]
+        ) == last_event.ingested_at.replace(
+            microsecond=last_event.ingested_at.microsecond // 1000 * 1000
+        )
 
 
 @pytest.mark.anyio
@@ -351,6 +431,30 @@ class TestGetMeterQuantities:
         assert "too small" in msg.lower()
         assert "too big" not in msg.lower()
 
+    @pytest.mark.auth
+    async def test_last_meter_rejected_on_legacy_quantities(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        response = await client.get(
+            f"/v1/meters/{last_meter.id}/quantities",
+            params={
+                "start_timestamp": "2024-01-01T00:00:00Z",
+                "end_timestamp": "2024-01-31T00:00:00Z",
+                "interval": "day",
+            },
+        )
+
+        assert response.status_code == 400
+
 
 @pytest.mark.anyio
 class TestCreateMeter:
@@ -407,6 +511,27 @@ class TestCreateMeter:
 
         assert response.status_code == 201
         assert response.json()["external_id"] == "ext_1337"
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_last_aggregation_2027_01(
+        self,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            "/v1/meters/",
+            json={
+                "name": "Seats",
+                "organization_id": str(organization.id),
+                "filter": {"conjunction": "and", "clauses": []},
+                "aggregation": {"func": "last", "property": "seats"},
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["aggregation"] == {"func": "last", "property": "seats"}
 
 
 @pytest.mark.anyio

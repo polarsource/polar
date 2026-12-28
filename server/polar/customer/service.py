@@ -3,11 +3,12 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlencode
 
 import structlog
 from pydantic import MISSING, TypeAdapter
 from sqlalchemy import UnaryExpression, asc, desc, func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import joinedload
 from sqlalchemy.sql.elements import OrderByList
 
@@ -20,7 +21,6 @@ from polar.authz.service import (
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.config import settings
 from polar.customer_meter.repository import CustomerMeterRepository
-from polar.customer_meter.service import customer_meter as customer_meter_service
 from polar.customer_session.service import customer_session as customer_session_service
 from polar.exceptions import PolarRequestValidationError, ValidationError
 from polar.kit.address import Address
@@ -29,22 +29,26 @@ from polar.kit.anonymization import (
     anonymize_email_for_deletion,
     anonymize_for_deletion,
 )
-from polar.kit.email import EmailNotValidError, unalias_email
+from polar.kit.email import EmailNotValidError, normalize_email
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
 from polar.kit.time_queries import TimeInterval, is_under_limits
 from polar.kit.utils import utc_now
+from polar.kit.versioning import all_api_versions
 from polar.member.repository import MemberRepository
-from polar.member.service import member_service
+from polar.member.service import AmbiguousExternalCustomerID, member_service
+from polar.member_session.repository import MemberSessionRepository
 from polar.member_session.service import member_session as member_session_service
 from polar.models import (
     BenefitGrant,
     Customer,
     CustomerMeter,
+    Member,
     Order,
     Organization,
     PaymentMethod,
+    Platform,
     Subscription,
     User,
 )
@@ -56,6 +60,7 @@ from polar.organization.resolver import get_payload_organization
 from polar.payment_method.repository import PaymentMethodRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.redis import Redis
+from polar.reducer.service import reducer as reducer_service
 from polar.subscription.repository import SubscriptionRepository
 from polar.tax.tax_id import InvalidTaxID, TaxID, validate_tax_id
 from polar.user_organization.service import (
@@ -84,7 +89,7 @@ class CustomerService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         email: str | None = None,
@@ -135,7 +140,7 @@ class CustomerService:
     async def get_growth(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: uuid.UUID,
         start: datetime,
@@ -172,7 +177,7 @@ class CustomerService:
     async def get_top_by_revenue(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: uuid.UUID,
         start: datetime | None = None,
@@ -193,7 +198,7 @@ class CustomerService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
     ) -> Customer | None:
         repository = CustomerRepository.from_session(session)
@@ -210,7 +215,7 @@ class CustomerService:
     async def get_external(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         external_id: str,
     ) -> Customer | None:
         repository = CustomerRepository.from_session(session)
@@ -222,13 +227,16 @@ class CustomerService:
             .where(Customer.external_id == external_id)
             .options(joinedload(Customer.organization))
         )
-        return await repository.get_one_or_none(statement)
+        try:
+            return await repository.get_one_or_none(statement)
+        except MultipleResultsFound as e:
+            raise AmbiguousExternalCustomerID(external_id) from e
 
     async def create(
         self,
         session: AsyncSession,
         customer_create: CustomerIndividualCreate | CustomerTeamCreate,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         created_at: datetime | None = None,
     ) -> Customer:
@@ -595,11 +603,16 @@ class CustomerService:
                     ]
                 ) from e
 
+        if customer_update.billing_address is not MISSING:
+            customer.billing_address = customer_update.billing_address
+
         try:
             updated_customer = await repository.update(
                 customer,
                 update_dict=customer_update.model_dump(
-                    exclude={"email", "tax_id"}, exclude_unset=True, by_alias=True
+                    exclude={"email", "tax_id", "billing_address"},
+                    exclude_unset=True,
+                    by_alias=True,
                 ),
             )
         except IntegrityError as e:
@@ -663,6 +676,47 @@ class CustomerService:
             customer = await self.anonymize(session, customer)
 
         return customer
+
+    async def get_restorable_owner(
+        self, session: AsyncReadSession, customer: Customer
+    ) -> Member | None:
+        owner = await MemberRepository.from_session(session).get_owner_by_customer_id(
+            customer.id, include_deleted=True
+        )
+        if owner is not None and self.can_restore_owner(customer, owner):
+            return owner
+        return None
+
+    def can_restore_owner(self, customer: Customer, owner: Member) -> bool:
+        return (
+            owner.is_deleted
+            and owner.role == MemberRole.owner
+            and owner.customer_id == customer.id
+            and owner.organization_id == customer.organization_id
+            and not self._is_anonymized(customer)
+            and (
+                customer.type == CustomerType.team
+                or (
+                    customer.email is not None
+                    and owner.email.lower() == customer.email.lower()
+                )
+            )
+        )
+
+    async def restore_owner(
+        self, session: AsyncSession, customer: Customer, owner: Member
+    ) -> None:
+        sessions = MemberSessionRepository.from_session(session)
+        await sessions.revoke_by_member_id(owner.id)
+        members = MemberRepository.from_session(session)
+        customer.owner = await members.update(owner, update_dict={"deleted_at": None})
+
+    async def restore(self, session: AsyncSession, customer: Customer) -> Customer:
+        owner = await self.get_restorable_owner(session, customer)
+        if owner is not None:
+            await self.restore_owner(session, customer, owner)
+        repository = CustomerRepository.from_session(session)
+        return await repository.update(customer, update_dict={"deleted_at": None})
 
     async def anonymize(
         self,
@@ -760,8 +814,8 @@ class CustomerService:
         For team customers: customer.email (if any) + owner/billing_manager emails.
         For individual customers: customer.email.
 
-        In Sandbox, only recipients matching a member of the customer's
-        organization are kept (using alias scrubbing on the local part).
+        In Sandbox, keep only recipients whose mailbox matches that of a
+        member of the customer's organization.
         """
         emails: list[str] = []
 
@@ -795,8 +849,8 @@ class CustomerService:
 
         In Sandbox we never want a customer-facing email to leave the platform
         unless it lands in the inbox of someone working on the organization.
-        Aliases (like `pieter+123@polar.sh`) are accepted as long as the
-        unaliased address matches an organization member.
+        Normalize both addresses for comparison and keep the original recipient
+        address for delivery.
         """
         user_orgs = await user_organization_service.list_by_org(
             session, customer.organization_id
@@ -804,14 +858,14 @@ class CustomerService:
         allowed: set[str] = set()
         for user_org in user_orgs:
             try:
-                allowed.add(unalias_email(user_org.user.email).lower())
+                allowed.add(normalize_email(user_org.user.email))
             except EmailNotValidError:
                 continue
 
         filtered: list[str] = []
         for email in emails:
             try:
-                normalized = unalias_email(email).lower()
+                normalized = normalize_email(email)
             except EmailNotValidError:
                 continue
             if normalized in allowed:
@@ -827,31 +881,39 @@ class CustomerService:
 
         return filtered
 
-    async def create_session_token_for_recipient(
+    async def create_portal_url_for_recipient(
         self,
         session: AsyncSession,
         customer: Customer,
         recipient_email: str,
-    ) -> str | None:
-        """Create the appropriate session token for an email recipient.
-
-        Individual customers get a customer session.
-        Team customer members get a member session.
-        """
-        if customer.email is not None and customer.email == recipient_email:
+        *,
+        organization: Organization,
+        path: str = "",
+        resource_id: uuid.UUID | None = None,
+    ) -> str:
+        portal_url = f"{organization.hosted_portal_url}{path}"
+        if (
+            customer.type == CustomerType.individual
+            and customer.email == recipient_email
+        ):
             token, _ = await customer_session_service.create_customer_session(
                 session, customer
             )
-            return token
+        else:
+            member_repository = MemberRepository.from_session(session)
+            member = await member_repository.get_by_customer_and_email(
+                customer, recipient_email
+            )
+            if member is None:
+                return portal_url
+            token, _ = await member_session_service.create_member_session(
+                session, member
+            )
 
-        member_repository = MemberRepository.from_session(session)
-        member = await member_repository.get_by_customer_and_email(
-            customer, recipient_email
-        )
-        if member is None:
-            return None
-        token, _ = await member_session_service.create_member_session(session, member)
-        return token
+        params = {"customer_session_token": token, "email": recipient_email}
+        if resource_id is not None:
+            params["id"] = str(resource_id)
+        return f"{portal_url}?{urlencode(params)}"
 
     async def list_payment_methods(
         self,
@@ -1002,7 +1064,7 @@ class CustomerService:
     ) -> CustomerState:
         # 👋 Whenever you change the state schema,
         # please also update the cache key with a version number.
-        cache_key = f"polar:customer_state:v8:{customer.id}"
+        cache_key = f"polar:customer_state:v11:{customer.id}"
 
         if cache:
             raw_state = await redis.get(cache_key)
@@ -1013,27 +1075,37 @@ class CustomerService:
 
         subscription_repository = SubscriptionRepository.from_session(session)
         customer.active_subscriptions = (
-            await subscription_repository.list_active_by_customer(customer.id)
+            await subscription_repository.list_active_by_customer(
+                customer.id, options=(joinedload(Subscription.product),)
+            )
         )
 
         benefit_grant_repository = BenefitGrantRepository.from_session(session)
         customer.granted_benefits = (
-            await benefit_grant_repository.list_granted_by_customer(
-                customer.id, options=(joinedload(BenefitGrant.benefit),)
+            await benefit_grant_repository.list_granted_and_unsuppressed_by_customers(
+                [customer.id],
+                options=(
+                    joinedload(BenefitGrant.benefit),
+                    joinedload(BenefitGrant.member),
+                ),
             )
         )
 
         customer_meter_repository = CustomerMeterRepository.from_session(session)
         customer.active_meters = await customer_meter_repository.get_all_by_customer(
-            customer.id, options=(joinedload(CustomerMeter.customer),)
+            customer.id,
+            options=(joinedload(CustomerMeter.meter),),
         )
 
         state = _CustomerStateAdapter.validate_python(customer, from_attributes=True)
 
-        # Cached with the stored units: live reducer units are applied on every read.
+        # Cached with zeroed units: live reducer units are applied on every read.
+        # Every API version reads this cache, so it keeps the fields of all of them.
+        with all_api_versions():
+            cached_state = state.model_dump_json()
         await redis.set(
             cache_key,
-            state.model_dump_json(),
+            cached_state,
             ex=int(timedelta(hours=1).total_seconds()),
         )
         await self._apply_reducer_units(session, redis, customer, state)
@@ -1047,24 +1119,15 @@ class CustomerService:
         customer: Customer,
         state: CustomerState,
     ) -> None:
-        if not customer.organization.is_reducer_billing_enabled:
-            return
         if not state.active_meters:
             return
-        units = await customer_meter_service.get_reducer_units(
-            session,
-            redis,
-            [(customer, meter.meter_id) for meter in state.active_meters],
-        )
-        if units is None:
-            return
+        pairs = [(customer, meter.meter_id) for meter in state.active_meters]
+        units = await reducer_service.get_customer_meter_units(session, redis, pairs)
         for meter, (consumed, credited) in zip(state.active_meters, units, strict=True):
-            consumed_units = (
-                Decimal(str(meter.consumed_units)) if consumed is None else consumed
-            )
-            credited_units = meter.credited_units if credited is None else int(credited)
+            consumed_units = Decimal(0) if consumed is None else consumed
+            credited_units = Decimal(0) if credited is None else credited
             meter.consumed_units = float(consumed_units)
-            meter.credited_units = credited_units
+            meter.credited_units = float(credited_units)
             meter.balance = float(credited_units - consumed_units)
 
     async def state_changed(
@@ -1083,12 +1146,14 @@ class CustomerService:
         customer: Customer,
     ) -> None:
         if event_type == WebhookEventType.customer_state_changed:
+            timestamp = await webhook_service.get_database_clock(session)
             data = await self.get_state(session, redis, customer, cache=False)
             await webhook_service.send(
                 session,
                 customer.organization,
                 WebhookEventType.customer_state_changed,
                 data,
+                timestamp=timestamp,
             )
         else:
             await webhook_service.send(

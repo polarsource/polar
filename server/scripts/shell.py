@@ -102,8 +102,8 @@ def start_shell() -> None:
 
 [bold yellow]Important notes:[/bold yellow]
 
-- The session is [bold red]not[/bold red] automatically committed. You need to call [bold green]`await session.commit()`[/bold green] to persist changes.
-- The enqueued jobs are [bold red]not[/bold red] automatically flushed. You need to call [bold green]`await job_queue_manager.flush(broker, redis)`[/bold green] to flush the jobs to the queue.
+- Call [bold green]`await job_queue_manager.flush_to_database(broker, session)`[/bold green] before [bold green]`await session.commit()`[/bold green] to persist changes and enqueued jobs together.
+- After committing, call [bold green]`await job_queue_manager.flush(broker, redis, session)`[/bold green] to publish the jobs.
 """)
 
     loop = asyncio.new_event_loop()

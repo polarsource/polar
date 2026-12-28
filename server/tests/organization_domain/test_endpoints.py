@@ -3,13 +3,18 @@ from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import update
 
+from polar.auth.models import AuthSubject
 from polar.kit.utils import utc_now
-from polar.models import Organization, OrganizationDomain, UserOrganization
+from polar.kit.versioning import APIVersion
+from polar.models import Organization, OrganizationDomain, User, UserOrganization
 from polar.postgres import AsyncSession
+from polar.version import V2026_10, V2027_01
+from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
 class TestListOrganizationDomains:
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
@@ -24,7 +29,27 @@ class TestListOrganizationDomains:
         response = await client.get(f"/v1/organizations/{organization.id}/domains/")
         assert response.status_code == 404
 
+    @pytest.mark.api_version(V2026_10)
     @pytest.mark.auth
+    async def test_not_available_before_2027_01(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.get(f"/v1/organizations/{organization.id}/domains/")
+        assert response.status_code == 404
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    async def test_agent(self, client: AsyncClient, organization: Organization) -> None:
+        response = await client.get(f"/v1/organizations/{organization.id}/domains/")
+        assert response.status_code == 401
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
     async def test_valid(
         self,
         client: AsyncClient,
@@ -66,6 +91,7 @@ class TestListOrganizationDomains:
 
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
 class TestCreateOrganizationDomain:
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
@@ -85,6 +111,29 @@ class TestCreateOrganizationDomain:
             json={"domain": "acme.com"},
         )
         assert response.status_code == 404
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth
+    async def test_not_available_before_2027_01(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/domains/",
+            json={"domain": "acme.com"},
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    async def test_agent(self, client: AsyncClient, organization: Organization) -> None:
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/domains/",
+            json={"domain": "acme.com"},
+        )
+        assert response.status_code == 401
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
@@ -121,7 +170,10 @@ class TestCreateOrganizationDomain:
         )
         assert response.status_code == 409
 
-    @pytest.mark.auth
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
     @pytest.mark.parametrize(
         "domain",
         [
@@ -151,8 +203,42 @@ class TestCreateOrganizationDomain:
 
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
 class TestDeleteOrganizationDomain:
     async def test_anonymous(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        domain = OrganizationDomain(organization=organization, domain="acme.com")
+        await save_fixture(domain)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}"
+        )
+        assert response.status_code == 401
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth
+    async def test_not_available_before_2027_01(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        domain = OrganizationDomain(organization=organization, domain="acme.com")
+        await save_fixture(domain)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}"
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    async def test_agent(
         self,
         client: AsyncClient,
         save_fixture: SaveFixture,
@@ -183,7 +269,10 @@ class TestDeleteOrganizationDomain:
         )
         assert response.status_code == 404
 
-    @pytest.mark.auth
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
     async def test_valid(
         self,
         client: AsyncClient,
@@ -229,10 +318,131 @@ class TestDeleteOrganizationDomain:
             domains=["acme.com"],
         )
 
+    @pytest.mark.auth
+    async def test_last_verified_domain_sso_enforced(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.sso_enforced = True
+        await save_fixture(organization)
+        auth_subject.organization_ids = frozenset({organization.id})
+        domain = OrganizationDomain(
+            organization=organization, domain="acme.com", verified_at=utc_now()
+        )
+        await save_fixture(domain)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}"
+        )
+
+        assert response.status_code == 409
+        response = await client.get(f"/v1/organizations/{organization.id}/domains/")
+        assert response.json()["pagination"]["total_count"] == 1
+
+    @pytest.mark.auth
+    async def test_pending_domain_sso_enforced(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.sso_enforced = True
+        await save_fixture(organization)
+        auth_subject.organization_ids = frozenset({organization.id})
+        await save_fixture(
+            OrganizationDomain(
+                organization=organization, domain="acme.com", verified_at=utc_now()
+            )
+        )
+        pending = OrganizationDomain(organization=organization, domain="acme.dev")
+        await save_fixture(pending)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{pending.id}"
+        )
+
+        assert response.status_code == 204
+
+    @pytest.mark.auth
+    async def test_other_verified_domain_sso_enforced(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.sso_enforced = True
+        await save_fixture(organization)
+        auth_subject.organization_ids = frozenset({organization.id})
+        await save_fixture(
+            OrganizationDomain(
+                organization=organization, domain="acme.com", verified_at=utc_now()
+            )
+        )
+        domain = OrganizationDomain(
+            organization=organization, domain="acme.dev", verified_at=utc_now()
+        )
+        await save_fixture(domain)
+
+        response = await client.delete(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}"
+        )
+
+        assert response.status_code == 204
+
 
 @pytest.mark.anyio
+@pytest.mark.api_version(V2027_01)
 class TestVerifyOrganizationDomain:
     async def test_anonymous(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        domain = OrganizationDomain(
+            organization=organization,
+            domain="acme.com",
+            verification_record_value="TOKEN",
+        )
+        await save_fixture(domain)
+
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}/verify"
+        )
+        assert response.status_code == 401
+
+    @pytest.mark.api_version(V2026_10)
+    @pytest.mark.auth
+    async def test_not_available_before_2027_01(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        domain = OrganizationDomain(
+            organization=organization,
+            domain="acme.com",
+            verification_record_value="TOKEN",
+        )
+        await save_fixture(domain)
+
+        response = await client.post(
+            f"/v1/organizations/{organization.id}/domains/{domain.id}/verify"
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    async def test_agent(
         self,
         client: AsyncClient,
         save_fixture: SaveFixture,
@@ -328,7 +538,10 @@ class TestVerifyOrganizationDomain:
         )
         assert response.status_code == 409
 
-    @pytest.mark.auth
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
     async def test_valid(
         self,
         mocker: MockerFixture,

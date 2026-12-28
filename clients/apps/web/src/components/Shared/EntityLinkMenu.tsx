@@ -60,23 +60,21 @@ export const EntityLinkMenu = ({ items }: { items: EntityLinkMenuItem[] }) => {
     }))
   const filters = items
     .filter((item) => 'items' in item)
-    .map(
-      (group): Filter => ({
-        type: 'single',
-        key: group.key ?? group.label,
-        label: group.label,
-        icon: group.icon,
-        options: group.items.map((action, index) => ({
-          value: String(index),
-          label: action.label,
-        })),
-        value: null,
-        selectable: false,
-        onChange: (value) => {
-          if (value !== null) run(group.items[Number(value)])
-        },
-      }),
-    )
+    .map((group): Filter => ({
+      type: 'single',
+      key: group.key ?? group.label,
+      label: group.label,
+      icon: group.icon,
+      options: group.items.map((action, index) => ({
+        value: String(index),
+        label: action.label,
+      })),
+      value: null,
+      selectable: false,
+      onChange: (value) => {
+        if (value !== null) run(group.items[Number(value)])
+      },
+    }))
 
   return (
     <ToolbarFilterMenu variant="inline" actions={actions} filters={filters} />

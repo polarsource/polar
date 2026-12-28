@@ -1,3 +1,4 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { getServerSideAPI } from '@/utils/client/serverside'
 import { getOrganizationOrNotFound } from '@/utils/customerPortal'
 import { redirect } from 'next/navigation'
@@ -12,6 +13,6 @@ export default async function Page(props: {
   await getOrganizationOrNotFound(api, params.organization, searchParams)
 
   redirect(
-    `/${params.organization}/portal/overview?${new URLSearchParams(searchParams)}`,
+    `${getCustomerPortalPath(params.organization)}/overview?${new URLSearchParams(searchParams)}`,
   )
 }

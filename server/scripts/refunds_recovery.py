@@ -8,6 +8,7 @@ import dramatiq
 import structlog
 import typer
 
+from polar import tasks  # noqa: F401
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.db.postgres import create_async_sessionmaker  # lint-skip: dry-run
 from polar.models import Refund
@@ -58,9 +59,10 @@ async def refunds_recovery(
 ) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("script")
     async with sessionmaker() as session:
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
+        async with JobQueueManager.open(broker, redis, session) as manager:
             order_repository = OrderRepository.from_session(session)
             order = await order_repository.get_by_id(
                 order_id, options=order_repository.get_eager_options()
@@ -96,6 +98,7 @@ async def refunds_recovery(
             refund_repository = RefundRepository.from_session(session)
             refund = await refund_repository.create(refund, flush=True)
             await refund_service._on_created(session, refund)
+            await manager.flush_to_database(broker, session)
             await session.commit()
 
 

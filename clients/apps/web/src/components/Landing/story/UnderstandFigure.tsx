@@ -45,7 +45,7 @@ export const UnderstandFigure = () => {
               </Text>
             </Box>
           </Box>
-          <Box display="flex" flexDirection="column" height="18rem">
+          <Box flexDirection="column" height="18rem">
             <MarginChart series={series} />
           </Box>
         </Sheet>

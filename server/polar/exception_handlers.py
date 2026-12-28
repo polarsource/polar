@@ -1,3 +1,4 @@
+import math
 from typing import overload
 from urllib.parse import urlencode
 
@@ -56,7 +57,11 @@ async def request_validation_exception_handler(
             "error": type(exc).__name__,
             "detail": jsonable_encoder(
                 exc.errors(),
-                custom_encoder={bytes: _encode_bytes_safely},
+                custom_encoder={
+                    bytes: _encode_bytes_safely,
+                    float: _encode_float_safely,
+                    str: _encode_str_safely,
+                },
             ),
         },
     )
@@ -64,6 +69,14 @@ async def request_validation_exception_handler(
 
 def _encode_bytes_safely(value: bytes) -> str:
     return value.decode("utf-8", errors="replace")
+
+
+def _encode_float_safely(value: float) -> float | str:
+    return value if math.isfinite(value) else str(value)
+
+
+def _encode_str_safely(value: str) -> str:
+    return value.encode("utf-8", errors="replace").decode("utf-8")
 
 
 async def polar_redirection_exception_handler(

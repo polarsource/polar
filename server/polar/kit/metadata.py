@@ -34,7 +34,8 @@ _MetadataValueString = Annotated[
         min_length=_MINIMUM_VALUE_LENGTH, max_length=_MAXIMUM_VALUE_LENGTH
     ),
 ]
-MetadataValue = _MetadataValueString | int | float | bool
+_MetadataValueFloat = Annotated[float, Field(allow_inf_nan=False)]
+MetadataValue = _MetadataValueString | int | _MetadataValueFloat | bool
 
 # Meters sum numeric event metadata as double precision; this keeps sums from overflowing.
 MAXIMUM_EVENT_NUMERIC_VALUE = 2**53 - 1

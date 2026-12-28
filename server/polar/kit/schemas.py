@@ -1,4 +1,5 @@
 import dataclasses
+import re
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self, cast, get_args, overload
@@ -22,6 +23,9 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema, core_schema
 from slugify import slugify
+
+# PostgreSQL can store neither NUL characters nor lone surrogates.
+_UNSTORABLE_CHARACTERS = re.compile("[\x00\ud800-\udfff]")
 
 
 @dataclasses.dataclass
@@ -65,14 +69,14 @@ class Schema(BaseModel):
 
     @field_validator("*", mode="after")
     @classmethod
-    def _reject_nul_characters(cls, value: Any) -> Any:
+    def _reject_unstorable_characters(cls, value: Any) -> Any:
         pending = [value]
         visited: set[int] = set()
 
         while pending:
             current = pending.pop()
             if isinstance(current, str):
-                if "\x00" in current:
+                if _UNSTORABLE_CHARACTERS.search(current):
                     raise ValueError("This value contains invalid characters")
             elif isinstance(current, BaseModel):
                 continue

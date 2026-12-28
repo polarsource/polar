@@ -72,6 +72,28 @@ describe('CheckoutConfirmation', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  it('reports an embedded success once when the confirmation remounts', async () => {
+    const messages = listenToParentMessages()
+    const options = {
+      embed: true,
+      checkout: {
+        client_secret: 'polar_c_reported_once',
+        embed_origin: window.location.origin,
+      },
+    }
+    const successes = () =>
+      messages.filter((message) => message.event === 'success')
+
+    const first = renderConfirmation(options)
+    await waitFor(() => expect(successes()).toHaveLength(1))
+    first.unmount()
+
+    const { router } = renderConfirmation(options)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(successes()).toHaveLength(1)
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   it('explains a failed payment', () => {
     renderConfirmation({ checkout: { status: 'failed' } })
 
@@ -127,27 +149,5 @@ describe('CheckoutConfirmation', () => {
     })
 
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1))
-  })
-
-  it('reports an embedded success once when the confirmation remounts', async () => {
-    const messages = listenToParentMessages()
-    const options = {
-      embed: true,
-      checkout: {
-        client_secret: 'polar_c_reported_once',
-        embed_origin: window.location.origin,
-      },
-    }
-    const successes = () =>
-      messages.filter((message) => message.event === 'success')
-
-    const first = renderConfirmation(options)
-    await waitFor(() => expect(successes()).toHaveLength(1))
-    first.unmount()
-
-    const { router } = renderConfirmation(options)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(successes()).toHaveLength(1)
-    expect(router.push).not.toHaveBeenCalled()
   })
 })

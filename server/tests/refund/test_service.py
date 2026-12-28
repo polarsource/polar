@@ -27,6 +27,7 @@ from polar.models.webhook_endpoint import WebhookEventType
 from polar.order.repository import OrderRepository
 from polar.order.service import order as order_service
 from polar.postgres import AsyncSession
+from polar.refund.repository import RefundRepository
 from polar.refund.schemas import RefundCreate
 from polar.refund.service import (
     MissingRelatedDispute,
@@ -284,6 +285,122 @@ class TestCreate(StripeRefund):
         assert updated_order is not None
         assert updated_order.refunded_amount == 0
         assert updated_order.refunded_tax_amount == 0
+
+    async def test_retry_after_rollback(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, payment, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        order_id = order.id
+        order_repository = OrderRepository.from_session(session)
+        stripe_refund = build_stripe_refund(amount=125, charge_id=payment.processor_id)
+        next_stripe_refund = build_stripe_refund(
+            amount=125, charge_id=payment.processor_id
+        )
+        stripe_service_mock.create_refund.side_effect = [
+            stripe_refund,
+            stripe_refund,
+            next_stripe_refund,
+        ]
+
+        async def create_partial_refund() -> None:
+            order = await order_repository.get_by_id(
+                order_id, options=order_repository.get_eager_options()
+            )
+            assert order is not None
+            await refund_service.create(
+                session,
+                order,
+                amount=100,
+                tax_amount=25,
+                reason=RefundReason.customer_request,
+            )
+
+        nested = await session.begin_nested()
+        await create_partial_refund()
+        await nested.rollback()
+        await create_partial_refund()
+        await create_partial_refund()
+
+        original, retry, next_refund = stripe_service_mock.create_refund.call_args_list
+        assert original == retry
+        assert (
+            original.kwargs["idempotency_key"] != next_refund.kwargs["idempotency_key"]
+        )
+
+    async def test_concurrent_creation(
+        self,
+        mocker: MockerFixture,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, payment, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        stripe_service_mock.create_refund.return_value = build_stripe_refund(
+            amount=125, charge_id=payment.processor_id
+        )
+        # Neither request sees the refund of the other when it counts them.
+        mocker.patch.object(RefundRepository, "get_all_by_order", return_value=[])
+
+        refund_ids = []
+        for _ in range(2):
+            refund = await refund_service.create(
+                session,
+                order,
+                amount=100,
+                tax_amount=25,
+                reason=RefundReason.customer_request,
+            )
+            refund_ids.append(refund.id)
+            session.expunge(refund)
+
+        assert refund_ids[0] == refund_ids[1]
+        assert order.refunded_amount == 100
+        assert order.refunded_tax_amount == 25
+
+    async def test_retry_with_different_parameters(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, _, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        stripe_service_mock.create_refund.side_effect = stripe_lib.IdempotencyError()
+
+        with pytest.raises(RefundPendingCreation):
+            await refund_service.create(
+                session,
+                order,
+                amount=100,
+                tax_amount=25,
+                reason=RefundReason.duplicate,
+            )
 
     @pytest.mark.parametrize(
         (

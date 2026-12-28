@@ -6,6 +6,7 @@ from uuid import UUID
 
 import stripe as stripe_lib
 import structlog
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject
@@ -280,8 +281,16 @@ class RefundService:
         if payment_transaction is None:
             raise RefundPaymentTransactionNotFound(payment.id)
 
+        # Stable until a refund is recorded, so a retry after a rollback gets the
+        # refund Stripe already created instead of a second one.
+        repository = RefundRepository.from_session(session)
+        refunds_count = len(await repository.get_all_by_order(order.id))
+        refund_key = uuid.uuid5(order.id, f"{refunds_count}:{amount}:{tax_amount}")
+        # The API schemas only accept version 4 IDs.
+        refund_id = uuid.UUID(bytes=refund_key.bytes, version=4)
+
         refund = Refund(
-            id=uuid.uuid4(),
+            id=refund_id,
             status=RefundStatus.pending,
             reason=reason,
             comment=comment,
@@ -316,7 +325,10 @@ class RefundService:
                     amount=refund.total_amount,
                     reason=RefundReason.to_stripe(reason),
                     metadata=stripe_metadata,
+                    idempotency_key=f"polar:refund:{refund.id}",
                 )
+            except stripe_lib.IdempotencyError as e:
+                raise RefundPendingCreation(refund.id) from e
             except stripe_lib.InvalidRequestError as e:
                 if e.code == "charge_already_refunded":
                     log.warning("refund.attempted_already_refunded", order_id=order.id)
@@ -338,8 +350,17 @@ class RefundService:
         else:
             raise NotImplementedError()
 
-        repository = RefundRepository.from_session(session)
-        refund = await repository.create(refund, flush=True)
+        try:
+            async with session.begin_nested():
+                refund = await repository.create(refund, flush=True)
+        except IntegrityError:
+            # A concurrent request got the same refund from Stripe and recorded it.
+            existing_refund = await repository.get_by_processor_id(
+                stripe_refund.id, options=repository.get_eager_options()
+            )
+            if existing_refund is None:
+                raise
+            return existing_refund
 
         await self._on_created(session, refund)
 

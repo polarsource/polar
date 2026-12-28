@@ -64,7 +64,7 @@ const EDITS: Edit[] = [
 const LAST = EDITS.length - 1
 
 /** How dark a line is, by how far it is from the one in focus. */
-const SHADES = [1, 0.36, 0.22, 0.1]
+const SHADES = [1, 0.4, 0.26, 0.13]
 
 const ARRIVE = 1500
 const KEY = 85
@@ -138,8 +138,9 @@ export const LivingConfig = () => {
       ref={ref}
       role="img"
       aria-label={EDITS.map(({ next, kept }) => `${next}. ${kept}.`).join(' ')}
+      className="rounded-lg bg-[#f4f4f4] px-5 py-6 md:px-12 md:py-14"
     >
-      <div className="relative h-[14em] overflow-hidden text-[clamp(0.875rem,2.2vw,1.75rem)]">
+      <div className="relative h-[14em] overflow-hidden text-[clamp(0.8125rem,2.1vw,1.75rem)]">
         <div
           className={`absolute inset-x-0 top-1/2 transition-transform duration-1000 ${EASE}`}
           style={{ transform: `translateY(${-(focus + 0.5) * 2}em)` }}
@@ -204,7 +205,7 @@ export const LivingConfig = () => {
           })}
         </div>
       </div>
-      <div className="grid pt-6 lg:hidden">
+      <div className="mt-4 grid border-t border-[#e0e0e0] pt-5 lg:hidden">
         {EDITS.map((edit, index) => (
           <span
             key={edit.line}

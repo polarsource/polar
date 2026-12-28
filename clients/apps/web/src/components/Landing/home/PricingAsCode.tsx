@@ -7,7 +7,7 @@ import { LivingConfig } from './LivingConfig'
 export const PricingAsCode = () => (
   <Ground id="pricing-as-code">
     <div
-      className={`flex flex-col items-center gap-6 pb-12 text-center md:pb-20 ${PROSE}`}
+      className={`flex flex-col items-center gap-6 pb-10 text-center md:pb-14 ${PROSE}`}
     >
       <DisplayTitle as="h2" size={SECTION_TITLE}>
         Pricing as code

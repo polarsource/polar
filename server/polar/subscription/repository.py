@@ -884,7 +884,9 @@ class SubscriptionRepository(
 
         statement = (
             self.get_base_statement()
+            .join(Organization, Organization.id == Subscription.organization_id)
             .where(
+                ~Organization.is_deleted,
                 Subscription.status == SubscriptionStatus.active,
                 ~Subscription.cancel_at_period_end,
                 ~Subscription.pause_at_period_end,
@@ -962,7 +964,9 @@ class SubscriptionRepository(
 
         statement = (
             self.get_base_statement()
+            .join(Organization, Organization.id == Subscription.organization_id)
             .where(
+                ~Organization.is_deleted,
                 Subscription.status == SubscriptionStatus.trialing,
                 ~Subscription.cancel_at_period_end,
                 Subscription.trial_start.isnot(None),

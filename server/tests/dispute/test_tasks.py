@@ -392,6 +392,41 @@ class TestEnqueueResponseReminders:
             any_order=True,
         )
 
+    async def test_skips_deleted_organization(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        now = utc_now()
+        dispute = await _dispute(save_fixture, organization, customer, product)
+        dispute.evidence_due_by = now + timedelta(days=5)
+        await save_fixture(dispute)
+        case_repository = DisputeSupportCaseRepository.from_session(session)
+        case = await case_repository.get_by_dispute(dispute.id)
+        assert case is not None
+        case.created_at = now - timedelta(days=5)
+        await save_fixture(case)
+        mocker.patch(
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get", return_value=session
+        )
+        enqueue_mock = mocker.patch("polar.dispute.tasks.enqueue_job")
+
+        await _enqueue_response_reminders()
+        enqueue_mock.assert_called_once_with(
+            "dispute.send_response_reminder", dispute.id, "before_deadline"
+        )
+        enqueue_mock.reset_mock()
+
+        organization.set_deleted_at()
+        await save_fixture(organization)
+        await _enqueue_response_reminders()
+
+        enqueue_mock.assert_not_called()
+
 
 @pytest.mark.anyio
 class TestSendResponseReminder:

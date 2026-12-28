@@ -136,6 +136,27 @@ class TestGetSubscriptionsNeedingRenewalReminder:
 
         assert result == []
 
+    async def test_excludes_subscription_of_deleted_organization(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        now = utc_now()
+        await self._yearly_subscription(
+            save_fixture, organization, customer, now + timedelta(days=3)
+        )
+        organization.set_deleted_at()
+        await save_fixture(organization)
+
+        repository = SubscriptionRepository.from_session(session)
+        result = await repository.get_subscriptions_needing_renewal_reminder(
+            now, now + timedelta(days=7)
+        )
+
+        assert result == []
+
     async def test_returns_subscription_reminded_for_a_previous_period(
         self,
         save_fixture: SaveFixture,
@@ -232,6 +253,32 @@ class TestGetSubscriptionsNeedingTrialConversionReminder:
                 subscription.id, trial_end.date()
             ),
         )
+
+        repository = SubscriptionRepository.from_session(session)
+        result = await repository.get_subscriptions_needing_trial_conversion_reminder(
+            now
+        )
+
+        assert result == []
+
+    async def test_excludes_subscription_of_deleted_organization(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        now = utc_now()
+        await self._trialing_subscription(
+            save_fixture,
+            product,
+            customer,
+            trial_start=now - timedelta(days=10),
+            trial_end=now + timedelta(days=2),
+        )
+        organization.set_deleted_at()
+        await save_fixture(organization)
 
         repository = SubscriptionRepository.from_session(session)
         result = await repository.get_subscriptions_needing_trial_conversion_reminder(

@@ -51,7 +51,7 @@ A subscription follows the billing interval of its product. At the end of each p
 | `active` | **Active** | Paid and renewing | Granted |
 | `past_due` | **Past due** | A renewal payment failed and Polar is [retrying it](/features/subscriptions/failed-payments) | Revoked, unless you set a grace period |
 | `paused` | **Paused** | [Paused](/features/subscriptions/manage#pause-and-resume), no orders are created | Revoked |
-| `trial_ended` | **Trial ended** | The trial ended without a payment method and complete billing address on file | Revoked |
+| `trial_ended` | **Trial ended** | The trial ended with the payment method or complete billing address missing | Revoked |
 | `canceled` | **Canceled** | Ended, including after payment retries run out | Revoked |
 | `incomplete` | **Incomplete** | Being created, the first payment isn't confirmed yet | Not granted |
 

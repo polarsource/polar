@@ -153,7 +153,7 @@ Ad-hoc prices have `source: "ad_hoc"` in responses. Catalog prices have `source:
 
 Pass the customer's IP as `customer_ip_address`. Without `currency`, Polar uses it to pick the currency from the customer's country. It also prefills the billing country, which drives tax. See [Products](/features/products) for multi-currency prices.
 
-Polar doesn't read the IP of the request that creates the session. Without `customer_ip_address`, the session falls back to your organization's default currency and no country is prefilled.
+Polar doesn't read the IP of the request that creates the session. Without `customer_ip_address`, the session uses your organization's default currency unless you set `currency`, and prefills no country unless you set `customer_billing_address`.
 
 <CodeGroup>
 ```typescript TypeScript

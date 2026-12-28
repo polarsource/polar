@@ -112,7 +112,7 @@ Every currency on a product must have the same set of price types. If the monthl
 Polar picks the currency from the customer's country at checkout. If that currency isn't on the product, it falls back to the default.
 
 <Warning>
-  **Creating Checkout Sessions from a server?** Polar can't see the customer's location, so the session uses your default currency. Pass the customer's IP as `customer_ip_address`. See [Checkout Sessions](/features/checkout/session).
+  **Creating Checkout Sessions from a server?** Polar can't see the customer's location, so the session uses your default currency unless you set `currency`. Pass the customer's IP as `customer_ip_address`. See [Checkout Sessions](/features/checkout/session).
 </Warning>
 
 ## Visibility

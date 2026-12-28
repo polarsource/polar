@@ -40527,6 +40527,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** RefundPreviouslyFailed */
+    RefundPreviouslyFailed: {
+      /**
+       * Error
+       * @example RefundPreviouslyFailed
+       * @constant
+       */
+      error: 'RefundPreviouslyFailed'
+      /** Detail */
+      detail: string
+    }
     /**
      * RefundReason
      * @enum {string}
@@ -63569,13 +63580,15 @@ export interface operations {
           'application/json': components['schemas']['RefundedAlready']
         }
       }
-      /** @description Stripe already refunded the payment at its own expense. */
+      /** @description Stripe already refunded the payment at its own expense, or a previous refund to the payment method failed. */
       409: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['RefundPaymentAlreadyRefundedByStripe']
+          'application/json':
+            | components['schemas']['RefundPaymentAlreadyRefundedByStripe']
+            | components['schemas']['RefundPreviouslyFailed']
         }
       }
       /** @description Validation Error */

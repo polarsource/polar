@@ -29,6 +29,7 @@ from polar.refund.service import (
     MissingRelatedDispute,
     RefundedAlready,
     RefundPaymentTransactionNotFound,
+    RefundPreviouslyFailed,
 )
 from polar.refund.service import refund as refund_service
 from polar.tax.calculation import TaxCalculationService, tax_calculation
@@ -280,6 +281,41 @@ class TestCreate(StripeRefund):
         assert updated_order is not None
         assert updated_order.refunded_amount == 0
         assert updated_order.refunded_tax_amount == 0
+
+    async def test_previous_refund_failed(
+        self,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, payment, transaction = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        await create_refund(
+            save_fixture,
+            order,
+            payment,
+            status=RefundStatus.failed,
+            amount=1000,
+            tax_amount=250,
+        )
+
+        with pytest.raises(RefundPreviouslyFailed):
+            await refund_service.create(
+                session,
+                order,
+                amount=1000,
+                tax_amount=250,
+                reason=RefundReason.service_disruption,
+            )
+
+        stripe_service_mock.create_refund.assert_not_called()
 
     @pytest.mark.parametrize(
         (

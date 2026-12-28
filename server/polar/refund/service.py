@@ -99,6 +99,16 @@ class RefundPaymentAlreadyRefundedByStripe(RefundError):
         super().__init__(message, 409)
 
 
+class RefundPreviouslyFailed(RefundError):
+    def __init__(self, order: Order) -> None:
+        self.order = order
+        message = (
+            "A previous refund to this payment method failed, so it can't be refunded "
+            f"again. Pay the customer back another way: {order.id}"
+        )
+        super().__init__(message, 409)
+
+
 class RefundPendingCreation(RefundError):
     def __init__(self, refund_id: UUID) -> None:
         self.refund_id = refund_id
@@ -276,6 +286,10 @@ class RefundService:
         if payment_transaction is None:
             raise RefundPaymentTransactionNotFound(payment.id)
 
+        repository = RefundRepository.from_session(session)
+        if await repository.has_failed_by_payment(payment.id):
+            raise RefundPreviouslyFailed(order)
+
         refund = Refund(
             id=uuid.uuid4(),
             status=RefundStatus.pending,
@@ -332,7 +346,6 @@ class RefundService:
         else:
             raise NotImplementedError()
 
-        repository = RefundRepository.from_session(session)
         refund = await repository.create(refund, flush=True)
 
         await self._on_created(session, refund)

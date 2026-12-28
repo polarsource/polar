@@ -58,6 +58,17 @@ class RefundRepository(
         )
         return await self.get_one_or_none(statement)
 
+    async def has_failed_by_payment(self, payment_id: UUID) -> bool:
+        statement = (
+            self.get_base_statement()
+            .where(
+                Refund.payment_id == payment_id,
+                Refund.status == RefundStatus.failed,
+            )
+            .limit(1)
+        )
+        return await self.get_one_or_none(statement) is not None
+
     async def get_succeeded_by_order(self, order_id: UUID) -> Sequence[Refund]:
         statement = (
             self.get_base_statement()

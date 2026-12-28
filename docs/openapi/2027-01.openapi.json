@@ -42541,6 +42541,11 @@
             "title": "Has Hosted Portal",
             "description": "Whether this organization has a Polar-hosted customer portal."
           },
+          "checkout_localization_enabled": {
+            "type": "boolean",
+            "title": "Checkout Localization Enabled",
+            "description": "Whether this organization has checkout localization enabled."
+          },
           "payment_ready": {
             "type": "boolean",
             "title": "Payment Ready",
@@ -42570,6 +42575,7 @@
           "proration_behavior",
           "allow_customer_updates",
           "has_hosted_portal",
+          "checkout_localization_enabled",
           "payment_ready",
           "payment_unavailable_reason"
         ],

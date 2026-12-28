@@ -199,6 +199,7 @@ const defaults: ProductCheckoutPublic = {
     allow_customer_updates: true,
     payment_ready: true,
     has_hosted_portal: true,
+    checkout_localization_enabled: false,
     payment_unavailable_reason: null,
   },
   attached_custom_fields: null,

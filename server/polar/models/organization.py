@@ -1037,6 +1037,10 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return settings.generate_frontend_url(self.dashboard_path())
 
     @property
+    def checkout_localization_enabled(self) -> bool:
+        return self.feature_settings.get("checkout_localization_enabled", False)
+
+    @property
     def has_hosted_portal(self) -> bool:
         return self.platform_id is None and bool(self.slug)
 

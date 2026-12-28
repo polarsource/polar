@@ -1,3 +1,4 @@
+import type { schemas } from '@polar-sh/client'
 import {
   type AcceptedLocale,
   DEFAULT_LOCALE,
@@ -96,4 +97,21 @@ export async function resolveLocale(
   }
 
   return headerLocale
+}
+
+export async function resolveCheckoutLocale(
+  checkout: Pick<schemas['CheckoutPublic'], 'locale'> & {
+    organization: Pick<
+      schemas['CheckoutPublic']['organization'],
+      'checkout_localization_enabled'
+    >
+  },
+  searchParamLocale?: string,
+): Promise<AcceptedLocale> {
+  return resolveLocale(
+    checkout.organization.checkout_localization_enabled
+      ? searchParamLocale
+      : undefined,
+    checkout.locale,
+  )
 }

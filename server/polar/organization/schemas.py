@@ -77,10 +77,24 @@ def validate_blocked_words(value: str) -> str:
     return value
 
 
+# U+FE0F and U+20E3 catch emoji built from ordinary characters, like keycaps.
+_EMOJI_PATTERN = re.compile(
+    "[\U0001f000-\U0001faff\u2600-\u27bf\u231a\u231b\u23e9-\u23fa"
+    "\u2b05-\u2b07\u2b1b\u2b1c\u2b50\u2b55\ufe0f\u20e3]"
+)
+
+
+def validate_no_emoji(value: str) -> str:
+    if _EMOJI_PATTERN.search(value):
+        raise ValueError("Emojis are not allowed in the name.")
+    return value
+
+
 NameInput = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=3),
     AfterValidator(validate_blocked_words),
+    AfterValidator(validate_no_emoji),
 ]
 
 

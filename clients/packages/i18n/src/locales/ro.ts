@@ -260,10 +260,10 @@ export default {
       processingTitle: 'Comanda dvs. este în curs de procesare',
       successTitle: 'Vă mulțumim pentru comandă!',
       failedTitle: 'A apărut o problemă la procesarea comenzii dvs.',
-      processingDescription: 'Vă rugăm așteptați cât confirmăm plata.',
+      processingDescription: 'Vă rugăm să așteptați cât confirmăm plata.',
       successDescription: 'Acum aveți acces la {product}.',
       failedDescription:
-        'Vă rugăm încercați din nou sau contactați serviciul de asistență.',
+        'Vă rugăm să încercați din nou sau contactați serviciul de asistență.',
       completeInPayingApp:
         'Finalizați autentificarea în aplicația folosită pentru plată.',
     },
@@ -274,10 +274,10 @@ export default {
       confirmationTokenFailed:
         'Nu s-a putut crea tokenul de confirmare, încercați din nou mai târziu.',
       paymentNotCompleted:
-        'Plata nu a fost finalizată. Vă rugăm încercați din nou.',
+        'Plata nu a fost finalizată. Vă rugăm să încercați din nou.',
       paymentFormNotLoaded:
         'Formularul de plată nu s-a încărcat. Reîmprospătați pagina și încercați din nou.',
-      confirmFailed: 'A apărut o eroare. Vă rugăm încercați din nou.',
+      confirmFailed: 'A apărut o eroare. Vă rugăm să încercați din nou.',
     },
     cta: {
       startTrial: 'Începeți proba',
@@ -334,12 +334,12 @@ export default {
     close: 'Închideți',
     submit: 'Adăugați metoda de plată',
     processing: 'Se adaugă metoda de plată…',
-    fallbackError: 'A apărut o eroare. Vă rugăm încercați din nou.',
+    fallbackError: 'A apărut o eroare. Vă rugăm să încercați din nou.',
     errors: {
       invalidRequest: 'Parametri obligatorii lipsă.',
       unauthorized: 'Sesiunea a expirat.',
       processingFailed:
-        'Metoda de plată nu a putut fi procesată. Vă rugăm încercați din nou.',
+        'Metoda de plată nu a putut fi procesată. Vă rugăm să încercați din nou.',
       unknown: 'A apărut o eroare.',
     },
   },

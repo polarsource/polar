@@ -161,7 +161,7 @@ On subscriptions with metered prices, a fixed-amount discount isn't applied to s
 
 ## Edit a discount
 
-You can rename a discount and change its code, restrictions and limits at any time. Once it has been redeemed (`redemptions_count` above 0), its value and length are locked: `basis_points`, `amounts` (or `amount` and `currency`) and `duration_in_months` can't change. The dashboard also locks the duration after creation. To offer different terms, create a new discount.
+You can rename a discount and change its code, restrictions and limits at any time. Once it has been redeemed (`redemptions_count` above 0), its value and length are locked: `basis_points`, `amounts` (or `amount` and `currency`) and `duration_in_months` can't change. The `type` and `duration` can never change after creation. To offer different terms, create a new discount.
 
 ## From the CLI or your agent
 

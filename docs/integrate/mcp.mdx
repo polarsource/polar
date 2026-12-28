@@ -182,7 +182,7 @@ The MCP server calls the Polar API with `Polar-Version: 2027-01`, the [next API 
 
 Operations are named `{resource}_{action}`, like `customers_get_state_external`, the same as the [CLI resource commands](/integrate/cli/resources). The full list, the request behind each operation and what isn't available from the MCP server are on [MCP operations](/agents/mcp-operations).
 
-**Not available from the MCP server:** creating customer sessions, ingesting events, changing organization settings, uploading files, validating license keys, and access tokens. Use the API or the dashboard for these.
+**Not available from the MCP server:** creating customer sessions, ingesting events, changing organization settings other than embed hosts and domains, uploading files, validating license keys, and access tokens. Use the API or the dashboard for these.
 
 ## Event subscriptions
 
@@ -200,7 +200,7 @@ For agents that should look up data but never change it, add `?readonly=true` to
 
 ## Telemetry
 
-The server sends one event per tool call to help us improve it, plus a second event carrying the feedback itself when your agent calls the `feedback` tool. Each tool-call event carries:
+The server sends one event per tool call to help us improve it, plus one or two events carrying the feedback itself when your agent calls the `feedback` tool. Each tool-call event carries:
 
 - The tool name, whether the call succeeded, the error type and status code, and the duration.
 - Your agent's name and version, when its client reports them.

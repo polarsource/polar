@@ -95,9 +95,12 @@ See the **Customer Portal API** group in the [API reference](/api-reference/curr
 
 ## Portal settings apply here too
 
-Your [portal settings](/features/customer-portal/settings) are enforced in this API, not only in the hosted portal. With **Enable subscription plan changes** off, for example, a plan change through the Customer Portal API fails with `403`. Hide those actions in your UI when the matching setting is off.
+Your [portal settings](/features/customer-portal/settings) are enforced in this API, not only in the hosted portal. With **Allow plan changes** off, for example, a plan change through the Customer Portal API fails with `403`. Hide those actions in your UI when the matching setting is off.
 
-The exception is **Show metered usage**: it only hides the hosted **Usage** page. The meters endpoints keep working.
+There are two exceptions:
+
+- **Show metered usage** only hides the hosted **Usage** page. The meters endpoints keep working.
+- **Allow seat management** only blocks seat count changes. The endpoints to assign, revoke and resend seats keep working.
 
 Your backend isn't limited by these settings. The merchant endpoints, like [Update Subscription](/api-reference/current/subscriptions/update-subscription), work whatever the portal allows.
 
@@ -115,7 +118,7 @@ Either way, Polar retries past-due orders as soon as the default payment method 
 
   - Create customer sessions on the server with the user's ID as `external_customer_id`. Never send the organization access token to the browser.
   - The session token is scoped to one customer and expires after one hour. Request a new one rather than storing it.
-  - Read `customer_portal_settings` from the organization (`GET /v1/customer-portal/organizations/{slug}` with the session token) and hide actions the settings turn off. The API answers `403` for them.
+  - Read `customer_portal_settings` from the organization (`GET /v1/customer-portal/organizations/{slug}` with the session token) and hide actions the settings turn off. The API answers `403` for most of them, but still lets customers assign and revoke seats.
   - For access decisions in your app, use the [customer state](/integrate/customer-state) from your backend, not the portal API.
 </Visibility>
 

@@ -4,7 +4,7 @@ sidebarTitle: "Resources"
 description: "Create, read, update and delete Polar resources from the CLI: command names, JSON input, field selection, organizations and confirmation prompts."
 ---
 
-The Polar CLI has a command group for each of 22 API resources, from `polar products` to `polar webhooks`. Each command makes one API call to the active organization and prints the result as JSON.
+The Polar CLI has a command group for each of 24 API resources, from `polar products` to `polar webhooks`. Each command makes one API call to the active organization and prints the result as JSON.
 
 ```bash Terminal
 polar products list --limit 5 --fields id,name
@@ -100,7 +100,7 @@ polar products update <product_id> --is-archived=true --confirm
 
 ## Preview commands
 
-A few commands call API version `2027-01` because the operation doesn't exist in `2026-10` yet. Their description ends with "(preview, API 2027-01)", for example `polar customer_meters credits` and `polar meters get_external`. Their input can still change.
+A few commands call API version `2027-01` because the operation doesn't exist in `2026-10` yet. Their description ends with "(preview, API 2027-01)", for example `polar customer_meters credits` and `polar meters get_external`. Their input can still change. Some other commands, like `polar subscriptions create`, also call `2027-01`.
 
 ## Without a login
 

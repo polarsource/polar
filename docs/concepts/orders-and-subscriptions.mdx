@@ -51,7 +51,7 @@ A subscription follows the billing interval of its product. At the end of each p
 | `active` | **Active** | Paid and renewing | Granted |
 | `past_due` | **Past due** | A renewal payment failed and Polar is [retrying it](/features/subscriptions/failed-payments) | Revoked, unless you set a grace period |
 | `paused` | **Paused** | [Paused](/features/subscriptions/manage#pause-and-resume), no orders are created | Revoked |
-| `trial_ended` | **Trial ended** | The trial ended without a payment method on file | Revoked |
+| `trial_ended` | **Trial ended** | The trial ended with the payment method or complete billing address missing | Revoked |
 | `canceled` | **Canceled** | Ended, including after payment retries run out | Revoked |
 | `incomplete` | **Incomplete** | Being created, the first payment isn't confirmed yet | Not granted |
 
@@ -61,7 +61,7 @@ A subscription that's canceled **at period end** stays `active` until `current_p
 
 ## Changing a subscription
 
-You and your customers can switch a subscription to another product, change its seats or units, apply a discount or move its billing date. Charges for a change mid-period are [prorated](/features/subscriptions/proration): either added to the next order or invoiced right away.
+You and your customers can switch a subscription to another product or change its seats or units. You can also apply a discount or move its billing date. Charges for a change mid-period are [prorated](/features/subscriptions/proration): either added to the next order or invoiced right away.
 
 ## In the dashboard, CLI or your agent
 

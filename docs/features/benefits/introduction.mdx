@@ -154,9 +154,9 @@ You can only change visibility on **Custom**, **License Keys**, **Meter Credits*
 
 ## Update or delete a benefit
 
-Updating a benefit's properties updates existing grants: changing a Discord role, for example, moves every customer to the new role.
+For most benefits, updating the properties updates existing grants: changing a Discord role, for example, moves every customer to the new role. **Meter Credits** are the exception. Changing the benefit doesn't touch credits already granted.
 
-Deleting a benefit revokes it from every customer who holds it. Detach it from products instead if existing customers should keep it.
+Deleting a benefit revokes it from every customer who holds it. Detaching it from a product also revokes it, from that product's customers.
 
 <Warning>
   Deleting a benefit can't be undone, and customers lose access right away.
@@ -165,10 +165,10 @@ Deleting a benefit revokes it from every customer who holds it. Detach it from p
 In the dashboard:
 
 - Open **Catalog → Benefits** and select the benefit
-- Click **Edit Benefit** to change it
-- Open the **…** menu and click **Delete Benefit** to delete it
+- Click **Edit benefit** to change it
+- Open the **…** menu and click **Delete benefit** to delete it
 
-The benefit's page also lists its **Benefit Grants**: who holds it and each grant's status.
+The benefit's page also lists its **Grants**: who holds it and each grant's status.
 
 | Task | CLI | MCP operation |
 | --- | --- | --- |
@@ -188,18 +188,23 @@ Benefits aren't tied to orders. You can grant a benefit to any customer without 
     To grant a benefit:
 
     - Open **Customers** and select the customer
-    - Under **Benefit Grants**, click **Grant benefit**
+    - Under **Benefits**, click **Grant benefit**
     - Search for and select the benefit
     - For a team customer, select the **Member** who gets it
     - Click **Grant benefit**
 
-    To revoke a grant, click **Revoke** on its row and confirm. To undo a manual revocation, click **Unrevoke**. Both buttons appear under **Benefit Grants** on the customer's page and on the benefit's page in **Catalog → Benefits**.
+    To revoke a grant, click **Revoke** on its row and confirm. To undo a manual revocation, click **Unrevoke**. Both buttons appear under **Benefits** on the customer's page and under **Grants** on the benefit's page in **Catalog → Benefits**.
   </Tab>
   <Tab title="CLI">
-    The CLI can't grant or revoke benefits yet. Use it to find a customer's grants:
+    ```bash
+    polar benefit_grants create --external-customer-id user_123 --benefit-id <benefit_id>
+    ```
+
+    To revoke a grant, find its ID first:
 
     ```bash
     polar benefit_grants list --external-customer-id user_123
+    polar benefit_grants revoke <grant_id>
     ```
 
     See [`polar benefit_grants`](/integrate/cli/reference/benefit_grants).
@@ -219,7 +224,7 @@ Granting and revoking are asynchronous. The returned grant may not be granted ye
 
 ## Grant errors
 
-When Polar can't deliver a benefit, for example because the GitHub App lost access to the repository, the grant's `error` field holds the reason. Find failed grants under **Benefit Grants** on the benefit's page in **Catalog → Benefits**, or list them with `polar benefits grants <id>`.
+When Polar can't deliver a benefit, for example because the GitHub App lost access to the repository, the grant's `error` field holds the reason. Find failed grants under **Grants** on the benefit's page in **Catalog → Benefits**, or list them with `polar benefits grants <id>`.
 
 ## Webhooks
 

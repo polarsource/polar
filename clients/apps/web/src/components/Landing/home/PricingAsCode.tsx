@@ -1,42 +1,22 @@
 import { Text } from '@polar-sh/orbit'
-import { PillLink, WideGround } from './ground'
-import { Light } from './Light'
-import { Points, type Point } from './Points'
-import { ConfigPreview } from './previews/code'
+import { DisplayTitle } from '../DisplayTitle'
+import { Ground, PillLink, PROSE, SECTION_TITLE } from './ground'
+import { LivingConfig } from './LivingConfig'
 
-const POINTS: Point[] = [
-  {
-    name: 'Made for agents',
-    body: 'Ask for a new plan and get a pull request to review.',
-  },
-  {
-    name: 'Checked by types',
-    body: 'A wrong price or meter fails the build, not an invoice.',
-  },
-  {
-    name: 'Kept as versions',
-    body: 'Customers stay on the version they bought until you move them.',
-  },
-]
-
-/** The catalog as a file in the repository, and what publishing a change to it does. */
+/** The catalog as a file in the repository, and what changing a line of it does. */
 export const PricingAsCode = () => (
-  <WideGround
-    id="pricing-as-code"
-    title="Pricing as code"
-    body={
-      <>
-        <Text variant="body" as="p" color="inherit" wrap="pretty">
-          Your whole catalog in one file. Change a line, review it, publish.
-        </Text>
-        <PillLink href="/features/versioning" label="How versions work" />
-      </>
-    }
-  >
-    <div className="relative flex overflow-hidden rounded-lg pb-6 pl-6 md:pb-12 md:pl-12">
-      <Light name="silver-code" sizes="100vw" />
-      <ConfigPreview />
+  <Ground id="pricing-as-code">
+    <div
+      className={`flex flex-col items-center gap-6 pb-12 text-center md:pb-20 ${PROSE}`}
+    >
+      <DisplayTitle as="h2" size={SECTION_TITLE}>
+        Pricing as code
+      </DisplayTitle>
+      <Text variant="body" as="p" color="inherit" wrap="balance">
+        Your whole catalog in one file. Change a line, review it, publish.
+      </Text>
+      <PillLink href="/features/versioning" label="How versions work" />
     </div>
-    <Points points={POINTS} columns={3} />
-  </WideGround>
+    <LivingConfig />
+  </Ground>
 )

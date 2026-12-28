@@ -2,60 +2,6 @@ import { Text } from '@polar-sh/orbit'
 import { DisplayTitle } from '../DisplayTitle'
 import { PillLink, PROSE, WideGround } from './ground'
 
-const COMPARED = [
-  {
-    what: 'A balance check',
-    standard: 'A network round trip to the billing API',
-    polar: 'A read from your own Redis, in 1.7 ms',
-  },
-  {
-    what: 'Usage reaching the balance',
-    standard: 'Minutes after the event',
-    polar: 'Before the next check',
-  },
-  {
-    what: 'The billing provider is down',
-    standard: 'Checks stall, and so does your product',
-    polar: 'Checks carry on, events catch up after',
-  },
-]
-
-const ROW = `grid gap-x-6 gap-y-1 md:grid-cols-[1fr_1.3fr_1.3fr] ${PROSE}`
-
-/** The same three moments, the usual way and with Polar. */
-const Compared = () => (
-  <div className="flex flex-col pt-8">
-    <div className={`${ROW} pb-3 text-[#8a8b8d] max-md:hidden`}>
-      <span />
-      <Text variant="body" as="span" color="inherit">
-        Industry standard
-      </Text>
-      <Text variant="body" as="span" color="inherit">
-        Polar
-      </Text>
-    </div>
-    {COMPARED.map(({ what, standard, polar }) => (
-      <div key={what} className={`${ROW} border-t border-[#e4e4e4] py-4`}>
-        <Text variant="body" as="h3" color="inherit">
-          {what}
-        </Text>
-        <span className={`flex items-baseline gap-3 text-[#6b6c6e] ${PROSE}`}>
-          <span className="size-2 shrink-0 rounded-full border border-[#a8a8a8]" />
-          <Text variant="body" as="span" color="inherit" wrap="pretty">
-            {standard}
-          </Text>
-        </span>
-        <span className={`flex items-baseline gap-3 ${PROSE}`}>
-          <span className="size-2 shrink-0 rounded-full bg-[#111112]" />
-          <Text variant="body" as="span" color="inherit" wrap="pretty">
-            {polar}
-          </Text>
-        </span>
-      </div>
-    ))}
-  </div>
-)
-
 /** The widest read time the figure shows, in milliseconds. */
 const SPAN = 30
 const MARKS = [
@@ -132,14 +78,14 @@ const Latency = () => (
   </div>
 )
 
-/** The metering engine: how fast it answers, and why it can. */
+/** The metering engine, and how fast it answers. */
 export const Metering = () => (
   <WideGround
     id="metering"
     title={
       <>
-        Zero-latency metering{' '}
-        <span className="block text-[#8a8b8d]">built into your app</span>
+        The world’s fastest{' '}
+        <span className="block text-[#8a8b8d]">metering engine</span>
       </>
     }
     body={
@@ -153,6 +99,5 @@ export const Metering = () => (
     }
   >
     <Latency />
-    <Compared />
   </WideGround>
 )

@@ -11,10 +11,12 @@ import { DisplayTitle } from '../DisplayTitle'
 import { PageLink } from './ground'
 
 const BEAT = 1800
+/** The pause before the first moment, while the card settles. */
+const LEAD = 400
 
 /** Something that happens in the product, and what Polar does about it. */
 const MOMENTS = [
-  ['Trial started', 'Access unlocked'],
+  ['A new customer paid', 'It was an AI agent'],
   ['Trial ended', 'Converted to Pro'],
   ['Agent worked overnight', '1,204 events tracked'],
   ['$18.20 in model costs', 'Captured per event'],
@@ -59,27 +61,29 @@ const LINE = {
 }
 
 /** Both lines of a moment as one body: they lift off together, and the next pair settles into the space they left. */
-const Moment = ({ cause, response }: { cause: string; response: string }) => (
+const Moment = ({ moment }: { moment?: string[] }) => (
   <span className="grid justify-items-center">
     <AnimatePresence initial={false}>
-      <m.span
-        key={cause}
-        className="col-start-1 row-start-1 whitespace-nowrap"
-        variants={PAIR}
-        initial="below"
-        animate="here"
-        exit="gone"
-      >
+      {moment ? (
         <m.span
-          variants={LINE}
-          className="block pb-[0.12em] text-[#8a8b8d] will-change-transform"
+          key={moment[0]}
+          className="col-start-1 row-start-1 whitespace-nowrap"
+          variants={PAIR}
+          initial="below"
+          animate="here"
+          exit="gone"
         >
-          {cause}
+          <m.span
+            variants={LINE}
+            className="block pb-[0.12em] text-[#8a8b8d] will-change-transform"
+          >
+            {moment[0]}
+          </m.span>
+          <m.span variants={LINE} className="block will-change-transform">
+            {moment[1]}
+          </m.span>
         </m.span>
-        <m.span variants={LINE} className="block will-change-transform">
-          {response}
-        </m.span>
-      </m.span>
+      ) : null}
     </AnimatePresence>
   </span>
 )
@@ -88,18 +92,17 @@ const Moment = ({ cause, response }: { cause: string; response: string }) => (
 export const HeroFigure = () => {
   const { ref, inView } = useInView('0px')
   const still = useReducedMotion() ?? false
-  const [beat, setBeat] = useState(0)
+  /** Nothing until the page is live, so the first moment arrives and stays just as the others do. */
+  const [beat, setBeat] = useState(-1)
 
   useEffect(() => {
     if (still || !inView) return
-    const timer = setInterval(
-      () => setBeat((current) => (current + 1) % MOMENTS.length),
-      BEAT,
+    const timer = setTimeout(
+      () => setBeat((beat + 1) % MOMENTS.length),
+      beat < 0 ? LEAD : BEAT,
     )
-    return () => clearInterval(timer)
-  }, [still, inView])
-
-  const [cause, response] = MOMENTS[beat]
+    return () => clearTimeout(timer)
+  }, [still, inView, beat])
 
   return (
     <div
@@ -115,7 +118,7 @@ export const HeroFigure = () => {
           <LogoIcon size={32} />
         </span>
         <DisplayTitle as="p" size="min(7.8vw, 1rem + 3.6vw, 4.25rem)">
-          <Moment cause={cause} response={response} />
+          <Moment moment={MOMENTS[still ? 0 : beat]} />
         </DisplayTitle>
       </div>
       <div className="absolute inset-x-3 bottom-9 flex justify-center md:bottom-14">

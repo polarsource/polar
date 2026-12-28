@@ -84,15 +84,12 @@ const Source = ({ name, href }: { name: string; href: string }) => {
 export const Voices = () => {
   const { ref, inView } = useInView('-20% 0px')
   const [current, setCurrent] = useState(0)
-  const [held, setHeld] = useState(false)
 
   return (
     <Ground id="voices">
       <div
         ref={ref}
         className="flex flex-col items-center gap-10 rounded-lg bg-[#f4f4f4] px-5 pt-14 pb-10 text-center md:gap-16 md:px-12 md:pt-28 md:pb-16"
-        onPointerEnter={() => setHeld(true)}
-        onPointerLeave={() => setHeld(false)}
       >
         <div className="grid w-full max-w-5xl">
           {VOICES.map(({ name, company, logo, quote, href }, index) => (
@@ -146,8 +143,7 @@ export const Voices = () => {
                     <span
                       className="block h-full origin-left animate-[fill-line_15s_linear_both] rounded-full bg-[#6b6c6e] motion-reduce:animate-none"
                       style={{
-                        animationPlayState:
-                          held || !inView ? 'paused' : 'running',
+                        animationPlayState: inView ? 'running' : 'paused',
                       }}
                       onAnimationEnd={() =>
                         setCurrent((current + 1) % VOICES.length)

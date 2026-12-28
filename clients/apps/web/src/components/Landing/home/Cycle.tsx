@@ -1,7 +1,7 @@
 import { Text } from '@polar-sh/orbit'
 import type { ReactNode } from 'react'
 import { Flow } from './Flow'
-import { Ground, PROSE } from './ground'
+import { PROSE } from './ground'
 
 const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
   {
@@ -52,42 +52,40 @@ const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
 
 /** The loop a business will run by itself, as four steps side by side under everything they act on. */
 export const Cycle = () => (
-  <Ground id="loop">
-    <div className="flex flex-col gap-3">
-      <Flow />
-      <ol className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-        {STEPS.map(({ name, body, glyph }) => (
-          <li
-            key={name}
-            className="relative flex min-h-52 flex-col justify-between gap-6 rounded-lg bg-[#f4f4f4] p-6 md:min-h-[24rem]"
-          >
-            <span className="relative">
-              <Text variant="heading-xxs" as="h3" color="inherit">
-                {name}
-              </Text>
-            </span>
-            <div className="relative flex justify-center">
-              <svg
-                aria-hidden
-                viewBox="0 0 120 120"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1}
-                className="size-30 overflow-visible md:size-40"
-              >
-                {glyph}
-              </svg>
-            </div>
-            <div
-              className={`relative text-[#111112]/65 lg:min-h-[5rem] ${PROSE}`}
+  <div className="flex flex-col gap-3">
+    <Flow />
+    <ol className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+      {STEPS.map(({ name, body, glyph }) => (
+        <li
+          key={name}
+          className="relative flex min-h-52 flex-col justify-between gap-6 rounded-lg bg-[#f4f4f4] p-6 md:min-h-[24rem]"
+        >
+          <span className="relative">
+            <Text variant="heading-xxs" as="h3" color="inherit">
+              {name}
+            </Text>
+          </span>
+          <div className="relative flex justify-center">
+            <svg
+              aria-hidden
+              viewBox="0 0 120 120"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1}
+              className="size-30 overflow-visible md:size-40"
             >
-              <Text variant="body" as="p" color="inherit" wrap="pretty">
-                {body}
-              </Text>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
-  </Ground>
+              {glyph}
+            </svg>
+          </div>
+          <div
+            className={`relative text-[#111112]/65 lg:min-h-[5rem] ${PROSE}`}
+          >
+            <Text variant="body" as="p" color="inherit" wrap="pretty">
+              {body}
+            </Text>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
 )

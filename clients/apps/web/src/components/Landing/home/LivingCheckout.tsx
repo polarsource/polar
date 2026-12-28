@@ -61,6 +61,44 @@ const ENGLISH: Words = {
 /** One product, bought once. The words are the checkout's own translations, and tax is included in the price or added to it as each country is used to. */
 const MARKETS: Market[] = [
   {
+    name: 'United States',
+    country: 'New York, United States',
+    lang: 'en',
+    email: 'maya@example.com',
+    price: '$49.00',
+    tax: '$4.35',
+    total: '$53.35',
+    methods: [
+      ['Cash App Pay', 'wallet'],
+      ['Card', 'card'],
+      ['Apple Pay', 'apple'],
+    ],
+    words: ENGLISH,
+  },
+  {
+    name: 'Sweden',
+    country: 'Sverige',
+    lang: 'sv',
+    email: 'astrid@example.com',
+    price: '499,00 kr',
+    tax: '99,80 kr',
+    total: '499,00 kr',
+    methods: [
+      ['Kort', 'card'],
+      ['Apple Pay', 'apple'],
+      ['Google Pay', 'wallet'],
+    ],
+    words: {
+      email: 'Email',
+      address: 'Faktureringsadress',
+      business: 'Jag köper som företag',
+      subtotal: 'Delsumma',
+      tax: 'Moms (ingår)',
+      total: 'Totalt',
+      pay: 'Betala nu',
+    },
+  },
+  {
     name: 'Netherlands',
     country: 'Nederland',
     lang: 'nl',
@@ -144,21 +182,6 @@ const MARKETS: Market[] = [
       pay: 'Payer maintenant',
     },
   },
-  {
-    name: 'United States',
-    country: 'New York, United States',
-    lang: 'en',
-    email: 'maya@example.com',
-    price: '$49.00',
-    tax: '$4.35',
-    total: '$53.35',
-    methods: [
-      ['Cash App Pay', 'wallet'],
-      ['Card', 'card'],
-      ['Apple Pay', 'apple'],
-    ],
-    words: ENGLISH,
-  },
 ]
 
 const BEAT = 3600
@@ -213,7 +236,7 @@ const Line = ({
 )
 
 const FIELD =
-  'flex h-12 items-center justify-between rounded-xl px-4 ring-1 ring-[#111112]/10'
+  'flex h-12 items-center justify-between rounded-xl bg-white px-4 shadow-[0_1px_2px_rgba(17,17,18,0.04)] ring-1 ring-[#111112]/8'
 
 /** The checkout as the customer in one country meets it: their language, their money, their way to pay, and the tax they owe. */
 const Card = ({ market }: { market: Market }) => {
@@ -222,7 +245,7 @@ const Card = ({ market }: { market: Market }) => {
     <div
       aria-hidden
       lang={lang}
-      className="relative grid w-full max-w-4xl overflow-hidden rounded-2xl bg-white text-[#111112] shadow-[0_30px_80px_-30px_rgba(17,17,18,0.25)] md:grid-cols-2"
+      className="relative grid w-full max-w-4xl overflow-hidden rounded-2xl bg-[#fafafa] text-[#111112] shadow-[0_30px_80px_-30px_rgba(17,17,18,0.25)] md:grid-cols-2"
     >
       <div className="flex min-w-0 flex-col justify-between gap-10 p-6 md:p-10">
         <div className="flex flex-col gap-8 md:gap-12">
@@ -274,13 +297,22 @@ const Card = ({ market }: { market: Market }) => {
                   'flex h-20 min-w-0 flex-col justify-between rounded-xl p-3',
                   index === 2 && 'max-md:hidden',
                   index === 0
-                    ? 'ring-[1.5px] ring-[#111112]'
-                    : 'text-[#6b6c6e] ring-1 ring-[#111112]/10',
+                    ? 'bg-white shadow-[0_1px_2px_rgba(17,17,18,0.06),0_6px_16px_-8px_rgba(17,17,18,0.18)]'
+                    : 'bg-[#f0f0f0] text-[#6b6c6e]',
                 )}
               >
-                <Swap key={icon + name} order={2 + index}>
-                  <Icon size={18} strokeWidth={1.75} />
-                </Swap>
+                <span className="flex items-center justify-between">
+                  <Swap key={icon + name} order={2 + index}>
+                    <Icon size={18} strokeWidth={1.75} />
+                  </Swap>
+                  <span
+                    className={
+                      index === 0
+                        ? 'size-3.5 rounded-full border-4 border-[#111112]'
+                        : 'size-3.5 rounded-full border border-[#cfcfcf]'
+                    }
+                  />
+                </span>
                 <Swap key={name} order={2 + index}>
                   <Text variant="default" as="span" color="inherit">
                     {name}
@@ -302,7 +334,7 @@ const Card = ({ market }: { market: Market }) => {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <span className="size-4.5 shrink-0 rounded-[5px] ring-1 ring-[#111112]/20" />
+          <span className="size-4.5 shrink-0 rounded-[5px] bg-white ring-1 ring-[#111112]/15" />
           <Words order={6} muted>
             {words.business}
           </Words>

@@ -1,4 +1,5 @@
 import { Text } from '@polar-sh/orbit'
+import { PROSE } from '../home/ground'
 import { Light } from '../home/Light'
 
 const LEVELS = [
@@ -67,7 +68,7 @@ export const Levels = () => (
         {index === LAST ? (
           <Light
             name="polestar"
-            sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+            sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
           />
         ) : null}
         <span className="relative flex items-baseline justify-between gap-4">
@@ -83,7 +84,9 @@ export const Levels = () => (
         <div className="relative flex justify-center">
           <Glyph level={index} />
         </div>
-        <div className="relative opacity-70 md:min-h-[4.5rem]">
+        <div
+          className={`relative max-w-xs opacity-70 md:min-h-[5rem] ${PROSE}`}
+        >
           <Text variant="body" as="p" color="inherit" wrap="pretty">
             {body}
           </Text>

@@ -74,14 +74,27 @@ export const WideGround = ({
   id,
   title,
   body,
+  long = false,
   children,
-}: PropsWithChildren<{ id?: string; title: ReactNode; body?: ReactNode }>) => (
+}: PropsWithChildren<{
+  id?: string
+  title: ReactNode
+  body?: ReactNode
+  /** A wider measure, for a body of several sentences. */
+  long?: boolean
+}>) => (
   <Ground id={id}>
     <div className="grid gap-x-3 gap-y-6 pb-10 md:pb-14 lg:grid-cols-2">
       <DisplayTitle as="h2" size={SECTION_TITLE}>
         {title}
       </DisplayTitle>
-      <div className={`flex max-w-md flex-col items-start gap-6 ${PROSE}`}>
+      <div
+        className={twMerge(
+          'flex max-w-md flex-col items-start gap-6',
+          long && 'max-w-xl',
+          PROSE,
+        )}
+      >
         {body}
       </div>
     </div>

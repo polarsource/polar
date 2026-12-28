@@ -17,6 +17,7 @@ from polar.benefit.strategies.github_repository.service import (
 )
 from polar.integrations.github import client as github
 from polar.integrations.github_repository_benefit.service import (
+    GitHubRepositoryInstallationError,
     github_repository_benefit_user_service,
 )
 from polar.models import Benefit, Customer, Member, Organization, User
@@ -120,7 +121,7 @@ def _patch_client(
     service: BenefitGitHubRepositoryService, mock_client: MagicMock
 ) -> None:
     _DummyCtx._client = mock_client
-    service._get_github_app_client = lambda benefit: _DummyCtx()  # type: ignore[assignment,method-assign,return-value]
+    service._get_github_app_client = lambda owner, name: _DummyCtx()  # type: ignore[assignment,method-assign,return-value]
 
 
 @pytest.mark.anyio
@@ -326,6 +327,162 @@ class TestGitHubRepositoryGrantUpdate:
 
         remove_collaborator_mock.assert_awaited_once()
         assert remove_collaborator_mock.call_args.args[2] == "member-github-user"
+
+    async def _update_repository(
+        self,
+        service: BenefitGitHubRepositoryService,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> BenefitGrantGitHubRepositoryProperties:
+        customer = await _make_customer(organization)
+        await save_fixture(customer)
+        benefit = _make_benefit(organization)
+        await save_fixture(benefit)
+
+        return await service.grant(
+            benefit,
+            customer,
+            {
+                "account_id": "99999",
+                "repository_owner": "old-owner",
+                "repository_name": "old-repo",
+                "permission": "pull",
+                "granted_account_id": "99999",
+            },
+            update=True,
+        )
+
+    async def test_repository_change_revokes_previous_repository(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        installation_ids = {"old-owner": 1, "test-owner": 2}
+        clients = {1: _mock_github_client()[0], 2: _mock_github_client()[0]}
+        for client in clients.values():
+            client.__aenter__.return_value = client
+            client.rest.repos.async_add_collaborator = AsyncMock()
+        mocker.patch.object(
+            github_repository_benefit_user_service,
+            "get_repository_installation",
+            side_effect=lambda owner, name: MagicMock(id=installation_ids[owner]),
+        )
+        mocker.patch.object(
+            github, "get_app_installation_client", side_effect=clients.__getitem__
+        )
+
+        result = await self._update_repository(
+            BenefitGitHubRepositoryService(session, redis), save_fixture, organization
+        )
+
+        clients[1].rest.repos.async_remove_collaborator.assert_awaited_once_with(
+            "old-owner", "old-repo", "customer-github-user"
+        )
+        clients[1].rest.repos.async_add_collaborator.assert_not_awaited()
+        clients[2].rest.repos.async_remove_collaborator.assert_not_awaited()
+        clients[2].rest.repos.async_add_collaborator.assert_awaited_once_with(
+            owner="test-owner",
+            repo="test-repo",
+            username="customer-github-user",
+            data={"permission": "pull"},
+        )
+        assert result["repository_owner"] == "test-owner"
+        assert result["repository_name"] == "test-repo"
+
+    @pytest.mark.parametrize(("status_code", "granted"), [(404, True), (500, False)])
+    async def test_repository_change_previous_installation_error(
+        self,
+        status_code: int,
+        granted: bool,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        def get_installation(owner: str, name: str) -> MagicMock:
+            if owner == "old-owner":
+                raise GitHubRepositoryInstallationError() from RequestFailed(
+                    MagicMock(status_code=status_code)
+                )
+            return MagicMock(id=2)
+
+        mock_client, _ = _mock_github_client()
+        mock_client.__aenter__.return_value = mock_client
+        add_collaborator_mock = AsyncMock()
+        mock_client.rest.repos.async_add_collaborator = add_collaborator_mock
+        mocker.patch.object(
+            github_repository_benefit_user_service,
+            "get_repository_installation",
+            side_effect=get_installation,
+        )
+        mocker.patch.object(
+            github, "get_app_installation_client", return_value=mock_client
+        )
+
+        update = self._update_repository(
+            BenefitGitHubRepositoryService(session, redis), save_fixture, organization
+        )
+        if granted:
+            result = await update
+            assert result["repository_name"] == "test-repo"
+            add_collaborator_mock.assert_awaited_once()
+        else:
+            with pytest.raises(BenefitActionRequiredError):
+                await update
+            add_collaborator_mock.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("failing_call", "status_code", "granted"),
+        [("list", 404, True), ("list", 403, False), ("remove", 404, False)],
+    )
+    async def test_repository_change_previous_repository_request_error(
+        self,
+        failing_call: str,
+        status_code: int,
+        granted: bool,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        error = RequestFailed(MagicMock(status_code=status_code, is_client_error=True))
+        old_client, remove_collaborator_mock = _mock_github_client()
+        if failing_call == "list":
+            old_client.paginate.side_effect = error
+        else:
+            remove_collaborator_mock.side_effect = error
+        new_client, _ = _mock_github_client()
+        add_collaborator_mock = AsyncMock()
+        new_client.rest.repos.async_add_collaborator = add_collaborator_mock
+        clients = {"old-owner": old_client, "test-owner": new_client}
+        for client in clients.values():
+            client.__aenter__.return_value = client
+            client.__aexit__.return_value = None
+        mocker.patch.object(
+            github_repository_benefit_user_service,
+            "get_repository_installation",
+            side_effect=lambda owner, name: MagicMock(id=owner),
+        )
+        mocker.patch.object(
+            github, "get_app_installation_client", side_effect=clients.__getitem__
+        )
+
+        update = self._update_repository(
+            BenefitGitHubRepositoryService(session, redis), save_fixture, organization
+        )
+        if granted:
+            result = await update
+            assert result["repository_name"] == "test-repo"
+            add_collaborator_mock.assert_awaited_once()
+        else:
+            with pytest.raises(RequestFailed):
+                await update
+            add_collaborator_mock.assert_not_awaited()
 
 
 class _AsyncPaginator:

@@ -40,6 +40,10 @@ if TYPE_CHECKING:
 log: Logger = structlog.get_logger()
 
 
+class RepositoryNotAccessibleError(BenefitActionRequiredError):
+    """The repository is gone, or the GitHub App isn't installed on it anymore."""
+
+
 class BenefitGitHubRepositoryService(
     BenefitServiceProtocol[
         BenefitGitHubRepositoryProperties, BenefitGrantGitHubRepositoryProperties
@@ -62,12 +66,14 @@ class BenefitGitHubRepositoryService(
         )
         bound_logger.debug("Grant benefit")
 
-        async with self._get_github_app_client(benefit) as client:
-            properties = self._get_properties(benefit)
-            repository_owner = properties["repository_owner"]
-            repository_name = properties["repository_name"]
-            permission = properties["permission"]
+        properties = self._get_properties(benefit)
+        repository_owner = properties["repository_owner"]
+        repository_name = properties["repository_name"]
+        permission = properties["permission"]
 
+        async with self._get_github_app_client(
+            repository_owner, repository_name
+        ) as client:
             # If we already granted this benefit, make sure we revoke the previous config
             if update and grant_properties:
                 bound_logger.debug("Grant benefit update")
@@ -97,13 +103,22 @@ class BenefitGitHubRepositoryService(
                     bound_logger.debug(
                         "Revoke before granting because repository, permission or account changed"
                     )
-                    await self.revoke(
-                        benefit,
-                        customer,
-                        grant_properties,
-                        attempt=attempt,
-                        member=member,
-                    )
+                    try:
+                        await self.revoke(
+                            benefit,
+                            customer,
+                            grant_properties,
+                            attempt=attempt,
+                            member=member,
+                        )
+                    except RepositoryNotAccessibleError:
+                        # We can't act on the previous repository anymore:
+                        # it shouldn't prevent access to the new one
+                        bound_logger.warning(
+                            "Previous repository not accessible, skipping revoke",
+                            repository_owner=previous_repository_owner,
+                            repository_name=previous_repository_name,
+                        )
 
             if (account_id := grant_properties.get("account_id")) is None:
                 raise BenefitActionRequiredError(
@@ -193,11 +208,18 @@ class BenefitGitHubRepositoryService(
             customer_id=str(customer.id),
         )
 
-        async with self._get_github_app_client(benefit) as client:
-            properties = self._get_properties(benefit)
-            repository_owner = properties["repository_owner"]
-            repository_name = properties["repository_name"]
+        # The benefit may point to another repository since the grant
+        properties = self._get_properties(benefit)
+        repository_owner = grant_properties.get(
+            "repository_owner", properties["repository_owner"]
+        )
+        repository_name = grant_properties.get(
+            "repository_name", properties["repository_name"]
+        )
 
+        async with self._get_github_app_client(
+            repository_owner, repository_name
+        ) as client:
             if (account_id := grant_properties.get("granted_account_id")) is None:
                 raise BenefitActionRequiredError(
                     "The benefit was never granted to the customer"
@@ -219,12 +241,20 @@ class BenefitGitHubRepositoryService(
                     "The customer needs to connect their GitHub account"
                 )
 
-            invitation = await self._get_invitation(
-                client,
-                repository_owner=repository_owner,
-                repository_name=repository_name,
-                user_id=int(oauth_account.account_id),
-            )
+            try:
+                invitation = await self._get_invitation(
+                    client,
+                    repository_owner=repository_owner,
+                    repository_name=repository_name,
+                    user_id=int(oauth_account.account_id),
+                )
+            except RequestFailed as e:
+                if e.response.status_code != 404:
+                    raise
+                raise RepositoryNotAccessibleError(
+                    "The repository is not accessible anymore"
+                ) from e
+
             if invitation is not None:
                 bound_logger.debug("Invitation not yet accepted, removing it")
                 revoke_request = client.rest.repos.async_delete_invitation(
@@ -236,6 +266,8 @@ class BenefitGitHubRepositoryService(
                     repository_owner, repository_name, oauth_account.account_username
                 )
 
+            # Unlike above, a 404 here may mean that the invitation was just accepted
+            # or the user renamed: let it raise so we retry, instead of leaving access
             try:
                 await revoke_request
             except RateLimitExceeded as e:
@@ -391,17 +423,21 @@ class BenefitGitHubRepositoryService(
 
     @contextlib.asynccontextmanager
     async def _get_github_app_client(
-        self, benefit: Benefit
+        self, repository_owner: str, repository_name: str
     ) -> AsyncIterator["GitHub[AppInstallationAuthStrategy]"]:
-        properties = self._get_properties(benefit)
-        repository_owner = properties["repository_owner"]
-        repository_name = properties["repository_name"]
         try:
             installation = await github_repository_benefit_user_service.get_repository_installation(
                 owner=repository_owner, name=repository_name
             )
         except GitHubRepositoryInstallationError as e:
-            raise BenefitActionRequiredError(
+            cause = e.__cause__
+            error_class = (
+                RepositoryNotAccessibleError
+                if isinstance(cause, RequestFailed)
+                and cause.response.status_code == 404
+                else BenefitActionRequiredError
+            )
+            raise error_class(
                 "The benefit has no longer access to the repository. "
                 "Please check that the GitHub App is still installed on the repository."
             ) from e

@@ -46,7 +46,7 @@ const OPTIONS: { value: Guide; label: string }[] = [
   { value: 'sdk', label: 'SDK' },
 ]
 
-const COLOR: Record<TokenKind, string> = {
+export const COLOR: Record<TokenKind, string> = {
   plain: 'text-[#111112]',
   comment: 'text-[#9a9b9d]',
   string: 'text-[#17633a]',

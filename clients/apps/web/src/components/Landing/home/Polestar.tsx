@@ -3,8 +3,8 @@ import { Light } from './Light'
 import { Showcase } from './Showcase'
 
 /** Where all of this is heading, and the way to the whole of it. */
-export const Polestar = () => (
-  <Ground id="polestar">
+export const Polestar = ({ className }: { className?: string }) => (
+  <Ground id="polestar" className={className}>
     <Showcase
       tone="dark"
       title="Our Polestar"

@@ -19,8 +19,8 @@ const LINES: [Sign, number, string][] = [
 ]
 
 const LINE: Record<Sign, string> = {
-  '+': 'bg-[#e2f6ea] shadow-[inset_2px_0_#16a856]',
-  '-': 'bg-[#ffe8e6] shadow-[inset_2px_0_#e5484d]',
+  '+': 'bg-[#eaf7ef]',
+  '-': 'bg-[#fdeeed]',
   ' ': '',
 }
 
@@ -29,6 +29,15 @@ const SIGN: Record<Sign, string> = {
   '-': 'text-[#d13438]',
   ' ': '',
 }
+
+/** The part of a changed line that changed, picked out from the rest of it. */
+const CHANGED: Record<Sign, string> = {
+  '+': 'rounded-[3px] bg-[#bfe9cf] text-[#0b6b36] shadow-[0_0_0_2px_#bfe9cf]',
+  '-': 'rounded-[3px] bg-[#fbd2cf] text-[#b3282c] line-through decoration-[#b3282c]/50 shadow-[0_0_0_2px_#fbd2cf]',
+  ' ': '',
+}
+
+const AMOUNT = /^\d+$/
 
 const COLOR: Record<TokenKind, string> = {
   plain: 'text-[#3b3c3e]',
@@ -61,25 +70,36 @@ export const ConfigPreview = () => (
             <Mono className="text-[#d13438]" text="−1" />
           </span>
         </div>
-        <div className="flex flex-col overflow-hidden rounded-xl bg-white py-4 shadow-[0_1px_2px_rgba(17,17,18,0.04),0_8px_24px_-12px_rgba(17,17,18,0.12)] ring-1 ring-[#111112]/6">
+        <div className="flex flex-col overflow-hidden rounded-xl bg-white py-3 shadow-[0_1px_2px_rgba(17,17,18,0.04),0_8px_24px_-12px_rgba(17,17,18,0.12)]">
           {LINES.map(([sign, number, line]) => (
-            <div
-              key={`${sign}${number}`}
-              className={twMerge(
-                'grid grid-cols-[1.25rem_0.75rem_1fr] gap-2 px-4 py-1 whitespace-pre',
-                LINE[sign],
-              )}
-            >
-              <Mono
-                className="text-right text-[#b4b5b6] tabular-nums"
-                text={String(number)}
-              />
-              <Mono className={SIGN[sign]} text={sign} />
-              <span className="min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
-                {highlight(line, 'ts').map(([kind, text], at) => (
-                  <Mono key={at} className={COLOR[kind]} text={text} />
-                ))}
-              </span>
+            <div key={`${sign}${number}`} className="px-2 py-px">
+              <div
+                className={twMerge(
+                  'grid grid-cols-[1.25rem_0.75rem_1fr] gap-2 rounded-md px-2 py-1 whitespace-pre',
+                  LINE[sign],
+                )}
+              >
+                <Mono
+                  className="text-right text-[#b4b5b6] tabular-nums"
+                  text={String(number)}
+                />
+                <Mono className={SIGN[sign]} text={sign} />
+                <span className="min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
+                  {highlight(line, 'ts').map(([kind, text], at) => (
+                    <Mono
+                      key={at}
+                      className={twMerge(
+                        COLOR[kind],
+                        sign === '-' && 'opacity-60',
+                        sign !== ' ' &&
+                          AMOUNT.test(text) &&
+                          `opacity-100 ${CHANGED[sign]}`,
+                      )}
+                      text={text}
+                    />
+                  ))}
+                </span>
+              </div>
             </div>
           ))}
         </div>

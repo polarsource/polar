@@ -3,9 +3,9 @@ import LandingPage from '../../../../components/Landing/LandingPage'
 export const metadata: Metadata = {
   title: 'Financial primitives for autonomous businesses',
   description:
-    'You build the product. Polar runs your business. Metering, billing, cost insights and global payments, with tax handled for you.',
+    'Billing is a side effect of usage. You build the product, Polar runs the billing. Metering, billing, cost insights and global payments, with tax handled for you.',
   keywords:
-    'monetization, merchant of record, saas, digital products, platform, developer, open source, funding, open source, economy',
+    'usage-based billing, usage billing, metering, AI billing, LLM billing, token metering, credits, cost insights, pricing as code, merchant of record, AI startups',
   openGraph: {
     siteName: 'Polar',
     type: 'website',

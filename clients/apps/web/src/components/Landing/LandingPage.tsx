@@ -1,32 +1,39 @@
 import { AgenticEra } from './home/AgenticEra'
 import { Billing } from './home/Billing'
-import { Build } from './home/Build'
 import { Closing } from './home/Closing'
 import { Cycle } from './home/Cycle'
 import { Hero } from './home/Hero'
+import { Limits } from './home/Limits'
 import { Merchant } from './home/Merchant'
 import { Metering } from './home/Metering'
 import { Payments } from './home/Payments'
 import { Polestar } from './home/Polestar'
+import { PricingAsCode } from './home/PricingAsCode'
 import { Primitives } from './home/Primitives'
 import { Reveal } from './home/Reveal'
-import { PricingAsCode } from './home/PricingAsCode'
 import { Story } from './home/Story'
 import { Pricing } from './Pricing'
+
+/** Where all of this is heading: the Polestar, and the loop it describes right under it. */
+const Vision = () => (
+  <>
+    <Polestar className="pb-3 md:pb-3" />
+    <Cycle />
+  </>
+)
 
 /** Everything under the hero. Each fades in the first time it is scrolled to. */
 const SECTIONS = [
   Story,
   Metering,
-  Primitives,
-  Cycle,
   Billing,
-  PricingAsCode,
   Payments,
-  AgenticEra,
   Merchant,
-  Build,
-  Polestar,
+  Limits,
+  Primitives,
+  PricingAsCode,
+  AgenticEra,
+  Vision,
   Pricing,
   Closing,
 ]

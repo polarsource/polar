@@ -517,6 +517,56 @@ pre.shiki {
   }
 }
 
+@keyframes write-line {
+  0% {
+    transform: scaleX(0);
+  }
+  25%,
+  70% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  85%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+@keyframes speak {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes develop {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes look-around {
+  0%,
+  100% {
+    transform: translate(-1px, 0);
+  }
+  25% {
+    transform: translate(0, -1px);
+  }
+  50% {
+    transform: translate(1px, 0);
+  }
+  75% {
+    transform: translate(0, 1px);
+  }
+}
+
 @keyframes blink {
   0%,
   49% {

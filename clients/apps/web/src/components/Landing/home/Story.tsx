@@ -5,7 +5,7 @@ import { Ground, SPLIT } from './ground'
 import { StoryFlow } from './StoryFlow'
 
 const STORY =
-  'The new unit of business is usage. Every token, agent run and API call is something earned or spent. Polar meters it, prices it and bills on it.'
+  'The new unit of business is usage. Every token, agent run and API call is something earned or spent. Polar counts each one, and the invoice follows.'
 
 const WORDS = STORY.split(' ')
 

@@ -3,6 +3,7 @@ import { StaticImage } from '@/components/Image/StaticImage'
 import { TextRings } from '@/components/Landing/graphics/TextRings'
 import { PillLink, TitledGround } from '@/components/Landing/home/ground'
 import { PageHero } from '@/components/Landing/home/PageHero'
+import { Polestar } from '@/components/Landing/home/Polestar'
 import { Showcase } from '@/components/Landing/home/Showcase'
 import { Button, Text } from '@polar-sh/orbit'
 import type { PropsWithChildren } from 'react'
@@ -74,6 +75,8 @@ export default function CompanyPage() {
           </div>
         </div>
       </TitledGround>
+
+      <Polestar />
 
       <TitledGround
         title={<Title lead="How we work">Fewer people, more ownership</Title>}

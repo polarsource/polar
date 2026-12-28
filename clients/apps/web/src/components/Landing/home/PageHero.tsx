@@ -1,3 +1,4 @@
+import { Text } from '@polar-sh/orbit'
 import type { PropsWithChildren, ReactNode } from 'react'
 import { DisplayTitle } from '../DisplayTitle'
 import { Ground } from './ground'
@@ -6,6 +7,8 @@ interface PageHeroProps {
   /** The first line of the headline, set in gray. */
   lead: string
   title: string
+  /** A line under the headline that says it plainly. */
+  body?: ReactNode
   /** Buttons under the headline. */
   actions?: ReactNode
 }
@@ -14,6 +17,7 @@ interface PageHeroProps {
 export const PageHero = ({
   lead,
   title,
+  body,
   actions,
   children,
 }: PropsWithChildren<PageHeroProps>) => (
@@ -22,6 +26,13 @@ export const PageHero = ({
       <span className="block pb-[0.12em] text-[#8a8b8d]">{lead}</span>{' '}
       <span className="block">{title}</span>
     </DisplayTitle>
+    {body ? (
+      <div className="-mt-4 max-w-xl text-[#6b6c6e]">
+        <Text variant="heading-xxs" as="p" color="inherit" wrap="balance">
+          {body}
+        </Text>
+      </div>
+    ) : null}
     {actions ? (
       <div className="flex flex-wrap items-center justify-center gap-3">
         {actions}

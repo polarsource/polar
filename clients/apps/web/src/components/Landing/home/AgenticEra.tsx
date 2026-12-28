@@ -8,6 +8,7 @@ import { DisplayTitle } from '../DisplayTitle'
 import { AgentGlyph, type AgentGlyphName } from './AgentGlyph'
 import { Ground, PageLink, PillLink } from './ground'
 import { Light } from './Light'
+import { SetupGuide } from './SetupGuide'
 import {
   BUILD,
   BUY,
@@ -203,6 +204,17 @@ export const AgenticEra = () => {
             <SessionPreview key={current} session={session} stage={stage} />
           </PageLink>
         </div>
+      </div>
+      <div className="grid gap-x-3 gap-y-6 pt-12 md:pt-20 lg:grid-cols-2">
+        <div className="flex flex-col gap-1 lg:pr-6">
+          <Text variant="heading-xxs" as="h3" color="inherit">
+            Integrate from your terminal
+          </Text>
+          <Text variant="body" as="p" color="muted" wrap="pretty">
+            Hand it to your agent, or run it yourself.
+          </Text>
+        </div>
+        <SetupGuide />
       </div>
     </Ground>
   )

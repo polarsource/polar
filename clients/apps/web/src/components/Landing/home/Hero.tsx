@@ -8,8 +8,9 @@ import { Showcase } from './Showcase'
 /** The headline, the way in and the vision behind it, above a picture of what Polar does. */
 export const Hero = () => (
   <PageHero
-    lead="You build the product"
-    title="Polar runs your business"
+    lead="Run your business"
+    title="while the finances run themselves"
+    body="Polar meters usage, charges customers and handles tax worldwide. Built for AI startups, and for the agents that will run them."
     actions={
       <>
         <GetStartedButton size="lg" text="Get Started" />

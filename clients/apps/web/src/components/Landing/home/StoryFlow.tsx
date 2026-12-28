@@ -65,7 +65,7 @@ export const StoryFlow = () => {
       <div
         role="img"
         aria-label="Usage events are metered, invoiced and shown as margin"
-        className="relative mx-1 h-40 md:h-64"
+        className="relative mx-1 h-56 max-md:mt-4 md:h-64"
       >
         <Marks step={step} hidden={hidden} />
       </div>

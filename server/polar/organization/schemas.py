@@ -77,10 +77,13 @@ def validate_blocked_words(value: str) -> str:
     return value
 
 
-# U+FE0F and U+20E3 catch emoji built from ordinary characters, like keycaps.
+# Every code point with the Unicode Emoji property, except digits, #, *, ©, ® and ™.
+# U+FE0F and U+20E3 catch those when they are turned into emoji, like keycaps.
 _EMOJI_PATTERN = re.compile(
-    "[\U0001f000-\U0001faff\u2600-\u27bf\u231a\u231b\u23e9-\u23fa"
-    "\u2b05-\u2b07\u2b1b\u2b1c\u2b50\u2b55\ufe0f\u20e3]"
+    "[\U0001f000-\U0001faff\u2600-\u27bf\u203c\u2049\u2139\u2194-\u2199\u21a9\u21aa"
+    "\u231a\u231b\u2328\u23cf\u23e9-\u23fa\u24c2\u25aa\u25ab\u25b6\u25c0"
+    "\u25fb-\u25fe\u2934\u2935\u2b05-\u2b07\u2b1b\u2b1c\u2b50\u2b55\u3030\u303d"
+    "\u3297\u3299\ufe0f\u20e3]"
 )
 
 

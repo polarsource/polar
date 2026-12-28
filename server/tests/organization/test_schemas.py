@@ -44,7 +44,17 @@ def test_reset_proration_behavior_accepted_in_schema() -> None:
 class TestNameEmoji:
     @pytest.mark.parametrize(
         "name",
-        ["Acme 🚀", "🇸🇪 Acme", "Acme ❤️", "Acme ⭐", "Acme 1️⃣", "👩‍💻 Acme"],
+        [
+            "Acme 🚀",
+            "🇸🇪 Acme",
+            "Acme ❤️",
+            "Acme ⭐",
+            "Acme 1️⃣",
+            "👩‍💻 Acme",
+            "Acme \u203c",
+            "Acme \u3297",
+            "Acme \u25fe",
+        ],
     )
     def test_rejected(self, name: str) -> None:
         with pytest.raises(ValidationError, match="Emojis are not allowed"):

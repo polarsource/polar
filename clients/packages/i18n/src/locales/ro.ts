@@ -263,7 +263,7 @@ export default {
       processingDescription: 'Vă rugăm să așteptați cât confirmăm plata.',
       successDescription: 'Acum aveți acces la {product}.',
       failedDescription:
-        'Vă rugăm să încercați din nou sau contactați serviciul de asistență.',
+        'Vă rugăm să încercați din nou sau să contactați serviciul de asistență.',
       completeInPayingApp:
         'Finalizați autentificarea în aplicația folosită pentru plată.',
     },

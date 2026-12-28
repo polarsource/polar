@@ -991,6 +991,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
         if status == OrganizationStatus.DENIED:
             self.rate_limit_group = RateLimitGroup.restricted
+        elif previous_status == OrganizationStatus.DENIED:
+            self.rate_limit_group = RateLimitGroup.default
 
     @hybrid_property
     def is_under_review(self) -> bool:

@@ -39,7 +39,14 @@ Add example.com as a domain of my Polar organization, tell me the TXT record to 
 
 Uses the `organization_domains_create` and `organization_domains_verify` operations of the [Polar MCP server](/integrate/mcp). `organization_domains_list` shows the record again and `organization_domains_delete` removes a domain.
 
-<Note>Not available from the CLI.</Note>
+### From the CLI
+
+```bash
+polar organization_domains create <organization_id> --domain example.com
+polar organization_domains verify <domain_id> <organization_id>
+```
+
+See [`polar organization_domains`](/integrate/cli/reference/organization_domains).
 
 ## Keep the record in place
 

@@ -57,7 +57,13 @@ Allow example.com and *.example.com to embed the checkout of my Polar sandbox or
 
 Uses the `organizations_add_embed_hosts` operation of the [Polar MCP server](/integrate/mcp). `organizations_list_embed_hosts` reads the list and `organizations_remove_embed_host` removes one host.
 
-<Note>Not available from the CLI.</Note>
+### From the CLI
+
+```bash
+polar organizations add_embed_hosts <organization_id> --hosts example.com --hosts "*.example.com"
+```
+
+`polar organizations list_embed_hosts` reads the list and `polar organizations remove_embed_host` removes one host. See [`polar organizations`](/integrate/cli/reference/organizations).
 
 ## Write a host
 

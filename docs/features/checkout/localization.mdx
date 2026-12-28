@@ -52,7 +52,7 @@ On the checkout page, the first match wins:
 2. The session's `locale`, set when you create it.
 3. The customer's browser language (`Accept-Language`).
 
-A customer's locale is saved on the customer after checkout and reused for their next checkout when no locale is set. You can also set it yourself with `locale` on the customer, for example `polar customers update_external user_123 --locale fr`.
+The session's `locale` is saved on the customer at checkout and reused for their next checkout when no locale is set. A language that comes from the `?locale=` parameter or the browser isn't saved. You can also set it yourself with `locale` on the customer, for example `polar customers update_external user_123 --locale fr`.
 
 A region tag of a supported language, like `en-CA` or `fr-BE`, shows that language and formats dates and amounts for the region. Unsupported languages fall back to English. Invalid BCP 47 tags are rejected by the API.
 

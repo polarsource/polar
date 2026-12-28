@@ -42,7 +42,7 @@ Shown on the Scale plan. Connect your identity provider and enforce SSO. See [Si
 
 ### Domains
 
-Verify domains with a DNS TXT record, for SSO, embedded checkout and account reviews. Dashboard only. See [Domains](/features/domains).
+Verify domains with a DNS TXT record, for SSO, embedded checkout and account reviews. Also available as `polar organization_domains` in the CLI and the `organization_domains_` MCP operations. See [Domains](/features/domains).
 
 ### Preview Features
 
@@ -65,6 +65,7 @@ Verify domains with a DNS TXT record, for SSO, embedded checkout and account rev
 | --- | --- | --- |
 | **Allow multiple subscriptions** | `subscription_settings.allow_multiple_subscriptions` | Customers can have several active subscriptions at once. |
 | **Prevent trial abuse** | `subscription_settings.prevent_trial_abuse` | Customers who had a trial on any of your products don't get another. See [Trials](/features/subscriptions/trials). |
+| **Reactivation period after trial end** | `subscription_settings.trial_ended_reactivation_period` | How long customers can add a payment method after a trial ends without one, before the subscription is canceled. In the API from version 2027-01. See [Trials](/features/subscriptions/trials#card-up-front-or-card-less). |
 | **Proration** | `subscription_settings.proration_behavior` | How to bill a plan change. See [Proration](/features/subscriptions/proration). |
 | **Grace period for benefit revocation** | `subscription_settings.benefit_revocation_grace_period` | How long benefits stay while a failed payment is retried: **Immediately**, or after 2, 7, 14 or 21 days. See [Failed payments](/features/subscriptions/failed-payments). |
 
@@ -80,10 +81,10 @@ Shown only when the auto-accept preview is enabled for your organization.
 
 | Setting | API field | Notes |
 | --- | --- | --- |
-| **Enable subscription plan changes** | `customer_portal_settings.subscription.update_plan` | |
-| **Enable subscription unit changes** | `customer_portal_settings.subscription.update_units` | |
-| **Enable subscription seat management** | `customer_portal_settings.subscription.update_seats` | |
-| **Enable subscription pausing** | `customer_portal_settings.subscription.pause` | |
+| **Allow plan changes** | `customer_portal_settings.subscription.update_plan` | |
+| **Allow unit changes** | `customer_portal_settings.subscription.update_units` | |
+| **Allow seat management** | `customer_portal_settings.subscription.update_seats` | |
+| **Allow pausing** | `customer_portal_settings.subscription.pause` | |
 | **Allow email address changes** | `customer_portal_settings.customer.allow_email_change` | |
 | **Show metered usage** | `customer_portal_settings.usage.show` | The Customer Portal API returns usage either way. |
 
@@ -98,6 +99,10 @@ Turn off individual emails Polar sends your customers, such as order confirmatio
 ### Access Tokens
 
 Create and revoke organization access tokens. Dashboard only, or `polar auth token` for a token from the CLI. See [Access tokens](/integrate/oat).
+
+### Workload Identity
+
+Let CI jobs and cloud workloads call Polar without a stored access token. See [Workload identity federation](/integrate/workload-identity-federation).
 
 ### Webhooks
 
@@ -123,7 +128,7 @@ These sections belong to your personal Polar account, not the organization:
 
 ## Change settings from the API
 
-Organization settings are fields on the organization. Update them with [Update Organization](/api-reference/current/organizations/update-organization), using a token with the `organizations:write` scope. Settings have no CLI command or MCP operation: `polar organizations` and the MCP server can read your organization but not update it.
+Organization settings are fields on the organization. Update them with [Update Organization](/api-reference/current/organizations/update-organization), using a token with the `organizations:write` scope. The CLI and the MCP server can read your organization and change its [embed hosts](/features/checkout/embed-hosts) and [domains](/features/domains), but not other settings.
 
 <CodeGroup>
 ```typescript TypeScript

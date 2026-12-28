@@ -169,20 +169,20 @@ The CLI group and MCP prefix are the same name: `customers_get_state_external` i
 `polar customers get_state_external`. These have **no CLI command and no MCP operation**, so show
 the API, SDK or dashboard only:
 
-- Creating or updating checkout sessions, and creating customer sessions (portal links).
+- Creating customer sessions (portal links).
 - Ingesting or listing events.
-- Creating subscriptions. Creating, finalizing or exporting orders.
-- Updating the organization: every Settings toggle, localization, tax behavior.
+- Exporting subscriptions or orders.
+- Updating the organization, except embed hosts and domains: every Settings toggle, localization, tax
+  behavior.
 - Uploading files. Validating, activating or deactivating license keys.
-- Disputes (public API only).
 - Balance, payouts, payout accounts, transactions, taxes, members, SSO, migrations
   (dashboard only).
 
 CLI only: `polar webhook listen|trigger`, `polar auth token`, `polar agent setup`, `polar config`
-(see `docs/integrate/cli/config.mdx`). MCP only (API
-`2027-01`): `benefit_grants_create|update|revoke`, `customer_meters_reverse_credit`,
-`organizations_list_embed_hosts|add_embed_hosts|remove_embed_host`,
-`organization_domains_list|create|verify|delete`.
+(see `docs/integrate/cli/config.mdx`).
+
+Commands and operations get added often. Check `docs/integrate/cli/reference/` before you write that
+something isn't available.
 
 ### API versions and gated features
 

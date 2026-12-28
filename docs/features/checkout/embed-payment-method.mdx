@@ -160,7 +160,7 @@ return (
 | `onLoaded` | Called when the form is ready. |
 | `onConfirmed` | Called when the customer submits the card. Disable your own close or cancel buttons until `onSuccess` or `onError`. |
 | `onSuccess` | Called with the payment method ID once it's attached to the customer. |
-| `onError` | Called with an error code when the form can't load: missing, expired or rejected token. |
+| `onError` | Called with an error code when adding the card fails. Not called for a missing or expired token, which leaves the embed blank. |
 | `className`, `style` | Applied to the wrapping `div`. |
 
 ## Use the script tag

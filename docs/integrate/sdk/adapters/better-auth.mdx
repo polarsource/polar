@@ -463,7 +463,7 @@ To set up the Polar `webhooks` plugin on your BetterAuth server, follow the step
   </Step>
 </Steps>
 
-The `webhooks` plugin allows you to invoke handlers for all Polar webhook events:
+The `webhooks` plugin allows you to invoke handlers for most Polar webhook events. Use `onPayload` for the ones without their own handler, like `dispute.created`:
 
 <WebhookHandlers />
 
@@ -595,8 +595,8 @@ const { data: customerMeters } = await authClient.customer.meters.list({
 
 The `meters` method returns the following fields in the response object:
 
-- **Customer Information**: Details about the authenticated customer
-- **Meter Information**: Configuration and settings of the usage meter
+- **Customer ID**: The ID of the authenticated customer
+- **Meter Information**: The ID and name of the usage meter
 - **Customer Meter Information**:
   - **Consumed Units**: Total units consumed by the customer
   - **Credited Units**: Total units credited to the customer

@@ -130,6 +130,6 @@ export const Route = createFileRoute("/api/webhook/polar")({
 
 ### Payload handlers
 
-The webhook handler also takes one handler per event type.
+The webhook handler also takes a handler for most event types. Use `onPayload` for the ones without their own, like `dispute.created`.
 
 <WebhookHandlers />

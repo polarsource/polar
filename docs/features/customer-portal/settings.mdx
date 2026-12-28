@@ -6,7 +6,7 @@ description: "Choose what customers can change in the Customer Portal: plans, un
 
 Portal settings control what customers can change on their own in the [Customer Portal](/features/customer-portal/introduction). They live under **Settings → Customer Portal**, grouped as in the dashboard.
 
-Each setting applies to the hosted portal and to the [Customer Portal API](/features/customer-portal/custom-portal), so a portal you build yourself follows the same rules. **Show metered usage** is the exception: it only hides the **Usage** page.
+Each setting applies to the hosted portal and to the [Customer Portal API](/features/customer-portal/custom-portal), so a portal you build yourself follows the same rules. There are two exceptions: **Show metered usage** only hides the **Usage** page, and with **Allow seat management** off, the API still lets customers assign and revoke seats.
 
 None of these settings limit you. Your backend can always make the same changes with the [Update Subscription](/api-reference/current/subscriptions/update-subscription) and [Update Customer](/api-reference/current/customers/update-customer) endpoints.
 
@@ -14,24 +14,24 @@ None of these settings limit you. Your backend can always make the same changes 
 
 | Setting | API key | Default |
 | --- | --- | --- |
-| **Enable subscription plan changes** | `subscription.update_plan` | On |
-| **Enable subscription unit changes** | `subscription.update_units` | Off |
-| **Enable subscription seat management** | `subscription.update_seats` | On |
-| **Enable subscription pausing** | `subscription.pause` | Off |
+| **Allow plan changes** | `subscription.update_plan` | On |
+| **Allow unit changes** | `subscription.update_units` | Off |
+| **Allow seat management** | `subscription.update_seats` | On |
+| **Allow pausing** | `subscription.pause` | Off |
 
-### Enable subscription plan changes
+### Allow plan changes
 
 Lets customers switch to another product: upgrade, downgrade or move to a different plan. Changes follow your [proration settings](/features/subscriptions/proration). Turn it off if plan changes go through your own app.
 
-### Enable subscription unit changes
+### Allow unit changes
 
 Lets customers change the number of units on a subscription with a [unit-based price](/features/unit-based-pricing).
 
-### Enable subscription seat management
+### Allow seat management
 
 Lets customers change the number of seats on a [seat-based](/features/seat-based-pricing) subscription, and assign or revoke seats for their teammates. Turned off, the portal hides seat management, and the Customer Portal API rejects seat count changes.
 
-### Enable subscription pausing
+### Allow pausing
 
 Lets customers pause their subscription and resume it later. A paused subscription stops billing at the end of the current period and revokes benefits until it resumes. Resuming starts a new billing period and charges right away. See [Pause and resume](/features/subscriptions/manage#pause-and-resume).
 

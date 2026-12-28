@@ -177,7 +177,7 @@ Let's say you want to fetch products with a limit of 100 items per page:
 
 <CodeGroup>
 ```bash Request
-curl https://api.polar.sh/v1/products/?page=1&limit=100 \
+curl "https://api.polar.sh/v1/products/?page=1&limit=100" \
   -H "Authorization: Bearer $POLAR_OAT" \
   -H "Accept: application/json"
 ```
@@ -223,7 +223,7 @@ Polar API has rate limits to ensure fair usage and maintain performance. Limits 
 
 - **100 requests per minute** per organization/customer or OAuth2 Client.
 
-Unauthenticated {<a href={`/api-reference/${version}/customer_portal/validate-license-key`}>validation</a>}, {<a href={`/api-reference/${version}/customer_portal/activate-license-key`}>activation</a>}, and {<a href={`/api-reference/${version}/customer_portal/deactivate-license-key`}>deactivation</a>} endpoints are limited to **3 requests per second** in both environments.
+Unauthenticated {<a href={`/api-reference/${version}/customer_portal/validate-license-key`}>validation</a>}, {<a href={`/api-reference/${version}/customer_portal/activate-license-key`}>activation</a>}, and {<a href={`/api-reference/${version}/customer_portal/deactivate-license-key`}>deactivation</a>} endpoints are limited to **20 requests per second** and **300 requests per minute** in both environments.
 
 If you exceed the rate limit, you will receive a `429 Too Many Requests` response. The response will include a `Retry-After` header indicating how long you should wait before making another request.
 

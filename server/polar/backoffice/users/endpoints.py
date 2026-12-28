@@ -559,6 +559,13 @@ async def get(
                             hx_target="#modal",
                         ):
                             text("Block User")
+                    else:
+                        with button(
+                            outline=True,
+                            hx_get=str(request.url_for("users:unblock", id=user.id)),
+                            hx_target="#modal",
+                        ):
+                            text("Unblock User")
                     with button(
                         variant="error",
                         outline=True,
@@ -770,6 +777,40 @@ async def block_user(
         "Their organizations will keep operating.",
         variant="error",
         confirm_text="Block User",
+        open=True,
+    ):
+        attr("hx-post", str(request.url))
+        attr("hx-target", "#modal")
+
+
+@router.api_route("/{id}/unblock", name="users:unblock", methods=["GET", "POST"])
+async def unblock_user(
+    request: Request,
+    id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+) -> Any:
+    repository = UserRepository.from_session(session)
+    user = await repository.get_by_id(id)
+
+    if user is None:
+        raise HTTPException(status_code=404)
+
+    if request.method == "POST":
+        if user.blocked_at is None:
+            await add_toast(request, f"User {user.email} is not blocked", "error")
+        else:
+            await user_service.unblock(session, user)
+            await add_toast(request, f"User {user.email} has been unblocked", "success")
+        return HXRedirectResponse(
+            request, str(request.url_for("users:get", id=user.id)), 303
+        )
+
+    with confirmation_dialog(
+        f"Unblock User {user.email}",
+        "They will be able to sign in again. Sessions and access tokens from "
+        "before the block will work again unless they have expired.",
+        variant="warning",
+        confirm_text="Unblock User",
         open=True,
     ):
         attr("hx-post", str(request.url))

@@ -387,6 +387,12 @@ class UserService:
         log.info("user.blocked", user_id=user.id)
         return user
 
+    async def unblock(self, session: AsyncSession, user: User) -> User:
+        repository = UserRepository.from_session(session)
+        user = await repository.update(user, update_dict={"blocked_at": None})
+        log.info("user.unblocked", user_id=user.id)
+        return user
+
     async def check_can_delete(
         self,
         session: AsyncSession,

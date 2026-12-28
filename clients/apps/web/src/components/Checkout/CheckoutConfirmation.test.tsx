@@ -1,3 +1,4 @@
+import { listenToParentMessages } from '@/test-utils/embed'
 import { createCheckout } from '@polar-sh/checkout/test-utils'
 import { API_VERSION } from '@polar-sh/client'
 import { screen, waitFor } from '@testing-library/react'
@@ -126,5 +127,27 @@ describe('CheckoutConfirmation', () => {
     })
 
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1))
+  })
+
+  it('reports an embedded success once when the confirmation remounts', async () => {
+    const messages = listenToParentMessages()
+    const options = {
+      embed: true,
+      checkout: {
+        client_secret: 'polar_c_reported_once',
+        embed_origin: window.location.origin,
+      },
+    }
+    const successes = () =>
+      messages.filter((message) => message.event === 'success')
+
+    const first = renderConfirmation(options)
+    await waitFor(() => expect(successes()).toHaveLength(1))
+    first.unmount()
+
+    const { router } = renderConfirmation(options)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(successes()).toHaveLength(1)
+    expect(router.push).not.toHaveBeenCalled()
   })
 })

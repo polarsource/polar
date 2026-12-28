@@ -255,6 +255,12 @@ export default {
         activationDeleted: 'Активация лицензионного ключа удалена',
         activationDeletedDescription: 'Активация успешно удалена',
         activationDeactivationFailed: 'Не удалось деактивировать активацию',
+        copyFailed: 'Не удалось скопировать',
+      },
+      downloadables: {
+        sessionExpiredTitle: 'Сеанс истёк',
+        sessionExpiredDescription: 'Войдите снова, чтобы скачать файлы.',
+        signInAgain: 'Войти снова',
       },
     },
     confirmation: {
@@ -265,6 +271,8 @@ export default {
       processingDescription: 'Подождите, пока мы подтверждаем оплату.',
       successDescription: 'Теперь у вас есть доступ к {product}.',
       failedDescription: 'Попробуйте снова или обратитесь в поддержку.',
+      completeInPayingApp:
+        'Завершите аутентификацию в приложении, которое вы использовали для оплаты.',
     },
     loading: {
       processingOrder: 'Обработка заказа...',
@@ -275,6 +283,7 @@ export default {
       paymentNotCompleted: 'Оплата не завершена. Попробуйте снова.',
       paymentFormNotLoaded:
         'Не удалось загрузить форму оплаты. Обновите страницу и попробуйте снова.',
+      confirmFailed: 'Что-то пошло не так. Попробуйте снова.',
     },
     cta: {
       startTrial: 'Начать пробный период',
@@ -322,14 +331,6 @@ export default {
     meter_credit: 'Кредиты по счётчику',
     feature_flag: 'Функциональный флаг',
     slack_shared_channel: 'Общий канал Slack',
-  },
-  ordinal: {
-    zero: '-й',
-    one: '-й',
-    two: '-й',
-    few: '-й',
-    many: '-й',
-    other: '-й',
   },
   embedPaymentMethod: {
     title: 'Добавить способ оплаты',

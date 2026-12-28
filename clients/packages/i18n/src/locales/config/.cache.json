@@ -3074,12 +3074,6 @@
     "benefitTypes.meter_credit": "Meter credits",
     "benefitTypes.feature_flag": "Feature flag",
     "benefitTypes.slack_shared_channel": "Shared Slack channel",
-    "ordinal.zero": "",
-    "ordinal.one": "st",
-    "ordinal.two": "nd",
-    "ordinal.few": "rd",
-    "ordinal.many": "",
-    "ordinal.other": "th",
     "embedPaymentMethod.title": "Add payment method",
     "embedPaymentMethod.close": "Close",
     "embedPaymentMethod.submit": "Add payment method",
@@ -3106,6 +3100,12 @@
     "intervals.short.year.other": "# yr",
     "checkout.pricing.units.range": "{min} - {max} {unitLabelPlural}",
     "checkout.pricing.units.minimum": "Minimum {min} {unitLabelPlural}",
-    "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}"
+    "checkout.pricing.units.maximum": "Maximum {max} {unitLabelPlural}",
+    "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
+    "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
+    "checkout.benefits.downloadables.signInAgain": "Sign in again",
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
+    "checkout.loading.confirmFailed": "Something went wrong, please try again."
   }
 }

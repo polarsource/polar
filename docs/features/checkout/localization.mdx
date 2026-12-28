@@ -4,7 +4,7 @@ sidebarTitle: "Localization"
 description: "Show checkout in your customer's language: enable localization, set a locale per session or link, and see the supported languages."
 ---
 
-**Localization** shows the checkout page in the customer's language. It's off by default. Until you enable it, checkout is shown in English unless the checkout session URL has a `?locale=` parameter.
+**Localization** shows the checkout page in the customer's language. It's off by default. Until you enable it, checkout is shown in English.
 
 <Note>
   Localization is in preview. You can turn it on yourself, no access request needed.
@@ -48,7 +48,7 @@ The setting applies to checkout. The [Embedded Payment Method](/features/checkou
 
 On the checkout page, the first match wins:
 
-1. The `?locale=` query parameter on the checkout session URL. This works even with localization off.
+1. The `?locale=` query parameter on the checkout URL.
 2. The session's `locale`, set when you create it.
 3. The customer's browser language (`Accept-Language`).
 
@@ -90,9 +90,7 @@ curl -X POST https://sandbox-api.polar.sh/v1/checkouts/ \
 ```
 </CodeGroup>
 
-For a [Checkout Link](/features/checkout/links#query-parameters), add `?locale=fr` to the link URL. With localization off, Polar creates sessions in English, whatever `locale` you pass to the API or the link.
-
-To set the language on an existing session, append `?locale=fr` to the session `url`. This works even with localization off.
+For a [Checkout Link](/features/checkout/links#query-parameters), add `?locale=fr` to the link URL. With localization off, Polar creates sessions in English, whatever `locale` you pass.
 
 ## Supported languages
 

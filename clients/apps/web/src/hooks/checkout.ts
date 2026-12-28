@@ -4,14 +4,6 @@ import type { schemas } from '@polar-sh/client'
 import { useRouter } from 'next/navigation'
 import { useCallback } from 'react'
 
-// Kept outside React so it survives the client-side navigation from the
-// checkout to its confirmation page, which would otherwise report it again.
-const reportedCheckouts = new Set<string>()
-
-export const isCheckoutSuccessReported = (
-  checkout: schemas['CheckoutPublic'],
-) => reportedCheckouts.has(checkout.client_secret)
-
 export const useCheckoutConfirmedRedirect = (
   embed: boolean,
   theme?: 'light' | 'dark',
@@ -84,7 +76,6 @@ export const useCheckoutConfirmedRedirect = (
           },
           checkout.embed_origin,
         )
-        reportedCheckouts.add(checkout.client_secret)
       }
 
       // If we don't have a customer session token, redirect to customer portal login

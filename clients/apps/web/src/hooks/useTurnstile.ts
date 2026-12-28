@@ -186,16 +186,20 @@ export const useTurnstile = (action: string) => {
           return
         }
 
-        // Fallback: a submit without a prior focus (e.g. autofill) still needs
-        // the challenge started, or getToken would wait out the timeout.
-        execute()
-
         waitersRef.current.push(resolve)
         clearTimeout(timeoutRef.current)
         timeoutRef.current = setTimeout(() => {
           const { turnstile } = window as TurnstileWindow
           fail(turnstile ? 'timeout' : 'script_not_loaded')
         }, TOKEN_TIMEOUT_MS)
+
+        // Fallback: a submit without a prior focus (e.g. autofill) still needs
+        // the challenge started, or getToken would wait out the timeout.
+        try {
+          execute()
+        } catch {
+          fail('error')
+        }
       }),
     [execute, fail],
   )

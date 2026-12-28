@@ -111,6 +111,29 @@ describe('useTurnstile', () => {
     await expect(token).resolves.toEqual({ type: 'token', token: 'token-2' })
   })
 
+  it('fails the submit when Turnstile throws, and recovers', async () => {
+    render(<Harness />)
+    turnstileMock.execute.mockImplementationOnce(() => {
+      throw new Error('execute failed')
+    })
+
+    await expect(turnstile.getToken()).resolves.toEqual({ type: 'failed' })
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      'global:user:turnstile:fail',
+      {
+        action: 'test-action',
+        reason: 'error',
+        error_code: null,
+        interactive: false,
+        pending_submit: true,
+      },
+    )
+
+    const token = turnstile.getToken()
+    act(() => renderOptions.callback!('token-2'))
+    await expect(token).resolves.toEqual({ type: 'token', token: 'token-2' })
+  })
+
   it.each([
     { reason: 'timeout', scriptLoaded: true, interactive: false },
     { reason: 'timeout', scriptLoaded: true, interactive: true },

@@ -54382,7 +54382,7 @@ export interface operations {
   'customers:delete': {
     parameters: {
       query?: {
-        /** @description If true, also anonymize the customer's personal data for GDPR compliance. This replaces email with a hashed version, hashes name and billing name (name preserved for businesses with tax_id), clears billing address, and removes OAuth account data. */
+        /** @description If true, also anonymize the customer's personal data for GDPR compliance. This replaces email with a hashed version, hashes name and billing name (name preserved for businesses with tax_id), clears billing address, and removes OAuth account data. The customer's member records are anonymized too. */
         anonymize?: boolean
       }
       header?: never
@@ -54510,7 +54510,7 @@ export interface operations {
   'customers:delete_external': {
     parameters: {
       query?: {
-        /** @description If true, also anonymize the customer's personal data for GDPR compliance. */
+        /** @description If true, also anonymize the customer's personal data for GDPR compliance. The customer's member records are anonymized too. */
         anonymize?: boolean
       }
       header?: never

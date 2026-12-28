@@ -15,7 +15,9 @@ from polar.customer.service import customer as customer_service
 from polar.event.system import SystemEvent
 from polar.exceptions import PolarRequestValidationError
 from polar.kit.address import Address, AddressInput, CountryAlpha2, CountryAlpha2Input
+from polar.kit.anonymization import anonymize_for_deletion
 from polar.kit.pagination import PaginationParams
+from polar.kit.utils import utc_now
 from polar.kit.versioning import APIVersion, api_version_context
 from polar.member.repository import MemberRepository
 from polar.models import Customer, Organization, User, UserOrganization
@@ -1683,6 +1685,61 @@ class TestDelete:
         repository = MemberRepository.from_session(session)
         active_members = await repository.list_by_customer(customer.id)
         assert len(active_members) == 0
+
+    async def test_delete_with_anonymize_anonymizes_members(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        mocker: MockerFixture,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture, organization=organization, email="owner@example.com"
+        )
+        active_member = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            role=MemberRole.owner,
+            name="Active Member",
+        )
+        deleted_member = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            email="deleted@example.com",
+            name="Deleted Member",
+        )
+        deleted_member.deleted_at = utc_now()
+        for member in (active_member, deleted_member):
+            member._oauth_accounts = {"github:1": {"account_id": "1"}}
+            await save_fixture(member)
+
+        webhook_emails: list[str] = []
+
+        async def send(
+            session: AsyncSession,
+            target: Organization,
+            event: WebhookEventType,
+            data: Member,
+        ) -> None:
+            webhook_emails.append(data.email)
+
+        mocker.patch("polar.member.service.webhook_service.send", side_effect=send)
+
+        await customer_service.delete(session, customer, anonymize=True)
+        await session.flush()
+
+        for member, name in (
+            (active_member, "Active Member"),
+            (deleted_member, "Deleted Member"),
+        ):
+            await session.refresh(member)
+            assert member.deleted_at is not None
+            assert member.email.endswith("@anonymized.polar.sh")
+            assert member.name == anonymize_for_deletion(name, member.created_at)
+            assert member.oauth_accounts == {}
+        assert webhook_emails == [active_member.email]
 
     async def test_delete_with_multiple_members(
         self,

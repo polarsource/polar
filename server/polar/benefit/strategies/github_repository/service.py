@@ -214,30 +214,29 @@ class BenefitGitHubRepositoryService(
                     account_id, CustomerOAuthPlatform.github
                 )
 
-            if oauth_account is None or oauth_account.account_username is None:
-                raise BenefitActionRequiredError(
-                    "The customer needs to connect their GitHub account"
-                )
+            username = oauth_account.account_username if oauth_account else None
 
             invitation = await self._get_invitation(
                 client,
                 repository_owner=repository_owner,
                 repository_name=repository_name,
-                user_id=int(oauth_account.account_id),
+                user_id=int(account_id),
             )
-            if invitation is not None:
-                bound_logger.debug("Invitation not yet accepted, removing it")
-                revoke_request = client.rest.repos.async_delete_invitation(
-                    repository_owner, repository_name, invitation.id
-                )
-            else:
-                bound_logger.debug("Invitation not found, removing the user")
-                revoke_request = client.rest.repos.async_remove_collaborator(
-                    repository_owner, repository_name, oauth_account.account_username
-                )
 
             try:
-                await revoke_request
+                if invitation is not None:
+                    bound_logger.debug("Invitation not yet accepted, removing it")
+                    await client.rest.repos.async_delete_invitation(
+                        repository_owner, repository_name, invitation.id
+                    )
+                else:
+                    bound_logger.debug("Invitation not found, removing the user")
+                    if username is None:
+                        user = await client.rest.users.async_get_by_id(int(account_id))
+                        username = user.parsed_data.login
+                    await client.rest.repos.async_remove_collaborator(
+                        repository_owner, repository_name, username
+                    )
             except RateLimitExceeded as e:
                 raise BenefitRetriableError(int(e.retry_after.total_seconds())) from e
             except RequestFailed as e:

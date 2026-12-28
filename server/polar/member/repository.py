@@ -5,6 +5,10 @@ from sqlalchemy import Select, func, select, update
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.authz.types import AccessibleOrganizationID
+from polar.kit.anonymization import (
+    anonymize_email_for_deletion,
+    anonymize_for_deletion,
+)
 from polar.kit.repository import (
     RepositoryBase,
     RepositorySoftDeletionIDMixin,
@@ -99,12 +103,25 @@ class MemberRepository(
     async def list_by_customer(
         self,
         customer_id: UUID,
+        *,
+        include_deleted: bool = False,
     ) -> Sequence[Member]:
-        statement = select(Member).where(
-            Member.customer_id == customer_id,
-            ~Member.is_deleted,
+        statement = self.get_base_statement(include_deleted=include_deleted).where(
+            Member.customer_id == customer_id
         )
         return await self.get_all(statement)
+
+    async def anonymize(self, member: Member) -> Member:
+        return await self.update(
+            member,
+            update_dict={
+                "email": anonymize_email_for_deletion(member.email, member.created_at),
+                "name": anonymize_for_deletion(member.name, member.created_at)
+                if member.name
+                else member.name,
+                "_oauth_accounts": {},
+            },
+        )
 
     async def get_owner_by_customer_id(
         self,

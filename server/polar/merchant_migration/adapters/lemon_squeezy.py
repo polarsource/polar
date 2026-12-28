@@ -8,10 +8,11 @@ up here beyond brand and last four: moving them is a PAN import.
 """
 
 import asyncio
+import bisect
 import calendar
 import hashlib
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -393,77 +394,101 @@ class LemonSqueezyAdapter:
         in. A currency only counts when the subscription was charged the price's
         exact amount in it: by its first order, whose item's amount is in the
         order's currency whichever price it points at, or else by its latest
-        renewal, which bills the price a plan change moved it onto. Only this
-        page's variants are checked, so each renewal is read once."""
+        renewal, which bills the price a plan change moved it onto. Failing
+        both, it counts when the store charged new orders in that currency
+        both just before and just after the price was made: a price's amount is
+        in the store's currency of that moment. Only this page's variants are
+        checked, so each renewal is read once."""
+        subscriptions, orders = await self._subscriptions_with_orders()
+        charges = _order_charges(orders.values())
         currencies: dict[str, set[str]] = {}
+        for subscription in subscriptions:
+            order = orders.get(str(subscription["attributes"]["order_id"]))
+            currency = _order_currency(order)
+            if order is None or currency in (None, store_currency):
+                continue
+            attributes = subscription["attributes"]
+            price_id = self._price_id(
+                attributes.get("first_subscription_item") or {},
+                attributes["variant_id"],
+            )
+            item = order["attributes"].get("first_order_item") or {}
+            price = self._prices_by_id.get(price_id)
+            amount = (
+                self._price_amount(price["attributes"]) if price is not None else None
+            )
+            if (
+                price is not None
+                and str(price["attributes"]["variant_id"]) not in variant_ids
+            ):
+                continue
+            if amount is not None and amount == item.get("price"):
+                currencies.setdefault(price_id, set()).add(currency)
+                continue
+            renewal = (
+                await self._latest_renewal(subscription["id"])
+                if amount is not None
+                else None
+            )
+            renewal_attributes = renewal["attributes"] if renewal else {}
+            quantity = int(
+                (attributes.get("first_subscription_item") or {}).get("quantity") or 1
+            )
+            if (
+                amount is not None
+                and (renewal_attributes.get("currency") or "").lower() == currency
+                and renewal_attributes.get("subtotal") == amount * quantity
+            ):
+                currencies.setdefault(price_id, set()).add(currency)
+                continue
+            price_created_at = (
+                parse_datetime(price["attributes"].get("created_at"))
+                if price is not None
+                else None
+            )
+            if (
+                amount is not None
+                and price_created_at is not None
+                and _store_currency_at(charges, price_created_at) == currency
+            ):
+                currencies.setdefault(price_id, set()).add(currency)
+                continue
+            log.info(
+                "merchant_migration.lemon_squeezy.currency_unconfirmed",
+                store_id=self.store_id,
+                subscription_id=subscription["id"],
+                currency=currency,
+                price_id=price_id,
+                price_amount=amount,
+                price_created_at=price_created_at,
+                order_price_id=item.get("price_id"),
+                order_amount=item.get("price"),
+                renewal_currency=renewal_attributes.get("currency"),
+                renewal_subtotal=renewal_attributes.get("subtotal"),
+            )
+        return currencies
+
+    async def _subscriptions_with_orders(
+        self,
+    ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+        """The store's subscriptions that move, with their first orders."""
+        subscriptions: list[dict[str, Any]] = []
+        orders: dict[str, dict[str, Any]] = {}
         page = 1
         while True:
-            subscriptions, has_more, included = await self._list(
+            page_subscriptions, has_more, included = await self._list(
                 "/subscriptions", page, {**self._store_filter, "include": "order"}
             )
-            subscriptions = [
+            page_subscriptions = [
                 subscription
-                for subscription in subscriptions
+                for subscription in page_subscriptions
                 if subscription["attributes"]["status"]
                 not in SKIPPED_SUBSCRIPTION_STATUSES
             ]
-            orders = await self._subscription_orders(subscriptions, included)
-            for subscription in subscriptions:
-                order = orders.get(str(subscription["attributes"]["order_id"]))
-                currency = _order_currency(order)
-                if order is None or currency in (None, store_currency):
-                    continue
-                attributes = subscription["attributes"]
-                price_id = self._price_id(
-                    attributes.get("first_subscription_item") or {},
-                    attributes["variant_id"],
-                )
-                item = order["attributes"].get("first_order_item") or {}
-                price = self._prices_by_id.get(price_id)
-                amount = (
-                    self._price_amount(price["attributes"])
-                    if price is not None
-                    else None
-                )
-                if (
-                    price is not None
-                    and str(price["attributes"]["variant_id"]) not in variant_ids
-                ):
-                    continue
-                if amount is not None and amount == item.get("price"):
-                    currencies.setdefault(price_id, set()).add(currency)
-                    continue
-                renewal = (
-                    await self._latest_renewal(subscription["id"])
-                    if amount is not None
-                    else None
-                )
-                renewal_attributes = renewal["attributes"] if renewal else {}
-                quantity = int(
-                    (attributes.get("first_subscription_item") or {}).get("quantity")
-                    or 1
-                )
-                if (
-                    amount is not None
-                    and (renewal_attributes.get("currency") or "").lower() == currency
-                    and renewal_attributes.get("subtotal") == amount * quantity
-                ):
-                    currencies.setdefault(price_id, set()).add(currency)
-                    continue
-                log.info(
-                    "merchant_migration.lemon_squeezy.currency_unconfirmed",
-                    store_id=self.store_id,
-                    subscription_id=subscription["id"],
-                    currency=currency,
-                    price_id=price_id,
-                    price_amount=amount,
-                    order_price_id=item.get("price_id"),
-                    order_amount=item.get("price"),
-                    renewal_currency=renewal_attributes.get("currency"),
-                    renewal_subtotal=renewal_attributes.get("subtotal"),
-                )
+            orders.update(await self._subscription_orders(page_subscriptions, included))
+            subscriptions.extend(page_subscriptions)
             if not has_more:
-                return currencies
+                return subscriptions, orders
             page += 1
 
     def _map_variant(
@@ -1424,6 +1449,33 @@ def _order_currency(order: dict[str, Any] | None) -> str | None:
         return None
     currency = order["attributes"].get("currency")
     return currency.lower() if currency else None
+
+
+def _order_charges(
+    orders: Iterable[dict[str, Any]],
+) -> list[tuple[datetime, str]]:
+    """When the store charged each order, and in which currency, oldest first."""
+    charges: list[tuple[datetime, str]] = []
+    for order in orders:
+        created_at = parse_datetime(order["attributes"].get("created_at"))
+        currency = _order_currency(order)
+        if created_at is not None and currency is not None:
+            charges.append((created_at, currency))
+    return sorted(charges)
+
+
+def _store_currency_at(
+    charges: list[tuple[datetime, str]], moment: datetime
+) -> str | None:
+    """The currency the store charged in at that moment: the one of the orders
+    just before and just after it, when they agree. A new order always pays in
+    the store's currency of its time."""
+    index = bisect.bisect_left(charges, moment, key=lambda charge: charge[0])
+    before = charges[index - 1] if index > 0 else None
+    after = charges[index] if index < len(charges) else None
+    if before is None or after is None or before[1] != after[1]:
+        return None
+    return before[1]
 
 
 def _order_tax_behavior(order: dict[str, Any] | None) -> TaxBehavior | None:

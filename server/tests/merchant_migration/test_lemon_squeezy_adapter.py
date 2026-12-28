@@ -728,6 +728,97 @@ class TestExtract:
 
         assert not [r for r in requests if r.url.path == "/v1/subscription-invoices"]
 
+    @pytest.mark.parametrize(
+        ("later_currency", "confirmed"),
+        [("PHP", True), ("USD", False), (None, False)],
+    )
+    async def test_price_made_while_the_store_charged_in_a_currency_confirms_it(
+        self, later_currency: str | None, confirmed: bool
+    ) -> None:
+        earlier_order = {
+            **ORDER,
+            "attributes": {
+                "tax_inclusive": False,
+                "currency": "PHP",
+                "created_at": "2026-04-01T00:00:00.000000Z",
+                "first_order_item": {"price_id": 19, "price": 35000, "quantity": 1},
+            },
+        }
+        subscription = _subscription(
+            first_subscription_item={"id": 1, "price_id": 20, "quantity": 1}
+        )
+        subscriptions = [subscription]
+        included = [earlier_order]
+        if later_currency is not None:
+            subscriptions.append(
+                {
+                    **_subscription(
+                        order_id=71,
+                        variant_id=999,
+                        first_subscription_item={
+                            "id": 2,
+                            "price_id": 99,
+                            "quantity": 1,
+                        },
+                    ),
+                    "id": "101",
+                }
+            )
+            included.append(
+                {
+                    "type": "orders",
+                    "id": "71",
+                    "attributes": {
+                        "tax_inclusive": False,
+                        "currency": later_currency,
+                        "created_at": "2026-06-01T00:00:00.000000Z",
+                        "first_order_item": {
+                            "price_id": 99,
+                            "price": 500,
+                            "quantity": 1,
+                        },
+                    },
+                }
+            )
+        adapter, _ = _adapter(
+            {
+                "/v1/prices": _page(
+                    [
+                        _price("20", 10, 25000, "2026-05-01T00:00:00Z"),
+                        _price("21", 10, 500, "2026-12-08T00:00:00Z"),
+                        _price("99", 999, 500, "2026-01-01T00:00:00Z"),
+                    ]
+                ),
+                "/v1/subscriptions": _page(subscriptions, included=included),
+            }
+        )
+
+        records = [record async for record in adapter.extract()]
+
+        [product] = [
+            r
+            for r in records
+            if isinstance(r, CanonicalProduct) and r.source_id == "10"
+        ]
+        php_prices = {
+            (price.source_id, price.amount)
+            for price in product.prices
+            if price.currency == "php"
+        }
+        [item] = [
+            item
+            for item in classify_records(records, PrecheckEntity.subscriptions, "usd")
+            if item.source_id == "100"
+        ]
+        if confirmed:
+            assert php_prices == {("20", 25000)}
+            assert item.status == PrecheckRecordStatus.importable
+            assert (item.amount, item.currency) == (25000, "php")
+        else:
+            assert php_prices == set()
+            assert item.status == PrecheckRecordStatus.skipped
+            assert item.reason_code == "subscription_currency_mismatch"
+
     async def test_subscription_without_order_currency_has_no_currency(
         self,
     ) -> None:

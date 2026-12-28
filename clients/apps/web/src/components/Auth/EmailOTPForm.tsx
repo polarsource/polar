@@ -1,7 +1,6 @@
 'use client'
 
 import { RateLimitAlert } from '@/components/Auth/RateLimitAlert'
-import { TurnstileChallenge } from '@/components/Auth/TurnstileChallenge'
 import { useRateLimitCooldown } from '@/components/Auth/useRateLimitCooldown'
 import { useAuthSessionStart, useEmailOTPRequest } from '@/hooks'
 import { usePostHog, type EventName } from '@/hooks/posthog'
@@ -52,7 +51,6 @@ const EmailOTPForm = ({
   const cooldown = useRateLimitCooldown()
   const {
     containerRef: turnstileContainerRef,
-    interactionRequired,
     render: renderTurnstile,
     execute: executeTurnstile,
     getToken: getTurnstileToken,
@@ -67,15 +65,18 @@ const EmailOTPForm = ({
     if (cooldown.isRateLimited) return
     onSubmitted?.()
     setLoading(true)
-    try {
-      const turnstileToken = await getTurnstileToken()
-      if (!turnstileToken) {
+    const turnstile = await getTurnstileToken()
+    if (turnstile.type !== 'token') {
+      if (turnstile.type === 'failed') {
         setError('email', {
           message: 'Verification failed. Please try again.',
         })
-        return
       }
+      setLoading(false)
+      return
+    }
 
+    try {
       let eventName: EventName = 'global:user:login:submit'
       if (signup) {
         eventName = 'global:user:signup:submit'
@@ -95,7 +96,7 @@ const EmailOTPForm = ({
 
       const { error, response } = await emailOTPRequest.mutateAsync({
         email,
-        turnstileToken,
+        turnstileToken: turnstile.token,
       })
       if (response.status === 429) {
         cooldown.start(response)
@@ -174,10 +175,7 @@ const EmailOTPForm = ({
               )
             }}
           />
-          <TurnstileChallenge
-            containerRef={turnstileContainerRef}
-            interactionRequired={interactionRequired}
-          />
+          <div ref={turnstileContainerRef} />
 
           <Button
             type="submit"

@@ -133,7 +133,8 @@ words joined by hyphens; pass it on exactly as you received it, for example:
 
 Only the human signed in with that email can claim you. The link and code expire after 7 days.
 Starting a new claim replaces them with a new pair, valid for 7 more days, as long as your claim
-token is valid (30 days after sign-up).
+token is valid (30 days after sign-up). If nobody claims you, you and your
+organization are deleted some time after that, unless the organization has orders.
 
 Then poll every `interval` seconds:
 

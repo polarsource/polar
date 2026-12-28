@@ -1,3 +1,4 @@
+from polar.agent import tasks as agent
 from polar.auth import tasks as auth
 from polar.backoffice.auth import tasks as backoffice_auth
 from polar.benefit import tasks as benefit
@@ -52,6 +53,7 @@ from polar.user import tasks as user
 from polar.webhook import tasks as webhook
 
 __all__ = [
+    "agent",
     "auth",
     "backoffice_auth",
     "benefit",

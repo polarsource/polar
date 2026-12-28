@@ -291,7 +291,8 @@ test('the execute sandbox client serializes requests and handles every kind of r
         const empty = await polar.request({ method: 'DELETE', path: '/v1/products/1' })
         const failure = await polar.request({ path: '/v1/products/2' }).catch(({ message, status }) => ({ message, status }))
         const offline = await polar.request({ path: '/v1/orders/' }).catch(({ message }) => message)
-        return { list, created, text, empty, failure, offline }
+        const withoutPath = await polar.request('/v1/orders/').catch(({ name, message }) => ({ name, message }))
+        return { list, created, text, empty, failure, offline, withoutPath }
       }`,
     },
   })
@@ -321,6 +322,11 @@ test('the execute sandbox client serializes requests and handles every kind of r
     empty: null,
     failure: { message: 'Polar API 404: {"detail":"Not found"}', status: 404 },
     offline: 'network down',
+    withoutPath: {
+      name: 'TypeError',
+      message:
+        "polar.request takes an options object with a path, such as polar.request({ path: '/v1/products/' })",
+    },
   })
   expect(
     calls.map(({ method, url, status }: Record<string, unknown>) => [

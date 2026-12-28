@@ -1,6 +1,5 @@
 'use client'
 
-import { TurnstileChallenge } from '@/components/Auth/TurnstileChallenge'
 import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { useCustomerPortalSessionRequest } from '@/hooks/queries/customerPortal'
 import { TURNSTILE_SCRIPT_URL, useTurnstile } from '@/hooks/useTurnstile'
@@ -46,7 +45,6 @@ const ClientPage = ({
   const sessionRequest = useCustomerPortalSessionRequest(api, organization.id)
   const {
     containerRef: turnstileContainerRef,
-    interactionRequired,
     render: renderTurnstile,
     execute: executeTurnstile,
     getToken: getTurnstileToken,
@@ -56,18 +54,21 @@ const ClientPage = ({
   const [loading, setLoading] = useState(false)
   const onSubmit = async ({ email }: { email: string }) => {
     setLoading(true)
-    try {
-      const turnstileToken = await getTurnstileToken()
-      if (!turnstileToken) {
+    const turnstile = await getTurnstileToken()
+    if (turnstile.type !== 'token') {
+      if (turnstile.type === 'failed') {
         setError('email', {
           message: 'Verification failed. Please try again.',
         })
-        return
       }
+      setLoading(false)
+      return
+    }
 
+    try {
       const response = await sessionRequest.mutateAsync({
         email,
-        turnstileToken,
+        turnstileToken: turnstile.token,
       })
 
       if (response.error) {
@@ -123,7 +124,7 @@ const ClientPage = ({
             rowGap="l"
             onSubmit={handleSubmit(onSubmit)}
           >
-            <Box flexDirection="column">
+            <Box flexDirection="column" rowGap="s">
               <FormField
                 control={control}
                 name="email"
@@ -149,10 +150,7 @@ const ClientPage = ({
                   )
                 }}
               />
-              <TurnstileChallenge
-                containerRef={turnstileContainerRef}
-                interactionRequired={interactionRequired}
-              />
+              <div ref={turnstileContainerRef} />
             </Box>
             <Button
               type="submit"

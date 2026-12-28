@@ -382,6 +382,10 @@ class UserService:
         )
 
     async def block(self, session: AsyncSession, user: User) -> User:
+        await session.refresh(user, {"blocked_at"}, with_for_update=True)
+        if user.blocked_at is not None:
+            return user
+
         repository = UserRepository.from_session(session)
         user = await repository.update(user, update_dict={"blocked_at": utc_now()})
         log.info("user.blocked", user_id=user.id)

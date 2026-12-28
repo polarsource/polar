@@ -171,6 +171,7 @@ class TestAuthenticationMiddleware:
             other_ip = await other_client.post("/v1/agent/identity")
 
         assert statuses == [204] * 5 + [429]
+        assert response.headers["retry-after"] == "86400"
         assert claim.status_code == 204
         assert login.status_code == 204
         assert other_ip.status_code == 204

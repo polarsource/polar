@@ -71,7 +71,7 @@ _AUTHENTICATION_RULES: dict[str, Sequence[Rule]] = {
     # agent's token would otherwise bring its own budget. No `block_time`: it would
     # block logins from the same IP.
     "^/v1/agent/identity/?$": [
-        Rule(minute=5, hour=20, zone="agent-sign-up"),
+        Rule(day=5, zone="agent-sign-up"),
     ],
 }
 

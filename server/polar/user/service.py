@@ -229,6 +229,10 @@ class UserService:
                 if user.deleted_at is not None:
                     return None
                 return user
+        elif getattr(verification_session, "related_person", None) is not None:
+            # Stripe Connect runs its own sessions to verify a connected account's
+            # representative, who isn't necessarily a Polar user.
+            return None
 
         raise IdentityVerificationForUnknownUser(verification_session.id)
 

@@ -1516,6 +1516,10 @@ class TestCancel:
 
         assert canceled_payout.status == PayoutStatus.canceled
         assert payout_reversal_transaction.transfer_reversal_id == "STRIPE_REVERSAL_ID"
+        # A retry must send the same parameters under the same idempotency key.
+        stripe_service_mock.reverse_transfer.assert_called_once_with(
+            "STRIPE_TRANSFER_ID", metadata={"payout_id": str(payout.id)}
+        )
 
 
 @pytest.mark.anyio

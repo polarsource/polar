@@ -1,6 +1,9 @@
 'use client'
 
-import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
+import {
+  isCheckoutSuccessReported,
+  useCheckoutConfirmedRedirect,
+} from '@/hooks/checkout'
 import { useCheckoutClientSSE } from '@/hooks/sse'
 import { getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
@@ -165,6 +168,9 @@ export const CheckoutConfirmation = ({
     }
 
     if (status === 'succeeded') {
+      if (embed && isCheckoutSuccessReported(checkout)) {
+        return
+      }
       checkoutConfirmedRedirect(checkout, customerSessionToken)
       return
     }
@@ -175,6 +181,7 @@ export const CheckoutConfirmation = ({
     }
   }, [
     disabled,
+    embed,
     router,
     checkout,
     status,
@@ -255,6 +262,7 @@ export const CheckoutConfirmation = ({
                   maxWaitingTimeMs={maxWaitingTimeMs}
                 />
               ) : (
+                embed &&
                 organization.has_hosted_portal && (
                   <Button asChild>
                     <a

@@ -5,6 +5,7 @@ from fastapi import Depends
 from polar.auth.dependencies import Authenticator
 from polar.auth.models import Agent, Anonymous, AuthSubject, User
 from polar.auth.scope import Scope
+from polar.models import Platform
 from polar.models.organization import Organization
 
 _CheckoutRead = Authenticator(
@@ -12,18 +13,18 @@ _CheckoutRead = Authenticator(
         Scope.checkouts_read,
         Scope.checkouts_write,
     },
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
 CheckoutRead = Annotated[
-    AuthSubject[User | Organization | Agent], Depends(_CheckoutRead)
+    AuthSubject[Platform | User | Organization | Agent], Depends(_CheckoutRead)
 ]
 
 _CheckoutWrite = Authenticator(
     required_scopes={Scope.checkouts_write},
-    allowed_subjects={User, Organization, Agent},
+    allowed_subjects={Platform, User, Organization, Agent},
 )
 CheckoutWrite = Annotated[
-    AuthSubject[User | Organization | Agent], Depends(_CheckoutWrite)
+    AuthSubject[Platform | User | Organization | Agent], Depends(_CheckoutWrite)
 ]
 
 _CheckoutWeb = Authenticator(

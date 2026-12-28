@@ -2,7 +2,8 @@
 
 import { schemas } from '@polar-sh/client'
 import { Box, type BoxProps } from '@polar-sh/orbit/Box'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useTheme } from 'next-themes'
 import { ChecklistRow } from './ChecklistRow'
 

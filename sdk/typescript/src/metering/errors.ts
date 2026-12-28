@@ -1,3 +1,4 @@
+import type { EventSchemaIssue } from "../references";
 import type { EventInput } from "./event";
 
 import { PolarError, PolarRateLimitError } from "../base";
@@ -12,8 +13,40 @@ export const retryAfterMs = (error: unknown): number | null =>
   error.retryAfter >= 0
     ? Math.max(error.retryAfter, 1) * 1000
     : null;
-export class InvalidActorError extends MeteringError {}
 export class UnknownMeterError extends MeteringError {}
+
+/** Raised by `track()` and `events.ingest()` when an event's metadata doesn't match its schema in the config. */
+export class InvalidEventError extends MeteringError {
+  readonly issues: ReadonlyArray<EventSchemaIssue>;
+
+  constructor(name: string, issues: ReadonlyArray<EventSchemaIssue>) {
+    super(
+      `Invalid metadata for event "${name}": ${issues.map((issue) => issue.message).join("; ")}`,
+    );
+    this.issues = issues;
+  }
+}
+
+export class IngestRetryableError extends MeteringError {
+  readonly retryAfterMs?: number;
+
+  constructor({ retryAfterMs, cause }: { retryAfterMs?: number; cause?: unknown } = {}) {
+    super("Event delivery can be retried", { cause });
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+export class IngestRejectedError extends MeteringError {
+  readonly rejectedIndexes?: ReadonlySet<number>;
+
+  constructor({
+    rejectedIndexes,
+    cause,
+  }: { rejectedIndexes?: ReadonlySet<number>; cause?: unknown } = {}) {
+    super("Event delivery was rejected", { cause });
+    this.rejectedIndexes = rejectedIndexes;
+  }
+}
 
 export type DropReason =
   | "retry_exhausted"

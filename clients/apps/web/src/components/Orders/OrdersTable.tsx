@@ -2,7 +2,6 @@
 
 import { CustomerEntityLink } from '@/components/Customer/CustomerEntityLink'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
-import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import {
   CondensedTableView,
@@ -66,12 +65,6 @@ const ProductCell = ({
       <Text color="muted" truncate>
         {getProductLabel(order)}
       </Text>
-    )}
-    {order.product && (
-      <CatalogVersionLabel
-        organization={organization}
-        version={order.product}
-      />
     )}
     {order.product?.is_archived && (
       <Status status="Archived" color="red" size="small" />

@@ -4,6 +4,7 @@ import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { DateRange } from '@/components/Metrics/DateRangePicker'
 import { ConfirmModal } from '@/components/Modal/ConfirmModal'
 import { useModal } from '@/components/Modal/useModal'
+import { ResetWebhookSecret } from '@/components/Settings/Webhook/ResetWebhookSecret'
 import WebhookContextView from '@/components/Settings/Webhook/WebhookContextView'
 import DeliveriesTable from '@/components/Settings/Webhook/WebhookDeliveriesTable'
 import { WebhookFilter } from '@/components/Settings/Webhook/WebhookFilter'
@@ -14,14 +15,12 @@ import { getStatusRedirect } from '@/components/Toast/utils'
 import {
   useDeleteWebhookEndpoint,
   useEditWebhookEndpoint,
-  useResetSecretWebhookEndpoint,
   useWebhookEndpoint,
 } from '@/hooks/queries'
 import { useDataTableQueryState } from '@/hooks/useDataTableQueryState'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { operations, schemas } from '@polar-sh/client'
 import { Button, Status, Switch, Text } from '@polar-sh/orbit'
-import CopyToClipboardInput from '@polar-sh/ui/components/atoms/CopyToClipboardInput'
 import { useParams, useRouter } from 'next/navigation'
 import { parseAsArrayOf, parseAsString, useQueryStates } from 'nuqs'
 import { useCallback, useState } from 'react'
@@ -81,32 +80,6 @@ export default function ClientPage({
   )
 
   const {
-    hide: hideResetModal,
-    isShown: isResetModalShown,
-    show: showResetModal,
-  } = useModal()
-  const resetSecretWebhookEndpoint = useResetSecretWebhookEndpoint()
-  const handleResetSecret = useCallback(async () => {
-    if (!endpoint) return
-    const { error } = await resetSecretWebhookEndpoint.mutateAsync({
-      id: endpoint.id,
-    })
-    if (error) {
-      toast({
-        title: 'Webhook Secret Reset Failed',
-        description: `Error resetting Webhook Secret: ${extractApiErrorMessage(error)}`,
-      })
-      return
-    }
-
-    hideResetModal()
-    toast({
-      title: 'Webhook Secret Reset',
-      description: 'Webhook Secret was reset successfully',
-    })
-  }, [resetSecretWebhookEndpoint, hideResetModal, endpoint])
-
-  const {
     hide: hideDeleteModal,
     isShown: isArchiveModalShown,
     show: showArchiveModal,
@@ -151,9 +124,7 @@ export default function ClientPage({
       header={
         <div className="flex items-center gap-2">
           {!isMCPSubscription && (
-            <Button variant="secondary" onClick={showResetModal}>
-              Reset Secret
-            </Button>
+            <ResetWebhookSecret key={endpoint.id} endpointId={endpoint.id} />
           )}
           <Button variant="destructive" onClick={showArchiveModal}>
             Delete
@@ -212,10 +183,6 @@ export default function ClientPage({
             />
           </div>
         </div>
-        <CopyToClipboardInput
-          value={endpoint.secret}
-          buttonLabel="Copy Secret"
-        />
       </div>
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-4">
@@ -272,16 +239,6 @@ export default function ClientPage({
         />
       </div>
 
-      <ConfirmModal
-        title="Reset Webhook Secret"
-        description={
-          'This action will reset the webhook secret and invalidate the previous one. Are you sure you want to continue?'
-        }
-        destructiveText="Reset Secret"
-        onConfirm={handleResetSecret}
-        isShown={isResetModalShown}
-        hide={hideResetModal}
-      />
       <ConfirmModal
         title="Delete Webhook Endpoint"
         description={

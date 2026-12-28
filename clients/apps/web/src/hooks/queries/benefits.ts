@@ -106,7 +106,6 @@ export const useBenefits = (
 export const useBenefitFiles = (
   id: string,
   parameters: NonNullable<operations['benefits:files']['parameters']['query']>,
-  enabled: boolean = true,
 ) =>
   useQuery({
     queryKey: ['benefits', 'files', id, parameters],
@@ -120,7 +119,7 @@ export const useBenefitFiles = (
         }),
       ),
     retry: defaultRetry,
-    enabled: enabled && !!id,
+    enabled: !!id,
   })
 
 export const useBenefit = (id?: string) =>

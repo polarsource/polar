@@ -1,5 +1,5 @@
-// Generated from subscriptions:list (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from subscriptions:list (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -31,6 +31,12 @@ export const command = Command.make(
       product_id: Flag.String('product-id')
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by product ID.')),
+      external_product_id: Flag.String('external-product-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by product external ID.'),
+        ),
       customer_id: Flag.String('customer-id')
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by customer ID.')),
@@ -56,6 +62,7 @@ export const command = Command.make(
         'canceled',
         'unpaid',
         'paused',
+        'trial_ended',
       ])
         .pipe(Flag.atLeast(1))
         .pipe(
@@ -110,6 +117,20 @@ export const command = Command.make(
           'Only include subscriptions started before this date.',
         ),
       ),
+      query: nullableStringFlag('query').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          'Filter by customer name, email or external ID, or a subscription or customer ID.',
+        ),
+      ),
+      catalog_migration_id: Flag.String('catalog-migration-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription(
+            "Filter by the catalog migration that scheduled the subscription's product change, whether the change is pending or already applied.",
+          ),
+        ),
       page: Flag.Int('page').pipe(
         Flag.optional,
         Flag.withDescription('Page number, defaults to 1.'),
@@ -159,6 +180,7 @@ export const command = Command.make(
       const query = mergeInput<Query>(config.data, {
         organization_id: config.input.organization_id,
         product_id: config.input.product_id,
+        external_product_id: config.input.external_product_id,
         customer_id: config.input.customer_id,
         external_customer_id: config.input.external_customer_id,
         discount_id: config.input.discount_id,
@@ -170,6 +192,8 @@ export const command = Command.make(
         canceled_at_before: config.input.canceled_at_before,
         started_after: config.input.started_after,
         started_before: config.input.started_before,
+        query: config.input.query,
+        catalog_migration_id: config.input.catalog_migration_id,
         page: config.input.page,
         limit: config.input.limit,
         sorting: config.input.sorting,
@@ -177,6 +201,7 @@ export const command = Command.make(
       })
       yield* api.execute({
         operationId: 'subscriptions:list',
+        apiVersion: '2027-01',
         method: 'GET',
         requiresConfirmation: false,
         confirm: false,

@@ -43,13 +43,18 @@ export function SubscriptionConfirmation({
           </>
         )}
       </Intro>
-      {previous_billing_provider && organization.name && (
+      {previous_billing_provider && (
         <BillingMigrationNotice
-          organizationName={organization.name}
+          organizationName={organization.display_name}
           previousBillingProvider={previous_billing_provider}
         />
       )}
-      {product.benefits.length > 0 && <Benefits benefits={product.benefits} />}
+      {product.benefits.length > 0 && (
+        <Benefits
+          benefits={product.benefits}
+          additionalCount={product.additional_benefits_count}
+        />
+      )}
       <Button href={url}>Access purchase</Button>
       <Divider />
       <OrderSummary order={order} />

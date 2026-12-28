@@ -103,6 +103,7 @@ class TeamSection:
                                             )
                                         ),
                                         hx_vals=f'{{"user_id": "{member.user_id}", "organization_id": "{self.org.id}"}}',
+                                        hx_swap="none",
                                         hx_confirm="Are you sure you want to impersonate this user?",
                                     ):
                                         text("Impersonate")
@@ -115,7 +116,10 @@ class TeamSection:
                                                 "tabindex": "0",
                                             },
                                         ):
-                                            text("⋮")
+                                            with tag.span(
+                                                classes="icon-ellipsis-vertical"
+                                            ):
+                                                pass
                                         with tag.ul(
                                             classes="dropdown-content menu shadow bg-base-100 rounded-box w-52 z-10",
                                             tabindex="0",

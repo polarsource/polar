@@ -1,13 +1,18 @@
+import base64
 import itertools
 
-from polar.outpost.client import Snapshot
-from polar.outpost.reducer import BUCKET_SIZE, Reducer
+from polar.outpost.client import GrantsSnapshot, Snapshot
+from polar.outpost.reducer import BUCKET_SIZE, Reducer, ReducerMeter, hash_unique_value
 
 from harness import (
+    BenefitRequest,
+    BenefitStep,
     DisconnectStep,
     ExternalCustomerID,
     ExternalCustomerMeterRequest,
     Failure,
+    GrantedBenefit,
+    GrantsStep,
     IngestedStep,
     IngestStep,
     ReadStep,
@@ -21,11 +26,15 @@ from harness import (
 BUCKET = 1791806400000000
 
 
+def meter(id: str) -> ReducerMeter:
+    return {"id": id, "external_id": None, "is_current": True}
+
+
 def credit_reducer(meter_id: str) -> Reducer:
     return {
         "id": f"credits-{meter_id}",
         "kind": "credit",
-        "meter_ids": [meter_id],
+        "meters": [meter(meter_id)],
         "filter": {
             "conjunction": "and",
             "clauses": [
@@ -41,7 +50,7 @@ def credit_reducer(meter_id: str) -> Reducer:
 TOKENS: Reducer = {
     "id": "tokens",
     "kind": "usage",
-    "meter_ids": ["meter"],
+    "meters": [meter("meter")],
     "filter": {"conjunction": "and", "clauses": []},
     "aggregation": {"func": "sum", "property": "tokens"},
 }
@@ -84,7 +93,7 @@ CONCURRENT_CLIENTS = (*WRITERS, "reader-1", "reader-2")
 
 
 def emit(
-    at: float, client: str, units: int, *, timestamp: str = "2026-10-12T12:00:00Z"
+    at: float, client: str, units: float, *, timestamp: str = "2026-10-12T12:00:00Z"
 ) -> IngestStep:
     return IngestStep(
         at,
@@ -122,7 +131,7 @@ def sealed(version_offset: int, count: int, total: int) -> Snapshot:
 
 
 def expect(
-    at: float, client: str, consumed: int, *, credited: int = 100, within: float = 2
+    at: float, client: str, consumed: float, *, credited: int = 100, within: float = 2
 ) -> ReadStep:
     return ReadStep(
         at,
@@ -135,6 +144,154 @@ def expect(
         },
         within=within,
     )
+
+
+# One credit is one cent: 60 s at $0.008 a minute, 1 s, 30 s at $0.022 a minute, and $1.
+FRACTIONAL_USAGE = (0.8, 1 / 75, 1.1, 100)
+
+VISITORS: Reducer = {
+    "id": "visitors",
+    "kind": "usage",
+    "meters": [meter("visitors")],
+    "filter": {"conjunction": "and", "clauses": []},
+    "aggregation": {"func": "unique", "property": "visitor"},
+}
+
+
+# Polar's snapshot of the visitors meter: the visitors it counted, in its unbilled buckets.
+def visitors_snapshot(
+    *visitors: str, events: int, cold_until: int = BUCKET, version: int = BUCKET + 1
+) -> Snapshot:
+    hashes = b"".join(hash_unique_value(visitor) or b"" for visitor in visitors)
+    return {
+        **INITIAL,
+        "reducer_id": "visitors",
+        "cold_until": cold_until,
+        "version": version,
+        "count": events,
+        "unique_hashes": base64.b64encode(hashes).decode(),
+    }
+
+
+def visit(
+    at: float, client: str, visitor: str, *, timestamp: str = "2026-10-12T12:05:00Z"
+) -> IngestStep:
+    return IngestStep(
+        at,
+        client,
+        {
+            "events": [
+                {
+                    **CUSTOMER,
+                    "name": "visit",
+                    "external_id": f"event-{next(_ids)}",
+                    "timestamp": timestamp,
+                    "metadata": {"visitor": visitor},
+                }
+            ]
+        },
+    )
+
+
+def expect_visitors(
+    at: float, client: str, consumed: int, *, within: float = 2
+) -> ReadStep:
+    return ReadStep(
+        at,
+        client,
+        {**CUSTOMER, "meter_id": "visitors"},
+        {"consumed_units": consumed, "credited_units": 100, "balance": 100 - consumed},
+        within=within,
+    )
+
+
+SEATS: Reducer = {
+    "id": "seats",
+    "kind": "usage",
+    "meters": [meter("seats")],
+    "filter": {"conjunction": "and", "clauses": []},
+    "aggregation": {"func": "last", "property": "seats"},
+}
+
+
+def seats_snapshot(
+    last: float, last_at: int, *, events: int, cold_until: int = BUCKET
+) -> Snapshot:
+    return {
+        **INITIAL,
+        "reducer_id": "seats",
+        "cold_until": cold_until,
+        "version": cold_until + 1,
+        "count": events,
+        "last": last,
+        "last_at": last_at,
+    }
+
+
+def set_seats(at: float, client: str, seats: float, *, timestamp: str) -> IngestStep:
+    return IngestStep(
+        at,
+        client,
+        {
+            "events": [
+                {
+                    **CUSTOMER,
+                    "name": "seats_changed",
+                    "external_id": f"event-{next(_ids)}",
+                    "timestamp": timestamp,
+                    "metadata": {"seats": seats},
+                }
+            ]
+        },
+    )
+
+
+def expect_seats(
+    at: float, client: str, consumed: float, *, within: float = 2
+) -> ReadStep:
+    return ReadStep(
+        at,
+        client,
+        {**CUSTOMER, "meter_id": "seats"},
+        {"consumed_units": consumed, "credited_units": 100, "balance": 100 - consumed},
+        within=within,
+    )
+
+
+# Polar's grants of the customer: `pro` to the whole team, a seat to `bob`.
+GRANTS: GrantsSnapshot = {
+    **CUSTOMER,
+    "customer_id": None,
+    "customer_exists": True,
+    "version": BUCKET + 1,
+    "benefits": [
+        {
+            "id": "pro",
+            "external_id": "pro-plan",
+            "member_id": None,
+            "external_member_id": None,
+        },
+        {
+            "id": "seat",
+            "external_id": None,
+            "member_id": "member-bob",
+            "external_member_id": "bob",
+        },
+    ],
+}
+
+
+PRO: GrantedBenefit = {
+    "id": "pro",
+    "external_id": "pro-plan",
+    "metadata": {"fees_percent": 5, "priority_support": True},
+}
+
+
+def benefit(
+    at: float, client: str, expected: GrantedBenefit | None, selector: BenefitRequest
+) -> BenefitStep:
+    return BenefitStep(at, client, {**CUSTOMER, **selector}, expected, within=2)
 
 
 SCENARIOS = [
@@ -245,11 +402,11 @@ SCENARIOS = [
         "independent reducer snapshots and weighted average",
         {
             "reducers": [
-                {**TOKENS, "meter_ids": ["meter", "shared"]},
+                {**TOKENS, "meters": [meter("meter"), meter("shared")]},
                 {
                     "id": "average",
                     "kind": "usage",
-                    "meter_ids": ["average-meter"],
+                    "meters": [meter("average-meter")],
                     "filter": {"conjunction": "and", "clauses": []},
                     "aggregation": {"func": "avg", "property": "tokens"},
                 },
@@ -474,5 +631,137 @@ SCENARIOS = [
             expect(0.8, "writer", 0, credited=150, within=0),
             expect(0.8, "reader", 0, credited=150, within=0),
         ],
+    ),
+    Scenario(
+        "unique meter",
+        {"reducers": [VISITORS, credit_reducer("visitors")]},
+        [visitors_snapshot("ann", "bob", events=3), credits(100, meter_id="visitors")],
+        [
+            expect_visitors(0, "writer", 2),
+            expect_visitors(0, "reader", 2),
+            # Polar already counted bob: a repeat adds nothing, a new visitor adds one.
+            bob := visit(0.2, "writer", "bob"),
+            carl := visit(0.3, "reader", "carl"),
+            expect_visitors(0.4, "writer", 3),
+            expect_visitors(0.4, "reader", 3),
+            again := visit(0.5, "writer", "carl"),
+            expect_visitors(0.6, "reader", 3),
+            # Polar stored the visits: sealing their bucket settles them, counted once.
+            ingested(0.7, bob, carl, again),
+            SnapshotStep(
+                0.8,
+                visitors_snapshot(
+                    "ann",
+                    "bob",
+                    "carl",
+                    events=6,
+                    cold_until=BUCKET + 2 * BUCKET_SIZE,
+                    version=BUCKET + 2 * BUCKET_SIZE + 1,
+                ),
+            ),
+            expect_visitors(1, "writer", 3),
+            expect_visitors(1, "reader", 3),
+            # A late visit into a cold bucket counts until Polar confirms it.
+            visit(1.2, "reader", "dan"),
+            expect_visitors(1.3, "reader", 4, within=0),
+            expect_visitors(1.3, "writer", 4),
+        ],
+    ),
+    Scenario(
+        "last meter",
+        {"reducers": [SEATS, credit_reducer("seats")]},
+        [seats_snapshot(10, BUCKET - 1, events=1), credits(100, meter_id="seats")],
+        [
+            expect_seats(0, "writer", 10),
+            expect_seats(0, "reader", 10),
+            newer := set_seats(
+                0.2, "writer", 4.5, timestamp="2026-10-12T12:05:00.000002Z"
+            ),
+            # Older than the event the other client tracked: it changes nothing.
+            older := set_seats(
+                0.4, "reader", 8, timestamp="2026-10-12T12:05:00.000001Z"
+            ),
+            expect_seats(0.5, "writer", 4.5),
+            expect_seats(0.5, "reader", 4.5),
+            # On a tie, the greatest value counts, whichever client tracked it.
+            greater := set_seats(
+                0.6, "reader", 6, timestamp="2026-10-12T12:05:00.000002Z"
+            ),
+            lower := set_seats(
+                0.7, "writer", 5, timestamp="2026-10-12T12:05:00.000002Z"
+            ),
+            expect_seats(0.8, "writer", 6),
+            expect_seats(0.8, "reader", 6),
+            ingested(0.9, newer, older, greater, lower),
+            SnapshotStep(
+                1,
+                seats_snapshot(
+                    6,
+                    BUCKET + BUCKET_SIZE + 2,
+                    events=5,
+                    cold_until=BUCKET + 2 * BUCKET_SIZE,
+                ),
+            ),
+            expect_seats(1.2, "writer", 6),
+            expect_seats(1.2, "reader", 6),
+        ],
+    ),
+    Scenario(
+        "fractional usage",
+        CONFIGURATION,
+        [INITIAL, credits(2000)],
+        [
+            expect(0, "writer", 0, credited=2000),
+            expect(0, "reader", 0, credited=2000),
+            *(
+                emit(0.2 + index * 0.05, ("writer", "reader")[index % 2], units)
+                for index, units in enumerate(FRACTIONAL_USAGE)
+            ),
+            expect(0.5, "writer", sum(FRACTIONAL_USAGE), credited=2000),
+            expect(0.5, "reader", sum(FRACTIONAL_USAGE), credited=2000),
+            RestartStep(0.8, "reader"),
+            expect(1.2, "reader", sum(FRACTIONAL_USAGE), credited=2000),
+        ],
+    ),
+    Scenario(
+        "benefit checks",
+        {**CONFIGURATION, "benefits": [PRO]},
+        [INITIAL],
+        [
+            benefit(0, "writer", PRO, {"benefit_id": "pro"}),
+            benefit(
+                0,
+                "reader",
+                PRO,
+                {"external_benefit_id": "pro-plan", "external_member_id": "carol"},
+            ),
+            # A benefit the configuration does not hold: no metadata.
+            benefit(
+                0,
+                "writer",
+                {"id": "seat", "external_id": None, "metadata": {}},
+                {"benefit_id": "seat", "external_member_id": "bob"},
+            ),
+            benefit(
+                0,
+                "reader",
+                None,
+                {"benefit_id": "seat", "external_member_id": "carol"},
+            ),
+            BenefitStep(
+                0,
+                "writer",
+                {"external_customer_id": "mallory", "benefit_id": "pro"},
+                None,
+                within=2,
+            ),
+            GrantsStep(
+                0.5,
+                {**GRANTS, "version": BUCKET + 2, "benefits": GRANTS["benefits"][1:]},
+            ),
+            benefit(0.6, "writer", None, {"benefit_id": "pro"}),
+            benefit(0.6, "reader", None, {"benefit_id": "pro"}),
+        ],
+        grants=[GRANTS],
     ),
 ]

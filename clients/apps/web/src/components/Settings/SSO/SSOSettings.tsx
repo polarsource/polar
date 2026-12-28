@@ -185,7 +185,7 @@ const SSOSettings = ({ org }: { org: schemas['Organization'] }) => {
         description="All members and authorized third-party apps will be disconnected and must be re-authorized through SSO."
         destructive
         destructiveText="Enforce"
-        confirmPrompt={org.slug}
+        confirmPrompt={org.slug ?? org.id}
       />
     </>
   )

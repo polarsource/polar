@@ -1,10 +1,24 @@
-import type { SpanExporter, ReadableSpan } from '@opentelemetry/sdk-trace-base'
-import { ExportResultCode, type ExportResult } from '@opentelemetry/core'
+import type { EventInput } from '@polar-sh/sdk/metering'
 import {
-  createTokenClient,
+  Ingestion,
   type IngestionEvent,
   type IngestionTokenConfig,
 } from '../ingestion'
+
+type ReadableSpan = {
+  name: string
+  attributes: Record<string, unknown>
+  parentSpanContext?: { spanId: string }
+  spanContext(): { spanId: string }
+}
+
+// Same values as ExportResultCode in @opentelemetry/core
+const ExportResultCode = { SUCCESS: 0, FAILED: 1 } as const
+
+type ExportResult = {
+  code: (typeof ExportResultCode)[keyof typeof ExportResultCode]
+  error?: Error
+}
 
 const convertAttributesToMetadata = (
   attributes: ReadableSpan['attributes'],
@@ -57,8 +71,23 @@ const convertSpanToPolarEvent = (span: ReadableSpan): IngestionEvent | null => {
   return null
 }
 
-export class PolarTraceExporter implements SpanExporter {
-  constructor(private options: IngestionTokenConfig) {}
+type EventDelivery = {
+  track(event: EventInput): Promise<void>
+  flush(): Promise<void>
+}
+
+export class PolarTraceExporter {
+  private ingest: (events: IngestionEvent[]) => Promise<unknown>
+  private delivery?: EventDelivery
+
+  constructor(options: IngestionTokenConfig | EventDelivery) {
+    if ('track' in options) {
+      this.delivery = options
+      this.ingest = Ingestion(options).ingest
+    } else {
+      this.ingest = Ingestion(options).ingest
+    }
+  }
 
   async export(
     spans: ReadableSpan[],
@@ -75,11 +104,7 @@ export class PolarTraceExporter implements SpanExporter {
         .map(convertSpanToPolarEvent)
         .filter((event) => event !== null)
 
-      const polar = createTokenClient(this.options)
-
-      await polar.events.ingest({
-        events: payload,
-      })
+      await this.ingest(payload)
 
       resultCallback({ code: ExportResultCode.SUCCESS })
     } catch (err) {
@@ -87,7 +112,11 @@ export class PolarTraceExporter implements SpanExporter {
     }
   }
 
+  async forceFlush() {
+    await this.delivery?.flush()
+  }
+
   shutdown() {
-    return Promise.resolve()
+    return this.forceFlush()
   }
 }

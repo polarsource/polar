@@ -8,7 +8,7 @@ from sqlalchemy.orm import joinedload
 from polar.auth.models import AuthSubject, Organization, User
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
-from polar.models import BackofficeUser, Customer, Dispute, File, Order
+from polar.models import BackofficeUser, Customer, Dispute, File, Order, Platform
 from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
@@ -59,20 +59,22 @@ class SupportCaseService:
     async def get(
         self,
         session: AsyncSession | AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         case_id: UUID,
     ) -> SupportCase | None:
         """A case the subject is allowed to read, by id. Org-manage scoped."""
         repository = SupportCaseRepository.from_session(session)
-        statement = repository.get_readable_statement(auth_subject).where(
-            SupportCase.id == case_id
+        statement = (
+            repository.get_readable_statement(auth_subject)
+            .where(SupportCase.id == case_id)
+            .options(joinedload(DisputeSupportCase.dispute))
         )
         return await repository.get_one_or_none(statement)
 
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None = None,
         type: Sequence[SupportCaseType] | None = None,

@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any, TypeVar
 from uuid import UUID
 
+from polar_currency import PresentmentCurrency
 from sqlalchemy.orm import joinedload, selectinload
 
 from polar.auth.models import AuthSubject
@@ -18,7 +19,6 @@ from polar.discount.schemas import DiscountFixedCreate, DiscountPercentageCreate
 from polar.discount.service import discount as discount_service
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.address import Address, CountryAlpha2
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.postgres import AsyncSession
 from polar.models import (
     Customer,
@@ -27,6 +27,7 @@ from polar.models import (
     MerchantMigration,
     MerchantMigrationRecord,
     Organization,
+    Platform,
     Product,
     ProductBenefit,
     ProductPrice,
@@ -46,6 +47,7 @@ from polar.models.product_price import (
 )
 from polar.product.repository import ProductPriceRepository, ProductRepository
 from polar.product.schemas import (
+    ProductCreateOneTime,
     ProductCreateRecurring,
     ProductPriceCreate,
     ProductPriceFixedCreate,
@@ -58,6 +60,7 @@ from .canonical import (
     CanonicalCustomer,
     CanonicalDiscount,
     CanonicalDiscountType,
+    CanonicalPrice,
     CanonicalProduct,
     CanonicalSubscription,
     PriceKey,
@@ -73,6 +76,7 @@ from .precheck import (
     Reason,
     archived_price_keys,
     imports_archived,
+    is_importable_price,
     plan_customer_imports,
     plan_discount_imports,
     plan_product_imports,
@@ -180,11 +184,17 @@ def _polar_product_ids(
     ]
 
 
-def find_imported_price(
+async def find_or_add_imported_price(
+    session: AsyncSession,
     product: Product,
     canonical_product: CanonicalProduct,
     subscription: CanonicalSubscription,
 ) -> ProductPriceFixed | None:
+    """The Polar price at the subscriber's own amount, so moving never changes
+    what they pay. A price the product's row took after its import, like one the
+    source added or a copy in an older store currency, isn't on the Polar
+    product yet: it's added as an archived price, which only bills the
+    subscribers moved onto it."""
     key = subscription_price_key(subscription)
     if key is None:
         return None
@@ -198,8 +208,33 @@ def find_imported_price(
     )
     if canonical_price is None:
         return None
+    price = _price_at_amount(product, canonical_price)
+    if price is not None:
+        return price
+    if canonical_price.amount is None or not is_importable_price(
+        canonical_product, canonical_price
+    ):
+        return None
+    await MerchantMigrationRecordRepository.from_session(
+        session
+    ).lock_imported_product_prices(product.id)
+    await session.refresh(product, ["all_prices"])
+    price = _price_at_amount(product, canonical_price)
+    if price is None:
+        price = ProductPriceFixed(
+            price_currency=canonical_price.currency.lower(),
+            price_amount=canonical_price.amount,
+            is_archived=True,
+        )
+        product.all_prices.append(price)
+        await session.flush()
+    return price
+
+
+def _price_at_amount(
+    product: Product, canonical_price: CanonicalPrice
+) -> ProductPriceFixed | None:
     currency = canonical_price.currency.lower()
-    # Only the subscriber's own amount, so moving never changes what they pay.
     return next(
         (
             price
@@ -393,7 +428,7 @@ class CatalogImporter:
         session: AsyncSession,
         migration: MerchantMigration,
         organization: Organization,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         record_ids: set[UUID] | None = None,
         exclude_record_ids: set[UUID] | None = None,
@@ -421,8 +456,12 @@ class CatalogImporter:
         ctx = await self._load_context()
         # An empty selection only moves the migration on. Discounts and products
         # are imported regardless of which subscriptions are picked, so they'd
-        # otherwise still land.
-        if self.record_ids is not None and not self.record_ids:
+        # otherwise still land. Importing everything brings the catalog anyway.
+        if (
+            self.record_ids is not None
+            and not self.record_ids
+            and not self.migration.imports_everything
+        ):
             return self._report(ctx)
         budget = IMPORT_BATCH_SIZE
         catalog_products = self._records_of(
@@ -550,6 +589,9 @@ class CatalogImporter:
                 price_owners,
             )
         )
+        if self.migration.imports_everything:
+            product_source_ids |= {record.source_id for record in product_records}
+            customer_source_ids |= {record.source_id for record in customer_records}
         country_fallbacks = customer_country_fallbacks(
             [
                 self._as(deserialize(record.type, record.canonical), CanonicalCustomer)
@@ -681,7 +723,10 @@ class CatalogImporter:
             for record in product_records
         ]
         plans = plan_discount_imports(
-            discounts, products, self.organization.default_presentment_currency
+            discounts,
+            products,
+            self.organization.default_presentment_currency,
+            include_one_time=self.migration.imports_everything,
         )
         pending_product_source_ids = {
             product.product_source_id
@@ -721,7 +766,9 @@ class CatalogImporter:
             for record in records
         ]
         plans = plan_product_imports(
-            products, self.organization.default_presentment_currency
+            products,
+            self.organization.default_presentment_currency,
+            include_one_time=self.migration.imports_everything,
         )
         for record, product in zip(records, products, strict=True):
             if record.source_id in covered_source_ids:
@@ -780,7 +827,10 @@ class CatalogImporter:
             for record in product_records
         ]
         plans = plan_discount_imports(
-            discounts, products, self.organization.default_presentment_currency
+            discounts,
+            products,
+            self.organization.default_presentment_currency,
+            include_one_time=self.migration.imports_everything,
         )
         polar_product_ids_by_source = _polar_product_ids_by_source(
             product_records, products
@@ -874,7 +924,6 @@ class CatalogImporter:
     async def _create_product(
         self, product: CanonicalProduct, plan: ProductImportPlan
     ) -> Product:
-        assert product.recurring_interval is not None
         default_currency = self.organization.default_presentment_currency
         archived_keys = archived_price_keys(product, default_currency)
         sold_amounts: dict[str, int] = {}
@@ -899,9 +948,15 @@ class CatalogImporter:
         ]
         # A bulk import must not webhook or re-review the org for every product.
         # An organization token rejects an explicit organization_id.
-        polar_product = await product_service.create(
-            self.session,
-            ProductCreateRecurring(
+        product_create: ProductCreateRecurring | ProductCreateOneTime
+        if product.recurring_interval is None:
+            product_create = ProductCreateOneTime(
+                name=polar_product_name(product.name),
+                organization_id=None,
+                prices=prices,
+            )
+        else:
+            product_create = ProductCreateRecurring(
                 name=polar_product_name(product.name),
                 organization_id=None,
                 recurring_interval=SubscriptionRecurringInterval(
@@ -909,9 +964,9 @@ class CatalogImporter:
                 ),
                 recurring_interval_count=product.recurring_interval_count,
                 prices=prices,
-            ),
-            self.auth_subject,
-            notify=False,
+            )
+        polar_product = await product_service.create(
+            self.session, product_create, self.auth_subject, notify=False
         )
         # The create schema allows one price per currency; the others only bill
         # the subscribers already on them, like a price replaced in the dashboard.
@@ -988,21 +1043,20 @@ class CatalogImporter:
         )
         if existing is not None:
             # The PAN-copied card lands under the source `cus_…` id, and renewals
-            # charge it through the customer's Stripe id, so the customer has to
-            # move onto the source id. Only while nothing depends on its own.
-            rebind = (
+            # charge it through the customer's Stripe id, so the customer moves
+            # onto the source id once the copy lands. Only while nothing depends
+            # on its own.
+            if (
                 stripe_customer_id is not None
+                and existing.stripe_customer_id is not None
                 and existing.stripe_customer_id != stripe_customer_id
-            )
-            if rebind:
+            ):
                 identity = await self.customer_repository.get_bound_stripe_identity(
                     existing.id
                 )
                 if identity.stripe_customer_id is not None:
                     return ImportedCustomer(skip=stripe_id_conflict_reason(identity))
             updates: dict[str, object] = {}
-            if rebind:
-                updates["stripe_customer_id"] = stripe_customer_id
             address = self._billing_address(customer, country_fallback)
             if address is not None:
                 if existing.billing_address is None:
@@ -1020,7 +1074,6 @@ class CatalogImporter:
             email=customer.email,
             name=customer.name,
             billing_address=self._billing_address(customer, country_fallback),
-            stripe_customer_id=stripe_customer_id,
             tax_id=customer.tax_id,
         )
         return ImportedCustomer(customer=polar_customer)

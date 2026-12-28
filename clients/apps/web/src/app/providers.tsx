@@ -4,7 +4,7 @@ import { cookieConsentGiven } from '@/components/Privacy/CookieConsent'
 import { DISTINCT_ID_COOKIE } from '@/experiments/constants'
 import { getQueryClient } from '@/utils/api/query'
 import { CONFIG } from '@/utils/config'
-import { redactClaimTokens } from '@/utils/telemetry'
+import { posthogPrivacyConfig } from '@/utils/posthogPrivacy'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { domAnimation, LazyMotion } from 'motion/react'
 import { ThemeProvider } from 'next-themes'
@@ -23,11 +23,16 @@ if (typeof window !== 'undefined' && CONFIG.POSTHOG_TOKEN) {
   posthog.init(CONFIG.POSTHOG_TOKEN, {
     ui_host: 'https://us.i.posthog.com',
     api_host: '/ingest',
+    // Vercel 308-redirects trailing-slash paths (vercel.json trailingSlash: false)
+    rewriteRequestPath: (url) => {
+      url.pathname = url.pathname.replace(/\/$/, '')
+      return url
+    },
     defaults: '2025-05-24', // enables automatic pageview tracking
     persistence: cookieConsentGiven() === 'yes' ? 'localStorage' : 'memory',
     bootstrap: distinctId ? { distinctID: distinctId } : undefined,
     disable_surveys: true,
-    before_send: (event) => redactClaimTokens(event),
+    ...posthogPrivacyConfig,
   })
 }
 
@@ -102,5 +107,9 @@ export function PolarNuqsProvider({ children }: PropsWithChildren) {
 }
 
 export function PolarMotionProvider({ children }: PropsWithChildren) {
-  return <LazyMotion features={domAnimation}>{children}</LazyMotion>
+  return (
+    <LazyMotion features={domAnimation} strict>
+      {children}
+    </LazyMotion>
+  )
 }

@@ -12,7 +12,6 @@ import {
 import {
   type Clients,
   post,
-  requiredScopes,
   SECTIONS,
   transportErrors,
   unexpected,
@@ -43,11 +42,7 @@ export const deprecations =
           hint: 'Run polar config validate to see what to fix.',
         })
       }
-      return yield* unexpected(
-        response,
-        organization,
-        requiredScopes(config, 'read'),
-      )
+      return yield* unexpected(response, organization)
     }).pipe(Effect.scoped, Effect.catchTags(transportErrors))
 
 const writeConfig = (

@@ -20,7 +20,7 @@ from polar.integrations.tinybird.service import (
 )
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
-from polar.models import EventType, Organization, User
+from polar.models import EventType, Organization, Platform, User
 from polar.models.event import EventSource
 from polar.postgres import AsyncReadSession, AsyncSession
 
@@ -29,7 +29,7 @@ class EventTypeService:
     async def get(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: UUID,
     ) -> EventType | None:
         repository = EventTypeRepository.from_session(session)
@@ -44,7 +44,7 @@ class EventTypeService:
     async def list_with_stats(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None = None,
         customer_id: Sequence[UUID] | None = None,
@@ -209,7 +209,7 @@ class EventTypeService:
         session: AsyncSession,
         event_type: EventType,
         label: str,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         label_property_selector: str | None | MISSING = MISSING,
     ) -> EventType:

@@ -1,12 +1,12 @@
 import { Schema } from 'effect'
 import {
   eventKey,
-  isEventReference,
+  isEventHandle,
   propertyKey,
   type EventDefinitions,
-  type EventReference,
+  type EventHandle,
   type PropertyOf,
-  type PropertyReference,
+  type PropertyHandle,
   type SharedEventOutput,
 } from './event'
 import { Builder } from './builder'
@@ -104,12 +104,12 @@ export type Condition<Names extends string = never> = (
 
 type ConditionInput<Names extends string> =
   | Condition<Names>
-  | EventReference<Names>
+  | EventHandle<Names>
 
 interface EqualityComparison {
   (property: string, value: ScalarValue): Condition
   <Name extends string, Value extends ScalarValue>(
-    property: PropertyReference<Name, Value>,
+    property: PropertyHandle<Name, Value>,
     value: NoInfer<Value>,
   ): Condition<Name>
 }
@@ -117,7 +117,7 @@ interface EqualityComparison {
 interface TypedComparison<Type extends ScalarValue> {
   (property: string, value: ScalarValue): Condition
   <Name extends string>(
-    property: PropertyReference<Name, Type>,
+    property: PropertyHandle<Name, Type>,
     value: Type,
   ): Condition<Name>
 }
@@ -125,7 +125,7 @@ interface TypedComparison<Type extends ScalarValue> {
 const comparison =
   (operator: MeterFilterClause['operator']) =>
   (
-    property: string | PropertyReference<string, ScalarValue>,
+    property: string | PropertyHandle<string, ScalarValue>,
     value: ScalarValue,
   ): Condition<string> =>
     typeof property === 'string'
@@ -155,7 +155,7 @@ export const like = comparison('like') as TypedComparison<string>
 export const notLike = comparison('not_like') as TypedComparison<string>
 
 const toCondition = (input: ConditionInput<string>): Condition<string> =>
-  isEventReference(input) ? eq('name', input[eventKey]) : input
+  isEventHandle(input) ? eq('name', input[eventKey]) : input
 
 const group =
   (conjunction: MeterFilter['conjunction']) =>
@@ -331,17 +331,17 @@ export class UnboundMeter<
 > extends MeterBuilder {
   /** The events this meter measures, from `events`. */
   on<const Name extends keyof Events & string>(
-    ...events: [EventReference<Name>, ...EventReference<Name>[]]
+    ...events: [EventHandle<Name>, ...EventHandle<Name>[]]
   ): MeterBuilder<
     Name,
     SharedEventOutput<Events, Name>,
     this[typeof deprecatedKey]
   > {
-    const references: readonly unknown[] = events
-    if (references.length === 0 || !references.every(isEventReference)) {
+    const handles: readonly unknown[] = events
+    if (handles.length === 0 || !handles.every(isEventHandle)) {
       throw new Error('on() takes one or more events from the `events` helper.')
     }
-    const names = references.map((reference) => reference[eventKey] as Name)
+    const names = handles.map((handle) => handle[eventKey] as Name)
     const clauses = names.map((name) => eq('name', name))
     return this.refine<Name, SharedEventOutput<Events, Name>>({
       meterFilter: clauses.length === 1 ? and(...clauses) : or(...clauses),

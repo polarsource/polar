@@ -693,6 +693,18 @@ resource "tfe_variable" "merchant_migration_destination_stripe_account_id_sandbo
   }
 }
 
+resource "tfe_variable" "stripe_business_profile_id_sandbox" {
+  key             = "stripe_business_profile_id"
+  category        = "terraform"
+  description     = "Stripe business profile ID agents mint shared payment tokens for in sandbox"
+  sensitive       = false
+  variable_set_id = tfe_variable_set.sandbox.id
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 resource "tfe_variable" "private_backoffice_enabled_sandbox" {
   key             = "private_backoffice_enabled"
   category        = "terraform"

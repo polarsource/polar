@@ -49,23 +49,31 @@ export function OnboardingStepper<StepId extends string>({
               alignItems="center"
               justifyContent="center"
               borderRadius="full"
+              // Only the step at hand is filled; done ones recede, later ones
+              // are an outline.
               backgroundColor={
-                isCompleted || isCurrent ? 'background-inverse' : undefined
+                isCurrent
+                  ? 'background-inverse'
+                  : isCompleted
+                    ? 'background-card'
+                    : undefined
               }
-              borderWidth={isCompleted ? 0 : 1}
+              borderWidth={isCurrent || isCompleted ? 0 : 1}
               borderStyle="solid"
               borderColor="border-primary"
             >
               <Text
                 as="span"
                 variant="caption"
-                color={isCompleted || isCurrent ? 'inverse' : 'muted'}
+                color={isCurrent ? 'inverse' : 'muted'}
               >
                 {isCompleted ? <Check size={14} /> : index + 1}
               </Text>
             </Box>
             <Box flexDirection="column">
-              <Text variant="title">{step.title}</Text>
+              <Text variant="title" color={isCurrent ? undefined : 'muted'}>
+                {step.title}
+              </Text>
               <Text color="muted">
                 {isCompleted
                   ? (stepDescriptions?.[step.id] ?? step.description)

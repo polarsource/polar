@@ -5,10 +5,10 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
+from polar_currency import PresentmentCurrency
 from pydantic import TypeAdapter, ValidationError
 
 from polar.enums import SubscriptionRecurringInterval
-from polar.kit.currency import PresentmentCurrency
 from polar.models.product_price import ProductPriceAmountType
 from polar.product.meter_interval import meter_interval_divides_billing_interval
 from polar.product.schemas import (

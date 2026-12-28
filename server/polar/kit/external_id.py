@@ -4,6 +4,7 @@ from pydantic import MISSING, BaseModel, BeforeValidator, Field, StringConstrain
 from sqlalchemy import String
 from sqlalchemy.orm import Mapped, mapped_column
 
+from polar.exceptions import PolarRequestValidationError
 from polar.kit.schemas import empty_str_to_none
 from polar.kit.versioning import Omissible, Version
 from polar.version import V2027_01
@@ -53,3 +54,19 @@ class ExternalIDOutputMixin(BaseModel):
         Version(starting_from=V2027_01),
         Field(description=_description, examples=[_example]),
     ]
+
+
+def require_external_id(create_schema: ExternalIDInputMixin) -> None:
+    """Reject a create without an external ID: a versioned catalog is keyed by it.
+    API versions without the field drop it from the dump."""
+    if "external_id" not in create_schema.model_dump(include={"external_id"}):
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "missing",
+                    "loc": ("body", "external_id"),
+                    "msg": "An external ID is required when catalog versioning is enabled.",
+                    "input": None,
+                }
+            ]
+        )

@@ -17,6 +17,7 @@ from polar.benefit.repository import BenefitRepository
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
+from polar.catalog.publish import catalog_publish as catalog_publish_service
 from polar.catalog.repository import (
     CatalogBenefitRepository,
     CatalogMeterRepository,
@@ -48,11 +49,10 @@ from polar.declarative_config.schemas import (
 )
 from polar.declarative_config.service import (
     ConfigAsCodeNotEnabled,
-    ConfigBenefitConflict,
     ConfigCatalogPublished,
     ConfigInvalid,
-    ConfigMeterConflict,
-    ConfigProductConflict,
+    ConfigMultipleSubscriptionsNotSupported,
+    ConfigTooManyResources,
     ConfigUnsupportedResources,
 )
 from polar.declarative_config.service import (
@@ -67,6 +67,7 @@ from polar.enums import (
 from polar.exceptions import NotPermitted, PolarRequestValidationError
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
+from polar.kit.versioning import api_version_context
 from polar.kit.visibility import Visibility
 from polar.meter.aggregation import AggregationFunction
 from polar.meter.repository import MeterRepository
@@ -94,6 +95,7 @@ from polar.models.benefit import BenefitType
 from polar.models.catalog import CatalogStatus
 from polar.models.custom_field import CustomFieldText, CustomFieldType
 from polar.models.discount import DiscountDuration, DiscountType
+from polar.models.organization import OrganizationCustomerEmailSettings
 from polar.models.product_price import ProductPriceAmountType
 from polar.models.subscription import SubscriptionStatus
 from polar.models.user_organization import OrganizationRole
@@ -104,7 +106,9 @@ from polar.product.guard import is_metered_price
 from polar.product.repository import ProductRepository
 from polar.product.tiers import Tiers
 from polar.redis import Redis
+from polar.version import CURRENT_API_VERSION
 from polar.webhook.service import webhook as webhook_service
+from tests.declarative_config.conftest import apply_and_publish
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -166,6 +170,25 @@ BETA_BENEFIT = {
     "type": "feature_flag",
     "external_id": "beta",
     "description": "Beta access",
+}
+
+CUSTOM_SUPPORT_BENEFIT = {
+    "type": "custom",
+    "external_id": "support",
+    "description": "Priority support",
+    "properties": {"note": "Email support@acme.com"},
+}
+
+LICENSE_KEY_BENEFIT: dict[str, Any] = {
+    "type": "license_keys",
+    "external_id": "license",
+    "description": "License key",
+    "properties": {
+        "prefix": "ACME",
+        "expires": {"ttl": 1, "timeframe": "year"},
+        "activations": {"limit": 3, "enable_customer_admin": True},
+        "limit_usage": 100,
+    },
 }
 
 PRO_PRODUCT = {
@@ -364,10 +387,14 @@ class TestInit:
             properties={},
         )
         await create_benefit(
-            save_fixture, organization=organization, description="Priority support"
+            save_fixture,
+            organization=organization,
+            type=BenefitType.downloadables,
+            description="Ebook",
+            properties={},
         )
 
-        with pytest.raises(ConfigUnsupportedResources, match="Priority support"):
+        with pytest.raises(ConfigUnsupportedResources, match="Ebook"):
             await declarative_config_service.init(
                 session, auth_subject, ConfigInit.model_validate({})
             )
@@ -410,6 +437,163 @@ class TestInit:
             )
 
         assert raised.value.message.endswith("Unsupported: product Tip jar.")
+
+    async def test_refuses_sections_over_the_config_limit(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.declarative_config.service.MAXIMUM_PRODUCTS", 1)
+        for _ in range(2):
+            await create_product(
+                save_fixture, organization=organization, recurring_interval=None
+            )
+
+        with pytest.raises(ConfigTooManyResources, match="has 2 products"):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
+
+    async def test_archived_products_do_not_count_toward_the_config_limit(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.declarative_config.service.MAXIMUM_PRODUCTS", 1)
+        await create_product(
+            save_fixture, organization=organization, recurring_interval=None
+        )
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=None,
+            is_archived=True,
+        )
+
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({})
+        )
+
+        assert organization.is_config_as_code_enabled
+
+    async def test_archived_products_in_use_become_deprecated(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        customer: Customer,
+    ) -> None:
+        legacy = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            name="Legacy",
+            is_archived=True,
+        )
+        await create_active_subscription(
+            save_fixture, product=legacy, customer=customer
+        )
+        unused = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            is_archived=True,
+        )
+
+        before = await declarative_config_service.export(session, auth_subject, None)
+        await declarative_config_service.init(
+            session,
+            auth_subject,
+            ConfigInit.model_validate(
+                {
+                    "external_ids": [
+                        {
+                            "resource": "product",
+                            "id": legacy.id,
+                            "external_id": "legacy",
+                        }
+                    ]
+                }
+            ),
+        )
+        after = await declarative_config_service.export(session, auth_subject, None)
+
+        assert [(skip.id, skip.reason) for skip in before.skipped] == [
+            (legacy.id, ConfigSkippedReason.missing_external_id),
+            (unused.id, ConfigSkippedReason.archived),
+        ]
+        assert (legacy.is_current, unused.is_current) == (False, False)
+        assert [(p.external_id, p.deprecated) for p in after.config.products] == [
+            ("legacy", True)
+        ]
+        assert after.skipped == []
+
+    async def test_archived_product_declared_again_is_sold(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        archived = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            name="Old Pro",
+            external_id="pro",
+            is_archived=True,
+        )
+        await declarative_config_service.init(
+            session, auth_subject, ConfigInit.model_validate({"external_ids": []})
+        )
+
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"products": [MONTHLY_PRO]}),
+        )
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
+
+        [product] = await ProductRepository.from_session(
+            session
+        ).get_all_by_external_ids(organization.id, ["pro"])
+        assert product.id != archived.id
+        assert (product.name, product.is_archived) == ("Pro", False)
+
+    async def test_refuses_multiple_subscriptions(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        with pytest.raises(ConfigMultipleSubscriptionsNotSupported):
+            await declarative_config_service.init(
+                session, auth_subject, ConfigInit.model_validate({})
+            )
+
+        assert not organization.is_config_as_code_enabled
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_allows_unsupported_resources_when_already_enabled(
@@ -658,7 +842,6 @@ class TestDisable:
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO_25]}),
-            publish=False,
         )
         assert draft.catalog is not None
         [draft_pro] = await CatalogProductRepository.from_session(
@@ -701,7 +884,6 @@ class TestDisable:
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO]}),
-            publish=False,
         )
 
         await declarative_config_service.disable(
@@ -724,7 +906,7 @@ class TestDisable:
         await declarative_config_service.init(
             session, auth_subject, ConfigInit.model_validate({})
         )
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -752,7 +934,7 @@ class TestDisable:
             session, auth_subject, ConfigInit.model_validate({})
         )
         for product in (MONTHLY_PRO, MONTHLY_PRO_25):
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -777,9 +959,35 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
     ) -> None:
         with pytest.raises(ConfigAsCodeNotEnabled):
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session, redis, auth_subject, Config.model_validate({"meters": []})
             )
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization", scopes={Scope.meters_write})
+    )
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_publish_without_catalogs_write(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        with pytest.raises(InsufficientScopeError):
+            await apply_and_publish(
+                session,
+                redis,
+                auth_subject,
+                Config.model_validate({"meters": [TOOL_CALLS_METER]}),
+            )
+
+        assert (
+            await MeterRepository.from_session(session).get_all_by_external_ids(
+                organization.id, ["sdk-tool-calls"]
+            )
+            == []
+        )
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_create(
@@ -792,7 +1000,7 @@ class TestApply:
     ) -> None:
         enqueue_job_mock = mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -808,7 +1016,6 @@ class TestApply:
         assert meter.custom_label == "call"
         assert enqueue_job_mock.call_args_list == [
             mocker.call("reducer.invalidate_cache", organization.id),
-            mocker.call("meter.backfill_events", meter.id),
         ]
 
     @pytest.mark.usefixtures("config_as_code_enabled")
@@ -822,7 +1029,7 @@ class TestApply:
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -854,7 +1061,7 @@ class TestApply:
         )
         enqueue_job_mock = mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -882,7 +1089,7 @@ class TestApply:
         )
         mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -902,7 +1109,7 @@ class TestApply:
         assert version.unit == MeterUnit.custom
         assert version.custom_label == "call"
         assert version.filter.model_dump() == TOOL_CALLS_METER["filter"]
-        assert version.user_metadata == {"team": "sdk"}
+        assert version.user_metadata == {}
         assert version.catalog_id == result.catalog.after.id
 
     @pytest.mark.usefixtures("config_as_code_enabled")
@@ -920,7 +1127,7 @@ class TestApply:
         )
         mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -949,7 +1156,7 @@ class TestApply:
         )
         mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -976,8 +1183,9 @@ class TestApply:
         assert version.aggregation.func == AggregationFunction.sum
 
     @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_omitted_metadata_keeps_existing(
+    async def test_omitted_metadata_clears_existing(
         self,
+        mocker: MockerFixture,
         save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
@@ -990,16 +1198,22 @@ class TestApply:
             external_id="my-meter",
             user_metadata={"team": "sdk"},
         )
+        mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
             Config.model_validate({"meters": [FIXTURE_METER]}),
         )
 
-        assert result.changes[0].action == ConfigAction.unchanged
+        assert result.changes[0].action == ConfigAction.updated
         assert meter.user_metadata == {"team": "sdk"}
+        version = await MeterRepository.from_session(
+            session
+        ).get_by_external_id_and_organization("my-meter", organization.id)
+        assert version is not None
+        assert (version.id != meter.id, version.user_metadata) == (True, {})
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_metadata_update(
@@ -1020,7 +1234,7 @@ class TestApply:
 
         mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1038,33 +1252,6 @@ class TestApply:
         assert version.user_metadata == {"team": "billing"}
 
     @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_concurrent_create(
-        self,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        await create_meter(
-            save_fixture, organization=organization, external_id="sdk-tool-calls"
-        )
-        mocker.patch(
-            "polar.declarative_config.service.MeterRepository.get_all_by_external_ids",
-            return_value=[],
-        )
-        mocker.patch("polar.meter.service.enqueue_job")
-
-        with pytest.raises(ConfigMeterConflict):
-            await declarative_config_service.apply(
-                session,
-                redis,
-                auth_subject,
-                Config.model_validate({"meters": [TOOL_CALLS_METER]}),
-            )
-
-    @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_create_benefits(
         self,
         mocker: MockerFixture,
@@ -1075,7 +1262,7 @@ class TestApply:
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1105,10 +1292,87 @@ class TestApply:
             "meter_id": str(meter.id),
             "units": 1000,
             "rollover": False,
+            "prorate": False,
         }
         assert benefits["beta"].type == BenefitType.feature_flag
         assert benefits["tool-call-credits"].visibility == Visibility.public
         assert benefits["beta"].visibility == Visibility.public
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_meter_credit_prorate_under_current_api_version(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.meter.service.enqueue_job")
+        config = Config.model_validate(
+            {
+                "meters": [TOOL_CALLS_METER],
+                "benefits": [
+                    {
+                        **CREDITS_BENEFIT,
+                        "properties": {
+                            "meter": "sdk-tool-calls",
+                            "units": 1000,
+                            "prorate": True,
+                        },
+                    }
+                ],
+            }
+        )
+
+        with api_version_context(CURRENT_API_VERSION):
+            await apply_and_publish(session, redis, auth_subject, config)
+            plan = await declarative_config_service.plan(session, auth_subject, config)
+
+        [benefit] = await BenefitRepository.from_session(
+            session
+        ).get_all_by_external_ids(organization.id, ["tool-call-credits"])
+        assert cast(BenefitMeterCreditProperties, benefit.properties)["prorate"] is True
+        assert all(change.action == ConfigAction.unchanged for change in plan.changes)
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_custom_benefit(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        repository = BenefitRepository.from_session(session)
+        await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"benefits": [CUSTOM_SUPPORT_BENEFIT]}),
+        )
+        [created] = await repository.get_all_by_external_ids(
+            organization.id, ["support"]
+        )
+
+        await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "benefits": [
+                        {**CUSTOM_SUPPORT_BENEFIT, "properties": {"note": "Call us"}}
+                    ]
+                }
+            ),
+        )
+        [updated] = await repository.get_all_by_external_ids(
+            organization.id, ["support"]
+        )
+
+        assert created.type == BenefitType.custom
+        assert dict(created.properties) == {"note": "Email support@acme.com"}
+        assert updated.id != created.id
+        assert dict(updated.properties) == {"note": "Call us"}
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_update_benefit(
@@ -1136,9 +1400,7 @@ class TestApply:
             {"meters": [TOOL_CALLS_METER], "benefits": [CREDITS_BENEFIT]}
         )
 
-        result = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        result = await apply_and_publish(session, redis, auth_subject, config)
 
         [benefit] = await BenefitRepository.from_session(
             session
@@ -1170,7 +1432,7 @@ class TestApply:
         )
         default = Config.model_validate({"meters": [], "benefits": [BETA_BENEFIT]})
 
-        await declarative_config_service.apply(session, redis, auth_subject, private)
+        await apply_and_publish(session, redis, auth_subject, private)
         [benefit] = await BenefitRepository.from_session(
             session
         ).get_all_by_external_ids(organization.id, ["beta"])
@@ -1180,10 +1442,13 @@ class TestApply:
         assert [
             (change.field, change.before, change.after)
             for change in plan.changes[0].diff
-        ] == [("visibility", Visibility.private, Visibility.public)]
+        ] == [
+            ("visibility", Visibility.private, Visibility.public),
+            ("metadata", {"tier": 1}, {}),
+        ]
         assert plan.issues == []
 
-        await declarative_config_service.apply(session, redis, auth_subject, default)
+        await apply_and_publish(session, redis, auth_subject, default)
         [current] = await BenefitRepository.from_session(
             session
         ).get_all_by_external_ids(organization.id, ["beta"])
@@ -1191,37 +1456,7 @@ class TestApply:
             True,
             Visibility.public,
         )
-        assert current.user_metadata == {"tier": 1}
-
-    @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_concurrent_benefit_create(
-        self,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        await create_benefit(
-            save_fixture,
-            organization=organization,
-            type=BenefitType.feature_flag,
-            properties={},
-            external_id="beta",
-        )
-        mocker.patch(
-            "polar.declarative_config.validation.BenefitRepository.get_all_by_external_ids",
-            return_value=[],
-        )
-
-        with pytest.raises(ConfigBenefitConflict):
-            await declarative_config_service.apply(
-                session,
-                redis,
-                auth_subject,
-                Config.model_validate({"benefits": [BETA_BENEFIT]}),
-            )
+        assert current.user_metadata == {}
 
     @pytest.mark.auth(
         AuthSubjectFixture(subject="organization", scopes={Scope.benefits_write})
@@ -1234,7 +1469,7 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
     ) -> None:
         with pytest.raises(InsufficientScopeError):
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -1254,7 +1489,7 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
     ) -> None:
         with pytest.raises(InsufficientScopeError):
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -1277,14 +1512,14 @@ class TestApply:
             "products": [{**PRO_PRODUCT, "description": "The Pro plan"}],
         }
 
-        created = await declarative_config_service.apply(
+        created = await apply_and_publish(
             session, redis, auth_subject, Config.model_validate(config)
         )
         [product] = await ProductRepository.from_session(
             session
         ).get_all_by_external_ids(organization.id, ["pro"])
         metered_price = product.prices[1]
-        updated = await declarative_config_service.apply(
+        updated = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1351,7 +1586,7 @@ class TestApply:
             ("meter_interval_count", 1),
         ]
 
-        await declarative_config_service.apply(session, redis, auth_subject, config)
+        await apply_and_publish(session, redis, auth_subject, config)
 
         [product] = await ProductRepository.from_session(
             session
@@ -1385,7 +1620,7 @@ class TestApply:
                 ],
             }
         )
-        await declarative_config_service.apply(session, redis, auth_subject, omitted)
+        await apply_and_publish(session, redis, auth_subject, omitted)
 
         [renamed] = await ProductRepository.from_session(
             session
@@ -1406,7 +1641,7 @@ class TestApply:
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1463,9 +1698,7 @@ class TestApply:
             ("trial_payment_setup_required", True),
         ]
 
-        created = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        created = await apply_and_publish(session, redis, auth_subject, config)
         [product] = await ProductRepository.from_session(
             session
         ).get_all_by_external_ids(organization.id, ["pro"])
@@ -1473,7 +1706,7 @@ class TestApply:
         assert product.trial_interval == TrialInterval.day
         assert product.trial_interval_count == 14
 
-        updated = await declarative_config_service.apply(
+        updated = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1497,7 +1730,7 @@ class TestApply:
         assert product.trial_interval_count == 7
         assert product.trial_payment_setup_required is False
 
-        cleared = await declarative_config_service.apply(
+        cleared = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1558,46 +1791,7 @@ class TestApply:
         plan = await declarative_config_service.plan(session, auth_subject, config)
         assert plan.changes[0].action == ConfigAction.unchanged
         with pytest.raises(NotPermitted):
-            await declarative_config_service.apply(session, redis, auth_subject, config)
-
-    @pytest.mark.usefixtures("config_as_code_enabled")
-    async def test_concurrent_product_create(
-        self,
-        save_fixture: SaveFixture,
-        mocker: MockerFixture,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=None,
-            external_id="pack",
-        )
-        mocker.patch(
-            "polar.declarative_config.validation.ProductRepository.get_all_by_external_ids",
-            return_value=[],
-        )
-
-        with pytest.raises(ConfigProductConflict):
-            await declarative_config_service.apply(
-                session,
-                redis,
-                auth_subject,
-                Config.model_validate(
-                    {
-                        "products": [
-                            {
-                                "external_id": "pack",
-                                "name": "Pack",
-                                "prices": [{"amount_type": "fixed", "price_amount": 0}],
-                            }
-                        ]
-                    }
-                ),
-            )
+            await apply_and_publish(session, redis, auth_subject, config)
 
     @pytest.mark.auth(
         AuthSubjectFixture(
@@ -1612,7 +1806,7 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
     ) -> None:
         with pytest.raises(InsufficientScopeError):
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -1631,7 +1825,7 @@ class TestApply:
         metered_price = PRO_PRODUCT["prices"][1]
 
         with pytest.raises(ConfigInvalid) as exc_info:
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -1665,7 +1859,7 @@ class TestApply:
         mocker.patch("polar.meter.service.enqueue_job")
         config = {"meters": [TOOL_CALLS_METER], "products": [USAGE_PRODUCT]}
 
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session, redis, auth_subject, Config.model_validate(config)
         )
         [meter] = await MeterRepository.from_session(session).get_all_by_external_ids(
@@ -1675,7 +1869,7 @@ class TestApply:
             session
         ).get_all_by_external_ids(organization.id, ["usage"])
         [price] = product.prices
-        updated = await declarative_config_service.apply(
+        updated = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1705,14 +1899,14 @@ class TestApply:
     ) -> None:
         config = {"products": [DEVICES_PRODUCT]}
 
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session, redis, auth_subject, Config.model_validate(config)
         )
         [product] = await ProductRepository.from_session(
             session
         ).get_all_by_external_ids(organization.id, ["devices"])
         [price] = product.prices
-        updated = await declarative_config_service.apply(
+        updated = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1742,12 +1936,8 @@ class TestApply:
     ) -> None:
         config = Config.model_validate({"custom_fields": [COMPANY_FIELD]})
 
-        created = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
-        reapplied = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        created = await apply_and_publish(session, redis, auth_subject, config)
+        reapplied = await apply_and_publish(session, redis, auth_subject, config)
 
         assert [(c.resource, c.external_id, c.action) for c in created.changes] == [
             (ConfigResource.custom_field, "company", ConfigAction.created)
@@ -1773,7 +1963,7 @@ class TestApply:
         organization: Organization,
     ) -> None:
         product = {**PACK_PRODUCT, "custom_fields": [{"field": "company"}]}
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1790,7 +1980,7 @@ class TestApply:
             organization.id, ["pack"]
         )
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1834,7 +2024,7 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1849,7 +2039,7 @@ class TestApply:
         )
 
         with pytest.raises(ConfigInvalid) as exc_info:
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -1870,7 +2060,7 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -1886,7 +2076,6 @@ class TestApply:
             Config.model_validate(
                 {"custom_fields": [{**COMPANY_FIELD, "name": "Company name"}]}
             ),
-            publish=False,
         )
 
         assert result.catalog is not None
@@ -1897,7 +2086,9 @@ class TestApply:
             == live
         )
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         current = await repository.get_by_organization_and_slug(
             organization.id, "company"
@@ -1926,11 +2117,12 @@ class TestApply:
                 }
             )
 
+        await apply_and_publish(session, redis, auth_subject, config("Company"))
         await declarative_config_service.apply(
-            session, redis, auth_subject, config("Company")
-        )
-        await declarative_config_service.apply(
-            session, redis, auth_subject, config("Company name"), publish=False
+            session,
+            redis,
+            auth_subject,
+            config("Company name"),
         )
         catalogs = CatalogRepository.from_session(session)
         draft = await catalogs.get_draft(organization.id)
@@ -1942,7 +2134,10 @@ class TestApply:
         ).values()
 
         await declarative_config_service.apply(
-            session, redis, auth_subject, config("Organization"), publish=False
+            session,
+            redis,
+            auth_subject,
+            config("Organization"),
         )
 
         assert await catalogs.get_draft(organization.id) == draft
@@ -1981,7 +2176,7 @@ class TestApply:
         )
 
         with pytest.raises(ConfigInvalid) as exc_info:
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -2015,10 +2210,8 @@ class TestApply:
             }
         )
 
-        await declarative_config_service.apply(session, redis, auth_subject, config)
-        reapplied = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        await apply_and_publish(session, redis, auth_subject, config)
+        reapplied = await apply_and_publish(session, redis, auth_subject, config)
 
         [product] = await ProductRepository.from_session(
             session
@@ -2045,7 +2238,7 @@ class TestApply:
         organization: Organization,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2062,7 +2255,7 @@ class TestApply:
             organization.id, ["pack"]
         )
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2088,6 +2281,51 @@ class TestApply:
         ] == [("company", False)]
 
     @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_omitted_metadata_clears_product_and_custom_field(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        metadata = {"metadata": {"team": "sdk"}}
+        await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "custom_fields": [{**COMPANY_FIELD, **metadata}],
+                    "products": [{**PACK_PRODUCT, **metadata}],
+                }
+            ),
+        )
+        omitted = Config.model_validate(
+            {"custom_fields": [COMPANY_FIELD], "products": [PACK_PRODUCT]}
+        )
+
+        plan = await declarative_config_service.plan(session, auth_subject, omitted)
+        await apply_and_publish(session, redis, auth_subject, omitted)
+
+        assert {
+            change.resource: [
+                (field.field, field.before, field.after) for field in change.diff
+            ]
+            for change in plan.changes
+        } == {
+            ConfigResource.custom_field: [("metadata", {"team": "sdk"}, {})],
+            ConfigResource.product: [("metadata", {"team": "sdk"}, {})],
+        }
+        [product] = await ProductRepository.from_session(
+            session
+        ).get_all_by_external_ids(organization.id, ["pack"])
+        custom_field = await CustomFieldRepository.from_session(
+            session
+        ).get_by_organization_and_slug(organization.id, "company")
+        assert custom_field is not None
+        assert (product.user_metadata, custom_field.user_metadata) == ({}, {})
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_unlisted_custom_field_leaves_catalog(
         self,
         session: AsyncSession,
@@ -2096,7 +2334,7 @@ class TestApply:
         organization: Organization,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2113,7 +2351,7 @@ class TestApply:
             organization.id, ["pack"]
         )
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2155,7 +2393,7 @@ class TestApply:
         organization: Organization,
     ) -> None:
         product_repository = ProductRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2172,7 +2410,7 @@ class TestApply:
             organization.id, ["pack"]
         )
 
-        unchanged = await declarative_config_service.apply(
+        unchanged = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2183,7 +2421,7 @@ class TestApply:
         ]
         assert change.action == ConfigAction.unchanged
 
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2216,7 +2454,7 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2254,10 +2492,10 @@ class TestApply:
             save_fixture,
             organization=organization,
             recurring_interval=None,
-            prices=[(1000, "eur")],
+            prices=[(1000, "usd")],
         )
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2276,8 +2514,52 @@ class TestApply:
             "allow_multiple_subscriptions": False,
             "proration_behavior": SubscriptionProrationBehavior.prorate,
             "benefit_revocation_grace_period": 0,
+            "trial_ended_reactivation_period": 14,
             "prevent_trial_abuse": False,
+            "customer_portal_usage_show": True,
+            "customer_portal_subscription_update_plan": True,
+            "customer_portal_subscription_update_seats": True,
+            "customer_portal_subscription_update_units": False,
+            "customer_portal_subscription_pause": False,
+            "customer_portal_customer_allow_email_change": False,
+            "customer_email_order_confirmation": True,
+            "customer_email_payment_method_expiration_reminder": True,
+            "customer_email_subscription_cancellation": True,
+            "customer_email_subscription_confirmation": True,
+            "customer_email_subscription_cycled": True,
+            "customer_email_subscription_cycled_after_trial": True,
+            "customer_email_subscription_past_due": True,
+            "customer_email_subscription_paused": True,
+            "customer_email_subscription_resumed": True,
+            "customer_email_subscription_renewal_reminder": True,
+            "customer_email_subscription_revoked": True,
+            "customer_email_subscription_trial_conversion_reminder": True,
+            "customer_email_subscription_uncanceled": True,
+            "customer_email_subscription_updated": True,
         }
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_left_out_reset_to_default(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.default_tax_behavior = TaxBehaviorOption.inclusive
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        await apply_and_publish(
+            session, redis, auth_subject, Config.model_validate({"settings": {}})
+        )
+
+        assert organization.default_tax_behavior == TaxBehaviorOption.location
+        assert organization.allow_multiple_subscriptions is False
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_settings_currency_switch(
@@ -2296,7 +2578,7 @@ class TestApply:
             external_id="pack",
         )
 
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2328,7 +2610,7 @@ class TestApply:
         )
 
         with pytest.raises(ConfigInvalid) as exc_info:
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -2350,7 +2632,7 @@ class TestApply:
         auth_subject: AuthSubject[Organization],
     ) -> None:
         with pytest.raises(InsufficientScopeError):
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -2383,6 +2665,49 @@ class TestApply:
                     }
                 ),
             )
+
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    @pytest.mark.parametrize(
+        ("role", "allowed"),
+        [
+            (OrganizationRole.owner, True),
+            (OrganizationRole.admin, True),
+            (OrganizationRole.member, False),
+        ],
+    )
+    async def test_publish_requires_catalog_publish(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[User],
+        user_organization: UserOrganization,
+        organization: Organization,
+        role: OrganizationRole,
+        allowed: bool,
+    ) -> None:
+        mocker.patch("polar.meter.service.enqueue_job")
+        user_organization.role = role
+        await save_fixture(user_organization)
+        config = Config.model_validate(
+            {"organization_id": str(organization.id), "meters": [TOOL_CALLS_METER]}
+        )
+
+        if allowed:
+            result = await apply_and_publish(session, redis, auth_subject, config)
+            assert result.catalog is not None
+        else:
+            with pytest.raises(NotPermitted):
+                await apply_and_publish(session, redis, auth_subject, config)
+            result = await declarative_config_service.apply(
+                session,
+                redis,
+                auth_subject,
+                config,
+            )
+            assert result.catalog is not None
 
 
 @pytest.mark.anyio
@@ -2444,7 +2769,7 @@ class TestPlan:
         assert issue.loc == ["body", "products", 0, "prices"]
         assert issue.msg == msg
         with pytest.raises(ConfigInvalid):
-            await declarative_config_service.apply(session, redis, auth_subject, config)
+            await apply_and_publish(session, redis, auth_subject, config)
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_changed_product_over_limit(
@@ -2454,7 +2779,7 @@ class TestPlan:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2472,7 +2797,7 @@ class TestPlan:
         assert issue.type == ConfigIssueType.limit_exceeded
         assert issue.loc == ["body", "products", 0]
         with pytest.raises(ConfigInvalid) as exc_info:
-            await declarative_config_service.apply(session, redis, auth_subject, config)
+            await apply_and_publish(session, redis, auth_subject, config)
         assert exc_info.value.errors == [issue]
 
     @pytest.mark.usefixtures("config_as_code_enabled")
@@ -2484,7 +2809,7 @@ class TestPlan:
         organization: Organization,
     ) -> None:
         organization.products_limit = 2
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -2495,7 +2820,6 @@ class TestPlan:
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO_25]}),
-            publish=False,
         )
 
         plan = await declarative_config_service.plan(
@@ -2522,7 +2846,6 @@ class TestPlan:
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO]}),
-            publish=False,
         )
         config = Config.model_validate(
             {"products": [{**MONTHLY_PRO, "recurring_interval": "year"}]}
@@ -2535,7 +2858,10 @@ class TestPlan:
         assert issue.loc == ["body", "products", 0]
         with pytest.raises(ConfigInvalid) as exc_info:
             await declarative_config_service.apply(
-                session, redis, auth_subject, config, publish=False
+                session,
+                redis,
+                auth_subject,
+                config,
             )
         assert exc_info.value.errors == [issue]
 
@@ -2587,6 +2913,50 @@ class TestPlan:
         assert plan.settings.diff == []
 
     @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_multiple_subscriptions_not_supported(
+        self, session: AsyncSession, auth_subject: AuthSubject[Organization]
+    ) -> None:
+        plan = await declarative_config_service.plan(
+            session,
+            auth_subject,
+            Config.model_validate(
+                {"settings": {"subscriptions": {"allow_multiple_subscriptions": True}}}
+            ),
+        )
+
+        [issue] = plan.issues
+        assert issue.severity == ConfigIssueSeverity.error
+        assert issue.type == ConfigIssueType.not_supported
+        assert issue.loc == [
+            "body",
+            "settings",
+            "subscriptions",
+            "allow_multiple_subscriptions",
+        ]
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_omitted_with_multiple_subscriptions_enabled(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        plan = await declarative_config_service.plan(
+            session, auth_subject, Config.model_validate({"meters": []})
+        )
+
+        [issue] = plan.issues
+        assert issue.severity == ConfigIssueSeverity.error
+        assert issue.type == ConfigIssueType.not_supported
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_settings_reset_proration_not_enabled(
         self, session: AsyncSession, auth_subject: AuthSubject[Organization]
     ) -> None:
@@ -2602,6 +2972,37 @@ class TestPlan:
         assert issue.severity == ConfigIssueSeverity.error
         assert issue.type == ConfigIssueType.not_supported
         assert issue.loc == ["body", "settings", "subscriptions", "proration_behavior"]
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_settings_left_out_reset_to_default(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.default_tax_behavior = TaxBehaviorOption.inclusive
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+
+        plan = await declarative_config_service.plan(
+            session,
+            auth_subject,
+            Config.model_validate({"settings": {"payments": {"currency": "usd"}}}),
+        )
+
+        assert plan.settings is not None
+        assert [change.model_dump() for change in plan.settings.diff] == [
+            {"field": "payments.tax", "before": "inclusive", "after": "location"},
+            {
+                "field": "subscriptions.allow_multiple_subscriptions",
+                "before": True,
+                "after": False,
+            },
+        ]
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_settings_omitted(
@@ -2928,8 +3329,18 @@ class TestPlan:
         ] == [
             (
                 "properties",
-                {"meter": "sdk-tool-calls", "units": 10, "rollover": False},
-                {"meter": "sdk-tool-calls", "units": 1000, "rollover": False},
+                {
+                    "meter": "sdk-tool-calls",
+                    "units": 10,
+                    "rollover": False,
+                    "prorate": False,
+                },
+                {
+                    "meter": "sdk-tool-calls",
+                    "units": 1000,
+                    "rollover": False,
+                    "prorate": False,
+                },
             )
         ]
 
@@ -2974,7 +3385,7 @@ class TestPlan:
         await create_benefit(
             save_fixture,
             organization=organization,
-            type=BenefitType.license_keys,
+            type=BenefitType.downloadables,
             properties={},
             external_id="beta",
         )
@@ -2988,7 +3399,7 @@ class TestPlan:
             ConfigIssueType.not_supported,
             ["body", "benefits", 0, "type"],
         )
-        assert issue.msg.startswith("This is a License Keys benefit.")
+        assert issue.msg.startswith("This is a Downloadables benefit.")
 
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_new_resources(
@@ -3121,7 +3532,7 @@ class TestPlan:
         )
 
         plan = await declarative_config_service.plan(session, auth_subject, config)
-        await declarative_config_service.apply(session, redis, auth_subject, config)
+        await apply_and_publish(session, redis, auth_subject, config)
 
         assert [(issue.severity, issue.loc) for issue in plan.issues] == [
             (ConfigIssueSeverity.warning, ["body", "products", 0, "prices"])
@@ -3586,6 +3997,13 @@ class TestPlan:
             ),
             pytest.param(
                 None, {"meter_interval": "month"}, "meter_interval", id="added"
+            ),
+            pytest.param(None, {"meter_interval": "year"}, None, id="billing_cycle"),
+            pytest.param(
+                MeterInterval.month,
+                {"meter_interval": "year"},
+                "meter_interval",
+                id="to_billing_cycle",
             ),
         ],
     )
@@ -4252,12 +4670,12 @@ class TestCatalogVersioning:
         )
         catalogs_repo = CatalogRepository.from_session(session)
 
-        await declarative_config_service.apply(session, redis, auth_subject, unnamed)
+        await apply_and_publish(session, redis, auth_subject, unnamed)
         first = await catalogs_repo.get_live(organization.id)
         assert first is not None
         assert first.name == "v1"
 
-        await declarative_config_service.apply(session, redis, auth_subject, name_only)
+        await apply_and_publish(session, redis, auth_subject, name_only)
         assert await catalogs_repo.get_live(organization.id) == first
         assert first.name == "v1"
 
@@ -4267,9 +4685,7 @@ class TestCatalogVersioning:
         )
         assert "catalog" not in [field.field for field in plan.changes[0].diff]
 
-        result = await declarative_config_service.apply(
-            session, redis, auth_subject, named
-        )
+        result = await apply_and_publish(session, redis, auth_subject, named)
         live = await catalogs_repo.get_live(organization.id)
         assert live is not None
         assert live.id != first.id
@@ -4279,7 +4695,7 @@ class TestCatalogVersioning:
             after=ConfigCatalog(id=live.id, name="Spring pricing"),
         )
 
-        await declarative_config_service.apply(session, redis, auth_subject, unnamed)
+        await apply_and_publish(session, redis, auth_subject, unnamed)
         third = await catalogs_repo.get_live(organization.id)
         assert third is not None
         assert third.name == "v3"
@@ -4305,9 +4721,7 @@ class TestCatalogVersioning:
         assert create_plan.catalog == ConfigCatalogPlan(before=None, name="v1")
         assert "catalog" not in [field.field for field in create_plan.changes[0].diff]
 
-        created = await declarative_config_service.apply(
-            session, redis, auth_subject, initial_config
-        )
+        created = await apply_and_publish(session, redis, auth_subject, initial_config)
         [old_product] = await products_repo.get_all_by_external_ids(
             organization.id, ["pro"]
         )
@@ -4322,7 +4736,7 @@ class TestCatalogVersioning:
             m.product_id for m in await members_repo.get_all_by_catalog(first.id)
         ] == [old_product.id]
 
-        unchanged = await declarative_config_service.apply(
+        unchanged = await apply_and_publish(
             session, redis, auth_subject, initial_config
         )
         assert unchanged.changes[0].action == ConfigAction.unchanged
@@ -4350,9 +4764,7 @@ class TestCatalogVersioning:
             before=ConfigCatalog(id=first.id, name="v1"), name="v2"
         )
 
-        updated = await declarative_config_service.apply(
-            session, redis, auth_subject, updated_config
-        )
+        updated = await apply_and_publish(session, redis, auth_subject, updated_config)
         [new_product] = await products_repo.get_all_by_external_ids(
             organization.id, ["pro"]
         )
@@ -4409,9 +4821,7 @@ class TestCatalogVersioning:
         assert plan.catalog == ConfigCatalogPlan(before=None, name="v2")
         assert "catalog" not in [field.field for field in plan.changes[0].diff]
 
-        result = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        result = await apply_and_publish(session, redis, auth_subject, config)
 
         repository = CatalogRepository.from_session(session)
         live = await repository.get_live(organization.id)
@@ -4446,60 +4856,19 @@ class TestCatalogVersioning:
         updated_config = Config.model_validate({"products": [MONTHLY_PRO_25]})
         catalogs_repo = CatalogRepository.from_session(session)
 
-        await declarative_config_service.apply(
-            session, redis, auth_subject, initial_config
-        )
+        await apply_and_publish(session, redis, auth_subject, initial_config)
         first = await catalogs_repo.get_live(organization.id)
         assert first is not None
-        await declarative_config_service.apply(
-            session, redis, auth_subject, updated_config
-        )
+        await apply_and_publish(session, redis, auth_subject, updated_config)
         await catalogs_repo.soft_delete(first)
 
-        result = await declarative_config_service.apply(
-            session, redis, auth_subject, initial_config
-        )
+        result = await apply_and_publish(session, redis, auth_subject, initial_config)
 
         live = await catalogs_repo.get_live(organization.id)
         assert live is not None
         assert live.version_hash != first.version_hash
         assert result.catalog is not None
         assert result.catalog.after == ConfigCatalog(id=live.id, name="v3")
-
-    async def test_archived_product_stays_archived(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-    ) -> None:
-        await create_product(
-            save_fixture,
-            organization=organization,
-            recurring_interval=SubscriptionRecurringInterval.month,
-            external_id="pro",
-            name="Pro",
-            is_archived=True,
-        )
-
-        await declarative_config_service.apply(
-            session,
-            redis,
-            auth_subject,
-            Config.model_validate({"products": [MONTHLY_PRO_25]}),
-        )
-
-        [new_product] = await ProductRepository.from_session(
-            session
-        ).get_all_by_external_ids(organization.id, ["pro"])
-        assert new_product.is_archived is True
-        assert isinstance(new_product.prices[0], ProductPriceFixed)
-        assert new_product.prices[0].price_amount == 2500
-        assert (
-            await CatalogRepository.from_session(session).get_live(organization.id)
-            is None
-        )
 
 
 SUPPORT_BENEFIT = {
@@ -4559,7 +4928,7 @@ class TestBenefitVersioning:
     ) -> None:
         pro = {**MONTHLY_PRO, "benefits": ["beta"]}
         products_repo = ProductRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4587,7 +4956,7 @@ class TestBenefitVersioning:
             "pack": [],
         }
 
-        await declarative_config_service.apply(session, redis, auth_subject, changed)
+        await apply_and_publish(session, redis, auth_subject, changed)
         [new_pro] = await products_repo.get_all_by_external_ids(
             organization.id, ["pro"]
         )
@@ -4606,10 +4975,10 @@ class TestBenefitVersioning:
     ) -> None:
         pro = {**MONTHLY_PRO, "benefits": ["beta"]}
         initial = Config.model_validate({"benefits": [BETA_BENEFIT], "products": [pro]})
-        await declarative_config_service.apply(session, redis, auth_subject, initial)
+        await apply_and_publish(session, redis, auth_subject, initial)
         first = await CatalogRepository.from_session(session).get_live(organization.id)
         assert first is not None
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4643,7 +5012,7 @@ class TestBenefitVersioning:
     ) -> None:
         pro = {**MONTHLY_PRO, "benefits": ["beta"]}
         benefits_repo = BenefitRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4656,7 +5025,7 @@ class TestBenefitVersioning:
         )
         deprecated = {**SUPPORT_BENEFIT, "external_id": "legacy", "deprecated": True}
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4692,7 +5061,7 @@ class TestBenefitVersioning:
         redis: Redis,
         auth_subject: AuthSubject[Organization],
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4719,11 +5088,9 @@ class TestBenefitVersioning:
             ("support", ["body", "benefits"]),
         ]
         with pytest.raises(ConfigInvalid):
-            await declarative_config_service.apply(
-                session, redis, auth_subject, benefits_only
-            )
+            await apply_and_publish(session, redis, auth_subject, benefits_only)
 
-    async def test_slack_shared_channel_cannot_change(
+    async def test_slack_shared_channel_change_gets_new_row(
         self,
         session: AsyncSession,
         redis: Redis,
@@ -4732,7 +5099,7 @@ class TestBenefitVersioning:
         slack_benefit: dict[str, Any],
     ) -> None:
         repository = BenefitRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4740,25 +5107,103 @@ class TestBenefitVersioning:
         )
         [created] = await repository.get_all_by_external_ids(organization.id, ["slack"])
 
+        await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {"benefits": [{**slack_benefit, "description": "Shared Slack"}]}
+            ),
+        )
+        [updated] = await repository.get_all_by_external_ids(organization.id, ["slack"])
+
+        assert updated.id != created.id
+
+    async def test_slack_shared_channel_integration_cannot_change(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+        slack_benefit: dict[str, Any],
+    ) -> None:
+        other_integration = SlackApp(
+            organization=organization,
+            display_name="Sales",
+            slack_app_id="A0OTHERAPPID",
+            client_id="300.400",
+            team_id="T2",
+        )
+        other_integration.id = SlackApp.generate_id()
+        other_integration.bot_token_encrypted = await SlackApp.encrypt_bot_token(
+            other_integration.id, "xoxb-other-token"
+        )
+        await save_fixture(other_integration)
+        repository = BenefitRepository.from_session(session)
+        await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"benefits": [slack_benefit]}),
+        )
+        [created] = await repository.get_all_by_external_ids(organization.id, ["slack"])
+        moved = {
+            **slack_benefit,
+            "properties": {
+                **slack_benefit["properties"],
+                "slack_integration_id": str(other_integration.id),
+            },
+        }
+
         with pytest.raises(ConfigInvalid) as raised:
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
-                Config.model_validate(
-                    {"benefits": [{**slack_benefit, "description": "Shared Slack"}]}
-                ),
+                Config.model_validate({"benefits": [moved]}),
             )
-        unchanged = await declarative_config_service.plan(
-            session, auth_subject, Config.model_validate({"benefits": [slack_benefit]})
-        )
         [current] = await repository.get_all_by_external_ids(organization.id, ["slack"])
 
         assert [(issue.type, issue.loc) for issue in raised.value.errors] == [
-            (ConfigIssueType.not_supported, ["body", "benefits", 0])
+            (
+                ConfigIssueType.not_supported,
+                ["body", "benefits", 0, "properties", "slack_integration_id"],
+            )
         ]
-        assert unchanged.issues == []
         assert current.id == created.id
+
+    async def test_license_keys_change_gets_new_row(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        repository = BenefitRepository.from_session(session)
+        await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate({"benefits": [LICENSE_KEY_BENEFIT]}),
+        )
+        [created] = await repository.get_all_by_external_ids(
+            organization.id, ["license"]
+        )
+
+        await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {"benefits": [{**LICENSE_KEY_BENEFIT, "description": "Pro license"}]}
+            ),
+        )
+        [updated] = await repository.get_all_by_external_ids(
+            organization.id, ["license"]
+        )
+
+        assert updated.id != created.id
 
     async def test_slack_shared_channel_is_always_public(
         self, slack_benefit: dict[str, Any]
@@ -4818,7 +5263,7 @@ class TestMeterVersioning:
         mocker.patch("polar.meter.service.enqueue_job")
         meters_repo = MeterRepository.from_session(session)
         products_repo = ProductRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4855,7 +5300,7 @@ class TestMeterVersioning:
             "pack": [],
         }
 
-        await declarative_config_service.apply(session, redis, auth_subject, changed)
+        await apply_and_publish(session, redis, auth_subject, changed)
         [new_meter] = await meters_repo.get_all_by_external_ids(
             organization.id, ["sdk-tool-calls"]
         )
@@ -4886,7 +5331,7 @@ class TestMeterVersioning:
         auth_subject: AuthSubject[Organization],
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4916,9 +5361,7 @@ class TestMeterVersioning:
             "The product 'usage'",
         ]
         with pytest.raises(ConfigInvalid):
-            await declarative_config_service.apply(
-                session, redis, auth_subject, meters_only
-            )
+            await apply_and_publish(session, redis, auth_subject, meters_only)
 
     async def test_removes_meters_left_out(
         self,
@@ -4930,7 +5373,7 @@ class TestMeterVersioning:
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
         meters_repo = MeterRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4940,7 +5383,7 @@ class TestMeterVersioning:
             organization.id, ["my-meter"]
         )
 
-        result = await declarative_config_service.apply(
+        result = await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4972,12 +5415,13 @@ class TestMeterVersioning:
 class TestProductRemoval:
     async def test_unlisted_product_without_subscriptions(
         self,
+        save_fixture: SaveFixture,
         session: AsyncSession,
         redis: Redis,
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -4985,6 +5429,9 @@ class TestProductRemoval:
         )
         products_repo = ProductRepository.from_session(session)
         [pack] = await products_repo.get_all_by_external_ids(organization.id, ["pack"])
+        [pro] = await products_repo.get_all_by_external_ids(organization.id, ["pro"])
+        pack_link = await create_checkout_link(save_fixture, products=[pack])
+        shared_link = await create_checkout_link(save_fixture, products=[pro, pack])
         config = Config.model_validate({"products": [MONTHLY_PRO]})
 
         plan = await declarative_config_service.plan(session, auth_subject, config)
@@ -4999,9 +5446,7 @@ class TestProductRemoval:
         assert plan.issues == []
         assert plan.catalog is not None
 
-        result = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        result = await apply_and_publish(session, redis, auth_subject, config)
         assert result.removed == plan.removed
         await session.refresh(pack)
         assert pack.is_current is False
@@ -5009,11 +5454,16 @@ class TestProductRemoval:
         assert live is not None
         assert result.catalog is not None
         assert (result.catalog.after.id, live.name) == (live.id, plan.catalog.name)
-        [pro] = await products_repo.get_all_by_external_ids(organization.id, ["pro"])
         members = await CatalogProductRepository.from_session(
             session
         ).get_all_by_catalog(live.id)
         assert [member.product_id for member in members] == [pro.id]
+
+        await session.refresh(pack_link)
+        assert pack_link.deleted_at is not None
+        await session.refresh(shared_link, ["checkout_link_products"])
+        assert shared_link.deleted_at is None
+        assert [p.product_id for p in shared_link.checkout_link_products] == [pro.id]
 
         again = await declarative_config_service.plan(session, auth_subject, config)
         assert (again.removed, again.catalog) == ([], None)
@@ -5024,7 +5474,7 @@ class TestProductRemoval:
         redis: Redis,
         auth_subject: AuthSubject[Organization],
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5046,7 +5496,7 @@ class TestProductRemoval:
         organization: Organization,
         customer: Customer,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5058,7 +5508,7 @@ class TestProductRemoval:
         await create_active_subscription(
             save_fixture, product=old_pro, customer=customer
         )
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5077,7 +5527,7 @@ class TestProductRemoval:
         )
         assert (plan.removed, plan.catalog) == ([], None)
         with pytest.raises(ConfigInvalid) as e:
-            await declarative_config_service.apply(session, redis, auth_subject, config)
+            await apply_and_publish(session, redis, auth_subject, config)
         assert e.value.errors == [issue]
 
     async def test_unlisted_product_with_scheduled_change(
@@ -5090,7 +5540,7 @@ class TestProductRemoval:
         customer: Customer,
     ) -> None:
         team = {**MONTHLY_PRO, "external_id": "team", "name": "Team"}
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5129,7 +5579,7 @@ class TestProductRemoval:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5156,7 +5606,7 @@ class TestProductRemoval:
         organization: Organization,
         customer: Customer,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5172,9 +5622,7 @@ class TestProductRemoval:
             {"products": [{**MONTHLY_PRO_25, "deprecated": True}, PACK_PRODUCT]}
         )
 
-        result = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        result = await apply_and_publish(session, redis, auth_subject, config)
 
         assert [change.external_id for change in result.changes] == ["pack"]
         assert result.removed == [
@@ -5192,9 +5640,7 @@ class TestProductRemoval:
         await session.refresh(subscription)
         assert subscription.product_id == pro.id
 
-        again = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        again = await apply_and_publish(session, redis, auth_subject, config)
         assert (again.removed, again.catalog) == ([], None)
 
     async def test_undeprecated_keeps_settings(
@@ -5206,7 +5652,7 @@ class TestProductRemoval:
         organization: Organization,
     ) -> None:
         async def apply(**entry: Any) -> None:
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -5247,7 +5693,7 @@ class TestProductRemoval:
         [benefit] = await benefits.get_all_by_external_ids(organization.id, ["beta"])
         assert (product.id, benefit.id) != (old_product.id, old_benefit.id)
         assert product.is_tax_applicable is False
-        assert benefit.user_metadata == {"tier": "gold"}
+        assert benefit.user_metadata == {}
 
 
 @pytest.fixture
@@ -5259,14 +5705,14 @@ async def catalog_versions(
     config_as_code_enabled: None,
 ) -> tuple[UUID, UUID]:
     catalog_repository = CatalogRepository.from_session(session)
-    await declarative_config_service.apply(
+    await apply_and_publish(
         session,
         redis,
         auth_subject,
         Config.model_validate({"products": [MONTHLY_PRO]}),
     )
     first = await catalog_repository.get_live(organization.id)
-    await declarative_config_service.apply(
+    await apply_and_publish(
         session,
         redis,
         auth_subject,
@@ -5292,7 +5738,7 @@ class TestCatalogSelector:
         config_as_code_enabled: None,
     ) -> None:
         team = {**MONTHLY_PRO, "external_id": "team", "name": "Team"}
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5300,7 +5746,7 @@ class TestCatalogSelector:
         )
         first = await CatalogRepository.from_session(session).get_live(organization.id)
         assert first is not None
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5330,7 +5776,7 @@ class TestCatalogSelector:
         organization: Organization,
         config_as_code_enabled: None,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5338,7 +5784,7 @@ class TestCatalogSelector:
         )
         first = await CatalogRepository.from_session(session).get_live(organization.id)
         assert first is not None
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5395,10 +5841,10 @@ class TestCatalogSelector:
         exclusive = Config.model_validate(
             {"settings": {"payments": {"tax": "exclusive"}}}
         )
-        await declarative_config_service.apply(session, redis, auth_subject, exclusive)
+        await apply_and_publish(session, redis, auth_subject, exclusive)
         first = await CatalogRepository.from_session(session).get_live(organization.id)
         assert first is not None
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5506,10 +5952,35 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
     "settings": {
         "payments": {"currency": "usd", "tax": "inclusive"},
         "subscriptions": {
-            "allow_multiple_subscriptions": True,
+            "allow_multiple_subscriptions": False,
             "proration_behavior": "next_period",
             "benefit_revocation_grace_period": 2,
+            "trial_ended_reactivation_period": 7,
             "prevent_trial_abuse": True,
+        },
+        "customer_portal": {
+            "allow_plan_changes": False,
+            "allow_unit_changes": True,
+            "allow_seat_management": False,
+            "allow_pausing": True,
+            "allow_email_changes": True,
+            "show_metered_usage": False,
+        },
+        "customer_notifications": {
+            "send_order_confirmation": False,
+            "send_subscription_confirmation": True,
+            "send_trial_conversion_reminder": False,
+            "send_trial_converted": True,
+            "send_renewal_reminder": False,
+            "send_subscription_cycled": True,
+            "send_card_expiring": False,
+            "send_subscription_past_due": True,
+            "send_subscription_updated": False,
+            "send_subscription_paused": True,
+            "send_subscription_resumed": False,
+            "send_subscription_canceled": True,
+            "send_subscription_uncanceled": False,
+            "send_subscription_revoked": True,
         },
     },
     "meters": [{**TOOL_CALLS_METER, "metadata": {"team": "billing"}}],
@@ -5533,9 +6004,16 @@ ROUND_TRIP_CONFIG: dict[str, Any] = {
     "benefits": [
         {
             **CREDITS_BENEFIT,
-            "properties": {"meter": "sdk-tool-calls", "units": 1000, "rollover": True},
+            "properties": {
+                "meter": "sdk-tool-calls",
+                "units": 1000,
+                "rollover": True,
+                "prorate": True,
+            },
         },
         {**BETA_BENEFIT, "visibility": "private", "metadata": {"tier": 1}},
+        CUSTOM_SUPPORT_BENEFIT,
+        LICENSE_KEY_BENEFIT,
     ],
     "products": [
         {
@@ -5631,7 +6109,7 @@ class TestExport:
         user_organization: UserOrganization,
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5671,6 +6149,30 @@ class TestExport:
         assert "custom_fields" not in exported_product
 
     @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_default_settings_are_a_new_organizations(
+        self, session: AsyncSession, auth_subject: AuthSubject[Organization]
+    ) -> None:
+        exported = await declarative_config_service.export(session, auth_subject, None)
+
+        assert exported.default_settings == exported.config.settings
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_default_settings_ignore_the_organizations_settings(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        organization.default_tax_behavior = TaxBehaviorOption.inclusive
+        await save_fixture(organization)
+
+        exported = await declarative_config_service.export(session, auth_subject, None)
+
+        assert exported.config.settings.payments.tax == TaxBehaviorOption.inclusive
+        assert exported.default_settings.payments.tax == TaxBehaviorOption.location
+
+    @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_round_trips_custom_fields(
         self,
         save_fixture: SaveFixture,
@@ -5679,7 +6181,7 @@ class TestExport:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5747,16 +6249,14 @@ class TestExport:
             **ROUND_TRIP_CONFIG,
             "benefits": [*ROUND_TRIP_CONFIG["benefits"], slack_benefit],
         }
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session, redis, auth_subject, Config.model_validate(round_trip_config)
         )
 
         exported = await declarative_config_service.export(session, auth_subject, None)
         config = Config.model_validate(exported.config.model_dump(mode="json"))
         plan = await declarative_config_service.plan(session, auth_subject, config)
-        applied = await declarative_config_service.apply(
-            session, redis, auth_subject, config
-        )
+        applied = await apply_and_publish(session, redis, auth_subject, config)
         again = await declarative_config_service.export(session, auth_subject, None)
 
         assert set(ROUND_TRIP_CONFIG) == set(ConfigExportDocument.model_fields)
@@ -5793,13 +6293,13 @@ class TestExport:
         redis: Redis,
         auth_subject: AuthSubject[Organization],
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO]}),
         )
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5827,7 +6327,7 @@ class TestExport:
         organization: Organization,
         customer: Customer,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -5843,7 +6343,7 @@ class TestExport:
             [MONTHLY_PRO_25, PACK_PRODUCT],
             [{**MONTHLY_PRO_25, "deprecated": True}, PACK_PRODUCT],
         ):
-            await declarative_config_service.apply(
+            await apply_and_publish(
                 session,
                 redis,
                 auth_subject,
@@ -5995,7 +6495,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"benefits": [BETA_BENEFIT]}),
-            publish=False,
         )
 
         with pytest.raises(ConfigInvalid) as exc_info:
@@ -6009,7 +6508,6 @@ class TestCatalogDrafts:
                         "benefits": [{**CREDITS_BENEFIT, "external_id": "beta"}],
                     }
                 ),
-                publish=False,
             )
 
         assert [(issue.type, issue.loc) for issue in exc_info.value.errors] == [
@@ -6024,7 +6522,7 @@ class TestCatalogDrafts:
         organization: Organization,
     ) -> None:
         pro = {**MONTHLY_PRO, "benefits": ["beta"]}
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6044,7 +6542,6 @@ class TestCatalogDrafts:
             Config.model_validate(
                 {"benefits": [BETA_BENEFIT], "products": [MONTHLY_PRO_25]}
             ),
-            publish=False,
         )
         second = await declarative_config_service.apply(
             session,
@@ -6056,7 +6553,6 @@ class TestCatalogDrafts:
                     "products": [{**MONTHLY_PRO_25, "benefits": ["beta"]}],
                 }
             ),
-            publish=False,
         )
 
         draft = await catalogs_repo.get_draft(organization.id)
@@ -6081,7 +6577,7 @@ class TestCatalogDrafts:
         )
         assert [b.description for b in members["pro"].benefits] == ["Early access"]
 
-        published = await catalog_service.publish_draft(
+        published = await catalog_publish_service.publish_draft(
             session, auth_subject, organization, draft
         )
 
@@ -6117,7 +6613,7 @@ class TestCatalogDrafts:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6138,7 +6634,6 @@ class TestCatalogDrafts:
                     "products": [{**MONTHLY_PRO_25, "benefits": ["beta"]}],
                 }
             ),
-            publish=False,
         )
         first_benefits, first_products = await self._draft_members(
             session, organization
@@ -6156,7 +6651,6 @@ class TestCatalogDrafts:
                     ],
                 }
             ),
-            publish=False,
         )
 
         benefits, products = await self._draft_members(session, organization)
@@ -6179,7 +6673,7 @@ class TestCatalogDrafts:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6190,7 +6684,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO_25]}),
-            publish=False,
         )
         _, first_products = await self._draft_members(session, organization)
         session.expire(first_products["pro"], ["is_deletable"])
@@ -6202,7 +6695,6 @@ class TestCatalogDrafts:
             Config.model_validate(
                 {"products": [{**MONTHLY_PRO_25, "name": "Pro Plus"}]}
             ),
-            publish=False,
         )
 
         _, products = await self._draft_members(session, organization)
@@ -6215,7 +6707,7 @@ class TestCatalogDrafts:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6239,7 +6731,6 @@ class TestCatalogDrafts:
                     "products": [{**MONTHLY_PRO_25, "benefits": ["beta"]}],
                 }
             ),
-            publish=False,
         )
         first_benefits, first_products = await self._draft_members(
             session, organization
@@ -6255,7 +6746,6 @@ class TestCatalogDrafts:
                     "products": [{**MONTHLY_PRO_25, "benefits": ["beta"]}],
                 }
             ),
-            publish=False,
         )
 
         benefits, products = await self._draft_members(session, organization)
@@ -6275,12 +6765,12 @@ class TestCatalogDrafts:
         *,
         publish: bool,
     ) -> None:
-        await declarative_config_service.apply(
+        apply = apply_and_publish if publish else declarative_config_service.apply
+        await apply(
             session,
             redis,
             auth_subject,
             Config.model_validate({"meters": [meter], "products": [product]}),
-            publish=publish,
         )
 
     async def _draft_meter_and_price(
@@ -6386,7 +6876,7 @@ class TestCatalogDrafts:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6401,7 +6891,6 @@ class TestCatalogDrafts:
             Config.model_validate(
                 {"benefits": [BETA_BENEFIT], "products": [MONTHLY_PRO_25]}
             ),
-            publish=False,
         )
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         assert draft is not None
@@ -6429,7 +6918,7 @@ class TestCatalogDrafts:
     ) -> None:
         enqueue_job_mock = mocker.patch("polar.meter.service.enqueue_job")
         meters_repo = MeterRepository.from_session(session)
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6445,7 +6934,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"meters": [RENAMED_TOOL_CALLS_METER]}),
-            publish=False,
         )
 
         assert result.catalog is not None
@@ -6462,13 +6950,13 @@ class TestCatalogDrafts:
         ] == [live_meter.id]
         enqueue_job_mock.assert_not_called()
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         await session.refresh(live_meter)
         assert (live_meter.is_current, drafted.is_current) == (False, True)
-        assert mocker.call("meter.backfill_events", drafted.id) in (
-            enqueue_job_mock.call_args_list
-        )
+        enqueue_job_mock.assert_any_call("reducer.invalidate_cache", organization.id)
 
     async def test_discarded_draft_keeps_live_meters(
         self,
@@ -6496,7 +6984,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"meters": [FIXTURE_METER, TOOL_CALLS_METER]}),
-            publish=False,
         )
         assert result.catalog is not None
         [drafted] = [
@@ -6532,7 +7019,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO]}),
-            publish=False,
         )
 
         await declarative_config_service.apply(
@@ -6540,7 +7026,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"meters": [TOOL_CALLS_METER]}),
-            publish=False,
         )
 
         assert (
@@ -6555,7 +7040,7 @@ class TestCatalogDrafts:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6572,7 +7057,6 @@ class TestCatalogDrafts:
                     "products": [{**PACK_PRODUCT, "prices": [EUR_PACK_PRICE]}],
                 }
             ),
-            publish=False,
         )
 
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
@@ -6581,7 +7065,9 @@ class TestCatalogDrafts:
         assert result.catalog.after.id == draft.id
         assert organization.default_presentment_currency == "usd"
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert organization.default_presentment_currency == "eur"
 
@@ -6597,7 +7083,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"settings": {"payments": {"tax": "exclusive"}}}),
-            publish=False,
         )
 
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
@@ -6628,11 +7113,11 @@ class TestCatalogDrafts:
                             "allow_multiple_subscriptions": False,
                             "proration_behavior": "invoice",
                             "benefit_revocation_grace_period": 7,
+                            "trial_ended_reactivation_period": 21,
                         }
                     }
                 }
             ),
-            publish=False,
         )
 
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
@@ -6640,6 +7125,7 @@ class TestCatalogDrafts:
         assert draft.settings == {
             "proration_behavior": SubscriptionProrationBehavior.invoice,
             "benefit_revocation_grace_period": 7,
+            "trial_ended_reactivation_period": 21,
         }
         assert organization.proration_behavior == SubscriptionProrationBehavior.prorate
         exported = await declarative_config_service.export(
@@ -6649,19 +7135,149 @@ class TestCatalogDrafts:
             "allow_multiple_subscriptions": False,
             "proration_behavior": SubscriptionProrationBehavior.invoice,
             "benefit_revocation_grace_period": 7,
+            "trial_ended_reactivation_period": 21,
             "prevent_trial_abuse": False,
         }
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert organization.subscription_settings == {
             "allow_multiple_subscriptions": False,
             "allow_customer_updates": True,
             "proration_behavior": SubscriptionProrationBehavior.invoice,
             "benefit_revocation_grace_period": 7,
-            "trial_ended_reactivation_period": 14,
+            "trial_ended_reactivation_period": 21,
             "prevent_trial_abuse": False,
         }
+
+    async def test_portal_settings_go_live_on_publish(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "settings": {
+                        "customer_portal": {
+                            "show_metered_usage": False,
+                            "allow_pausing": True,
+                        }
+                    }
+                }
+            ),
+        )
+
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        assert draft.settings == {
+            "customer_portal_usage_show": False,
+            "customer_portal_subscription_pause": True,
+        }
+        assert organization.customer_portal_subscription_pause is False
+
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
+
+        assert organization.customer_portal_settings == {
+            "usage": {"show": False},
+            "subscription": {
+                "update_seats": True,
+                "update_plan": True,
+                "pause": True,
+            },
+            "customer": {"allow_email_change": False},
+        }
+
+    async def test_email_settings_go_live_on_publish(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "settings": {
+                        "customer_notifications": {
+                            "send_order_confirmation": False,
+                            "send_card_expiring": False,
+                        }
+                    }
+                }
+            ),
+        )
+
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+        assert draft.settings == {
+            "customer_email_order_confirmation": False,
+            "customer_email_payment_method_expiration_reminder": False,
+        }
+        assert organization.customer_email_settings["order_confirmation"] is True
+
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
+
+        assert organization.customer_email_settings["order_confirmation"] is False
+        assert (
+            organization.customer_email_settings["payment_method_expiration_reminder"]
+            is False
+        )
+        assert organization.customer_email_settings["subscription_cycled"] is True
+
+    async def test_publish_stores_the_inherited_card_expiring_setting(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Organization],
+        organization: Organization,
+    ) -> None:
+        stored = dict(organization.customer_email_settings)
+        del stored["payment_method_expiration_reminder"]
+        organization.customer_email_settings = cast(
+            OrganizationCustomerEmailSettings, stored
+        )
+        await save_fixture(organization)
+
+        await declarative_config_service.apply(
+            session,
+            redis,
+            auth_subject,
+            Config.model_validate(
+                {
+                    "settings": {
+                        "customer_notifications": {"send_subscription_cycled": False}
+                    }
+                }
+            ),
+        )
+        draft = await CatalogRepository.from_session(session).get_draft(organization.id)
+        assert draft is not None
+
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
+
+        assert organization.customer_email_settings["subscription_cycled"] is False
+        assert (
+            organization.customer_email_settings["payment_method_expiration_reminder"]
+            is True
+        )
 
     async def test_reverting_settings_drops_the_draft(
         self,
@@ -6675,7 +7291,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"settings": {"payments": {"tax": "exclusive"}}}),
-            publish=False,
         )
 
         await declarative_config_service.apply(
@@ -6683,7 +7298,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"settings": {"payments": {"tax": "location"}}}),
-            publish=False,
         )
 
         assert (
@@ -6702,7 +7316,10 @@ class TestCatalogDrafts:
             {"settings": {"payments": {"tax": "exclusive"}}}
         )
         await declarative_config_service.apply(
-            session, redis, auth_subject, exclusive, publish=False
+            session,
+            redis,
+            auth_subject,
+            exclusive,
         )
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
         assert draft is not None
@@ -6722,7 +7339,7 @@ class TestCatalogDrafts:
         auth_subject: AuthSubject[Organization],
         organization: Organization,
     ) -> None:
-        await declarative_config_service.apply(
+        await apply_and_publish(
             session,
             redis,
             auth_subject,
@@ -6736,7 +7353,6 @@ class TestCatalogDrafts:
             redis,
             auth_subject,
             Config.model_validate({"products": [MONTHLY_PRO_25]}),
-            publish=False,
         )
 
         draft = await CatalogRepository.from_session(session).get_draft(organization.id)
@@ -6752,11 +7368,17 @@ class TestCatalogDrafts:
     ) -> None:
         config = Config.model_validate({"products": [MONTHLY_PRO]})
         await declarative_config_service.apply(
-            session, redis, auth_subject, config, publish=False
+            session,
+            redis,
+            auth_subject,
+            config,
         )
 
-        result = await declarative_config_service.apply(
-            session, redis, auth_subject, config, publish=True
+        result = await apply_and_publish(
+            session,
+            redis,
+            auth_subject,
+            config,
         )
 
         assert result.catalog is not None
@@ -6828,40 +7450,6 @@ class TestCatalogWebhooks:
         }
         return beta.id, products["pro"], products["pack"]
 
-    async def test_apply_publish(
-        self,
-        session: AsyncSession,
-        redis: Redis,
-        auth_subject: AuthSubject[Organization],
-        organization: Organization,
-        sent_webhooks: list[SentWebhook],
-    ) -> None:
-        await declarative_config_service.apply(
-            session, redis, auth_subject, self.initial
-        )
-        old_beta, old_pro, pack = await self._current(session, organization)
-        sent_webhooks.clear()
-
-        await declarative_config_service.apply(
-            session, redis, auth_subject, self.changed
-        )
-
-        [new_beta] = await BenefitRepository.from_session(
-            session
-        ).get_all_by_external_ids(organization.id, ["beta"])
-        [new_pro] = await ProductRepository.from_session(
-            session
-        ).get_all_by_external_ids(organization.id, ["pro"])
-        assert Counter(sent_webhooks) == Counter(
-            [
-                (WebhookEventType.benefit_created, new_beta.id, "beta", True),
-                (WebhookEventType.benefit_updated, old_beta, "beta", False),
-                (WebhookEventType.product_created, new_pro.id, "pro", True),
-                (WebhookEventType.product_updated, old_pro, "pro", False),
-                (WebhookEventType.product_updated, pack, "pack", False),
-            ]
-        )
-
     async def test_draft_save_and_publish(
         self,
         session: AsyncSession,
@@ -6870,14 +7458,15 @@ class TestCatalogWebhooks:
         organization: Organization,
         sent_webhooks: list[SentWebhook],
     ) -> None:
-        await declarative_config_service.apply(
-            session, redis, auth_subject, self.initial
-        )
+        await apply_and_publish(session, redis, auth_subject, self.initial)
         old_beta, old_pro, pack = await self._current(session, organization)
         sent_webhooks.clear()
 
         result = await declarative_config_service.apply(
-            session, redis, auth_subject, self.changed, publish=False
+            session,
+            redis,
+            auth_subject,
+            self.changed,
         )
 
         assert result.catalog is not None
@@ -6902,7 +7491,9 @@ class TestCatalogWebhooks:
         )
         sent_webhooks.clear()
 
-        await catalog_service.publish_draft(session, auth_subject, organization, draft)
+        await catalog_publish_service.publish_draft(
+            session, auth_subject, organization, draft
+        )
 
         assert Counter(sent_webhooks) == Counter(
             [
@@ -6919,13 +7510,9 @@ class TestCatalogWebhooks:
         auth_subject: AuthSubject[Organization],
         sent_webhooks: list[SentWebhook],
     ) -> None:
-        await declarative_config_service.apply(
-            session, redis, auth_subject, self.initial
-        )
+        await apply_and_publish(session, redis, auth_subject, self.initial)
         sent_webhooks.clear()
 
-        await declarative_config_service.apply(
-            session, redis, auth_subject, self.initial
-        )
+        await apply_and_publish(session, redis, auth_subject, self.initial)
 
         assert sent_webhooks == []

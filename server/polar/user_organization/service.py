@@ -7,6 +7,7 @@ from sqlalchemy import CursorResult, Select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
+from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.config import settings
 from polar.exceptions import PolarError
 from polar.integrations.polar.service import billing_member_role
@@ -139,6 +140,17 @@ class UserOrganizationService:
 
         res = await session.execute(stmt)
         return res.scalars().unique().all()
+
+    async def list_managers(
+        self, session: AsyncReadSession, org_id: UUID
+    ) -> Sequence[UserOrganization]:
+        members = await self.list_by_org(session, org_id)
+        return [
+            member
+            for member in members
+            if OrganizationPermission.organization_manage
+            in ROLE_PERMISSIONS[member.role]
+        ]
 
     async def get_member_count(self, session: AsyncReadSession, org_id: UUID) -> int:
         """Get the count of active members in an organization."""

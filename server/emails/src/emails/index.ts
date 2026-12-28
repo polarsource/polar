@@ -2,9 +2,13 @@ import { ChargebackPreventionRefund } from './chargeback_prevention_refund'
 import { CustomerEmailChangedNotification } from './customer_email_changed_notification'
 import { CustomerEmailUpdateVerification } from './customer_email_update_verification'
 import { CustomerSessionCode } from './customer_session_code'
+import { DisputeOpened } from './dispute_opened'
+import { DisputeResponseReminder } from './dispute_response_reminder'
+import { DisputeStatusChanged } from './dispute_status_changed'
 import { DomainVerificationLost } from './domain_verification_lost'
 import { EmailUpdate } from './email_update'
 import { LoginCode } from './login_code'
+import { MerchantMigrationSwitchReady } from './merchant_migration_switch_ready'
 import { NotificationCreditsGranted } from './notification_credits_granted'
 import { NotificationFileFlaggedMalicious } from './notification_file_flagged_malicious'
 import { NotificationNewSale } from './notification_new_sale'
@@ -77,6 +81,9 @@ const TEMPLATES: Record<string, React.FC<never>> = {
   subscription_uncanceled: SubscriptionUncanceled,
   subscription_updated: SubscriptionUpdated,
   subscription_usage_invoice: SubscriptionUsageInvoice,
+  dispute_opened: DisputeOpened,
+  dispute_response_reminder: DisputeResponseReminder,
+  dispute_status_changed: DisputeStatusChanged,
   support_case_organization_new_message: SupportCaseOrganizationNewMessage,
   webhook_endpoint_disabled: WebhookEndpointDisabled,
   notification_new_sale: NotificationNewSale,
@@ -87,6 +94,7 @@ const TEMPLATES: Record<string, React.FC<never>> = {
   notification_credits_granted: NotificationCreditsGranted,
   notification_file_flagged_malicious: NotificationFileFlaggedMalicious,
   domain_verification_lost: DomainVerificationLost,
+  merchant_migration_switch_ready: MerchantMigrationSwitchReady,
   organization_email_verification: OrganizationEmailVerification,
   chargeback_prevention_refund: ChargebackPreventionRefund,
   polar_self_subscription_cancellation: PolarSelfSubscriptionCancellation,

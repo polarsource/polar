@@ -1,7 +1,10 @@
 'use client'
 
 import { DetailCell, DetailGrid } from '@/components/Orders/OrderSection'
-import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
+import {
+  ProductVersionLink,
+  showsProductVersion,
+} from '@/components/Products/ProductVersion'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -10,6 +13,7 @@ import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { ArrowUpRight as ArrowUpRightIcon } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { ScheduledUpdateSection } from './ScheduledUpdateSection'
+import { ScheduledMigrationBanner } from './ScheduledMigrationBanner'
 import { SubscriptionStatus } from './SubscriptionStatus'
 
 export const formatRecurringSchedule = (
@@ -124,6 +128,7 @@ export const SubscriptionDetailsGrid = ({
 
   const cancellationReason = getCancellationReason(subscription)
   const cancellationComment = subscription.customer_cancellation_comment
+  const pendingUpdate = subscription.pending_update
 
   return (
     <>
@@ -145,10 +150,6 @@ export const SubscriptionDetailsGrid = ({
                   <Text as="span" variant="body" truncate>
                     {productName}
                   </Text>
-                  <CatalogVersionLabel
-                    organization={organization}
-                    version={product ?? subscription.product}
-                  />
                   <Box as="span" display="inline-flex">
                     <ArrowUpRightIcon size={16} />
                   </Box>
@@ -156,6 +157,17 @@ export const SubscriptionDetailsGrid = ({
               </Link>
             }
           />
+          {showsProductVersion(organization) && (
+            <DetailCell
+              label="Version"
+              value={
+                <ProductVersionLink
+                  organization={organization}
+                  product={product ?? subscription.product}
+                />
+              }
+            />
+          )}
           <DetailCell
             label="Status"
             value={<SubscriptionStatus subscription={subscription} />}
@@ -239,19 +251,34 @@ export const SubscriptionDetailsGrid = ({
         </DetailGrid>
       </Box>
 
-      {subscription.pending_update && (
-        <Box
-          flexDirection="column"
-          borderTopWidth={1}
-          borderStyle="solid"
-          borderColor="border-primary"
-          paddingTop="4xl"
-        >
-          <ScheduledUpdateSection
-            pendingUpdate={subscription.pending_update}
+      {pendingUpdate?.catalog_migration_id ? (
+        <>
+          <ScheduledMigrationBanner
+            pendingUpdate={pendingUpdate}
             subscription={subscription}
           />
-        </Box>
+          {(pendingUpdate.seats !== null || pendingUpdate.units !== null) && (
+            <ScheduledUpdateSection
+              pendingUpdate={pendingUpdate}
+              subscription={subscription}
+            />
+          )}
+        </>
+      ) : (
+        pendingUpdate && (
+          <Box
+            flexDirection="column"
+            borderTopWidth={1}
+            borderStyle="solid"
+            borderColor="border-primary"
+            paddingTop="4xl"
+          >
+            <ScheduledUpdateSection
+              pendingUpdate={pendingUpdate}
+              subscription={subscription}
+            />
+          </Box>
+        )
       )}
     </>
   )

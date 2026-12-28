@@ -39,6 +39,16 @@ bun install -g --trust @polar-sh/cli
 
 Check that it works with `polar --version`.
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the CLI:
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Development
 
 From `clients/`, install dependencies with `pnpm install`, then use
@@ -80,7 +90,8 @@ and templates live in `sdk/generator/cli_commands`; the CLI supplies the Effect
 runtime implementation in `src/api-runtime.ts`.
 
 Regenerate the commands after an API change with `pnpm generate`. Generation is
-explicit, and the generated files are committed. See
+explicit, and the generated files are committed. After each stable SDK release,
+the SDK dependency update PR also regenerates them from the released API. See
 [the package README](../../../sdk/cli-commands/README.md) for the generated
 files, setup, and limitations.
 
@@ -92,13 +103,17 @@ used (never their values), whether it succeeded, failed or was interrupted, the
 error type and status code, the name of the flag, argument or subcommand behind
 a usage mistake, the environment (sandbox or production), the duration, the CLI version,
 OS, architecture, Bun version, whether it ran in CI, and which AI coding agent
-(if any) invoked it. Events are keyed by a random install id stored in
-`~/.polar/telemetry.json`. Access tokens, organization IDs, URLs and payloads
-are never sent. The PostHog project key is a public write-only token, the same
+(if any) invoked it. A command can add a short summary of its run: `polar config`
+commands report the file format, the codes of the issues found, how many
+entries conflict with the draft, and how the run ended (for example saved,
+conflict or rejected). Events are keyed by a random install id stored in
+`~/.polar/telemetry.json`. Access tokens, organization names and IDs, URLs,
+payloads and the contents of a config are never sent. The PostHog project key is a public write-only token, the same
 one the website uses.
 
 Telemetry is wired around the root command in `src/cli.ts`, so new commands are
-covered automatically. Only the compiled release binary sends events, which the
+covered automatically. A command adds its own properties with the `telemetry`
+option of `output()`; keep them to counts, codes and statuses. Only the compiled release binary sends events, which the
 release workflow marks with `--define POLAR_CLI_BUILD='"release"'`; running
 from source or from `bin/cli.js` sends nothing. Opt out with
 `POLAR_CLI_TELEMETRY_OPTOUT=1` (`DO_NOT_TRACK=1` is honoured too).

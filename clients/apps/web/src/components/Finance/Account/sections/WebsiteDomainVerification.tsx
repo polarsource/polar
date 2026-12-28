@@ -11,6 +11,7 @@ import { extractApiErrorMessage } from '@/utils/api/errors'
 import { schemas } from '@polar-sh/client'
 import { Button, Pill, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import Link from 'next/link'
 import { findWebsiteDomain, websiteHost } from './websiteDomain'
 
 interface Props {
@@ -103,6 +104,29 @@ export const WebsiteDomainVerification = ({ organization }: Props) => {
           </Button>
         </Box>
       )}
+    </Box>
+  )
+}
+
+export const WebsiteDomainVerifyPrompt = ({ organization }: Props) => {
+  const { data: domains } = useOrganizationDomains(organization.id)
+
+  const host = organization.website ? websiteHost(organization.website) : null
+  if (!host || !domains) return null
+  if (findWebsiteDomain(host, domains.items)?.verified_at) return null
+
+  return (
+    <Box color="text-danger">
+      <p className="text-xs">
+        This domain is not verified.{' '}
+        <Link
+          href={`/dashboard/${organization.slug}/settings/domains`}
+          className="underline underline-offset-2 hover:no-underline"
+        >
+          Verify in Settings → Domains
+        </Link>
+        .
+      </p>
     </Box>
   )
 }

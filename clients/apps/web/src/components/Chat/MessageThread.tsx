@@ -71,7 +71,6 @@ export const MessageThread = ({
     >
       <Box
         aria-live="polite"
-        display="flex"
         flexDirection="column"
         rowGap="xs"
         marginTop="auto"

@@ -952,6 +952,11 @@ export interface components {
       /** Rollover */
       rollover: boolean
       /**
+       * Prorate
+       * @default false
+       */
+      prorate: boolean
+      /**
        * Meter Id
        * Format: uuid4
        */
@@ -1039,10 +1044,7 @@ export interface components {
        * @description Polar Slack integration linked to this benefit.
        */
       slack_integration_id: string
-      /**
-       * Channel Name Template
-       * @description Template for the channel name. Supports placeholders: {customer_name}, {customer_email_local}, and {metadata.<key>} for any value stored in customer user metadata.
-       */
+      /** Channel Name Template */
       channel_name_template: string
       /**
        * Private
@@ -1197,9 +1199,88 @@ export interface components {
       /** Code Lifetime Minutes */
       code_lifetime_minutes: number
       /** Url */
-      url: string
+      url: string | null
       /** Domain */
       domain: string
+    }
+    /** DisputeOpenedEmail */
+    DisputeOpenedEmail: {
+      /**
+       * Template
+       * @default dispute_opened
+       * @constant
+       */
+      template: 'dispute_opened'
+      props: components['schemas']['DisputeOpenedProps']
+    }
+    /** DisputeOpenedProps */
+    DisputeOpenedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Respond By */
+      respond_by: string | null
+      /** Auto Accept At */
+      auto_accept_at: string | null
+      /** Url */
+      url: string
+    }
+    /** DisputeResponseReminderEmail */
+    DisputeResponseReminderEmail: {
+      /**
+       * Template
+       * @default dispute_response_reminder
+       * @constant
+       */
+      template: 'dispute_response_reminder'
+      props: components['schemas']['DisputeResponseReminderProps']
+    }
+    /** DisputeResponseReminderProps */
+    DisputeResponseReminderProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /** Respond By */
+      respond_by: string
+      /** Url */
+      url: string
+    }
+    /** DisputeStatusChangedEmail */
+    DisputeStatusChangedEmail: {
+      /**
+       * Template
+       * @default dispute_status_changed
+       * @constant
+       */
+      template: 'dispute_status_changed'
+      props: components['schemas']['DisputeStatusChangedProps']
+    }
+    /** DisputeStatusChangedProps */
+    DisputeStatusChangedProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Amount */
+      amount: string
+      /**
+       * Update
+       * @enum {string}
+       */
+      update:
+        | 'under_review'
+        | 'won'
+        | 'lost'
+        | 'accepted'
+        | 'accepted_automatically'
+      /** Url */
+      url: string
     }
     /** DomainVerificationLostEmail */
     DomainVerificationLostEmail: {
@@ -1269,7 +1350,7 @@ export interface components {
     /** MaintainerAccountCreditsGrantedNotificationPayload */
     MaintainerAccountCreditsGrantedNotificationPayload: {
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Amount */
       amount: number
       /**
@@ -1285,7 +1366,7 @@ export interface components {
       /** File Name */
       file_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /**
        * Organization Slug
        * @default null
@@ -1320,7 +1401,7 @@ export interface components {
        */
       tier_price_recurring_interval_count: number
       /** Tier Organization Name */
-      tier_organization_name: string
+      tier_organization_name: string | null
       /**
        * Tier Organization Slug
        * @default null
@@ -1352,11 +1433,8 @@ export interface components {
        * @default
        */
       customer_name: string
-      /**
-       * Organization Name
-       * @default
-       */
-      organization_name: string
+      /** Organization Name */
+      organization_name: string | null
       /**
        * Customer Email
        * @default null
@@ -1422,7 +1500,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -1439,7 +1517,7 @@ export interface components {
       /** Product Name */
       product_name: string
       /** Organization Name */
-      organization_name: string
+      organization_name: string | null
       /** Organization Slug */
       organization_slug: string | null
       /** Subscription Id */
@@ -1500,6 +1578,27 @@ export interface components {
       readonly formatted_price_amount: string
       /** Formatted Recurring Interval */
       readonly formatted_recurring_interval: string
+    }
+    /** MerchantMigrationSwitchReadyEmail */
+    MerchantMigrationSwitchReadyEmail: {
+      /**
+       * Template
+       * @default merchant_migration_switch_ready
+       * @constant
+       */
+      template: 'merchant_migration_switch_ready'
+      props: components['schemas']['MerchantMigrationSwitchReadyProps']
+    }
+    /** MerchantMigrationSwitchReadyProps */
+    MerchantMigrationSwitchReadyProps: {
+      /** Email */
+      email: string
+      /** Organization Name */
+      organization_name: string
+      /** Source Platform */
+      source_platform: string
+      /** Migration Url */
+      migration_url: string
     }
     MetadataOutputType: {
       [key: string]: string | number | boolean
@@ -1713,6 +1812,8 @@ export interface components {
        * @example 720
        */
       tax_amount: number
+      /** @description Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated. */
+      tax_behavior: components['schemas']['TaxBehavior'] | null
       /**
        * Total Amount
        * @description Amount in cents, after discounts and taxes.
@@ -1755,6 +1856,8 @@ export interface components {
        */
       billing_name: string | null
       billing_address: components['schemas']['Address'] | null
+      /** Tax Id */
+      tax_id: [string, components['schemas']['TaxIDFormat']] | null
       /**
        * Invoice Number
        * @description The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
@@ -1912,15 +2015,17 @@ export interface components {
        */
       id: string
       /**
+       * Display Name
+       * @description Organization name for display, falling back to the slug and then the ID.
+       */
+      display_name: string
+      /**
        * Name
        * @description Organization name shown in checkout, customer portal, emails etc.
        */
-      name: string
-      /**
-       * Slug
-       * @description Unique organization slug in checkout, customer portal and credit card statements.
-       */
-      slug: string
+      name: string | null
+      /** Slug */
+      slug: string | null
       /**
        * Avatar Url
        * @description Avatar URL shown in checkout, customer portal, emails etc.
@@ -1950,6 +2055,7 @@ export interface components {
       website: string | null
       /**
        * Socials
+       * @deprecated
        * @description Links to social profiles.
        */
       socials: components['schemas']['OrganizationSocialLink'][]
@@ -2252,6 +2358,16 @@ export interface components {
           )
         | null
       /**
+       * Platform Id
+       * @description ID of the platform that manages the organization.
+       */
+      platform_id: string | null
+      /**
+       * External Id
+       * @description ID of the organization in its platform's system.
+       */
+      external_id: string | null
+      /**
        * Account Id
        * @description ID of the transactions account.
        */
@@ -2460,7 +2576,6 @@ export interface components {
       sso_enabled: boolean
       /**
        * Dispute Auto Accept Enabled
-       * @description If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
        * @default false
        */
       dispute_auto_accept_enabled: boolean
@@ -2483,11 +2598,17 @@ export interface components {
        */
       config_as_code_enabled: boolean
       /**
-       * Reducer Billing Enabled
-       * @description If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
+       * Catalog Versioning Enabled
+       * @description If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
        * @default false
        */
-      reducer_billing_enabled: boolean
+      catalog_versioning_enabled: boolean
+      /**
+       * Reducer Unique Meters Enabled
+       * @description If this organization can use unique aggregation meters with reducer billing.
+       * @default false
+       */
+      reducer_unique_meters_enabled: boolean
     }
     /** OrganizationInviteEmail */
     OrganizationInviteEmail: {
@@ -2507,6 +2628,7 @@ export interface components {
       organization_name: string
       /** Inviter Email */
       inviter_email: string
+      role: components['schemas']['OrganizationRole']
       /** Invite Url */
       invite_url: string
     }
@@ -2529,6 +2651,11 @@ export interface components {
       /** Account Url */
       account_url: string
     }
+    /**
+     * OrganizationRole
+     * @enum {string}
+     */
+    OrganizationRole: 'owner' | 'admin' | 'finance' | 'member'
     /** OrganizationSocialLink */
     OrganizationSocialLink: {
       /** @description The social platform of the URL */
@@ -2577,7 +2704,7 @@ export interface components {
       /** Benefit Revocation Grace Period */
       benefit_revocation_grace_period: number
       /** Trial Ended Reactivation Period */
-      trial_ended_reactivation_period?: number
+      trial_ended_reactivation_period: number
       /** Prevent Trial Abuse */
       prevent_trial_abuse: boolean
       /** Allow Customer Updates */
@@ -2864,6 +2991,11 @@ export interface components {
        * @description List of benefits granted by the product.
        */
       benefits: components['schemas']['Benefit'][]
+      /**
+       * Additional Benefits Count
+       * @default 0
+       */
+      additional_benefits_count: number
     }
     /**
      * Visibility
@@ -3529,6 +3661,90 @@ export interface components {
      * @enum {string}
      */
     TaxBehaviorOption: 'location' | 'inclusive' | 'exclusive'
+    /**
+     * TaxIDFormat
+     * @description List of supported tax ID formats.
+     *
+     *     Ref: https://docs.stripe.com/billing/customer/tax-ids#supported-tax-id
+     * @enum {string}
+     */
+    TaxIDFormat:
+      | 'ad_nrt'
+      | 'ae_trn'
+      | 'ar_cuit'
+      | 'au_abn'
+      | 'au_arn'
+      | 'bg_uic'
+      | 'bh_vat'
+      | 'bo_tin'
+      | 'br_cnpj'
+      | 'br_cpf'
+      | 'ca_bn'
+      | 'ca_gst_hst'
+      | 'ca_pst_bc'
+      | 'ca_pst_mb'
+      | 'ca_pst_sk'
+      | 'ca_qst'
+      | 'ch_uid'
+      | 'ch_vat'
+      | 'cl_tin'
+      | 'cn_tin'
+      | 'co_nit'
+      | 'cr_tin'
+      | 'de_stn'
+      | 'do_rcn'
+      | 'ec_ruc'
+      | 'eg_tin'
+      | 'es_cif'
+      | 'eu_oss_vat'
+      | 'eu_vat'
+      | 'gb_vat'
+      | 'ge_vat'
+      | 'hk_br'
+      | 'hr_oib'
+      | 'hu_tin'
+      | 'id_npwp'
+      | 'il_vat'
+      | 'in_gst'
+      | 'is_vat'
+      | 'jp_cn'
+      | 'jp_rn'
+      | 'jp_trn'
+      | 'ke_pin'
+      | 'kr_brn'
+      | 'kz_bin'
+      | 'li_uid'
+      | 'mk_vat'
+      | 'mx_rfc'
+      | 'my_frp'
+      | 'my_itn'
+      | 'my_sst'
+      | 'ng_tin'
+      | 'no_vat'
+      | 'no_voec'
+      | 'nz_gst'
+      | 'om_vat'
+      | 'pe_ruc'
+      | 'ph_tin'
+      | 'ro_tin'
+      | 'rs_pib'
+      | 'ru_inn'
+      | 'ru_kpp'
+      | 'sa_vat'
+      | 'sg_gst'
+      | 'sg_uen'
+      | 'si_tin'
+      | 'sv_nit'
+      | 'th_vat'
+      | 'tr_tin'
+      | 'tw_vat'
+      | 'ua_vat'
+      | 'us_ein'
+      | 'uy_ruc'
+      | 've_rif'
+      | 'vn_tin'
+      | 'za_vat'
+      | 'mu_tan'
     /**
      * TrialInterval
      * @enum {string}

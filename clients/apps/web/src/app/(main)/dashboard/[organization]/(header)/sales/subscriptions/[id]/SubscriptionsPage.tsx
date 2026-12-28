@@ -5,6 +5,7 @@ import { DashboardBody } from '@/components/Layout/DashboardLayout'
 import { useModal } from '@/components/Modal/useModal'
 import { SubscriptionSeatsSection } from '@/components/Seats/SubscriptionSeatsSection'
 import SubscriptionActionsMenu from '@/components/Subscriptions/SubscriptionActionsMenu'
+import { SubscriptionBillingIntervals } from '@/components/Subscriptions/SubscriptionBillingIntervals'
 import { SubscriptionDetailsGrid } from '@/components/Subscriptions/SubscriptionDetailsGrid'
 import SubscriptionUsageChargePreview from '@/components/Subscriptions/SubscriptionUsageChargePreview'
 import { SubscriptionAttention } from '@/components/Subscriptions/SubscriptionAttention'
@@ -43,22 +44,31 @@ const ClientPage: React.FC<ClientPageProps> = ({
     return null
   }
 
+  const actions = (
+    <>
+      <Button type="button" size="sm" onClick={showUpdateModal}>
+        Update subscription
+      </Button>
+      <SubscriptionActionsMenu subscription={subscription} />
+    </>
+  )
+
   return (
     <DashboardBody
       title={
-        <Box alignItems="center" columnGap="l">
-          <Text variant="heading-xs" as="h2">
-            Subscription
-          </Text>
-        </Box>
+        <Text variant="heading-xxs" as="h1" truncate>
+          Subscription
+        </Text>
       }
       className="gap-y-16"
+      titleActions={actions}
       header={
-        <Box alignItems="center" columnGap="l">
-          <Button type="button" onClick={showUpdateModal}>
-            Update Subscription
-          </Button>
-          <SubscriptionActionsMenu subscription={subscription} />
+        <Box
+          display={{ base: 'none', md: 'flex' }}
+          alignItems="center"
+          columnGap="xs"
+        >
+          {actions}
         </Box>
       }
       detailView={
@@ -96,6 +106,11 @@ const ClientPage: React.FC<ClientPageProps> = ({
       />
 
       <SubscriptionSeatsSection subscription={subscription} />
+
+      <SubscriptionBillingIntervals
+        organization={organization}
+        subscription={subscription}
+      />
 
       <Box
         flexDirection="column"

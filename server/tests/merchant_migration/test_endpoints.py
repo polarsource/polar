@@ -110,15 +110,26 @@ class TestCreate:
         )
         assert response.status_code == 403
 
+    @pytest.mark.parametrize(
+        ("source_platform", "api_key"),
+        [
+            ("stripe", "nope"),
+            ("stripe", "rk_test_abc\r\ndef"),
+            ("lemon_squeezy", "eyJ0eXAi.abc\r\ndef"),
+        ],
+    )
     @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))
     async def test_invalid_key_format_returns_422(
         self,
+        source_platform: str,
+        api_key: str,
         client: AsyncClient,
         organization: Organization,
         user_organization: UserOrganization,
     ) -> None:
         response = await client.post(
-            "/v1/merchant-migrations/", json=_body(organization, api_key="nope")
+            "/v1/merchant-migrations/",
+            json=_body(organization, source_platform=source_platform, api_key=api_key),
         )
         assert response.status_code == 422
 
@@ -1478,6 +1489,58 @@ class TestUpdateBillingAddress:
         assert reloaded.canonical["country"] == "US"
         assert reloaded.canonical["country_hint"] is None
         assert reloaded.canonical["billing_address"] == saved_address
+
+
+@pytest.mark.anyio
+class TestUpdate:
+    async def test_anonymous(
+        self, client: AsyncClient, organization: Organization, save_fixture: SaveFixture
+    ) -> None:
+        migration = await _create_migration(save_fixture, organization)
+
+        response = await client.patch(
+            f"/v1/merchant-migrations/{migration.id}",
+            json={"import_scope": "everything"},
+        )
+
+        assert response.status_code == 401
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))
+    async def test_sets_import_scope(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _create_migration(save_fixture, organization)
+
+        response = await client.patch(
+            f"/v1/merchant-migrations/{migration.id}",
+            json={"import_scope": "everything"},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["import_scope"] == "everything"
+
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.organizations_write}))
+    async def test_locked_after_catalog_returns_409(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        migration = await _create_migration(
+            save_fixture, organization, MerchantMigrationStep.copy_cards
+        )
+
+        response = await client.patch(
+            f"/v1/merchant-migrations/{migration.id}",
+            json={"import_scope": "everything"},
+        )
+
+        assert response.status_code == 409
 
 
 async def _create_migration(

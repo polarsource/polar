@@ -6,6 +6,7 @@ from typing import TypedDict
 
 import structlog
 from fastapi import APIRouter, FastAPI
+from reauth.authentication_session import PolicyChangedException
 
 from polar import worker  # noqa
 from polar.agent.endpoints import auth_md_router
@@ -14,6 +15,7 @@ from polar.auth.exception_handlers import (
     PolarAuthRedirectionError,
     SSORequired,
     auth_redirection_error_exception_handler,
+    policy_changed_exception_handler,
     sso_required_exception_handler,
 )
 from polar.auth.middlewares import AuthSubjectMiddleware
@@ -21,9 +23,10 @@ from polar.auth.models import ORGANIZATION_HEADER
 from polar.backoffice.app import app as backoffice_app
 from polar.checkout import ip_geolocation
 from polar.checkout_link.app import app as checkout_link_redirect_app
-from polar.config import settings
+from polar.config import Environment, settings
 from polar.exception_handlers import add_exception_handlers
 from polar.health.endpoints import router as health_router
+from polar.kit.auth_tokens import get_verifier
 from polar.kit.cors import CORSConfig, CORSMatcherMiddleware, Scope
 from polar.kit.db.postgres import (
     AsyncEngine,
@@ -33,7 +36,6 @@ from polar.kit.db.postgres import (
     create_async_sessionmaker,
     create_sync_sessionmaker,
 )
-from polar.kit.hash_secrets import get_hash_secrets
 from polar.kit.http import HSTSMiddleware
 from polar.kit.versioning import VERSION_HEADER, add_versioned_routers
 from polar.logfire import (
@@ -53,10 +55,12 @@ from polar.middlewares import (
     PathRewriteMiddleware,
     RootPathMiddleware,
     SandboxResponseHeaderMiddleware,
+    SigningKeysMiddleware,
     TransactionalMiddleware,
 )
 from polar.oauth2.endpoints.well_known import router as well_known_router
 from polar.oauth2.exception_handlers import OAuth2Error, oauth2_error_exception_handler
+from polar.observability.gc_monitor import start_gc_monitor, stop_gc_monitor
 from polar.observability.http_middleware import HttpMetricsMiddleware
 from polar.observability.memory_profile import (
     start_memory_profiler,
@@ -76,6 +80,7 @@ from polar.postgres import (
 from polar.posthog import configure_posthog
 from polar.redis import Redis, create_redis
 from polar.sentry import configure_sentry
+from polar.ucp.endpoints import router as ucp_router
 from polar.version import CURRENT_API_VERSION, VERSIONS
 from polar.webhook.webhooks import get_webhook_routes
 
@@ -99,7 +104,7 @@ def configure_cors(app: FastAPI) -> None:
             allow_credentials=True,  # Cookies are allowed, but only there!
             allow_methods=["*"],
             allow_headers=["*"],
-            expose_headers=["Content-Disposition"],
+            expose_headers=["Content-Disposition", "Retry-After"],
         )
         configs.append(polar_frontend_config)
 
@@ -136,8 +141,8 @@ async def lifespan(
     log.info("Starting Polar API")
 
     # Fail the deploy on a misconfigured secret
-    hash_secrets = get_hash_secrets()
-    log.info("hash_secrets_loaded", current_secret_id=hash_secrets.current_id)
+    verifier = get_verifier("email_otp")
+    log.info("hash_secrets_loaded", current_secret_id=verifier.current_key_id)
 
     # Start memory profiler (if configured)
     profiler_enabled = start_memory_profiler()
@@ -183,11 +188,19 @@ async def lifespan(
         )
         ip_geolocation_client = None
 
+    app.state.build_openapi_schema()
+
     log.info("Polar API started")
 
-    if settings.is_test():
+    if settings.is_sandbox():
         gc.collect()
         gc.freeze()
+
+    if settings.is_environment({Environment.sandbox}):
+        gc.set_threshold(2000, 10, 100)
+
+    if start_gc_monitor():
+        log.info("gc_monitor_enabled")
 
     yield {
         "async_engine": async_engine,
@@ -202,6 +215,7 @@ async def lifespan(
 
     # Stop background threads
     stop_memory_profiler()
+    stop_gc_monitor()
     stop_slo_metrics()
     stop_remote_write_pusher()
 
@@ -227,12 +241,6 @@ def create_app(
         openapi_url=None,
     )
 
-    app.add_middleware(OperationalErrorMiddleware)
-    if settings.is_sandbox():
-        app.add_middleware(SandboxResponseHeaderMiddleware)
-    if not settings.is_development() and not settings.is_testing():
-        app.add_middleware(HSTSMiddleware)
-    app.add_middleware(CacheControlMiddleware)
     if not settings.is_testing():
         rate_limit_redis = create_redis("rate-limit")
         app.state.rate_limit_redis = rate_limit_redis
@@ -243,7 +251,14 @@ def create_app(
             rate_limit.get_authentication_middleware, redis=rate_limit_redis
         )
         app.add_middleware(rate_limit.get_ip_middleware, redis=rate_limit_redis)
+    app.add_middleware(OperationalErrorMiddleware)
+    if settings.is_sandbox():
+        app.add_middleware(SandboxResponseHeaderMiddleware)
+    if not settings.is_development() and not settings.is_testing():
+        app.add_middleware(HSTSMiddleware)
+    app.add_middleware(CacheControlMiddleware)
     app.add_middleware(PathRewriteMiddleware, pattern=r"^/api/v1", replacement="/v1")
+    app.add_middleware(SigningKeysMiddleware)
     if settings.is_vercel():
         # The app origin mounts the API at /api (api.* hosts serve it
         # unprefixed), so prefixed requests must generate prefixed URLs.
@@ -258,10 +273,12 @@ def create_app(
     app.add_exception_handler(
         PolarAuthRedirectionError, auth_redirection_error_exception_handler
     )
+    app.add_exception_handler(PolicyChangedException, policy_changed_exception_handler)
     app.add_exception_handler(SSORequired, sso_required_exception_handler)
 
     # /.well-known
     app.include_router(well_known_router)
+    app.include_router(ucp_router)
 
     # /auth.md
     app.include_router(auth_md_router)
@@ -278,7 +295,7 @@ def create_app(
     if settings.CHECKOUT_LINK_HOST is not None:
         app.host(settings.CHECKOUT_LINK_HOST, checkout_link_redirect_app)
 
-    add_versioned_routers(
+    app.state.build_openapi_schema = add_versioned_routers(
         app,
         api_router,
         get_webhook_routes(),
@@ -293,7 +310,7 @@ def create_app(
 if not settings.is_testing():
     configure_sentry()
     configure_logfire("server")
-    configure_logging(logfire=True)
+    configure_logging(logfire=True, process="api")
     configure_posthog()
 else:
     configure_logging(logfire=False)

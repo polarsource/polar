@@ -4,12 +4,12 @@ import { DISTINCT_ID_COOKIE } from '@/experiments/constants'
 import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
 import { usePostHog } from '@/hooks/posthog'
 import { useTrackCheckoutOpened } from '@/hooks/queries/checkouts'
-import { useOrganizationPaymentStatus } from '@/hooks/queries/org'
 import {
   isExpiredCheckoutError,
   isOrderSummaryCollapsible,
 } from '@/utils/checkout'
 import { getResizedImage } from '@/utils/getResizedImage'
+import { loadCheckoutStripe } from '@/utils/stripe'
 import { ArrowLeft } from '@polar-sh/orbit/icons'
 import {
   CheckoutForm,
@@ -42,13 +42,13 @@ import { CheckoutDiscountInput } from './CheckoutDiscountInput'
 import { CheckoutOrderSummary } from './CheckoutOrderSummary'
 
 const PaymentNotReadyBanner = ({
-  organizationStatus,
+  reason,
   organizationName,
 }: {
-  organizationStatus: string | undefined
+  reason: schemas['OrganizationPaymentUnavailableReason']
   organizationName: string
 }) => {
-  const isTestMode = organizationStatus === 'created'
+  const isTestMode = reason === 'test_mode'
 
   return (
     <Alert
@@ -125,31 +125,23 @@ const Checkout = ({
 
   const themePreset = getThemePreset(theme)
 
-  const { data: paymentStatus } = useOrganizationPaymentStatus(
-    checkout.organization.id,
-  )
-
-  const isPaymentReady = paymentStatus?.payment_ready ?? true // Default to true while loading
-  const shouldBlockCheckout = !isPaymentReady
+  const paymentUnavailableReason =
+    checkout.organization.payment_unavailable_reason
   const disableCheckout =
-    shouldBlockCheckout &&
-    (paymentStatus?.organization_status === 'denied' ||
-      checkout.is_payment_form_required)
+    paymentUnavailableReason === 'denied' ||
+    (paymentUnavailableReason !== null && checkout.is_payment_form_required)
 
-  // Track payment not ready state
   useEffect(() => {
-    if (shouldBlockCheckout && paymentStatus) {
+    if (paymentUnavailableReason !== null) {
       posthog.capture('storefront:subscriptions:payment_not_ready:view', {
         organization_slug: checkout.organization.slug,
-        organization_status: paymentStatus?.organization_status,
+        payment_unavailable_reason: paymentUnavailableReason,
         product_id: checkout.product_id,
       })
     }
   }, [
-    paymentStatus,
-    shouldBlockCheckout,
+    paymentUnavailableReason,
     checkout.organization.slug,
-    paymentStatus?.organization_status,
     checkout.product_id,
     posthog,
   ])
@@ -218,10 +210,10 @@ const Checkout = ({
   if (embed) {
     return (
       <ShadowBox className="dark:md:bg-polar-900 flex flex-col gap-y-12 divide-gray-200 overflow-hidden rounded-3xl md:bg-white dark:divide-transparent">
-        {shouldBlockCheckout && (
+        {paymentUnavailableReason !== null && (
           <PaymentNotReadyBanner
-            organizationStatus={paymentStatus?.organization_status}
-            organizationName={checkout.organization.name}
+            reason={paymentUnavailableReason}
+            organizationName={checkout.organization.display_name}
           />
         )}
         {hasProductCheckout(checkout) && (
@@ -260,6 +252,7 @@ const Checkout = ({
           disabled={disableCheckout}
           isUpdatePending={isUpdatePending}
           locale={locale}
+          loadStripe={loadCheckoutStripe}
           embed
           beforeSubmit={
             hasProductCheckout(checkout) && !checkout.is_free_product_price ? (
@@ -312,13 +305,13 @@ const Checkout = ({
       <div className="flex flex-row items-center gap-x-2">
         <Avatar
           avatar_url={getResizedImage(checkout.organization.avatar_url, 24)}
-          name={checkout.organization.name}
+          name={checkout.organization.display_name}
           className="h-6 w-6"
           width={24}
           height={24}
         />
         <span className="text-sm dark:text-white">
-          {checkout.organization.name}
+          {checkout.organization.display_name}
         </span>
       </div>
     </div>
@@ -352,10 +345,10 @@ const Checkout = ({
       </div>
       <div className="dark:md:bg-polar-900 md:bg-white">
         <div className="mx-auto flex w-full max-w-[480px] flex-col gap-y-8 px-4 py-6 md:mx-0 md:py-12 md:ps-12 md:pe-4">
-          {shouldBlockCheckout && (
+          {paymentUnavailableReason !== null && (
             <PaymentNotReadyBanner
-              organizationStatus={paymentStatus?.organization_status}
-              organizationName={checkout.organization.name}
+              reason={paymentUnavailableReason}
+              organizationName={checkout.organization.display_name}
             />
           )}
           <CheckoutForm
@@ -370,6 +363,7 @@ const Checkout = ({
             disabled={disableCheckout}
             isUpdatePending={isUpdatePending}
             locale={locale}
+            loadStripe={loadCheckoutStripe}
             webMCP
           />
         </div>

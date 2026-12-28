@@ -21,7 +21,7 @@ from polar.kit.csv import CSVStreamingResponse, IterableCSVWriter
 from polar.kit.metadata import MetadataQuery, get_metadata_query_openapi_schema
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.models import Customer, PaymentMethod
-from polar.openapi import APITag, cli_preview, destructive
+from polar.openapi import APITag, cli_api_version, cli_preview, destructive
 from polar.payment_method.schemas import PaymentMethodTypeAdapter
 from polar.postgres import (
     AsyncReadSession,
@@ -31,6 +31,7 @@ from polar.postgres import (
 )
 from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
+from polar.version import V2027_01
 
 from . import auth, sorting
 from .repository import CustomerRepository
@@ -427,6 +428,7 @@ async def list_payment_methods_external(
     status_code=201,
     summary="Create Customer",
     tags=[APITag.mcp, APITag.cli],
+    openapi_extra=cli_api_version(V2027_01),
     responses={201: {"description": "Customer created."}},
 )
 async def create(
@@ -446,7 +448,7 @@ async def create(
     "/{id}",
     response_model=CustomerSchema,
     summary="Update Customer",
-    openapi_extra=destructive(),
+    openapi_extra={**destructive(), **cli_api_version(V2027_01)},
     tags=[APITag.mcp, APITag.cli],
     responses={
         200: {"description": "Customer updated."},
@@ -475,7 +477,7 @@ async def update(
     "/external/{external_id}",
     response_model=CustomerSchema,
     summary="Update Customer by External ID",
-    openapi_extra=destructive(),
+    openapi_extra={**destructive(), **cli_api_version(V2027_01)},
     tags=[APITag.mcp, APITag.cli],
     responses={
         200: {"description": "Customer updated."},

@@ -37,6 +37,7 @@ from polar.models import (
 )
 from polar.models.benefit import BenefitType
 from polar.models.discount import DiscountDuration
+from polar.models.merchant_migration import MerchantMigrationSourcePlatform
 from polar.models.merchant_migration_record import (
     MerchantMigrationCutoverStatus,
     MerchantMigrationRecordStatus,
@@ -52,6 +53,7 @@ from polar.worker import JobQueueManager
 from .adapters import SourceAdapter
 from .benefits import kept_key_properties, queue_kept_key_state
 from .canonical import (
+    CanonicalDiscountDuration,
     CanonicalProduct,
     CanonicalSubscription,
     CanonicalSubscriptionAddOn,
@@ -64,7 +66,7 @@ from .cards import CARD_TYPE, AmbiguousCopiedCard, link_payment_method
 from .importer import (
     _CUSTOMER_ALREADY_SUBSCRIBED,
     create_imported_subscription,
-    find_imported_price,
+    find_or_add_imported_price,
     find_or_create_add_on_product,
 )
 from .precheck import (
@@ -101,6 +103,15 @@ _SOURCE_NOT_LIVE = (
 _PLAN_CHANGED = (
     "The plan changed on the source since the import, so the imported "
     "subscription no longer matches. Re-run the import for this customer."
+)
+_CURRENCY_CHANGED = (
+    "The source bills this subscription in {source_currency}, but it was "
+    "imported in {imported_currency}. Polar won't take billing over in the "
+    "wrong currency. Re-run the import for this customer."
+)
+_CURRENCY_UNKNOWN = (
+    "Polar couldn't read which currency the source bills this subscription "
+    "in, so it won't take billing over. Try again later."
 )
 _DISCOUNT_CHANGED = (
     "The coupon on the source changed since the import, so Polar won't take "
@@ -145,6 +156,10 @@ _INDIA_CARD = (
 _UNREADABLE = (
     "We can't read what was imported for this subscription, so we can't tell "
     "whether it still matches the source. Re-run the import for this customer."
+)
+_ALLOW_MULTIPLE_HINT = (
+    "If they hold several on purpose, turn on Allow multiple subscriptions and "
+    "switch it again."
 )
 _CUSTOMER_DELETED = "The Polar customer was deleted, so it can't be billed."
 _SUBSCRIPTION_GONE = "The imported Polar subscription no longer exists."
@@ -245,6 +260,17 @@ def _imported_discount_at(
     return ImportedDiscount(discount=discount, applied_at=applied_at)
 
 
+def _without_discounts(
+    subscription: CanonicalSubscription, source_ids: set[str]
+) -> CanonicalSubscription:
+    kept = [
+        source_id
+        for source_id in subscription.discount_source_ids
+        if source_id not in source_ids
+    ]
+    return replace(subscription, discount_source_ids=kept, has_discount=bool(kept))
+
+
 def _add_on_terms(subscription: CanonicalSubscription) -> tuple[str, int] | None:
     add_on = subscription.add_on
     if add_on is None:
@@ -254,6 +280,12 @@ def _add_on_terms(subscription: CanonicalSubscription) -> tuple[str, int] | None
 
 def _moved(message: str | None = None) -> CutoverOutcome:
     return CutoverOutcome(MerchantMigrationCutoverStatus.moved, message)
+
+
+def _already_subscribed_reason(allow_multiple: bool) -> str:
+    if allow_multiple:
+        return _CUSTOMER_ALREADY_SUBSCRIBED.message
+    return f"{_CUSTOMER_ALREADY_SUBSCRIBED.message} {_ALLOW_MULTIPLE_HINT}"
 
 
 def _skip(reason: str) -> CutoverOutcome:
@@ -560,7 +592,7 @@ class SubscriptionCutover:
             self.migration.organization_id, staged.customer_source_id
         )
         product_record = await self.record_repository.get_imported_product_dependency(
-            self.migration.organization_id, staged.price_source_id
+            self.migration.organization_id, staged.price_source_id, staged.currency
         )
         if (
             customer_record is None
@@ -598,14 +630,13 @@ class SubscriptionCutover:
             if reason is not None:
                 return _skip(reason)
 
+        # Read at switch time: the merchant may have changed it since preparing.
+        allow_multiple = product.organization.allow_multiple_subscriptions
         # An add-on subscription lands on its combined product, checked below.
-        if (
-            staged.add_on is None
-            and await self.subscription_repository.exists_live_by_customer_and_product(
-                customer.id, product.id
-            )
+        if staged.add_on is None and await self._already_subscribed(
+            record, customer, product, allow_multiple=allow_multiple
         ):
-            return _skip(_CUSTOMER_ALREADY_SUBSCRIBED.message)
+            return _skip(_already_subscribed_reason(allow_multiple))
 
         imported = await self._imported_discount(source, staged, product)
         if imported.skip is not None:
@@ -626,7 +657,9 @@ class SubscriptionCutover:
             return _skip(_NOT_IMPORTED)
         if not isinstance(canonical_product, CanonicalProduct):
             return _skip(_NOT_IMPORTED)
-        price = find_imported_price(product, canonical_product, staged)
+        price = await find_or_add_imported_price(
+            self.session, product, canonical_product, staged
+        )
         if price is None:
             return _skip(_NOT_IMPORTED)
 
@@ -656,10 +689,10 @@ class SubscriptionCutover:
             return _skip(_CUSTOMER_DELETED)
         # Re-check under the lock: another cutover may have created one while
         # this worker resolved the payment method.
-        if await self.subscription_repository.exists_live_by_customer_and_product(
-            customer.id, product.id
+        if await self._already_subscribed(
+            record, customer, product, allow_multiple=allow_multiple
         ):
-            return _skip(_CUSTOMER_ALREADY_SUBSCRIBED.message)
+            return _skip(_already_subscribed_reason(allow_multiple))
 
         subscription = await create_imported_subscription(
             self.session,
@@ -692,6 +725,32 @@ class SubscriptionCutover:
             already_stopped=already_stopped,
             scheduled_end=scheduled_end,
         )
+
+    async def _already_subscribed(
+        self,
+        record: MerchantMigrationRecord,
+        customer: Customer,
+        product: Product,
+        *,
+        allow_multiple: bool,
+    ) -> bool:
+        """Whether a live subscription to the product blocks this one.
+
+        With multiple subscriptions allowed, the ones moved from other source
+        subscriptions don't: they are the customer's extra seats or licenses.
+        One started on Polar still does, so a customer who signed up again
+        isn't billed twice."""
+        live = await self.subscription_repository.get_live_ids_by_customer_and_product(
+            customer.id, product.id
+        )
+        if not live or not allow_multiple:
+            return bool(live)
+        siblings = (
+            await self.record_repository.get_subscriptions_imported_from_other_sources(
+                self.migration.organization_id, live, record.source_id
+            )
+        )
+        return not siblings.issuperset(live)
 
     async def _keep_license_key(
         self,
@@ -818,16 +877,18 @@ class SubscriptionCutover:
             # Raising would stall the chain, so it stops at this record instead.
             return _UNREADABLE
         if isinstance(staged, CanonicalSubscription):
+            source, staged = await self._without_spent_discounts(source, staged)
             if staged.price_source_id != source.price_source_id:
                 return _PLAN_CHANGED
             if _add_on_terms(staged) != _add_on_terms(source):
                 return _PLAN_CHANGED
-            if (
-                source.currency is not None
-                and imported_currency is not None
-                and source.currency != imported_currency
-            ):
-                return _PLAN_CHANGED
+            if source.currency is None:
+                return _CURRENCY_UNKNOWN
+            if imported_currency is not None and source.currency != imported_currency:
+                return _CURRENCY_CHANGED.format(
+                    source_currency=source.currency.upper(),
+                    imported_currency=imported_currency.upper(),
+                )
             importable = await self._importable_discount_source_ids(
                 staged.discount_source_ids
             )
@@ -853,6 +914,30 @@ class SubscriptionCutover:
             )
         }
 
+    async def _without_spent_discounts(
+        self, source: CanonicalSubscription, staged: CanonicalSubscription
+    ) -> tuple[CanonicalSubscription, CanonicalSubscription]:
+        """Both sides without the ``once`` coupons Lemon Squeezy already used up on
+        the first payment. Subscriptions staged by an older import, or during
+        their trial, still list them."""
+        if (
+            self.migration.source_platform
+            != MerchantMigrationSourcePlatform.lemon_squeezy
+            or self._trial_end(source) is not None
+        ):
+            return source, staged
+        records = await self.record_repository.list_discount_records(
+            self.migration.organization_id, staged.discount_source_ids
+        )
+        spent = {
+            record.source_id
+            for record in records
+            if record.canonical.get("duration") == CanonicalDiscountDuration.once
+        }
+        if not spent:
+            return source, staged
+        return _without_discounts(source, spent), _without_discounts(staged, spent)
+
     def _discount_changed(
         self,
         source: CanonicalSubscription,
@@ -874,6 +959,7 @@ class SubscriptionCutover:
         staged: CanonicalSubscription,
         product: Product,
     ) -> ImportedDiscount:
+        source, staged = await self._without_spent_discounts(source, staged)
         importable = await self._importable_discount_source_ids(
             staged.discount_source_ids
         )
@@ -998,7 +1084,7 @@ class SubscriptionCutover:
         has kept renewing in between, so the staged period is stale."""
         end = self._period_end(source, subscription)
         start = source.current_period_start
-        if start is None or start >= end:
+        if start is None or start >= end or start > utc_now():
             # Polar's own start belongs to whichever period the import caught,
             # which can be renewals behind this end. Reuse its length, not it.
             length = subscription.current_period_end - subscription.current_period_start

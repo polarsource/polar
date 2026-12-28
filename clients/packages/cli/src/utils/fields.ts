@@ -1,3 +1,5 @@
+import { Data } from 'effect'
+
 type Row = Record<string, unknown>
 
 interface Unmatched {
@@ -6,9 +8,15 @@ interface Unmatched {
   available: string[]
 }
 
-type Selection =
-  | { _tag: 'Selected'; value: unknown; unmatched: Unmatched[] }
-  | { _tag: 'UnknownFields'; unknown: string[]; available: string[] }
+export type Selection = Data.TaggedEnum<{
+  Selected: { readonly value: unknown; readonly unmatched: Unmatched[] }
+  UnknownFields: {
+    readonly unknown: string[]
+    readonly available: string[]
+  }
+}>
+
+export const Selection = Data.taggedEnum<Selection>()
 
 const isRow = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -60,7 +68,7 @@ export const selectFields = (result: unknown, fields: string): Selection => {
     .filter((field) => field !== '')
     .map((field) => field.split('.'))
   if (paths.length === 0) {
-    return { _tag: 'Selected', value: result, unmatched: [] }
+    return Selection.Selected({ value: result, unmatched: [] })
   }
   const listed =
     isRow(result) &&
@@ -74,23 +82,21 @@ export const selectFields = (result: unknown, fields: string): Selection => {
       .map((path) => (path[0] === 'items' ? path.slice(1) : path))
       .filter((path) => path.length > 0)
     if (paths.length === 0) {
-      return { _tag: 'Selected', value: result, unmatched: [] }
+      return Selection.Selected({ value: result, unmatched: [] })
     }
   }
   const misses = paths.flatMap((path) => unmatched(rows, path))
   const unknown = misses.filter(({ parent }) => parent === '')
   if (unknown.length > 0) {
-    return {
-      _tag: 'UnknownFields',
+    return Selection.UnknownFields({
       unknown: [...new Set(unknown.map(({ field }) => field))],
       available: keys(rows),
-    }
+    })
   }
-  return {
-    _tag: 'Selected',
+  return Selection.Selected({
     value: listed
       ? { ...result, items: pick(result['items'], paths) }
       : pick(result, paths),
     unmatched: misses,
-  }
+  })
 }

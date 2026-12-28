@@ -4,7 +4,11 @@ from collections.abc import Awaitable
 
 from fastapi import Depends, Form, Query, Request
 from fastapi.responses import RedirectResponse
-from reauth.authentication_session import AuthenticationSession
+from reauth.authentication_session import (
+    AuthenticationSession,
+    AuthenticationSessionException,
+    PolicyChangedException,
+)
 from reauth.factors.oauth2.base import (
     OAuth2CallbackException,
     OAuth2Factor,
@@ -18,7 +22,7 @@ from reauth.factors.oauth2.state import ExpiredStateException, InvalidStateExcep
 from polar.authz.dependencies import AuthorizeWebUserWrite
 from polar.config import settings
 from polar.kit.http import ReturnTo
-from polar.postgres import AsyncSession
+from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
 from polar.user.repository import UserRepository
 from polar.user.service import UserCannotAuthenticate
@@ -28,20 +32,19 @@ from ..authentication_session import (
     AuthenticationSessionService,
     get_authentication_session,
     get_authentication_session_service,
-    get_optional_authentication_session,
 )
 from ..exceptions import GetEmailError, PolarAuthRedirectionError
 from ..helpers import (
     OIDC_ERROR_MESSAGE,
-    check_factor,
     get_sso_redirect_url,
+    require_factor,
     set_state_cookie,
 )
-from .factor import OAuth2FactorMixin
+from .factor import OAuth2FactorMixin, get_verified_email
 
 
 async def _get_sso_redirect(
-    session: AsyncSession, email: str, context: dict[str, typing.Any] | None
+    session: AsyncSession, email: str, context: dict[str, typing.Any]
 ) -> RedirectResponse | None:
     url = await get_sso_redirect_url(session, email, context)
     return RedirectResponse(url, status_code=303) if url is not None else None
@@ -62,15 +65,9 @@ def get_oauth_login_router(
         authentication_session: AuthenticationSession = Depends(
             get_authentication_session
         ),
-        authentication_session_service: AuthenticationSessionService = Depends(
-            get_authentication_session_service
-        ),
         factor: OAuth2Factor[typing.Any] = Depends(factor_dependency),
     ) -> RedirectResponse:
-        factors = await authentication_session_service.get_available_factors(
-            authentication_session
-        )
-        check_factor(factor, factors)
+        require_factor(factor, authentication_session, redirect=True)
 
         redirect_uri = str(request.url_for(f"auth.{identifier}.callback"))
 
@@ -79,7 +76,7 @@ def get_oauth_login_router(
                 redirect_uri=redirect_uri,
                 scope=typing.cast(OAuth2FactorMixin, factor).SCOPE,
                 nonce=secrets.token_urlsafe(16),
-                authentication_session_token_hash=authentication_session.token_hash,
+                authentication_session_id=str(authentication_session.id),
             )
         except OIDCException as e:
             raise PolarAuthRedirectionError(OIDC_ERROR_MESSAGE) from e
@@ -89,7 +86,7 @@ def get_oauth_login_router(
             request,
             response,
             state,
-            oauth2_state.expires_at,
+            min(oauth2_state.expires_at, authentication_session.expires_at),
             cross_site=cross_site_callback,
         )
         return response
@@ -107,9 +104,7 @@ def get_oauth_login_router(
         error_uri: str | None = QueryOrForm(None),
         state: str | None = QueryOrForm(None),
         factor: OAuth2Factor[typing.Any] = Depends(factor_dependency),
-        authentication_session: AuthenticationSession | None = Depends(
-            get_optional_authentication_session
-        ),
+        session: AsyncSession = Depends(get_db_session),
         authentication_session_service: AuthenticationSessionService = Depends(
             get_authentication_session_service
         ),
@@ -121,17 +116,36 @@ def get_oauth_login_router(
         if state_cookie is None:
             raise PolarAuthRedirectionError("Missing OAuth2 state cookie")
 
-        if not secrets.compare_digest(state, state_cookie):
-            raise PolarAuthRedirectionError("Invalid OAuth2 state")
+        token = request.cookies.get(settings.AUTHENTICATION_SESSION_COOKIE_KEY)
+        if cross_site_callback:
+            apple_token = request.cookies.get(
+                settings.AUTHENTICATION_SESSION_APPLE_COOKIE_KEY
+            )
+            if token is not None and token != apple_token:
+                raise PolarAuthRedirectionError("Invalid authentication session")
+            token = apple_token
+        if not token:
+            raise PolarAuthRedirectionError("No active authentication session")
 
         try:
+            authentication_session = await authentication_session_service.validate(
+                token
+            )
+            require_factor(factor, authentication_session, redirect=True)
             enrollment, oauth_account, oauth_state = await factor.callback(
                 code=code,
                 state=state,
+                expected_state=state_cookie,
                 error=error,
                 error_description=error_description,
                 error_uri=error_uri,
             )
+        except PolicyChangedException:
+            return RedirectResponse(
+                settings.generate_frontend_url("/auth"), status_code=303
+            )
+        except AuthenticationSessionException as e:
+            raise PolarAuthRedirectionError("No active authentication session") from e
         except (ExpiredStateException, InvalidStateException) as e:
             raise PolarAuthRedirectionError("OAuth2 session expired") from e
         except GetEmailError as e:
@@ -145,26 +159,10 @@ def get_oauth_login_router(
         except OIDCException as e:
             raise PolarAuthRedirectionError(OIDC_ERROR_MESSAGE) from e
 
-        # Cross-site POST callbacks don't carry the SameSite=Lax authentication session cookie,
-        # so retrieve it from the state, which is bound to this browser by the state cookie above.
-        if authentication_session is None:
-            context = oauth_state.context
-            if context is None:
-                raise PolarAuthRedirectionError("No active authentication session")
-            authentication_session_token_hash = context.get(
-                "authentication_session_token_hash"
-            )
-            if authentication_session_token_hash is None:
-                raise PolarAuthRedirectionError("No active authentication session")
-            authentication_session = (
-                await authentication_session_service.get_by_token_hash(
-                    authentication_session_token_hash
-                )
-            )
-            if authentication_session is None:
-                raise PolarAuthRedirectionError("No active authentication session")
-
-        session = authentication_session_service.session
+        if (oauth_state.context or {}).get("authentication_session_id") != str(
+            authentication_session.id
+        ):
+            raise PolarAuthRedirectionError("Invalid OAuth2 state")
         context = authentication_session.context
 
         # Existing or linked user
@@ -183,9 +181,7 @@ def get_oauth_login_router(
             assert oauth_account is not None
 
             try:
-                email = await typing.cast(OAuth2FactorMixin, factor).get_email(
-                    oauth_account
-                )
+                email = await get_verified_email(factor, oauth_account)
             except GetEmailError as e:
                 raise PolarAuthRedirectionError(e.message) from e
 
@@ -207,9 +203,10 @@ def get_oauth_login_router(
                 raise PolarAuthRedirectionError(e.message) from e
             identity_id = user.id
 
-        authentication_session = await authentication_session_service.advance(
-            authentication_session, identity_id, factor
-        )
+        try:
+            await authentication_session_service.advance(token, identity_id, factor)
+        except AuthenticationSessionException as e:
+            raise PolarAuthRedirectionError("Invalid authentication session") from e
         response = RedirectResponse(
             settings.generate_frontend_url("/auth"), status_code=303
         )
@@ -281,15 +278,11 @@ def get_oauth_link_router(
                 "Missing OAuth2 state cookie", url=default_return_to, **error_parameters
             )
 
-        if state != state_cookie:
-            raise PolarAuthRedirectionError(
-                "Invalid OAuth2 state", url=default_return_to, **error_parameters
-            )
-
         try:
             _, _, oauth_state = await factor.callback(
                 code=code,
                 state=state,
+                expected_state=state_cookie,
                 error=error,
                 error_description=error_description,
                 error_uri=error_uri,

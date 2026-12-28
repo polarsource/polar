@@ -73,7 +73,13 @@ from polar.kit.schemas import (
     SetSchemaReference,
 )
 from polar.kit.time_queries import TimeInterval
-from polar.kit.versioning import QuerySchema, Version
+from polar.kit.versioning import (
+    DescriptionSuffix,
+    MutuallyExclusive,
+    QuerySchema,
+    Version,
+    VersionedJsonSchema,
+)
 from polar.meter.filter import Filter
 from polar.meter.schemas import MeterID
 from polar.models.event import EventSource
@@ -141,8 +147,61 @@ class LLMMetadata(TypedDict):
             description="The number of LLM input tokens used for the event.",
         ),
     ]
+    uncached_input_tokens: Annotated[
+        NotRequired[int],
+        Version(starting_from=V2027_01),
+        Field(
+            ge=-MAXIMUM_EVENT_NUMERIC_VALUE,
+            le=MAXIMUM_EVENT_NUMERIC_VALUE,
+            description=(
+                "The number of LLM input tokens neither read from nor written to the cache. "
+                "`input_tokens` is the sum of `uncached_input_tokens`, "
+                "`cache_read_input_tokens` and `cache_write_input_tokens`."
+            ),
+        ),
+    ]
+    cache_read_input_tokens: Annotated[
+        NotRequired[int],
+        Version(starting_from=V2027_01),
+        Field(
+            ge=-MAXIMUM_EVENT_NUMERIC_VALUE,
+            le=MAXIMUM_EVENT_NUMERIC_VALUE,
+            description=(
+                "The number of LLM input tokens read from the cache. Part of `input_tokens`. "
+                "Replaces the deprecated `cached_input_tokens`."
+            ),
+        ),
+    ]
+    cache_write_input_tokens: Annotated[
+        NotRequired[int],
+        Version(starting_from=V2027_01),
+        Field(
+            ge=-MAXIMUM_EVENT_NUMERIC_VALUE,
+            le=MAXIMUM_EVENT_NUMERIC_VALUE,
+            description=(
+                "The number of LLM input tokens written to the cache, "
+                "with any retention. Part of `input_tokens`."
+            ),
+        ),
+    ]
+    cache_write_1h_input_tokens: Annotated[
+        NotRequired[int],
+        Version(starting_from=V2027_01),
+        Field(
+            ge=-MAXIMUM_EVENT_NUMERIC_VALUE,
+            le=MAXIMUM_EVENT_NUMERIC_VALUE,
+            description=(
+                "The part of `cache_write_input_tokens` written to the cache "
+                "with a 1-hour retention."
+            ),
+        ),
+    ]
     cached_input_tokens: Annotated[
         NotRequired[int],
+        VersionedJsonSchema(
+            lambda schema: {**schema, "deprecated": True},
+            starting_from=V2027_01,
+        ),
         Field(
             ge=-MAXIMUM_EVENT_NUMERIC_VALUE,
             le=MAXIMUM_EVENT_NUMERIC_VALUE,
@@ -155,6 +214,18 @@ class LLMMetadata(TypedDict):
             ge=-MAXIMUM_EVENT_NUMERIC_VALUE,
             le=MAXIMUM_EVENT_NUMERIC_VALUE,
             description="The number of LLM output tokens used for the event.",
+        ),
+    ]
+    reasoning_output_tokens: Annotated[
+        NotRequired[int],
+        Version(starting_from=V2027_01),
+        Field(
+            ge=-MAXIMUM_EVENT_NUMERIC_VALUE,
+            le=MAXIMUM_EVENT_NUMERIC_VALUE,
+            description=(
+                "The number of LLM reasoning (thinking) tokens used for the event. "
+                "Part of `output_tokens`."
+            ),
         ),
     ]
     total_tokens: Annotated[
@@ -222,13 +293,23 @@ class EventCreateBase(Schema):
     )
 
 
+_POLAR_ID_EXCLUSIVE = DescriptionSuffix(
+    "Can't be combined with `external_customer_id` or `external_member_id`.",
+    starting_from=V2027_01,
+)
+_EXTERNAL_ID_EXCLUSIVE = DescriptionSuffix(
+    "Can't be combined with `customer_id` or `member_id`.",
+    starting_from=V2027_01,
+)
+
+
 class EventCreateCustomer(EventCreateBase):
-    customer_id: UUID4 = Field(
+    customer_id: Annotated[UUID4, _POLAR_ID_EXCLUSIVE] = Field(
         description=(
             "ID of the customer in your Polar organization associated with the event."
         )
     )
-    member_id: UUID4 | None = Field(
+    member_id: Annotated[UUID4 | None, _POLAR_ID_EXCLUSIVE] = Field(
         default=None,
         description=(
             "ID of the member within the customer's organization "
@@ -238,10 +319,10 @@ class EventCreateCustomer(EventCreateBase):
 
 
 class EventCreateExternalCustomer(EventCreateBase):
-    external_customer_id: str = Field(
+    external_customer_id: Annotated[str, _EXTERNAL_ID_EXCLUSIVE] = Field(
         description="ID of the customer in your system associated with the event."
     )
-    external_member_id: str | None = Field(
+    external_member_id: Annotated[str | None, _EXTERNAL_ID_EXCLUSIVE] = Field(
         default=None,
         description=(
             "ID of the member in your system within the customer's organization "
@@ -254,7 +335,16 @@ EventCreate = EventCreateCustomer | EventCreateExternalCustomer
 
 
 class EventsIngest(Schema):
-    events: list[EventCreate] = Field(description="List of events to ingest.")
+    events: list[
+        Annotated[
+            EventCreate,
+            MutuallyExclusive(
+                ("customer_id", "member_id"),
+                ("external_customer_id", "external_member_id"),
+                starting_from=V2027_01,
+            ),
+        ]
+    ] = Field(description="List of events to ingest.")
 
 
 class EventsIngestResponse(Schema):
@@ -1067,6 +1157,9 @@ class EventHistogramParams(EventTypeStatisticsParams):
     )
     name: MultipleQueryFilter[str] | None = Field(
         None, title="Name Filter", description="Filter by event name."
+    )
+    meter_id: MeterID | None = Field(
+        None, title="MeterID Filter", description="Filter by a meter filter clause."
     )
 
 

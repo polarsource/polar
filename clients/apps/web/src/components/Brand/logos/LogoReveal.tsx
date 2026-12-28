@@ -1,6 +1,7 @@
 'use client'
 
-import { m, useReducedMotion, type Variants } from 'motion/react'
+import { useReducedMotion, type Variants } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useId } from 'react'
 import {
   LOGO_ICON_VIEWBOX,

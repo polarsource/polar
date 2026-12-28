@@ -11,6 +11,7 @@ from polar.models import (
     OAuth2Client,
     OAuth2Token,
     Organization,
+    Platform,
     User,
     UserOrganization,
 )
@@ -84,8 +85,8 @@ class TestRevokeLeaked:
         )
         assert result is True
 
-        assert oauth2_token.access_token_revoked_at is not None
-        assert oauth2_token.refresh_token_revoked_at is not None
+        assert oauth2_token.access_token_revoked_at
+        assert oauth2_token.refresh_token_revoked_at
 
         enqueue_email_mock.assert_called_once()
         assert isinstance(enqueue_email_mock.call_args[0][0], OAuth2LeakedTokenEmail)
@@ -122,8 +123,8 @@ class TestRevokeLeaked:
         )
         assert result is True
 
-        assert oauth2_token.access_token_revoked_at is not None
-        assert oauth2_token.refresh_token_revoked_at is not None
+        assert oauth2_token.access_token_revoked_at
+        assert oauth2_token.refresh_token_revoked_at
 
         enqueue_email_mock.assert_called_once()
         assert isinstance(enqueue_email_mock.call_args[0][0], OAuth2LeakedTokenEmail)
@@ -156,6 +157,57 @@ class TestRevokeLeaked:
         assert oauth2_token.access_token_revoked_at is not None
 
         enqueue_email_mock.assert_not_called()
+
+    async def test_rotated_refresh_token_revokes_only_its_family(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        oauth2_client: OAuth2Client,
+        user: User,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        parent = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_parent",
+            refresh_token="polar_rt_u_parent",
+            scopes=["openid"],
+            user=user,
+            refresh_token_revoked_at=1,
+        )
+        successor = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_successor",
+            refresh_token="polar_rt_u_successor",
+            scopes=["openid"],
+            user=user,
+        )
+        parent.refresh_token_family_id = successor.refresh_token_family_id = parent.id
+        await save_fixture(parent)
+        await save_fixture(successor)
+        independent = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_independent",
+            refresh_token="polar_rt_u_independent",
+            scopes=["openid"],
+            user=user,
+        )
+
+        for _ in range(2):
+            result = await oauth2_token_service.revoke_leaked(
+                session, "polar_rt_u_parent", TokenType.refresh_token, notifier="github"
+            )
+            assert result is True
+
+        await session.refresh(successor)
+        assert successor.access_token_revoked_at
+        assert successor.refresh_token_revoked_at
+        await session.refresh(independent)
+        assert not independent.is_revoked()
+        enqueue_email_mock.assert_called_once()
+        assert enqueue_email_mock.call_args.kwargs["to_email_addr"] == user.email
 
     async def test_already_revoked(
         self,
@@ -242,6 +294,32 @@ class TestGetByAccessToken:
 
         assert result is None
 
+    async def test_deleted_platform(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        oauth2_client: OAuth2Client,
+        platform: Platform,
+    ) -> None:
+        await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_p_123",
+            refresh_token=None,
+            scopes=["openid"],
+            platform=platform,
+            issued_at=int(time.time()),
+            expires_in=3600,
+        )
+        platform.set_deleted_at()
+        await save_fixture(platform)
+
+        result = await oauth2_token_service.get_by_access_token(
+            session, "polar_at_p_123"
+        )
+
+        assert result is None
+
     async def test_revoked_token(
         self,
         save_fixture: SaveFixture,
@@ -319,7 +397,39 @@ class TestDeleteExpired:
         deleted = await session.get(OAuth2Token, expired.id)
         assert deleted is None
 
-    async def test_deletes_expired_with_revoked_refresh_token(
+    async def test_retains_exchanged_token_until_subject_token_expired(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        oauth2_client: OAuth2Client,
+        user: User,
+    ) -> None:
+        expired = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_exchanged",
+            refresh_token=None,
+            scopes=["openid"],
+            user=user,
+            issued_at=int(time.time()) - 7200,
+            expires_in=3600,
+        )
+        expired.nonce = "subject-token-jti"
+        expired.subject_token_expires_at = int(time.time()) + 3600
+        await save_fixture(expired)
+
+        await oauth2_token_service.delete_expired(session)
+        assert await session.get(OAuth2Token, expired.id) is not None
+
+        expired.subject_token_expires_at = int(time.time()) - 60
+        await save_fixture(expired)
+
+        await oauth2_token_service.delete_expired(session)
+
+        deleted = await session.get(OAuth2Token, expired.id)
+        assert deleted is None
+
+    async def test_retains_rotated_token_until_family_revoked(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
@@ -337,6 +447,23 @@ class TestDeleteExpired:
             expires_in=3600,
             refresh_token_revoked_at=int(time.time()) - 7200,
         )
+        active = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_active",
+            refresh_token="polar_rt_u_active",
+            scopes=["openid"],
+            user=user,
+        )
+        expired.refresh_token_family_id = active.refresh_token_family_id = expired.id
+        await save_fixture(expired)
+        await save_fixture(active)
+
+        await oauth2_token_service.delete_expired(session)
+        assert await session.get(OAuth2Token, expired.id) is not None
+
+        active.refresh_token_revoked_at = int(time.time())  # pyright: ignore
+        await save_fixture(active)
 
         await oauth2_token_service.delete_expired(session)
 

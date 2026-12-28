@@ -1,5 +1,6 @@
 'use client'
 
+import { requireOrganizationSlug } from '@/utils/organizationIdentity'
 import { DiscountEntityLink } from '@/components/Discounts/DiscountEntityLink'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import { Field } from '@/components/Events/EventDetailField'
@@ -16,7 +17,10 @@ import { Box } from '@polar-sh/orbit/Box'
 import { ChevronDown, ChevronUp, X } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { useState } from 'react'
-import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
+import {
+  ProductVersionEntityLink,
+  showsProductVersion,
+} from '@/components/Products/ProductVersion'
 import { SubscriptionActivityList } from './SubscriptionActivityList'
 import {
   formatRecurringSchedule,
@@ -134,11 +138,15 @@ export const SubscriptionSidePanel = ({
             organization={organization}
             product={subscription.product}
           />
-          <CatalogVersionLabel
-            organization={organization}
-            version={subscription.product}
-          />
         </Field>
+        {showsProductVersion(organization) && (
+          <Field label="Version">
+            <ProductVersionEntityLink
+              organization={organization}
+              product={subscription.product}
+            />
+          </Field>
+        )}
         <Field label="Schedule">
           <Text>
             {formatRecurringSchedule(
@@ -235,7 +243,7 @@ export const SubscriptionSidePanel = ({
       <Section title="Activity">
         <SubscriptionActivityList
           activity={activity}
-          organizationSlug={organization.slug}
+          organizationSlug={requireOrganizationSlug(organization.slug)}
         />
       </Section>
     </SidePanel>

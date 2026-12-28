@@ -25,7 +25,7 @@ export const useCheckoutFulfillmentListener = (
       const checkResolution = () => {
         if (checkoutSuccessful && orderCreated) {
           setFulfillmentLabel(
-            `Waiting confirmation from ${checkout.organization.name} `,
+            `Waiting confirmation from ${checkout.organization.display_name} `,
           )
         }
         if (checkoutSuccessful && orderCreated && webhookEventDelivered) {

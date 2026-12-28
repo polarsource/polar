@@ -33,6 +33,7 @@ export const BORDER_TOKENS: { token: BorderColorToken; note: string }[] = [
   { token: 'border-primary', note: 'Default borders & dividers' },
   { token: 'border-secondary', note: 'Subtle / secondary dividers' },
   { token: 'border-warning', note: 'Warning borders' },
+  { token: 'border-danger', note: 'Danger borders' },
 ]
 
 function SwatchFrame({

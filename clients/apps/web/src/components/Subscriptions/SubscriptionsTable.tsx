@@ -2,7 +2,6 @@
 
 import { DiscountEntityLink } from '@/components/Discounts/DiscountEntityLink'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
-import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { CustomerEntityLink } from '@/components/Customer/CustomerEntityLink'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import {
@@ -75,17 +74,11 @@ const ProductCell = ({
   subscription: Subscription
   organization: schemas['Organization']
 }) => (
-  <>
-    <ProductEntityLink
-      organization={organization}
-      product={subscription.product}
-      filterable
-    />
-    <CatalogVersionLabel
-      organization={organization}
-      version={subscription.product}
-    />
-  </>
+  <ProductEntityLink
+    organization={organization}
+    product={subscription.product}
+    filterable
+  />
 )
 
 const EMPTY: Subscription[] = []

@@ -3,13 +3,14 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import UUID4, ConfigDict, Discriminator, Field, model_validator
+from pydantic import MISSING, UUID4, ConfigDict, Discriminator, Field, model_validator
 
 from polar.enums import TaxBehavior
 from polar.kit.address import Address, AddressInput
 from polar.kit.schemas import IDSchema, Schema, SetSchemaReference, TimestampedSchema
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import Omissible, QuerySchema
 from polar.models.merchant_migration import (
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -25,6 +26,7 @@ from polar.organization.schemas import OrganizationID
 
 from .canonical import (
     CanonicalBenefitType,
+    CanonicalDiscountDuration,
     CanonicalPaymentMethodType,
     PaymentMethodAssessment,
 )
@@ -44,7 +46,7 @@ class MerchantMigrationStripeCreate(MerchantMigrationCreateBase):
     )
     api_key: str = Field(
         min_length=1,
-        pattern=r"^(rk|sk)_",
+        pattern=r"^(rk|sk)_[A-Za-z0-9_]+$",
         description=(
             "A Stripe API key for the source account (a restricted `rk_...` key is "
             "recommended). It is validated for all required permissions before the "
@@ -59,6 +61,7 @@ class MerchantMigrationLemonSqueezyCreate(MerchantMigrationCreateBase):
     )
     api_key: str = Field(
         min_length=1,
+        pattern=r"^[A-Za-z0-9._-]+$",
         description=(
             "A Lemon Squeezy API key. It is validated against the store before the "
             "migration is saved."
@@ -232,6 +235,26 @@ class MerchantMigrationRecordItem(Schema):
             "None when there is no coupon, or the coupon has no Polar-valid code."
         ),
     )
+    discount_duration: CanonicalDiscountDuration | None = Field(
+        description=(
+            "How long the kept coupon discounts: `once`, `forever` or `repeating`. "
+            "None when there is no coupon."
+        ),
+    )
+    discount_duration_in_months: int | None = Field(
+        description=(
+            "For a `repeating` coupon, how many months it discounts from when it "
+            "was applied. None otherwise."
+        ),
+    )
+    discounted_amount: int | None = Field(
+        description=(
+            "What the next renewal costs once Polar applies the kept coupon, in "
+            "the smallest unit of `currency`, before tax. None when there is no "
+            "coupon, it won't discount that renewal, or the discounted amount "
+            "can't be worked out from the price alone."
+        ),
+    )
     status: PrecheckRecordStatus = Field(
         description="Whether this record will be imported or stays on the source."
     )
@@ -272,8 +295,9 @@ class MerchantMigrationRecordItem(Schema):
     )
     renews_at: datetime | None = Field(
         description=(
-            "When the subscription next renews on the source, as staged at import. "
-            "Null for non-subscription rows or when the source reported none."
+            "When the subscription is expected to next renew on the source, "
+            "estimated from the import. None for non-subscription rows or when the "
+            "source reported none."
         ),
     )
     card_status: MerchantMigrationCardStatus | None = Field(
@@ -379,6 +403,16 @@ class MerchantMigrationPaymentMethodCount(Schema):
     count: int = Field(description="How many moving subscriptions it applies to.")
 
 
+class MerchantMigrationImportScopeCount(Schema):
+    entity: Literal[
+        PrecheckEntity.products, PrecheckEntity.customers, PrecheckEntity.discounts
+    ] = Field(description="The source entity type.")
+    subscriptions: int = Field(
+        description="How many import when only what subscriptions need comes over."
+    )
+    everything: int = Field(description="How many import with the whole catalog.")
+
+
 class MerchantMigrationRecordSummary(Schema):
     """Every count the review UI needs, from one classification pass."""
 
@@ -396,6 +430,12 @@ class MerchantMigrationRecordSummary(Schema):
         description=(
             "How the subscriptions that will move split by payment method "
             "assessment. Assessments with no subscriptions are left out."
+        )
+    )
+    import_scopes: list[MerchantMigrationImportScopeCount] = Field(
+        description=(
+            "Per catalog entity (products, customers, discounts), how many import "
+            "under each import scope, so the merchant can compare before choosing."
         )
     )
 
@@ -625,6 +665,25 @@ class MerchantMigration(IDSchema, TimestampedSchema):
     operation: MerchantMigrationOperation | None = Field(
         description=(
             "Background work for the current step, if any. None until a run starts."
+        ),
+    )
+    import_scope: MerchantMigrationImportScope = Field(
+        description=(
+            "What the import brings over: `subscriptions` (the products, customers "
+            "and discounts the moving subscriptions need) or `everything` (also "
+            "one-time products, customers who never subscribed and every discount)."
+        ),
+    )
+
+
+class MerchantMigrationUpdate(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    import_scope: Omissible[MerchantMigrationImportScope] = Field(
+        MISSING,
+        description=(
+            "What the import brings over. It can change until the catalog import "
+            "is done."
         ),
     )
 

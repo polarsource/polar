@@ -268,6 +268,10 @@ class StripeTaxService(TaxServiceProtocol):
         span.set_attribute("stripe.refund_id", transaction.id)
         return transaction.id
 
+    async def reinstate(self, refund_id: str) -> bool:
+        log.warning("Stripe tax refund requires reconciliation", refund_id=refund_id)
+        return False
+
     async def backfill(
         self,
         amount: int,

@@ -1,9 +1,13 @@
 import ipaddress
+import math
 import socket
+import ssl
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Annotated
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from typing import Annotated, Any
 from urllib.parse import parse_qs, quote, urlencode, urlparse, urlunparse
 
 import anyio
@@ -11,11 +15,58 @@ import httpcore2
 import httpx2
 from fastapi import Depends, Query, Request
 from pydantic import AfterValidator, HttpUrl, PlainSerializer
+from requests.adapters import HTTPAdapter
 from safe_redirect_url import url_has_allowed_host_and_scheme
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from polar.config import settings
+
+TLS13_CONTEXT = httpx2.create_ssl_context()
+TLS13_CONTEXT.minimum_version = ssl.TLSVersion.TLSv1_3
+
+
+def retry_after_seconds(response: httpx2.Response) -> float | None:
+    value = response.headers.get("Retry-After")
+    if not value:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        pass
+    else:
+        if not math.isfinite(seconds):
+            return None
+        return max(seconds, 0.0)
+    try:
+        retry_at = parsedate_to_datetime(value)
+    except TypeError, ValueError:
+        return None
+    if retry_at.tzinfo is None:
+        retry_at = retry_at.replace(tzinfo=UTC)
+    return max((retry_at - datetime.now(UTC)).total_seconds(), 0.0)
+
+
+def require_tls13(adapter_class: type[HTTPAdapter]) -> None:
+    """Make every connection pool built by a `requests` adapter class require TLS 1.3.
+
+    For SDKs that mount their own adapter on sessions we cannot reach.
+    """
+    init_poolmanager = adapter_class.init_poolmanager
+    proxy_manager_for = adapter_class.proxy_manager_for
+
+    def init_tls13_poolmanager(self: HTTPAdapter, *args: Any, **kwargs: Any) -> None:
+        kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
+        init_poolmanager(self, *args, **kwargs)
+
+    def tls13_proxy_manager_for(
+        self: HTTPAdapter, proxy: str, **proxy_kwargs: Any
+    ) -> Any:
+        proxy_kwargs["ssl_minimum_version"] = ssl.TLSVersion.TLSv1_3
+        return proxy_manager_for(self, proxy, **proxy_kwargs)
+
+    adapter_class.init_poolmanager = init_tls13_poolmanager  # type: ignore[method-assign]
+    adapter_class.proxy_manager_for = tls13_proxy_manager_for  # type: ignore[method-assign]
 
 
 def get_content_disposition(filename: str) -> str:
@@ -108,7 +159,7 @@ class _SSRFSafeNetworkBackend(httpcore2.AsyncNetworkBackend):
                 f"DNS resolution timed out for {host}"
             ) from e
 
-        error: httpcore2.ConnectError | None = None
+        error: httpcore2.ConnectError | httpcore2.ConnectTimeout | None = None
         for ip in ips:
             try:
                 return await self._backend.connect_tcp(
@@ -118,7 +169,7 @@ class _SSRFSafeNetworkBackend(httpcore2.AsyncNetworkBackend):
                     local_address=local_address,
                     socket_options=socket_options,
                 )
-            except httpcore2.ConnectError as e:
+            except (httpcore2.ConnectError, httpcore2.ConnectTimeout) as e:
                 error = e
         assert error is not None
         raise error
@@ -137,11 +188,15 @@ class SSRFSafeTransport(httpx2.AsyncHTTPTransport):
     """
 
     def __init__(
-        self, *, max_keepalive_connections: int = 20, keepalive_expiry: float = 5.0
+        self,
+        *,
+        max_keepalive_connections: int = 20,
+        keepalive_expiry: float = 5.0,
+        ssl_context: ssl.SSLContext | None = None,
     ) -> None:
         super().__init__()
         self._pool = httpcore2.AsyncConnectionPool(
-            ssl_context=httpx2.create_ssl_context(),
+            ssl_context=ssl_context or httpx2.create_ssl_context(),
             max_connections=100,
             max_keepalive_connections=max_keepalive_connections,
             keepalive_expiry=keepalive_expiry,
@@ -255,21 +310,7 @@ def is_localhost(request: Request) -> bool:
 
 
 def get_ip_address(request: Request) -> str | None:
-    """
-    Get the client's IP address.
-
-    Favor the highly trusted `True-Client-IP` header if present (set by Cloudflare),
-    otherwise fall back to the request's client host.
-    """
-    try:
-        return request.headers["True-Client-IP"]
-    except KeyError:
-        pass
-
-    if request.client:
-        return request.client.host
-
-    return None
+    return request.client.host if request.client else None
 
 
 class HSTSMiddleware:

@@ -19,6 +19,7 @@ const ICONS = Object.entries(usage as Record<string, IconUsage>)
     ...icon,
     Icon: (Icons as unknown as Record<string, ComponentType>)[name],
   }))
+  .filter((icon) => icon.Icon !== undefined)
   .sort(
     (a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name),
   )

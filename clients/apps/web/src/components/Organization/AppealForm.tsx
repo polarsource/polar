@@ -5,8 +5,7 @@ import {
   useOrganizationReviewStatus,
 } from '@/hooks/queries/org'
 import { schemas } from '@polar-sh/client'
-import { Button } from '@polar-sh/orbit'
-import { Textarea } from '@polar-sh/orbit/ui/textarea'
+import { Button, TextArea } from '@polar-sh/orbit'
 import { LoaderCircle as Loader2 } from '@polar-sh/orbit/icons'
 import React, { useEffect, useId, useState } from 'react'
 import HumanReviewCase from './HumanReviewCase'
@@ -150,11 +149,11 @@ const AppealForm: React.FC<AppealFormProps> = ({
               Please explain why you believe this decision is incorrect. Include
               any context about your business that may help us reconsider.
             </p>
-            <Textarea
+            <TextArea
               id={appealReasonId}
               value={appealReason}
               onChange={(e) => setAppealReason(e.target.value)}
-              className="dark:bg-polar-800 min-h-32 w-full bg-white"
+              className="min-h-32 w-full"
               placeholder="Explain why your organization should be approved despite the initial review decision…"
               maxLength={5000}
             />

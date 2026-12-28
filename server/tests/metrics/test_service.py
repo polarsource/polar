@@ -50,6 +50,7 @@ from tests.fixtures.database import (
 )
 from tests.fixtures.random_objects import (
     create_account,
+    create_active_subscription,
     create_checkout,
     create_customer,
     create_customer_seat,
@@ -1304,9 +1305,33 @@ async def _seed_arpu(
         orders2,
         events=events,
     )
+    c3 = await create_customer(
+        save_fixture, organization=organization, email="c3@example.com"
+    )
+    sub_c3: dict[str, SubscriptionFixture] = {
+        "subscription_3": {
+            "started_at": date(2024, 1, 1),
+            "trial_start": date(2024, 1, 1),
+            "trial_end": date(2024, 3, 1),
+            "product": "monthly_subscription",
+        }
+    }
+    products3, subs3, orders3 = await _create_fixtures(
+        save_fixture, c3, organization, PRODUCTS, sub_c3, {}
+    )
+    await _append_fixture_events(
+        save_fixture,
+        organization,
+        c3,
+        products3,
+        subs3,
+        orders3,
+        events=events,
+    )
     all_product_ids = {k: v.id for k, v in products1.items()}
     all_product_ids.update({k: v.id for k, v in products2.items()})
-    return all_product_ids, {"c1": c1.id, "c2": c2.id}
+    all_product_ids.update({k: v.id for k, v in products3.items()})
+    return all_product_ids, {"c1": c1.id, "c2": c2.id, "c3": c3.id}
 
 
 async def _seed_mrr_interval_count(
@@ -3921,21 +3946,21 @@ class TestGetMetrics:
         assert len(metrics.periods) == 3
 
         jan = metrics.periods[0]
-        assert jan.active_subscriptions == 2
+        assert jan.active_subscriptions == 3
         assert jan.monthly_recurring_revenue == 183_33
         assert jan.average_revenue_per_user == 91_67
 
         feb = metrics.periods[1]
-        assert feb.active_subscriptions == 2
+        assert feb.active_subscriptions == 3
         assert feb.monthly_recurring_revenue == 183_33
         assert feb.average_revenue_per_user == 91_67
 
         mar = metrics.periods[2]
-        assert mar.active_subscriptions == 2
-        assert mar.monthly_recurring_revenue == 183_33
-        assert mar.average_revenue_per_user == 91_67
+        assert mar.active_subscriptions == 3
+        assert mar.monthly_recurring_revenue == 283_33
+        assert mar.average_revenue_per_user == 94_44
 
-        assert metrics.totals.average_revenue_per_user == 91_67
+        assert metrics.totals.average_revenue_per_user == 94_44
 
     async def test_mrr_with_recurring_interval_count_3mo(
         self,
@@ -5728,3 +5753,79 @@ class TestCheckoutMetrics:
 
         total_checkouts = sum(p.checkouts or 0 for p in metrics.periods)
         assert total_checkouts == expected_checkouts
+
+
+@pytest.mark.anyio
+class TestSeatMetrics:
+    @pytest.mark.auth
+    async def test_churned_seat_customers_stable_after_new_seat(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(1000, "usd")],
+        )
+        customer = await create_customer(
+            save_fixture, organization=organization, email="seat-churn@example.com"
+        )
+        first_subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            started_at=datetime(2024, 1, 1, tzinfo=UTC),
+        )
+        first_seat = await create_customer_seat(
+            save_fixture,
+            subscription=first_subscription,
+            status=SeatStatus.revoked,
+            customer=customer,
+            claimed_at=datetime(2024, 1, 1, tzinfo=UTC),
+            revoked_at=datetime(2024, 2, 15, tzinfo=UTC),
+        )
+        first_seat.created_at = datetime(2024, 1, 1, tzinfo=UTC)
+        await save_fixture(first_seat)
+
+        async def get_metrics() -> MetricsResponse:
+            return await metrics_service.get_metrics(
+                session,
+                auth_subject,
+                start_date=date(2024, 1, 1),
+                end_date=date(2024, 3, 31),
+                timezone=ZoneInfo("UTC"),
+                interval=TimeInterval.month,
+                organization_id=[organization.id],
+                metrics=["seats_total", "churned_seat_customers"],
+                now=datetime(2024, 3, 31, tzinfo=UTC),
+            )
+
+        before = await get_metrics()
+        assert before.periods[1].churned_seat_customers == 1
+        assert before.totals.churned_seat_customers == 1
+
+        second_subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            started_at=datetime(2024, 3, 5, tzinfo=UTC),
+        )
+        second_seat = await create_customer_seat(
+            save_fixture,
+            subscription=second_subscription,
+            status=SeatStatus.claimed,
+            customer=customer,
+            claimed_at=datetime(2024, 3, 5, tzinfo=UTC),
+        )
+        second_seat.created_at = datetime(2024, 3, 5, tzinfo=UTC)
+        await save_fixture(second_seat)
+
+        after = await get_metrics()
+        assert after.periods[1].churned_seat_customers == 1
+        assert after.periods[2].churned_seat_customers == 0
+        assert after.totals.churned_seat_customers == 1

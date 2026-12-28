@@ -1,9 +1,11 @@
 import type {
   AlreadyActiveSubscription as AlreadyActiveSubscriptionModel,
   AlreadyCanceledSubscription as AlreadyCanceledSubscriptionModel,
+  AmbiguousExternalBenefitID as AmbiguousExternalBenefitIDModel,
   AmbiguousExternalCustomerID as AmbiguousExternalCustomerIDModel,
   AmbiguousExternalMeterID as AmbiguousExternalMeterIDModel,
-  AmbiguousExternalWebhookEndpointID as AmbiguousExternalWebhookEndpointIDModel,
+  AmbiguousExternalOrganizationID as AmbiguousExternalOrganizationIDModel,
+  AmbiguousExternalProductID as AmbiguousExternalProductIDModel,
   BadRequest as BadRequestModel,
   BenefitGrantAlreadyExists as BenefitGrantAlreadyExistsModel,
   CannotCreateOrganizationError as CannotCreateOrganizationErrorModel,
@@ -17,16 +19,19 @@ import type {
   DisputeNotOpenError as DisputeNotOpenErrorModel,
   ExpiredCheckoutError as ExpiredCheckoutErrorModel,
   HTTPValidationError as HTTPValidationErrorModel,
+  HostedPortalUnavailable as HostedPortalUnavailableModel,
   InactiveSubscription as InactiveSubscriptionModel,
   ManualRetryLimitExceeded as ManualRetryLimitExceededModel,
-  MissingBillingDetails as MissingBillingDetailsModel,
   MissingInvoiceBillingDetails as MissingInvoiceBillingDetailsModel,
   NotPermitted as NotPermittedModel,
-  NotTrialEndedSubscription as NotTrialEndedSubscriptionModel,
   OffSessionChargesNotEnabled as OffSessionChargesNotEnabledModel,
   OrderNotDraft as OrderNotDraftModel,
   OrderNotEligibleForInvoice as OrderNotEligibleForInvoiceModel,
   OrderNotEligibleForRetry as OrderNotEligibleForRetryModel,
+  OrganizationDomainAlreadyExists as OrganizationDomainAlreadyExistsModel,
+  OrganizationDomainRequiredBySSO as OrganizationDomainRequiredBySSOModel,
+  OrganizationDomainVerificationFailed as OrganizationDomainVerificationFailedModel,
+  OrganizationDomainVerifiedElsewhere as OrganizationDomainVerifiedElsewhereModel,
   OrganizationNotReadyForPayments as OrganizationNotReadyForPaymentsModel,
   PauseResumeNotAllowed as PauseResumeNotAllowedModel,
   PaymentActionRequired as PaymentActionRequiredModel,
@@ -535,6 +540,18 @@ export class CustomerPortalMembersUpdateMember404Error extends PolarClientError<
   }
 }
 /**
+ * The organization can't renew subscriptions.
+ */
+export class PaymentNotReady extends PolarClientError<PaymentNotReadyModel> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: PaymentNotReadyModel,
+  ) {
+    super(statusCode, error);
+    this.name = "PaymentNotReady";
+  }
+}
+/**
  * Payment failed.
  */
 export class PaymentError extends PolarClientError<PaymentErrorModel> {
@@ -621,7 +638,7 @@ export class PaymentFailed extends PolarClientError<PaymentFailedModel> {
   }
 }
 /**
- * Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, pausing/resuming is not enabled for the organization, or the organization can't renew subscriptions.
+ * Customer subscription is already canceled or will be at the end of the period, the user lacks billing permissions, or pausing/resuming is not enabled for the organization.
  */
 export class CustomerPortalSubscriptionsUpdate403Error extends PolarClientError<
   | AlreadyCanceledSubscriptionModel
@@ -629,7 +646,6 @@ export class CustomerPortalSubscriptionsUpdate403Error extends PolarClientError<
   | UpdateSubscriptionPlanNotAllowedModel
   | UpdateSubscriptionSeatsNotAllowedModel
   | UpdateSubscriptionUnitsNotAllowedModel
-  | PaymentNotReadyModel
 > {
   constructor(
     public readonly statusCode: 403,
@@ -638,29 +654,21 @@ export class CustomerPortalSubscriptionsUpdate403Error extends PolarClientError<
       | PauseResumeNotAllowedModel
       | UpdateSubscriptionPlanNotAllowedModel
       | UpdateSubscriptionSeatsNotAllowedModel
-      | UpdateSubscriptionUnitsNotAllowedModel
-      | PaymentNotReadyModel,
+      | UpdateSubscriptionUnitsNotAllowedModel,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSubscriptionsUpdate403Error";
   }
 }
 /**
- * The subscription has no payment method to charge, is not scheduled to be canceled, or can't be reactivated: its trial hasn't ended without converting, or the customer has no payment method or complete billing address.
+ * The subscription has no payment method to charge, or is not scheduled to be canceled.
  */
 export class CustomerPortalSubscriptionsUpdate409Error extends PolarClientError<
-  | PaymentMethodRequiredModel
-  | SubscriptionNotScheduledToCancelModel
-  | NotTrialEndedSubscriptionModel
-  | MissingBillingDetailsModel
+  PaymentMethodRequiredModel | SubscriptionNotScheduledToCancelModel
 > {
   constructor(
     public readonly statusCode: 409,
-    public readonly error:
-      | PaymentMethodRequiredModel
-      | SubscriptionNotScheduledToCancelModel
-      | NotTrialEndedSubscriptionModel
-      | MissingBillingDetailsModel,
+    public readonly error: PaymentMethodRequiredModel | SubscriptionNotScheduledToCancelModel,
   ) {
     super(statusCode, error);
     this.name = "CustomerPortalSubscriptionsUpdate409Error";
@@ -822,6 +830,18 @@ export class SubscriptionsUpdate409Error extends PolarClientError<
   }
 }
 /**
+ * The external ID matches products in several accessible organizations.
+ */
+export class AmbiguousExternalProductID extends PolarClientError<AmbiguousExternalProductIDModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: AmbiguousExternalProductIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "AmbiguousExternalProductID";
+  }
+}
+/**
  * Product is in use and cannot be deleted.
  */
 export class ProductNotDeletable extends PolarClientError<ProductNotDeletableModel> {
@@ -831,6 +851,18 @@ export class ProductNotDeletable extends PolarClientError<ProductNotDeletableMod
   ) {
     super(statusCode, error);
     this.name = "ProductNotDeletable";
+  }
+}
+/**
+ * Off-session charges are not enabled for this organization.
+ */
+export class OffSessionChargesNotEnabled extends PolarClientError<OffSessionChargesNotEnabledModel> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: OffSessionChargesNotEnabledModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OffSessionChargesNotEnabled";
   }
 }
 /**
@@ -914,6 +946,51 @@ export class OrganizationsUpdate409Error extends PolarClientError<
   }
 }
 /**
+ * Several accessible organizations share this external ID.
+ */
+export class AmbiguousExternalOrganizationID extends PolarClientError<AmbiguousExternalOrganizationIDModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: AmbiguousExternalOrganizationIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "AmbiguousExternalOrganizationID";
+  }
+}
+/**
+ * You don't have the permission to update this organization, or dispute auto-accept isn't enabled for it.
+ */
+export class OrganizationsUpdateExternal403Error extends PolarClientError<
+  NotPermittedModel | DisputeAutoAcceptNotEnabledModel
+> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: NotPermittedModel | DisputeAutoAcceptNotEnabledModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationsUpdateExternal403Error";
+  }
+}
+/**
+ * Several accessible organizations share this external ID, or SSO cannot be enforced without an enabled connection and a verified domain.
+ */
+export class OrganizationsUpdateExternal409Error extends PolarClientError<
+  | SSOEnforcementRequiresConnectionModel
+  | SSORequiresVerifiedDomainModel
+  | AmbiguousExternalOrganizationIDModel
+> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error:
+      | SSOEnforcementRequiresConnectionModel
+      | SSORequiresVerifiedDomainModel
+      | AmbiguousExternalOrganizationIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationsUpdateExternal409Error";
+  }
+}
+/**
  * The external_id is already used by a different event, or the external customer ID matches customers in several accessible organizations.
  */
 export class CustomerMetersCredits409Error extends PolarClientError<
@@ -954,6 +1031,18 @@ export class AmbiguousExternalMeterID extends PolarClientError<AmbiguousExternal
   }
 }
 /**
+ * The external ID matches benefits in several accessible organizations.
+ */
+export class AmbiguousExternalBenefitID extends PolarClientError<AmbiguousExternalBenefitIDModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: AmbiguousExternalBenefitIDModel,
+  ) {
+    super(statusCode, error);
+    this.name = "AmbiguousExternalBenefitID";
+  }
+}
+/**
  * Conflict
  */
 export class DisputeNotOpenError extends PolarClientError<DisputeNotOpenErrorModel> {
@@ -990,18 +1079,6 @@ export class RefundPaymentAlreadyRefundedByStripe extends PolarClientError<Refun
   }
 }
 /**
- * The external ID matches webhook endpoints in several accessible organizations.
- */
-export class AmbiguousExternalWebhookEndpointID extends PolarClientError<AmbiguousExternalWebhookEndpointIDModel> {
-  constructor(
-    public readonly statusCode: 409,
-    public readonly error: AmbiguousExternalWebhookEndpointIDModel,
-  ) {
-    super(statusCode, error);
-    this.name = "AmbiguousExternalWebhookEndpointID";
-  }
-}
-/**
  * Conflict
  */
 export class BenefitGrantAlreadyExists extends PolarClientError<BenefitGrantAlreadyExistsModel> {
@@ -1011,6 +1088,18 @@ export class BenefitGrantAlreadyExists extends PolarClientError<BenefitGrantAlre
   ) {
     super(statusCode, error);
     this.name = "BenefitGrantAlreadyExists";
+  }
+}
+/**
+ * Hosted portal unavailable.
+ */
+export class HostedPortalUnavailable extends PolarClientError<HostedPortalUnavailableModel> {
+  constructor(
+    public readonly statusCode: 403,
+    public readonly error: HostedPortalUnavailableModel,
+  ) {
+    super(statusCode, error);
+    this.name = "HostedPortalUnavailable";
   }
 }
 /**
@@ -1239,6 +1328,54 @@ export class CustomerSeatsClaimSeat403Error extends PolarClientError<null> {
   ) {
     super(statusCode, error);
     this.name = "CustomerSeatsClaimSeat403Error";
+  }
+}
+/**
+ * The domain is already added to this organization.
+ */
+export class OrganizationDomainAlreadyExists extends PolarClientError<OrganizationDomainAlreadyExistsModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: OrganizationDomainAlreadyExistsModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationDomainAlreadyExists";
+  }
+}
+/**
+ * The organization enforces SSO and this is its last verified domain.
+ */
+export class OrganizationDomainRequiredBySSO extends PolarClientError<OrganizationDomainRequiredBySSOModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: OrganizationDomainRequiredBySSOModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationDomainRequiredBySSO";
+  }
+}
+/**
+ * The DNS TXT record was not found.
+ */
+export class OrganizationDomainVerificationFailed extends PolarClientError<OrganizationDomainVerificationFailedModel> {
+  constructor(
+    public readonly statusCode: 400,
+    public readonly error: OrganizationDomainVerificationFailedModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationDomainVerificationFailed";
+  }
+}
+/**
+ * Another organization already verified the domain.
+ */
+export class OrganizationDomainVerifiedElsewhere extends PolarClientError<OrganizationDomainVerifiedElsewhereModel> {
+  constructor(
+    public readonly statusCode: 409,
+    public readonly error: OrganizationDomainVerifiedElsewhereModel,
+  ) {
+    super(statusCode, error);
+    this.name = "OrganizationDomainVerifiedElsewhere";
   }
 }
 /**

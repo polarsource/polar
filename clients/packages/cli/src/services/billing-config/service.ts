@@ -6,6 +6,10 @@ import type {
   Catalog,
   Catalogs,
   LoadedConfig,
+  Migration,
+  MigrationPreview,
+  MigrationReview,
+  Migrations,
   PlanResult,
   PruneEntry,
 } from '@/schemas/BillingConfig'
@@ -24,6 +28,12 @@ import {
   type Prepared,
 } from '@/services/billing-config/init'
 import { loader } from '@/services/billing-config/load'
+import {
+  migrate,
+  migrations,
+  outdated,
+  reviewMigration,
+} from '@/services/billing-config/migrate'
 import { plan } from '@/services/billing-config/plan'
 import { deprecations, prune } from '@/services/billing-config/prune'
 import { catalogs, publish } from '@/services/billing-config/publish'
@@ -41,6 +51,7 @@ export type {
   Prepared,
 } from '@/services/billing-config/init'
 export type { ResetPending, ResetResult } from '@/services/billing-config/reset'
+export { findDefaultConfig } from '@/services/billing-config/init'
 export {
   languageFor,
   LANGUAGES,
@@ -94,7 +105,23 @@ export class BillingConfig extends Context.Service<
     publish: (
       organization: ActiveOrganization,
       draft: Catalog,
+      name?: string,
     ) => Effect.Effect<Catalog, AuthError | BillingConfigError>
+    outdated: (
+      organization: ActiveOrganization,
+    ) => Effect.Effect<MigrationPreview | null, AuthError | BillingConfigError>
+    reviewMigration: (
+      organization: ActiveOrganization,
+      customerIds: ReadonlyArray<string>,
+    ) => Effect.Effect<MigrationReview, AuthError | BillingConfigError>
+    migrate: (
+      organization: ActiveOrganization,
+      customerIds: ReadonlyArray<string>,
+    ) => Effect.Effect<Migration, AuthError | BillingConfigError>
+    migrations: (
+      organization: ActiveOrganization,
+      limit: number,
+    ) => Effect.Effect<Migrations, AuthError | BillingConfigError>
     disable: (
       organization: ActiveOrganization,
     ) => Effect.Effect<void, AuthError | BillingConfigError>
@@ -108,30 +135,34 @@ export class BillingConfig extends Context.Service<
       options: GenerateOptions,
     ) => Effect.Effect<Generated, BillingConfigError>
   }
->()('BillingConfig') {}
-
-const make = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem
-  const clients = {
-    sandbox: yield* authenticatedClient('sandbox'),
-    production: yield* authenticatedClient('production'),
-    local: yield* authenticatedClient('local'),
-  }
-  const load = loader(fs)
-  return BillingConfig.of({
-    load,
-    plan: plan(clients),
-    apply: apply(clients),
-    init: init(fs, clients),
-    install: run,
-    deprecations: deprecations(clients),
-    prune: prune(fs, load),
-    catalogs: catalogs(clients),
-    publish: publish(clients),
-    disable: disable(clients),
-    reset: reset(fs, clients),
-    generate: write(fs),
+>()('BillingConfig') {
+  static readonly make = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const clients = {
+      sandbox: yield* authenticatedClient('sandbox'),
+      production: yield* authenticatedClient('production'),
+      local: yield* authenticatedClient('local'),
+    }
+    const load = loader(fs)
+    return BillingConfig.of({
+      load,
+      plan: plan(clients),
+      apply: apply(clients),
+      init: init(fs, clients),
+      install: run,
+      deprecations: deprecations(clients),
+      prune: prune(fs, load),
+      catalogs: catalogs(clients),
+      publish: publish(clients),
+      outdated: outdated(clients),
+      reviewMigration: reviewMigration(clients),
+      migrate: migrate(clients),
+      migrations: migrations(clients),
+      disable: disable(clients),
+      reset: reset(fs, clients),
+      generate: write(fs),
+    })
   })
-})
 
-export const layer = Layer.effect(BillingConfig, make)
+  static readonly layer = Layer.effect(this, this.make)
+}

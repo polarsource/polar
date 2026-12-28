@@ -13,6 +13,7 @@ from shared import (
     DEFAULT_REDIS_PORT,
     DEFAULT_TINYBIRD_PORT,
     DEFAULT_WEB_PORT,
+    ROOT_DIR,
     SERVER_DIR,
     check_env_file_exists,
     check_node_modules_exists,
@@ -65,7 +66,7 @@ def get_docker_compose_status() -> dict[str, ContainerStatus]:
     """Get status and restart counts of docker compose services."""
     result = run_command(
         ["docker", "compose", "ps", "--format", "{{.Name}} {{.State}} {{.RunningFor}}"],
-        cwd=SERVER_DIR,
+        cwd=ROOT_DIR,
         capture=True,
     )
     status = {}
@@ -84,7 +85,7 @@ def get_docker_compose_status() -> dict[str, ContainerStatus]:
     # Get restart counts via docker inspect
     inspect_result = run_command(
         ["docker", "compose", "ps", "-q"],
-        cwd=SERVER_DIR,
+        cwd=ROOT_DIR,
         capture=True,
     )
     if inspect_result and inspect_result.returncode == 0:
@@ -178,16 +179,13 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
 
         # Environment files
         console.print("\n[bold]Environment:[/bold]")
-        step_status(
-            check_env_file_exists(SERVER_DIR / ".env"),
-            "server/.env",
-            "exists" if check_env_file_exists(SERVER_DIR / ".env") else "missing",
-        )
-        step_status(
-            check_env_file_exists(CLIENTS_DIR / "apps" / "web" / ".env.local"),
-            "clients/apps/web/.env.local",
-            "exists" if check_env_file_exists(CLIENTS_DIR / "apps" / "web" / ".env.local") else "missing",
-        )
+        for env_file in (
+            ROOT_DIR / ".env",
+            SERVER_DIR / ".env",
+            CLIENTS_DIR / "apps" / "web" / ".env.local",
+        ):
+            exists = check_env_file_exists(env_file)
+            step_status(exists, str(env_file.relative_to(ROOT_DIR)), "exists" if exists else "missing")
 
         # Dependencies
         console.print("\n[bold]Dependencies:[/bold]")

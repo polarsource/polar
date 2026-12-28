@@ -18,7 +18,14 @@ from shared import (
 
 NAME = "Setting up Node version"
 
-REQUIRED_NODE_MAJOR = 24
+NVMRC_PATH = ROOT_DIR / ".nvmrc"
+
+
+def _parse_version(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.strip().lstrip("v").split("."))
+
+
+REQUIRED_NODE_VERSION = NVMRC_PATH.read_text().strip()
 
 
 def is_nvm_installed() -> bool:
@@ -61,7 +68,7 @@ def run_nvm_install_node() -> bool:
     if not _nvm_script().exists():
         return False
 
-    result = _run_with_nvm(f"nvm install {REQUIRED_NODE_MAJOR}")
+    result = _run_with_nvm(f"nvm install {REQUIRED_NODE_VERSION}")
     if result is None or result.returncode != 0:
         print_output_tail(result)
         return False
@@ -74,7 +81,7 @@ def activate_nvm_node() -> bool:
         return False
 
     # Use the specific required version, not "current" which may not be set
-    result = _run_with_nvm(f"nvm which {REQUIRED_NODE_MAJOR}")
+    result = _run_with_nvm(f"nvm which {REQUIRED_NODE_VERSION}")
 
     if result and result.returncode == 0 and result.stdout.strip():
         node_path = Path(result.stdout.strip())
@@ -89,33 +96,31 @@ def activate_nvm_node() -> bool:
 
 def run(ctx: Context) -> bool:
     """Ensure correct Node.js version is installed and active."""
-    nvmrc_path = ROOT_DIR / ".nvmrc"
+    required = _parse_version(REQUIRED_NODE_VERSION)
 
-    # Create .nvmrc if it doesn't exist
-    if not nvmrc_path.exists():
-        nvmrc_path.write_text(f"{REQUIRED_NODE_MAJOR}\n")
-        step_status(True, "Created .nvmrc", f"Node {REQUIRED_NODE_MAJOR}")
-    else:
-        step_status(True, ".nvmrc exists", nvmrc_path.read_text().strip())
-
-    # Check current Node version
+    # Any patch release at or above .nvmrc on the same major is fine
     current_node_version = get_command_version("node")
-    current_node_major = None
+    current = None
     if current_node_version:
         try:
-            current_node_major = int(current_node_version.lstrip("v").split(".")[0])
+            current = _parse_version(current_node_version)
         except ValueError:
             pass
 
-    if current_node_major == REQUIRED_NODE_MAJOR:
-        step_status(True, "Node version", f"v{current_node_major} (matches required)")
+    if current and current[0] == required[0] and current >= required:
+        step_status(
+            True,
+            "Node version",
+            f"v{current_node_version.lstrip('v')} (matches .nvmrc {REQUIRED_NODE_VERSION})",
+        )
         return ensure_pnpm()
 
-    # Wrong or missing Node version
-    if current_node_major:
-        console.print(f"  [yellow]Node {current_node_major} found, but {REQUIRED_NODE_MAJOR} required[/yellow]")
+    if current_node_version:
+        console.print(
+            f"  [yellow]Node {current_node_version.lstrip('v')} found, but {REQUIRED_NODE_VERSION} required[/yellow]"
+        )
     else:
-        console.print(f"  [yellow]Node not found, installing {REQUIRED_NODE_MAJOR}...[/yellow]")
+        console.print(f"  [yellow]Node not found, installing {REQUIRED_NODE_VERSION}...[/yellow]")
 
     # Install nvm if needed
     if not is_nvm_installed():
@@ -128,13 +133,13 @@ def run(ctx: Context) -> bool:
                 return False
 
     # Install correct Node version
-    with step_spinner(f"Installing Node {REQUIRED_NODE_MAJOR} via nvm..."):
+    with step_spinner(f"Installing Node {REQUIRED_NODE_VERSION} via nvm..."):
         if run_nvm_install_node():
-            step_status(True, f"Node {REQUIRED_NODE_MAJOR}", "installed via nvm")
+            step_status(True, f"Node {REQUIRED_NODE_VERSION}", "installed via nvm")
         else:
-            step_status(False, f"Node {REQUIRED_NODE_MAJOR}", "installation failed")
+            step_status(False, f"Node {REQUIRED_NODE_VERSION}", "installation failed")
             console.print(
-                f"  [dim]Try manually: source ~/.nvm/nvm.sh && nvm install {REQUIRED_NODE_MAJOR},"
+                f"  [dim]Try manually: source ~/.nvm/nvm.sh && nvm install {REQUIRED_NODE_VERSION},"
                 " then run dev up again[/dim]"
             )
             return False

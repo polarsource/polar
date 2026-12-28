@@ -1,6 +1,7 @@
 import { Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { LoaderCircle as Loader2, Paperclip, Send } from '@polar-sh/orbit/icons'
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { AttachmentChips } from './AttachmentChips'
@@ -101,7 +102,7 @@ export const Composer = ({
   }
 
   return (
-    <Box display="flex" flexDirection="column" rowGap="s">
+    <Box flexDirection="column" rowGap="s">
       <div className="flex items-end gap-2">
         {allowAttachments && (
           <>
@@ -197,7 +198,7 @@ export const Composer = ({
       {showMinimumCharCounter && (
         <div className="flex gap-2">
           {allowAttachments && <div className="ml-[-10px] w-8 shrink-0" />}
-          <Box display="flex" flexGrow={1} justifyContent="between">
+          <Box flexGrow={1} justifyContent="between">
             <Text variant="caption" color="muted">
               Minimum {minTextLength} characters
             </Text>

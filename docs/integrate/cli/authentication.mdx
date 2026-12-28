@@ -128,9 +128,10 @@ to `production`. An organization access token belongs to one organization, so
 commands use that organization.
 
 <Note>
-  While `POLAR_ACCESS_TOKEN` is set, saved sessions are ignored and `polar auth
-  login` and `polar auth org` refuse to run. Unset it to go back to your
-  browser session.
+  While `POLAR_ACCESS_TOKEN` is set, `polar auth login` and `polar auth org`
+  refuse to run. Only `polar auth identity` and `polar auth identity-token`
+  still use your saved session. Unset the variable to use your browser session
+  for other commands.
 </Note>
 
 ## Where things are stored

@@ -144,8 +144,19 @@ export const COUNTRIES_WITH_FIXED_STATE_OPTIONS =
 export const hasFixedStateOptions = (country?: string | null): boolean =>
   !!country && country in FIXED_STATE_OPTIONS
 
+export const isValidFixedState = (
+  country: string | null | undefined,
+  state: string,
+): boolean => {
+  const states = country ? FIXED_STATE_OPTIONS[country] : undefined
+  return !!states && Object.hasOwn(states, state)
+}
+
 export const usesStateLabel = (country?: string | null): boolean =>
   !!country && STATE_LABEL_COUNTRIES.includes(country)
 
 export const getStateLabel = (country?: string | null): string =>
   usesStateLabel(country) ? 'State' : 'Province'
+
+export const formatState = (country: string, state: string): string =>
+  FIXED_STATE_OPTIONS[country]?.[state] ?? state.replace(`${country}-`, '')

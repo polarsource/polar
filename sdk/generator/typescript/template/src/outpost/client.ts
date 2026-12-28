@@ -1,31 +1,30 @@
 import type { MeterProvider } from "@opentelemetry/sdk-metrics";
 import type { TracerProvider } from "@opentelemetry/sdk-trace";
 
-import {
-  INVALID_SPAN_CONTEXT,
-  SpanStatusCode,
-  trace,
-  type Attributes,
-  type Counter,
-  type Gauge,
-  type Histogram,
-  type Span,
-  type Tracer,
+import type {
+  Attributes,
+  Counter,
+  Gauge,
+  Histogram,
+  Span,
+  SpanContext,
+  Tracer,
 } from "@opentelemetry/api";
-import { Redis, type ChainableCommander } from "ioredis";
+import type { Redis, ChainableCommander } from "ioredis";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { type MeteringOutpost, OUTPOST } from "../metering/client";
-import { type DropReason, MeteringError, UnknownMeterError, retryAfterMs } from "../metering/errors";
+import { DEFAULT_TIMEOUT, backOff, connectRedis, createRedis, extendLock, releaseLock, takeLock } from "../redis";
+import type { OutpostFactory } from "../metering/client";
+import { type DropReason, UnknownMeterError, retryAfterMs } from "../metering/errors";
 import type { EventInput } from "../metering/event";
-import type { CustomerMeter } from "../metering/meter";
+import type { GrantedBenefit } from "../benefit";
+import type { CustomerMeter, MeterSelector } from "../metering/meter";
 
 import { ClientBase, PolarClientError, PolarError, PolarRateLimitError } from "../base";
-import { customerKey, parseEvent } from "./event";
+import { customerKey, parseEvent, parseTimestamp } from "./event";
 import {
-  MissingExternalIdError,
   NotReadyError,
   PolarOutpostError,
   RefusedError,
@@ -38,97 +37,146 @@ import {
   consumedUnits,
   decodeState,
   isReady,
-  number,
+  setStatistic,
   statisticsOf,
   type Read,
+  type State,
 } from "./state";
 import {
   matchEvent,
   withMatchers,
+  isReducible,
   getBucketStart,
   BUCKET_SIZE,
   type Reducer,
+  type ReducerMeter,
   type ReducerMatchers,
   type BucketStatistics,
   emptyStatistics,
   addStatistics,
+  lastEntry,
+  uniqueValues,
 } from "./reducer";
 import {
   READ_STATES_SCRIPT,
   PREPARE_SNAPSHOT_SCRIPT,
   PUSH_TELEMETRY_SCRIPT,
   WRITE_BUCKET_SCRIPT,
-  CONFIRM_SCRIPT,
   APPLY_SNAPSHOT_SCRIPT,
   COMMIT_PULL_SCRIPT,
-  BACKOFF_SCRIPT,
-  RELEASE_LOCK_SCRIPT,
-  EXTEND_LOCK_SCRIPT,
-  OUTBOX_BACKLOG_SCRIPT,
+  CONFIRM_SCRIPT,
+  APPLY_GRANTS_SCRIPT,
+  READ_GRANTS_SCRIPT,
 } from "./scripts";
-import {
-  createMeterProvider,
-  createTracerProvider,
-  isTelemetryEnabled,
-  TelemetryBuffer,
-  relay,
-  SAMPLE_RATE_ATTRIBUTE,
-} from "./telemetry";
+import type { TelemetryBuffer } from "./telemetry";
 
-// Shared by every Outpost SDK: sdk/generator/outpost/constants.toml says what each one means.
-const KEY_VERSION = "{{ outpost_constants.key_version }}";
-const TIMEOUT = {{ outpost_constants.timeout }};
-const SNAPSHOT_TIMEOUT = {{ outpost_constants.snapshot_timeout }};
-const CONFIRM_TIMEOUT = {{ outpost_constants.confirm_timeout }};
-const CONFIRM_BATCH = {{ outpost_constants.confirm_batch }};
-const OUTBOX_BATCH = {{ outpost_constants.outbox_batch }};
-const FLUSHERS = {{ outpost_constants.flushers }};
-const OUTBOX_CLAIM_IDLE = {{ outpost_constants.outbox_claim_idle }};
-const FLUSHER_LOCK_TTL = {{ outpost_constants.flusher_lock_ttl }};
-const FLUSH_TENURE = {{ outpost_constants.flush_tenure }};
-const DRAIN_INTERVAL = {{ outpost_constants.drain_interval }};
-const OUTBOX_RETRY_DELAY = {{ outpost_constants.outbox_retry_delay }};
-const MAX_OUTBOX_RETRY_DELAY = {{ outpost_constants.max_outbox_retry_delay }};
-// The consumer group the flushers read the outbox through.
-const OUTBOX_GROUP = "polar";
-const REPORT_INTERVAL = {{ outpost_constants.report_interval }};
-const SPAN_SAMPLE_RATE = {{ outpost_constants.span_sample_rate }};
-const TELEMETRY_CAP = {{ outpost_constants.telemetry_cap }};
-const RELAY_LOCK_TTL = {{ outpost_constants.relay_lock_ttl }};
-const POLL_INTERVAL = {{ outpost_constants.poll_interval }};
-const REDIS_RECONNECT_DELAY = {{ outpost_constants.redis_reconnect_delay }};
-const MAX_REDIS_RECONNECT_DELAY = {{ outpost_constants.max_redis_reconnect_delay }};
-const PULL_INTERVAL = {{ outpost_constants.pull_interval }};
-const PULL_LOCK_TTL = {{ outpost_constants.pull_lock_ttl }};
-const PULL_RETRY_DELAY = {{ outpost_constants.pull_retry_delay }};
-const MAX_PULL_RETRY_DELAY = {{ outpost_constants.max_pull_retry_delay }};
-const PULL_LIMIT = {{ outpost_constants.pull_limit }};
-const PULL_CONCURRENCY = {{ outpost_constants.pull_concurrency }};
-const SNAPSHOT_BATCH = {{ outpost_constants.snapshot_batch }};
-const FETCH_BATCH_WINDOW = {{ outpost_constants.fetch_batch_window }};
-const FETCH_CONCURRENCY = {{ outpost_constants.fetch_concurrency }};
-const FETCH_RETRY_DELAY = {{ outpost_constants.fetch_retry_delay }};
-const PULL_CHECK_INTERVAL = {{ outpost_constants.pull_check_interval }};
+// Shared by every Outpost SDK: sdk/generator/redis/constants.toml says what each one means.
+const KEY_VERSION = "{{ redis_constants.outpost_key_version }}";
+const TIMEOUT = DEFAULT_TIMEOUT;
+const SNAPSHOT_TIMEOUT = {{ redis_constants.outpost_snapshot_timeout }};
+const CONFIRM_TIMEOUT = {{ redis_constants.outpost_confirm_timeout }};
+const CONFIRM_BATCH = {{ redis_constants.outpost_confirm_batch }};
+const REPORT_INTERVAL = {{ redis_constants.outpost_report_interval }};
+const SPAN_SAMPLE_RATE = {{ redis_constants.outpost_span_sample_rate }};
+const TELEMETRY_CAP = {{ redis_constants.outpost_telemetry_cap }};
+const RELAY_LOCK_TTL = {{ redis_constants.outpost_relay_lock_ttl }};
+const POLL_INTERVAL = {{ redis_constants.outpost_poll_interval }};
+const PULL_INTERVAL = {{ redis_constants.outpost_pull_interval }};
+const PULL_LOCK_TTL = {{ redis_constants.outpost_pull_lock_ttl }};
+const PULL_RETRY_DELAY = {{ redis_constants.outpost_pull_retry_delay }};
+const MAX_PULL_RETRY_DELAY = {{ redis_constants.outpost_max_pull_retry_delay }};
+const PULL_LIMIT = {{ redis_constants.outpost_pull_limit }};
+const PULL_CONCURRENCY = {{ redis_constants.outpost_pull_concurrency }};
+const SNAPSHOT_BATCH = {{ redis_constants.outpost_snapshot_batch }};
+const FETCH_BATCH_WINDOW = {{ redis_constants.outpost_fetch_batch_window }};
+const FETCH_CONCURRENCY = {{ redis_constants.outpost_fetch_concurrency }};
+const FETCH_RETRY_DELAY = {{ redis_constants.outpost_fetch_retry_delay }};
+const PULL_CHECK_INTERVAL = {{ redis_constants.outpost_pull_check_interval }};
 type Customer = Parameters<typeof customerKey>[0];
+interface MeterVersion {
+  meter: ReducerMeter;
+  usage: Reducer;
+  credit?: Reducer;
+}
 interface Snapshot {
   reducer_id: string;
   customer_id: string | null;
   external_customer_id: string | null;
   customer_exists: boolean;
+  // The customer is billed on the reducer's meter version.
+  is_billed?: boolean;
   cold_until: number;
   version: number;
   count: number;
   sum: number;
   min: number | null;
   max: number | null;
+  // A unique reducer's values: their 16-byte hashes in base64.
+  unique_hashes?: string | null;
+  // A last reducer's latest value, and its event's timestamp in microseconds.
+  last?: number | null;
+  last_at?: number | null;
 }
 interface Confirmed {
   ids: string[];
   // Read with the ids: it counts exactly those.
   snapshot: Snapshot;
 }
+interface SnapshotBenefit {
+  id: string;
+  external_id: string | null;
+  // Both null for a grant to the customer, which counts for each of its members.
+  member_id: string | null;
+  external_member_id: string | null;
+}
+interface GrantsSnapshot {
+  customer_id: string | null;
+  external_customer_id: string | null;
+  customer_exists: boolean;
+  version: number;
+  benefits: SnapshotBenefit[];
+}
+// The fields of `customer.state_changed` Outpost applies, in API version 2027-01 or later.
+interface CustomerStateChanged {
+  timestamp: string;
+  data: {
+    id: string;
+    external_id: string | null;
+    deleted_at: string | null;
+    granted_benefits: {
+      benefit_id: string;
+      external_benefit_id: string | null;
+      member_id?: string | null;
+      external_member_id?: string | null;
+    }[];
+    active_meters: { meter_id: string; credited_units: number }[];
+  };
+}
+
+/** The grants snapshots of a customer's state webhook: one for each of its IDs. */
+export const grantsSnapshots = (event: CustomerStateChanged): GrantsSnapshot[] => {
+  const { id, external_id, deleted_at, granted_benefits } = event.data;
+  const benefits = granted_benefits.map(({ member_id, external_member_id, ...grant }) => {
+    if (member_id === undefined || external_member_id === undefined)
+      throw new TypeError("customer.state_changed lists each grant's member from API version 2027-01");
+    return { id: grant.benefit_id, external_id: grant.external_benefit_id, member_id, external_member_id };
+  });
+  // The webhook's timestamp, on Polar's database clock like a pulled snapshot's version.
+  const version = parseTimestamp(event.timestamp);
+  const identities: Pick<GrantsSnapshot, "customer_id" | "external_customer_id">[] = [
+    { customer_id: id, external_customer_id: null },
+  ];
+  if (external_id !== null) identities.push({ customer_id: null, external_customer_id: external_id });
+  return identities.map((identity) => ({
+    ...identity,
+    customer_exists: deleted_at === null,
+    version,
+    benefits,
+  }));
+};
 interface Changes {
   changes: Snapshot[];
+  grants?: GrantsSnapshot[];
   cursor: string;
   has_more: boolean;
   // Changes were missed: every snapshot may be stale.
@@ -159,26 +207,25 @@ interface OutpostRedis extends Redis {
     metricsKey: string,
     ...args: (string | number | Buffer)[]
   ): Promise<number>;
-  outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): Promise<number>;
+  outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): Promise<number[]>;
   outpostApplySnapshot(key: string, ...args: (string | number)[]): Promise<string[]>;
-  outpostOutboxBacklog(
-    key: string,
-    backoffKey: string,
-    group: string,
-    ...ended: string[]
-  ): Promise<[number, number, string]>;
   outpostCommitPull(
     key: string,
     lockKey: string,
     ...args: (string | number)[]
   ): Promise<number>;
+  outpostApplyGrants(
+    key: string,
+    missingKey: string,
+    ...args: (string | number)[]
+  ): Promise<number>;
+  outpostReadGrants(numberOfKeys: number, ...args: string[]): Promise<unknown[]>;
 }
 interface OutpostPipeline extends ChainableCommander {
   outpostWriteBucket(
     key: string,
     pendingKey: string,
-    outboxKey: string,
-    flusherKey: string,
+    settledKey: string,
     ...args: (string | number)[]
   ): this;
   outpostConfirm(numberOfKeys: number, ...args: (string | number)[]): this;
@@ -191,48 +238,22 @@ interface Settlement {
   ids: string[];
 }
 
-// The outbox entries a flusher delivered, and the slot it holds.
-interface Delivery {
-  entries: string[];
-  lockKey: string;
-  token: string;
-}
-
 // The arguments of one CONFIRM call settling every group, with its number of keys first.
 const confirmArguments = (
   prefix: string,
-  hotOnly: boolean,
+  mode: "" | "ack" | "reject",
   settlements: Settlement[],
-  delivery?: Delivery,
 ): [number, ...(string | number)[]] => [
-  2 + settlements.length * 2,
-  `${prefix}:outbox`,
-  delivery?.lockKey ?? `${prefix}:outbox`,
+  settlements.length * (mode === "" ? 2 : 3),
   ...settlements.flatMap(({ identity, bucketStart }) => [
     `${prefix}:state:${identity}`,
     `${prefix}:pending:${identity}:${bucketStart}`,
+    ...(mode === "" ? [] : [`${prefix}:settled:${identity}:${bucketStart}`]),
   ]),
-  hotOnly ? "1" : "",
-  delivery?.token ?? "",
-  FLUSHER_LOCK_TTL,
-  delivery?.entries.length ?? 0,
-  ...(delivery?.entries ?? []),
+  mode,
   ...settlements.flatMap(({ bucketStart, ids }) => [bucketStart, ids.length, ...ids]),
 ];
 
-const withTimeout = async <T>(promise: Promise<T>): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new NotReadyError("Outpost operation timed out")), TIMEOUT);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
 const eachAtMost = async <T>(
   items: T[],
   limit: number,
@@ -248,9 +269,6 @@ const eachAtMost = async <T>(
   const failed = workers.find((worker) => worker.status === "rejected");
   if (failed) throw failed.reason;
 };
-const reconnectDelay = (attempt: number): number =>
-  Math.min(MAX_REDIS_RECONNECT_DELAY, REDIS_RECONNECT_DELAY * 2 ** (attempt - 1)) *
-  (0.5 + Math.random() / 2);
 const waitAtMost = async (promise: Promise<unknown>, milliseconds: number): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
@@ -292,14 +310,14 @@ const reportLocalValue = (
   const pending = new Map<string, BucketStatistics>();
   for (const [field, value] of Object.entries(before ?? fields)) {
     if (field.startsWith(COLD_PREFIX)) {
-      local[field.slice(COLD_PREFIX.length) as keyof BucketStatistics] = number(value);
+      setStatistic(local, field.slice(COLD_PREFIX.length), value);
       continue;
     }
     const [kind, start, statistic] = field.split(":");
     if ((kind !== "bucket" && kind !== "pending") || Number(start) >= snapshot.cold_until) continue;
     const group = kind === "bucket" ? buckets : pending;
     const statistics = group.get(start) ?? emptyStatistics();
-    statistics[statistic as keyof BucketStatistics] = number(value);
+    setStatistic(statistics, statistic, value);
     group.set(start, statistics);
   }
   // A bucket already cold before this snapshot was read by its pending part only.
@@ -318,7 +336,9 @@ const reportLocalValue = (
       local.count !== snapshot.count ||
       !isClose(local.sum, snapshot.sum) ||
       local.min !== snapshot.min ||
-      local.max !== snapshot.max,
+      local.max !== snapshot.max ||
+      (local.last?.at ?? null) !== (snapshot.last_at ?? null) ||
+      (local.last?.value ?? null) !== (snapshot.last ?? null),
   });
   for (const statistic of ["min", "max"] as const) {
     const localValue = local[statistic];
@@ -331,51 +351,32 @@ const reportLocalValue = (
 // The reset count of a state whose snapshot Polar did not confirm.
 const UNCONFIRMED = -1;
 
-// How many times a batch goes again without the events Polar named, before it is dropped whole.
-const REFUSED_RESENDS = 3;
+export const TELEMETRY_ENV = "POLAR_OUTPOST_TELEMETRY";
 
-// The indexes of the events Polar's validation refuses, when each of its errors names one.
-const refusedIndexes = (error: unknown): Set<number> | undefined => {
-  if (!(error instanceof PolarClientError) || error.statusCode !== 422) return undefined;
-  let detail: unknown;
-  try {
-    // The client keeps the body of an error it has no class for as text.
-    detail = (JSON.parse(String(error.error)) as { detail?: unknown } | null)?.detail;
-  } catch {
-    return undefined;
-  }
-  if (!Array.isArray(detail)) return undefined;
-  const indexes = new Set<number>();
-  for (const error of detail as ({ loc?: unknown } | null)[]) {
-    const loc = error?.loc;
-    if (!Array.isArray(loc) || loc[0] !== "body" || loc[1] !== "events" || !Number.isInteger(loc[2]))
-      return undefined;
-    indexes.add(loc[2] as number);
-  }
-  return indexes;
+const isTelemetryEnabled = (): boolean => process.env[TELEMETRY_ENV] !== "0";
+
+// Loaded once, by the first instance that sends telemetry: the others in the process share it.
+let telemetryModule: Promise<typeof import("./telemetry")> | undefined;
+const loadTelemetry = () => (telemetryModule ??= import("./telemetry"));
+
+// What a span is without telemetry: OpenTelemetry is an optional peer dependency.
+const NO_SPAN_CONTEXT: SpanContext = {
+  traceId: "00000000000000000000000000000000",
+  spanId: "0000000000000000",
+  traceFlags: 0,
 };
-
-// A number too large to read, such as 1e999, parses to an infinity no request could carry.
-const holdsNoInfinity = (value: unknown): boolean => {
-  if (typeof value === "number") return Number.isFinite(value);
-  if (typeof value !== "object" || value === null) return true;
-  return Object.values(value).every(holdsNoInfinity);
-};
-
-// A lock holds its owner's token: only the owner extends or releases it. Past its TTL, it may be
-// another instance's.
-const takeLock = async (redis: Redis, key: string, ttl: number): Promise<string | null> => {
-  const token = randomUUID();
-  return (await redis.set(key, token, "PX", ttl, "NX")) ? token : null;
-};
-
-const releaseLock = async (redis: Redis, key: string, token: string): Promise<void> => {
-  await redis.eval(RELEASE_LOCK_SCRIPT, 1, key, token).catch(() => {});
-};
-
-const recordError = (span: Span, error: unknown): void => {
-  span.recordException(error instanceof Error ? error : String(error));
-  span.setStatus({ code: SpanStatusCode.ERROR });
+const NO_SPAN: Span = {
+  spanContext: () => NO_SPAN_CONTEXT,
+  setAttribute: () => NO_SPAN,
+  setAttributes: () => NO_SPAN,
+  addEvent: () => NO_SPAN,
+  addLink: () => NO_SPAN,
+  addLinks: () => NO_SPAN,
+  setStatus: () => NO_SPAN,
+  updateName: () => NO_SPAN,
+  end: () => {},
+  isRecording: () => false,
+  recordException: () => {},
 };
 
 export const isSampled = (traceId: string): boolean =>
@@ -391,9 +392,7 @@ const customerArguments = (customer: string): Customer => {
 };
 
 export interface OutpostOptions {
-  client: Pick<ClientBase, "buildRequest" | "sendRequest" | "parseResponse">;
-  /** Send Outpost telemetry to Polar. Also disabled by `POLAR_OUTPOST_TELEMETRY=0`. */
-  telemetry?: boolean;
+  client: Pick<ClientBase, "buildRequest" | "sendRequest" | "parseResponse" | "workloadIdentityResource">;
   /** How long a read of a cold customer waits for its first snapshot, in milliseconds. */
   snapshotTimeout?: number;
   /**
@@ -401,13 +400,12 @@ export interface OutpostOptions {
    * then applies with the events still pending.
    */
   confirmTimeout?: number;
-  /** Called with each batch of events Polar accepted from the outbox; may be async. */
-  onDelivered?: (events: EventInput[]) => void | Promise<void>;
-  /** Called with each batch of events Polar refused, which leave the outbox; may be async. */
-  onDropped?: (events: EventInput[], reason: DropReason) => void | Promise<void>;
 }
 export class Outpost {
   private redis?: OutpostRedis;
+  private readonly onRedisClose = () => {
+    this.event("outpost.redis.disconnect", new Error("Redis connection closed"));
+  };
   private _connectionId?: string;
   private tracerProvider?: TracerProvider;
   private tracer?: Tracer;
@@ -419,8 +417,11 @@ export class Outpost {
   private redisKeys?: Gauge;
   private reducers: Reducer[] = [];
   private matchers: ReducerMatchers = [];
+  // Every version of the organization's benefits, by ID.
+  private benefits = new Map<string, GrantedBenefit>();
   private readonly requesting = new Map<string, Promise<void>>();
-  private readonly telemetryBuffer = new TelemetryBuffer();
+  private telemetry?: typeof import("./telemetry");
+  private readonly telemetryBuffer: TelemetryBuffer = { spans: [], metrics: [] };
   private queued: { identity: string; done: () => void }[] = [];
   private fetchTimer?: ReturnType<typeof setTimeout>;
   private fetchedPoll?: Promise<string | null>;
@@ -428,18 +429,11 @@ export class Outpost {
   private prefix = KEY_VERSION;
   private telemetryTimer?: ReturnType<typeof setInterval>;
   private pullTimer?: ReturnType<typeof setInterval>;
-  private drainTimer?: ReturnType<typeof setInterval>;
   private pulledAt = 0;
   private pullInterval = PULL_INTERVAL;
   private pulling?: Promise<void>;
   private relaying?: Promise<void>;
   private releaseFlush?: () => void;
-  private draining?: Promise<void>;
-  // When the drain in flight hands its slots over: never, unless a flush or a close waits on it.
-  private drainUntil = Infinity;
-  private drainAgain = false;
-  // This instance queued an event that no flusher was there to deliver: its next flush drains.
-  private undrained = false;
   private pullRetryAt = 0;
   // The configuration's revision in the pull hash, as of the configuration this instance runs.
   private configurationRevision: number | null = null;
@@ -450,9 +444,19 @@ export class Outpost {
   private applying: Promise<unknown> = Promise.resolve();
 
   constructor(
-    readonly redisUrl: string,
+    private readonly redisSource: string | Redis,
     private readonly options: OutpostOptions,
   ) {}
+
+  get redisUrl(): string | undefined {
+    return typeof this.redisSource === "string" ? this.redisSource : undefined;
+  }
+
+  /** @internal */
+  redisForUrl(url: string | undefined): Redis | undefined {
+    if (url !== undefined && url === this.redisUrl) return this.redis;
+    return undefined;
+  }
 
   get connectionId(): string | undefined {
     return this._connectionId;
@@ -467,17 +471,20 @@ export class Outpost {
   }
 
   async start(): Promise<this> {
-    if (this.redis) throw new PolarError("Outpost is already connected");
+    // Loaded before the guard: from it to this.redis, start runs without yielding, so a start that
+    // overlaps this one finds this.redis set.
+    const telemetry = isTelemetryEnabled() ? (this.telemetry ??= await loadTelemetry()) : undefined;
+    if (this.redis) throw new Error("Outpost is already connected");
     this.failure = undefined;
     this.pullRetryAt = 0;
     this.configurationRevision = null;
     this.resets = null;
     this.isConfigured = false;
     this.applying = Promise.resolve();
-    if (isTelemetryEnabled(this.options.telemetry ?? true)) {
-      this.tracerProvider = createTracerProvider(this.telemetryBuffer);
+    if (telemetry) {
+      this.tracerProvider = telemetry.createTracerProvider(this.telemetryBuffer);
       this.tracer = this.tracerProvider.getTracer("polar.outpost");
-      this.meterProvider = createMeterProvider(this.telemetryBuffer);
+      this.meterProvider = telemetry.createMeterProvider(this.telemetryBuffer);
       const meter = this.meterProvider.getMeter("polar.outpost");
       this.ingestDuration = meter.createHistogram("outpost.ingest.duration", { unit: "s" });
       this.ingestBuckets = meter.createCounter("outpost.ingest.buckets");
@@ -486,15 +493,8 @@ export class Outpost {
       this.redisKeys = meter.createGauge("outpost.redis.keys");
     }
     try {
-      this.redis = new Redis(this.redisUrl, {
-        lazyConnect: true,
-        enableOfflineQueue: false,
-        autoResendUnfulfilledCommands: false,
-        maxRetriesPerRequest: 0,
-        connectTimeout: TIMEOUT,
-        commandTimeout: TIMEOUT,
-        retryStrategy: reconnectDelay,
-      }) as OutpostRedis;
+      const source = this.redisSource;
+      this.redis = (typeof source === "string" ? createRedis(source) : source) as OutpostRedis;
       this.redis.defineCommand("outpostReadStates", { lua: READ_STATES_SCRIPT });
       this.redis.defineCommand("outpostPrepareSnapshot", {
         numberOfKeys: 2,
@@ -505,7 +505,7 @@ export class Outpost {
         lua: PUSH_TELEMETRY_SCRIPT,
       });
       this.redis.defineCommand("outpostWriteBucket", {
-        numberOfKeys: 4,
+        numberOfKeys: 3,
         lua: WRITE_BUCKET_SCRIPT,
       });
       this.redis.defineCommand("outpostConfirm", { lua: CONFIRM_SCRIPT });
@@ -513,41 +513,25 @@ export class Outpost {
         numberOfKeys: 1,
         lua: APPLY_SNAPSHOT_SCRIPT,
       });
-      this.redis.defineCommand("outpostOutboxBacklog", { numberOfKeys: 2, lua: OUTBOX_BACKLOG_SCRIPT });
       this.redis.defineCommand("outpostCommitPull", { numberOfKeys: 2, lua: COMMIT_PULL_SCRIPT });
+      this.redis.defineCommand("outpostApplyGrants", {
+        numberOfKeys: 2,
+        lua: APPLY_GRANTS_SCRIPT,
+      });
+      this.redis.defineCommand("outpostReadGrants", { lua: READ_GRANTS_SCRIPT });
       const redis = this.redis;
-      this.redis.on("error", () => {});
-      this.redis.on("close", () => {
-        if (this.redis !== redis) return;
-        this.event("outpost.redis.disconnect", new PolarError("Redis connection closed"));
-      });
-      // A connection the server closes at once, as under a burst of new ones, is tried again
-      // until the timeout.
-      await this.trace(
-        "outpost.redis.connect",
-        async () => {
-          const deadline = Date.now() + TIMEOUT;
-          for (let attempt = 1; ; attempt++) {
-            try {
-              await withTimeout(redis.connect());
-              await redis.ping();
-              return;
-            } catch (error) {
-              if (Date.now() >= deadline) throw error;
-              redis.disconnect();
-              await sleep(reconnectDelay(attempt));
-            }
-          }
-        },
-        { "outpost.redis.connection": "primary" },
-      ).catch((error: unknown) => {
-        throw redisUnavailable(error);
-      });
+      redis.on("close", this.onRedisClose);
+      if (typeof source === "string") {
+        await this.trace(
+          "outpost.redis.connect",
+          () => connectRedis(redis),
+          { "outpost.redis.connection": "primary" },
+        ).catch((error: unknown) => {
+          throw redisUnavailable(error);
+        });
+      }
       // Keys carry the organization: organizations can share a Redis.
       await this.configure();
-      await this.createOutboxGroup().catch((error: unknown) => {
-        throw redisUnavailable(error);
-      });
       this._connectionId = randomUUID();
       await this.loadPull().catch((error: unknown) => {
         throw redisUnavailable(error);
@@ -555,10 +539,6 @@ export class Outpost {
       // A long-running process pulls on time, reads or not.
       this.pullTimer = setInterval(() => void this.refresh().catch(() => {}), PULL_CHECK_INTERVAL);
       this.telemetryTimer = setInterval(() => void this.flushTelemetry(), REPORT_INTERVAL);
-      // A long-running process delivers what it queued without a flush.
-      this.drainTimer = setInterval(() => {
-        if (this.undrained && this.delivers) void this.drain().catch(() => {});
-      }, DRAIN_INTERVAL);
       this.requireRunning();
       return this;
     } catch (error) {
@@ -570,14 +550,10 @@ export class Outpost {
   async close(): Promise<void> {
     clearInterval(this.telemetryTimer);
     clearInterval(this.pullTimer);
-    clearInterval(this.drainTimer);
     await this.inFlight();
-    if (this.delivers) {
-      this.limitDrain();
-      await this.drain().catch(() => {});
-    }
     const redis = this.redis;
-    if (redis) this.event("outpost.redis.disconnect");
+    const owned = typeof this.redisSource === "string" ? redis : undefined;
+    if (owned) this.event("outpost.redis.disconnect");
     const tracerProvider = this.tracerProvider;
     const meterProvider = this.meterProvider;
     this.tracerProvider = undefined;
@@ -593,16 +569,18 @@ export class Outpost {
     await this.pushTelemetry();
     this._connectionId = undefined;
     this.redis = undefined;
+    redis?.off("close", this.onRedisClose);
     // disconnect() stops a connection that is not up without ever emitting "end".
     const closed =
-      !redis || ["end", "reconnecting", "wait"].includes(redis.status)
+      !owned || ["end", "reconnecting", "wait"].includes(owned.status)
         ? Promise.resolve()
-        : once(redis, "end");
-    redis?.disconnect();
+        : once(owned, "end");
+    owned?.disconnect();
     await Promise.allSettled([closed, this.applying, ...this.requesting.values()]);
     this.requesting.clear();
     this.reducers = [];
     this.matchers = [];
+    this.benefits.clear();
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
@@ -612,10 +590,10 @@ export class Outpost {
   /**
    * Reject an event Outpost cannot reconcile with Polar.
    *
-   * @throws MissingExternalIdError when the event has no external_id.
+   * @throws TypeError when the event has no external_id.
    */
   validate(event: EventInput): void {
-    if (!event.external_id) throw new MissingExternalIdError();
+    if (!event.external_id) throw new TypeError("Outpost needs an external_id on every event");
   }
 
   async track(event: EventInput): Promise<void> {
@@ -628,24 +606,17 @@ export class Outpost {
       const bucketStart = getBucketStart(parsed.timestamp);
       const matches = matchEvent(this.matchers, parsed);
       this.ingestBuckets?.add(matches.length);
-      // Polar dates the event as Outpost bucketed it.
-      const queued = JSON.stringify({
-        ...event,
-        timestamp: event.timestamp ?? new Date(Math.floor(parsed.timestamp / 1000)).toISOString(),
-      });
+      if (!matches.length) return;
       const pipeline = redis.pipeline() as OutpostPipeline;
-      if (!matches.length) pipeline.xadd(this.outboxKey, "*", "event", queued);
-      for (const [index, match] of matches.entries()) {
+      for (const match of matches) {
         const identity = `${parsed.customer}:${match.reducer}`;
         pipeline.outpostWriteBucket(
           `${this.prefix}:state:${identity}`,
           `${this.prefix}:pending:${identity}:${bucketStart}`,
-          this.outboxKey,
-          `${this.outboxKey}:flusher:0`,
+          `${this.prefix}:settled:${identity}:${bucketStart}`,
           bucketStart,
           match.value ?? "",
           event.external_id!,
-          index === 0 ? queued : "",
         );
       }
       const results = await pipeline.exec().catch((error: unknown) => {
@@ -654,7 +625,6 @@ export class Outpost {
       if (results === null) throw new UnavailableRedisError();
       const failed = results.find(([error]) => error)?.[0];
       if (failed) throw redisUnavailable(failed);
-      if (!matches.length || results[0][1] === 2) this.undrained = true;
     } catch (error) {
       outcome = "error";
       throw error;
@@ -664,31 +634,42 @@ export class Outpost {
     }
   }
 
-  async meter(input: Customer & { meter_id: string }): Promise<CustomerMeter | null> {
+  async meter(input: Customer & MeterSelector): Promise<CustomerMeter | null> {
     return this.measureRead("meter", async (read) => {
       const customer = customerKey(input);
       this.requireRunning();
       await this.refresh();
-      const reducer = this.findReducer("usage", input.meter_id);
-      if (!reducer) {
+      const versions = this.findVersions(input);
+      if (!versions.length) {
         read.outcome = "unknown_meter";
-        throw new UnknownMeterError(`Outpost reduces no meter ${input.meter_id}`);
+        throw new UnknownMeterError(
+          `Outpost reduces no meter ${input.meter_id ?? input.external_meter_id}`,
+        );
       }
-      const creditReducer = this.findReducer("credit", input.meter_id);
-      const reducers = creditReducer ? [reducer, creditReducer] : [reducer];
-      const [state, creditState] = await this.read(customer, reducers, reducers.map(statisticsOf));
-      if (state === "missing" || creditState === "missing") {
+      const reducers = versions.flatMap(({ usage, credit }) => (credit ? [usage, credit] : [usage]));
+      const reads = await this.read(customer, reducers, reducers.map(statisticsOf));
+      if (reads.includes("missing")) {
         read.outcome = "unknown_customer";
         return null;
       }
+      const states = reads as State[];
       // A balance without its credits would read as overdrawn.
-      if (state.coldUntil === undefined || (creditReducer && creditState.coldUntil === undefined))
+      if (states.some((state) => state.coldUntil === undefined))
         throw new NotReadyError("Customer snapshot is not ready");
       read.outcome = "ready";
-      const consumed = consumedUnits(state, reducer.aggregation.func);
-      const credited = creditReducer ? consumedUnits(creditState, creditReducer.aggregation.func) : 0;
+      const stateOf = (reducer: Reducer) => states[reducers.indexOf(reducer)];
+      const billed = versions.filter(({ usage }) => stateOf(usage).is_billed);
+      // A customer moving to another version can be billed on both until Polar's snapshots
+      // of the move all arrive: the current version wins. Billed on none: the current one too.
+      const candidates = billed.length ? billed : versions;
+      const { meter, usage, credit } = candidates.find(({ meter }) => meter.is_current) ?? candidates[0];
+      const consumed = consumedUnits(stateOf(usage), usage.aggregation.func);
+      const credited = credit ? consumedUnits(stateOf(credit), credit.aggregation.func) : 0;
       return {
-        ...input,
+        ...(input.customer_id !== undefined
+          ? { customer_id: input.customer_id }
+          : { external_customer_id: input.external_customer_id }),
+        meter_id: meter.id,
         consumed_units: consumed,
         credited_units: credited,
         balance: credited - consumed,
@@ -715,21 +696,95 @@ export class Outpost {
   }
 
   /**
-   * Deliver the events this instance queued, and wait for the pull in flight: a serverless function
-   * must not freeze in the middle of either. A newer flush releases this one, since it waits for the
-   * same work.
+   * The benefit the customer holds, with its metadata, or null. With a member, a grant to that
+   * member or to the customer counts.
    */
+  async benefit(
+    input: Customer &
+      ({ member_id?: string | null; external_member_id?: never } | { member_id?: never; external_member_id?: string | null }) &
+      ({ benefit_id: string; external_benefit_id?: never } | { benefit_id?: never; external_benefit_id: string }),
+  ): Promise<GrantedBenefit | null> {
+    return this.measureRead("benefit", async (read) => {
+      const customer = customerKey(input);
+      this.requireRunning();
+      await this.refresh();
+      const base =
+        input.benefit_id !== undefined ? `id:${input.benefit_id}` : `external:${input.external_benefit_id}`;
+      const fields =
+        input.member_id != null
+          ? [`${base}:`, `${base}:m:${input.member_id}`]
+          : input.external_member_id != null
+            ? [`${base}:`, `${base}:x:${input.external_member_id}`]
+            : [base];
+      const held = await this.readGrants(customer, fields);
+      read.outcome = held === "missing" ? "unknown_customer" : "ready";
+      if (held === null || held === "missing") return null;
+      // A benefit created since the configuration was read: its metadata comes with the next one.
+      return this.benefits.get(held) ?? { id: held, external_id: input.external_benefit_id ?? null, metadata: {} };
+    });
+  }
+
+  /**
+   * Applies a webhook event Polar sent, already checked with `validateWebhook`. A
+   * `customer.state_changed` replaces the grants and credits of a customer Outpost holds, so
+   * `benefit()` and `meter()` answer them before the next pull. Any other event is ignored.
+   *
+   * @internal
+   */
+  async apply(event: { type: string }): Promise<void> {
+    if (event.type !== "customer.state_changed") return;
+    const stateChanged = event as unknown as CustomerStateChanged;
+    const snapshots = grantsSnapshots(stateChanged);
+    this.requireRunning();
+    const credits = stateChanged.data.active_meters.flatMap(({ meter_id, credited_units }) => {
+      const reducer = this.findReducer("credit", meter_id);
+      return reducer ? [{ reducer_id: reducer.id, sum: credited_units }] : [];
+    });
+    // Polar counts every credit, so their sum alone replaces the credit reducer's state.
+    const creditSnapshots = snapshots.flatMap(
+      ({ customer_id, external_customer_id, customer_exists, version }) =>
+        credits.map((credit) => ({
+          ...credit,
+          customer_id,
+          external_customer_id,
+          customer_exists,
+          version,
+          cold_until: version,
+          count: 0,
+          min: null,
+          max: null,
+        })),
+    );
+    await Promise.all([
+      ...snapshots.map((snapshot) => this.receiveGrants(snapshot, true, null)),
+      ...creditSnapshots.map((snapshot) => this.receiveSnapshot(snapshot, true, null)),
+    ]);
+  }
+
+  /** Wait for in-flight snapshot and customer fetch work. */
   async flush(): Promise<void> {
     this.releaseFlush?.();
     const released = new Promise<void>((resolve) => (this.releaseFlush = resolve));
-    // Redis keeps what a drain fails to deliver: the next flush takes it. Without an event of its
-    // own to deliver, a flush waits for the drain in flight, if any.
-    if (this.delivers && (this.undrained || this.draining)) this.limitDrain();
-    const draining = !this.delivers ? undefined : (this.undrained ? this.drain() : this.draining)?.catch(() => {});
-    await Promise.race([Promise.all([this.inFlight(), draining]), released]);
+    await Promise.race([this.inFlight(), released]);
   }
 
-  readonly [OUTPOST] = true;
+  async onAck(events: EventInput[]): Promise<void> {
+    const groups = this.settlements(events);
+    if (!groups.length) return;
+    const waiting = await this.requireRedis().outpostConfirm(
+      ...confirmArguments(this.prefix, "ack", groups),
+    );
+    // Polar holds these events, but no snapshot counts them yet: ask for one now rather than at
+    // the customer's next change, which may never come.
+    for (const position of waiting) void this.fetch(groups[position - 1].identity);
+  }
+
+  async onRejected(events: EventInput[], reason: DropReason): Promise<void> {
+    if (reason !== "permanent_error") return;
+    const groups = this.settlements(events);
+    if (groups.length)
+      await this.requireRedis().outpostConfirm(...confirmArguments(this.prefix, "reject", groups));
+  }
 
   // Hands this instance's telemetry to the shared Redis, where the next pull sends it to Polar.
   async flushTelemetry(): Promise<void> {
@@ -738,7 +793,7 @@ export class Outpost {
   }
 
   private requireRedis(): OutpostRedis {
-    if (!this.redis) throw new PolarError("Call Outpost.start() before using Outpost");
+    if (!this.redis) throw new Error("Call Outpost.start() before using Outpost");
     return this.redis;
   }
 
@@ -785,22 +840,12 @@ export class Outpost {
     return `${this.prefix}:cold:lock`;
   }
 
-  // The events Polar has yet to receive, in the order Outpost tracked them.
-  private get outboxKey(): string {
-    return `${this.prefix}:outbox`;
-  }
-
-  private get outboxBackoffKey(): string {
-    return `${this.outboxKey}:backoff`;
-  }
-
-  // The instances of a token share its configuration in Redis, where a new instance reads it
-  // instead of asking Polar. The key hashes the token: Redis never sees it.
+  // Share configuration across instances using the same token or WIF resource.
   private get configurationKey(): string {
     const [url, { headers }] = this.options.client.buildRequest("GET", "/v1/outpost/configuration");
     const sent = new Headers(headers);
     const identity = createHash("sha256")
-      .update(JSON.stringify([url, sent.get("authorization"), sent.get("polar-organization")]))
+      .update(JSON.stringify([url, this.options.client.workloadIdentityResource ?? sent.get("authorization"), sent.get("polar-organization")]))
       .digest("hex");
     return `${KEY_VERSION}:configuration:${identity}`;
   }
@@ -844,10 +889,10 @@ export class Outpost {
     const key = from === "redis" ? `${this.prefix}:configuration` : this.configurationKey;
     const stored = from === "polar" ? null : await redis.get(key).catch(unavailable);
     if (!stored && from === "redis") return false;
-    const configuration: { organization_id: string; reducers: Reducer[] } = stored
+    const configuration: { organization_id: string; reducers: Reducer[]; benefits?: GrantedBenefit[] } = stored
       ? JSON.parse(stored)
       : await this.request("GET", "/v1/outpost/configuration");
-    const { organization_id, reducers } = configuration;
+    const { organization_id, reducers, benefits = [] } = configuration;
     if (!stored) {
       const json = JSON.stringify(configuration);
       await redis.set(this.configurationKey, json).catch(unavailable);
@@ -858,15 +903,30 @@ export class Outpost {
           .catch(unavailable);
     }
     this.prefix = `${KEY_VERSION}:${organization_id}`;
-    this.reducers = reducers;
-    this.matchers = withMatchers(reducers);
+    this.reducers = reducers.filter(isReducible);
+    this.matchers = withMatchers(this.reducers);
+    this.benefits = new Map(benefits.map((benefit) => [benefit.id, benefit]));
     this.isConfigured = true;
     return true;
   }
 
   private findReducer(kind: Reducer["kind"], meterId: string): Reducer | undefined {
     return this.reducers.find(
-      (reducer) => reducer.kind === kind && reducer.meter_ids?.includes(meterId),
+      (reducer) => reducer.kind === kind && reducer.meters?.some((meter) => meter.id === meterId),
+    );
+  }
+
+  private findVersions(selector: MeterSelector): MeterVersion[] {
+    return this.reducers.flatMap((usage) =>
+      usage.kind !== "usage"
+        ? []
+        : (usage.meters ?? [])
+            .filter((meter) =>
+              selector.meter_id !== undefined
+                ? meter.id === selector.meter_id
+                : meter.external_id === selector.external_meter_id,
+            )
+            .map((meter) => ({ meter, usage, credit: this.findReducer("credit", meter.id) })),
     );
   }
 
@@ -879,7 +939,7 @@ export class Outpost {
     if (!this.connected) return reads;
     // A state confirmed before the last reset serves the read while Polar confirms it again.
     reducers.forEach((reducer, index) => {
-      if (!isReady(reads[index]) || this.isStale(reads[index])) void this.fetch(customer, reducer);
+      if (!isReady(reads[index]) || this.isStale(reads[index])) void this.fetch(`${customer}:${reducer.id}`);
     });
     for (;;) {
       if (reads.every(isReady) || Date.now() >= deadline) return reads;
@@ -929,12 +989,41 @@ export class Outpost {
     return { reads, fetched: results[reducers.length + 1] as string | null };
   }
 
+  // Reads the customer's grants like its states: asked for once, then read again each time the
+  // fleet ends a fetch. The granted benefit's ID, null when none is held.
+  private async readGrants(customer: string, fields: string[]): Promise<string | null | "missing"> {
+    const deadline = Date.now() + (this.options.snapshotTimeout ?? SNAPSHOT_TIMEOUT);
+    const identity = `${customer}:grants`;
+    const keys = [`${this.prefix}:grants:${customer}`, this.missingKey(identity), this.pullKey];
+    let asked = false;
+    for (;;) {
+      const [retryAt, version, reset, held, resets, fetched] = await this.requireRunning()
+        .outpostReadGrants(keys.length, ...keys, ...fields)
+        .catch((error: unknown) => {
+          throw redisUnavailable(error);
+        });
+      this.resets = resets === null ? null : Number(resets);
+      if (Number(retryAt) > Date.now()) return "missing";
+      const ready = version !== null;
+      // Grants confirmed before the last reset serve the check while Polar confirms them again.
+      if (!asked && this.connected && (!ready || (reset === null ? null : Number(reset)) !== this.resets)) {
+        asked = true;
+        void this.fetch(`${customer}:grants`);
+      }
+      if (ready) return held as string | null;
+      if (!this.connected || Date.now() >= deadline)
+        throw new NotReadyError("Customer snapshot is not ready");
+      let count = fetched;
+      while (count === fetched && Date.now() < deadline) count = await this.nextFetchedCount();
+    }
+  }
+
   private isStale(read: Read): boolean {
     return read !== "missing" && (read.confirmedAfterResets ?? null) !== this.resets;
   }
 
   private async measureRead<T>(
-    operation: "meter" | "actor",
+    operation: "meter" | "actor" | "benefit",
     run: (read: { outcome: string }) => Promise<T>,
   ): Promise<T> {
     const started = performance.now();
@@ -955,9 +1044,8 @@ export class Outpost {
   }
 
   // Queues the identity once. The instance holding the cold lock asks Polar for the fleet's cold
-  // customers together and applies their states.
-  private fetch(customer: string, reducer: Reducer): Promise<void> {
-    const identity = `${customer}:${reducer.id}`;
+  // customers together and applies their states and grants.
+  private fetch(identity: string): Promise<void> {
     let fetching = this.requesting.get(identity);
     if (!fetching) {
       fetching = new Promise<void>((done) => this.queued.push({ identity, done })).finally(() =>
@@ -1008,7 +1096,7 @@ export class Outpost {
       if (!token) return;
       try {
         await sleep(FETCH_BATCH_WINDOW);
-        const renew = () => redis.eval(EXTEND_LOCK_SCRIPT, 1, this.coldLockKey, token, TIMEOUT);
+        const renew = () => extendLock(redis, this.coldLockKey, token, TIMEOUT);
         for (;;) {
           const batches: string[][] = [];
           while (batches.length < FETCH_CONCURRENCY) {
@@ -1036,20 +1124,20 @@ export class Outpost {
       // Its clock starts with the batch: a slow fetch does not push back the first extension.
       const renewed = throttled(renew, TIMEOUT);
       const resets = this.resets;
-      const body = {
-        identities: identities.map((identity) => {
-          const separator = identity.lastIndexOf(":");
-          return {
-            ...customerArguments(identity.slice(0, separator)),
-            reducer_id: identity.slice(separator + 1),
-          };
-        }),
-      };
+      const states: Record<string, string>[] = [];
+      const grants: Customer[] = [];
+      for (const identity of identities) {
+        const separator = identity.lastIndexOf(":");
+        const customer = customerArguments(identity.slice(0, separator));
+        const of = identity.slice(separator + 1);
+        if (of === "grants") grants.push(customer);
+        else states.push({ ...customer, reducer_id: of } as Record<string, string>);
+      }
       const deadline = Date.now() + (this.options.snapshotTimeout ?? SNAPSHOT_TIMEOUT);
       // Its reads still wait: a failure that may pass is asked for again until they give up.
-      const ask = async (delay: number): Promise<Snapshot[]> => {
+      const ask = async <T>(path: string, body: unknown, delay: number): Promise<T[]> => {
         try {
-          return await this.request<Snapshot[]>("POST", "/v1/outpost/meter-usage", { body });
+          return await this.request<T[]>("POST", path, { body });
         } catch (error) {
           const wait = retryAfterMs(error) ?? delay;
           if (
@@ -1060,16 +1148,26 @@ export class Outpost {
             throw error;
           await sleep(wait);
           await renew();
-          return ask(delay * 2);
+          return ask<T>(path, body, delay * 2);
         }
       };
-      const snapshots = await ask(FETCH_RETRY_DELAY);
+      const [snapshots, granted] = await Promise.all([
+        states.length
+          ? ask<Snapshot>("/v1/outpost/meter-usage", { identities: states }, FETCH_RETRY_DELAY)
+          : [],
+        grants.length
+          ? ask<GrantsSnapshot>("/v1/outpost/benefit-grants", { identities: grants }, FETCH_RETRY_DELAY)
+          : [],
+      ]);
       // Side by side, as a pulled page: one instance applies the snapshots of the fleet.
-      await this.serial(() =>
-        eachAtMost(snapshots, PULL_CONCURRENCY, async (snapshot) => {
+      await this.serial(async () => {
+        await eachAtMost(snapshots, PULL_CONCURRENCY, async (snapshot) => {
           if (await this.receiveSnapshot(snapshot, false, resets, renew)) await renewed();
-        }),
-      );
+        });
+        await eachAtMost(granted, PULL_CONCURRENCY, async (snapshot) => {
+          if (await this.receiveGrants(snapshot, false, resets)) await renewed();
+        });
+      });
     } finally {
       await this.requireRedis()
         .pipeline()
@@ -1080,213 +1178,10 @@ export class Outpost {
     }
   }
 
-  private get delivers(): boolean {
-    return Boolean(this.redis && !this.failure);
-  }
-
   private async inFlight(): Promise<void> {
     await Promise.allSettled([this.pulling, this.applying, ...this.requesting.values()]);
     // The pull that just ended may have started one.
     await this.relaying;
-  }
-
-  // A flusher reads the outbox through the group, which tracks each batch until Polar has it.
-  private async createOutboxGroup(): Promise<void> {
-    await this.requireRedis()
-      .xgroup("CREATE", this.outboxKey, OUTBOX_GROUP, "0", "MKSTREAM")
-      .catch((error: unknown) => {
-        if (!String(error).includes("BUSYGROUP")) throw error;
-      });
-  }
-
-  // One flusher per OUTBOX_BATCH events waiting, up to FLUSHERS across the fleet. Once its
-  // flushers let go of their slots, the instance looks again: an event queued while they held
-  // them is not left behind.
-  // One drain at a time per instance: a flush during one waits for it, and asks for one more round
-  // so that its own events do not stay queued.
-  private drain(): Promise<void> {
-    if (this.draining) {
-      this.drainAgain = true;
-      return this.draining;
-    }
-    const drain = async () => {
-      do {
-        this.drainAgain = false;
-        this.undrained = false;
-        await this.drainOutbox().catch((error: unknown) => {
-          this.undrained = true;
-          throw error;
-        });
-      } while (this.drainAgain);
-    };
-    this.draining = drain().finally(() => {
-      this.draining = undefined;
-      this.drainUntil = Infinity;
-    });
-    return this.draining;
-  }
-
-  // The fleet's other instances keep writing: a drain a flush or a close waits on would never end.
-  private limitDrain(): void {
-    this.drainUntil = Math.min(this.drainUntil, Date.now() + FLUSH_TENURE);
-  }
-
-  private async drainOutbox(): Promise<void> {
-    const redis = this.requireRedis();
-    try {
-      // The backoff a round delivered past: the next round's read ends it.
-      let ended: string[] = [];
-      for (let round = 0; ; round += 1) {
-        if (Date.now() >= this.drainUntil) {
-          this.undrained = true;
-          return;
-        }
-        const [length, delivering, retryAt] = await redis.outpostOutboxBacklog(
-          this.outboxKey,
-          this.outboxBackoffKey,
-          OUTBOX_GROUP,
-          ...ended,
-        );
-        // The first round also takes back the batches that wait on a failed or frozen flusher.
-        if (!length || (round && length === delivering)) return;
-        // Polar failed to take a batch: the fleet waits before sending the outbox again.
-        if (Number(retryAt) > Date.now()) {
-          this.undrained = true;
-          return;
-        }
-        // A partial batch goes only when no flusher delivers: the last one in flight takes it.
-        const full = Math.floor((length - delivering) / OUTBOX_BATCH);
-        const slots = Math.min(FLUSHERS, full || (round && delivering ? 0 : 1));
-        if (!slots) return;
-        const outcomes = await Promise.all(Array.from({ length: slots }, (_, slot) => this.flushSlot(slot)));
-        if (outcomes.includes("failed")) {
-          this.undrained = true;
-          return;
-        }
-        if (!outcomes.includes("drained")) return;
-        // Polar takes batches again: the next failure waits the first delay.
-        ended = retryAt ? [retryAt] : [];
-      }
-    } catch (error) {
-      // Redis lost the group, with the rest of its keys: the next flush reads a new one.
-      if (String(error).includes("NOGROUP")) await this.createOutboxGroup();
-      throw error;
-    }
-  }
-
-  // A batch whose flusher froze is taken back once idle long enough; one this slot left behind,
-  // as Polar failed, goes before the new events.
-  private async flushSlot(slot: number): Promise<"busy" | "failed" | "drained"> {
-    const redis = this.requireRedis();
-    const lockKey = `${this.outboxKey}:flusher:${slot}`;
-    const consumer = `flusher-${slot}`;
-    const token = await takeLock(redis, lockKey, FLUSHER_LOCK_TTL);
-    if (!token) return "busy";
-    try {
-      if (slot === 0)
-        await redis.xautoclaim(this.outboxKey, OUTBOX_GROUP, consumer, OUTBOX_CLAIM_IDLE, "0-0", "COUNT", OUTBOX_BATCH, "JUSTID");
-      for (let from = "0"; ; ) {
-        if (from === ">") {
-          // Between two batches, the slot goes to the next instance that writes.
-          if (Date.now() >= this.drainUntil) {
-            this.undrained = true;
-            return "drained";
-          }
-          const [length, delivering] = await redis.outpostOutboxBacklog(this.outboxKey, this.outboxBackoffKey, OUTBOX_GROUP);
-          if (length === delivering) return "drained";
-          // The flusher still in flight takes a partial batch; if it let go meanwhile, the next
-          // drain does.
-          if (delivering && length - delivering < OUTBOX_BATCH) {
-            this.undrained = true;
-            return "drained";
-          }
-        }
-        const read = (await redis.xreadgroup("GROUP", OUTBOX_GROUP, consumer, "COUNT", OUTBOX_BATCH, "STREAMS", this.outboxKey, from)) as
-          | [string, [string, string[] | null][]][]
-          | null;
-        const entries = read?.[0]?.[1] ?? [];
-        if (entries.length) {
-          const ids = entries.map(([id]) => id);
-          if (!(await this.deliver(entries, { entries: ids, lockKey, token }))) {
-            // Slot 0 starts every drain and sends what it holds first: the batch goes to it, and
-            // does not wait for a drain large enough to start this slot again.
-            if (slot)
-              await redis.xclaim(this.outboxKey, OUTBOX_GROUP, "flusher-0", 0, ...ids, "JUSTID").catch(() => {});
-            return "failed";
-          }
-        } else if (from === "0") from = ">";
-      }
-    } finally {
-      // Past its TTL, the slot may be another flusher's.
-      await releaseLock(redis, lockKey, token);
-    }
-  }
-
-  // Sends a batch to Polar, then acknowledges it and settles its events in one script. Polar
-  // refusing the batch drops it; failing to take it leaves it for the next flush.
-  private async deliver(entries: [string, string[] | null][], delivery: Delivery): Promise<boolean> {
-    // An entry that is not JSON can never be sent: it leaves the outbox with the batch.
-    let events = entries.flatMap(([, fields]) => {
-      if (!fields) return [];
-      try {
-        const event: EventInput = JSON.parse(fields[1]);
-        if (!holdsNoInfinity(event)) throw new TypeError("An infinity is not JSON");
-        return [event];
-      } catch {
-        console.warn("Outpost dropped an outbox entry it cannot read");
-        return [];
-      }
-    });
-    const refused: EventInput[] = [];
-    for (let resent = 0; events.length; resent += 1)
-      try {
-        await this.request("POST", "/v1/events/ingest", { body: { events }, timeout: TIMEOUT });
-        break;
-      } catch (error) {
-        // Polar refuses a whole request for the events it names: the others go again without
-        // them, a few times at most.
-        const named = refusedIndexes(error);
-        if (named?.size && named.size < events.length && resent < REFUSED_RESENDS) {
-          refused.push(...events.filter((_, index) => named.has(index)));
-          events = events.filter((_, index) => !named.has(index));
-          continue;
-        }
-        if (error instanceof PolarClientError && !(error instanceof PolarRateLimitError)) {
-          refused.push(...events);
-          events = [];
-          break;
-        }
-        // As long as Polar asks, or longer after each failure in a row.
-        const wait = retryAfterMs(error);
-        await this.backOff(this.outboxBackoffKey, {
-          first: wait ?? OUTBOX_RETRY_DELAY,
-          max: wait ?? MAX_OUTBOX_RETRY_DELAY,
-        });
-        return false;
-      }
-    const redis = this.requireRedis();
-    // Polar will never count a refused event: it settles everywhere, hot bucket or cold.
-    if (refused.length && events.length)
-      await redis.outpostConfirm(...confirmArguments(this.prefix, false, this.settlements(refused)));
-    await redis.outpostConfirm(
-      ...confirmArguments(
-        this.prefix,
-        events.length > 0,
-        this.settlements(events.length ? events : refused),
-        delivery,
-      ),
-    );
-    const report = async (name: string, callback: () => unknown): Promise<void> => {
-      try {
-        await callback();
-      } catch (error) {
-        console.warn(`Outpost ${name} failed: ${String(error)}`);
-      }
-    };
-    if (refused.length)
-      await report("onDropped", () => this.options.onDropped?.(refused, "permanent_error"));
-    if (events.length) await report("onDelivered", () => this.options.onDelivered?.(events));
-    return true;
   }
 
   // The events' ids, by the (customer, reducer, bucket) whose pending usage they settle. An event
@@ -1374,11 +1269,7 @@ export class Outpost {
     key: string,
     { first = PULL_RETRY_DELAY, max = MAX_PULL_RETRY_DELAY, forget }: { first?: number; max?: number; forget?: number } = {},
   ): Promise<number> {
-    const now = Date.now();
-    const retryAt = await this.redis
-      ?.eval(BACKOFF_SCRIPT, 1, key, now, first, max, ...(forget === undefined ? [] : [forget]))
-      .catch(() => undefined);
-    return Number(retryAt ?? now + first);
+    return backOff(this.redis, key, { first, max, forget });
   }
 
   // One instance of the fleet pulls at a time: the others learn the result through Redis.
@@ -1400,7 +1291,7 @@ export class Outpost {
       return;
     }
     // The page's snapshots and their confirms would outlast the lock otherwise.
-    const extend = () => redis.eval(EXTEND_LOCK_SCRIPT, 1, this.pullLockKey, lock, PULL_LOCK_TTL);
+    const extend = () => extendLock(redis, this.pullLockKey, lock, PULL_LOCK_TTL);
     const renew = throttled(extend, PULL_LOCK_TTL);
     let pages = 0;
     let applied = 0;
@@ -1431,16 +1322,19 @@ export class Outpost {
           const identity = `${snapshot.reducer_id}:${snapshot.customer_id}:${snapshot.external_customer_id}`;
           customers.set(identity, [...(customers.get(identity) ?? []), snapshot]);
         }
-        await this.serial(() =>
-          eachAtMost([...customers.values()], PULL_CONCURRENCY, async (snapshots) => {
+        await this.serial(async () => {
+          await eachAtMost([...customers.values()], PULL_CONCURRENCY, async (snapshots) => {
             for (const snapshot of snapshots)
               // A confirm waits on Polar: the lock is extended before each one.
               if (await this.receiveSnapshot(snapshot, true, resets, extend)) {
                 applied += 1;
                 await renew();
               }
-          }),
-        );
+          });
+          await eachAtMost(changes.grants ?? [], PULL_CONCURRENCY, async (snapshot) => {
+            if (await this.receiveGrants(snapshot, true, resets)) applied += 1;
+          });
+        });
         const pulledAt = Date.now();
         const nextPoll = Math.round(changes.next_poll_in * 1000);
         const committed = await redis.outpostCommitPull(
@@ -1481,6 +1375,48 @@ export class Outpost {
     return result;
   }
 
+  // Replaces a customer's grants with Polar's, unless they were pulled for a customer nobody here
+  // checks.
+  private async receiveGrants(
+    snapshot: GrantsSnapshot,
+    pulled: boolean,
+    resets: number | null,
+  ): Promise<boolean> {
+    if (snapshot.customer_id !== null && snapshot.external_customer_id !== null) return false;
+    const customer = customerKey({
+      customer_id: snapshot.customer_id ?? undefined,
+      external_customer_id: snapshot.external_customer_id ?? undefined,
+    });
+    const key = `${this.prefix}:grants:${customer}`;
+    const missingKey = this.missingKey(`${customer}:grants`);
+    if (!snapshot.customer_exists) {
+      if (pulled && !(await this.requireRedis().exists(key))) return false;
+      await this.backOff(missingKey, { forget: 2 * MAX_PULL_RETRY_DELAY });
+      await this.requireRedis().del(key);
+      return false;
+    }
+    if (!Number.isSafeInteger(snapshot.version))
+      throw new TypeError("Snapshot timestamps must be safe integer microseconds");
+    // Each field holds the benefit it grants.
+    const fields = new Map<string, string>();
+    for (const benefit of snapshot.benefits) {
+      const bases = [`id:${benefit.id}`];
+      if (benefit.external_id !== null) bases.push(`external:${benefit.external_id}`);
+      for (const base of bases) {
+        fields.set(base, benefit.id);
+        if (benefit.member_id === null && benefit.external_member_id === null) fields.set(`${base}:`, benefit.id);
+        if (benefit.member_id !== null) fields.set(`${base}:m:${benefit.member_id}`, benefit.id);
+        if (benefit.external_member_id !== null) fields.set(`${base}:x:${benefit.external_member_id}`, benefit.id);
+      }
+    }
+    const applied = await this.requireRedis()
+      .outpostApplyGrants(key, missingKey, pulled ? "1" : "", snapshot.version, resets ?? "", ...[...fields].flat())
+      .catch((error: unknown) => {
+        throw redisUnavailable(error);
+      });
+    return applied === 1;
+  }
+
   // Applies a snapshot of Polar's, unless it was pulled for a customer nobody here reads.
   // `resets` is the reset count when the snapshot was asked for: one asked for before a reset may
   // have missed changes the pull skipped.
@@ -1509,8 +1445,15 @@ export class Outpost {
     }
     if (!Number.isSafeInteger(snapshot.version) || !Number.isSafeInteger(snapshot.cold_until))
       throw new TypeError("Snapshot timestamps must be safe integer microseconds");
-    for (const value of [snapshot.count, snapshot.sum, snapshot.min, snapshot.max])
-      if (value !== null && !Number.isFinite(value))
+    for (const value of [
+      snapshot.count,
+      snapshot.sum,
+      snapshot.min,
+      snapshot.max,
+      snapshot.last,
+      snapshot.last_at,
+    ])
+      if (value != null && !Number.isFinite(value))
         throw new TypeError("Snapshot values must be finite");
     const sealed = await this.requireRedis()
       .outpostPrepareSnapshot(key, this.missingKey(identity), pulled ? "1" : "", snapshot.cold_until)
@@ -1612,6 +1555,12 @@ export class Outpost {
       snapshot.min ?? "",
       snapshot.max ?? "",
       resets ?? "",
+      snapshot.is_billed ? "1" : "",
+      // A unique reducer's snapshot, even with no value, carries its hashes, as "" at least.
+      ...(snapshot.unique_hashes == null ? [] : ["u", ...uniqueValues(snapshot.unique_hashes)]),
+      ...(snapshot.last == null || snapshot.last_at == null
+        ? []
+        : [lastEntry({ at: snapshot.last_at, value: snapshot.last })]),
     ];
     await this.trace(
       "outpost.snapshot.received",
@@ -1626,7 +1575,7 @@ export class Outpost {
           transaction.outpostConfirm(
             ...confirmArguments(
               this.prefix,
-              false,
+              "",
               confirmed.map(([bucketStart, ids]) => ({ identity, bucketStart, ids })),
             ),
           );
@@ -1686,7 +1635,8 @@ export class Outpost {
 
   // The instance that pulled sends the fleet's telemetry: one relay of each kind per pull.
   private async relayTelemetry(): Promise<void> {
-    if (!this.tracerProvider) return;
+    const telemetry = this.telemetry;
+    if (!this.tracerProvider || !telemetry) return;
     const redis = this.requireRedis();
     const lock = `${this.prefix}:telemetry:lock`;
     const token = await takeLock(redis, lock, RELAY_LOCK_TTL);
@@ -1703,7 +1653,7 @@ export class Outpost {
         if (!(await redis.exists(batch))) await redis.rename(key, batch).catch(() => {});
         const exports = await redis.lrangeBuffer(batch, 0, -1);
         if (!exports.length) continue;
-        const status = await relay(this.options.client, path, Buffer.concat(exports));
+        const status = await telemetry.relay(this.options.client, path, Buffer.concat(exports));
         // One Polar refused would be refused again.
         if (status < 500 && status !== 429) await redis.del(batch);
       }
@@ -1727,7 +1677,8 @@ export class Outpost {
   }
 
   private startSpan(name: string, attributes: Attributes = {}): Span {
-    if (!this.tracer) return trace.wrapSpanContext(INVALID_SPAN_CONTEXT);
+    const telemetry = this.telemetry;
+    if (!this.tracer || !telemetry) return NO_SPAN;
     const span = this.tracer.startSpan(name, {
       root: true,
       attributes: this._connectionId
@@ -1735,7 +1686,7 @@ export class Outpost {
         : attributes,
     });
     if (isSampled(span.spanContext().traceId))
-      span.setAttribute(SAMPLE_RATE_ATTRIBUTE, SPAN_SAMPLE_RATE);
+      span.setAttribute(telemetry.SAMPLE_RATE_ATTRIBUTE, SPAN_SAMPLE_RATE);
     return span;
   }
 
@@ -1748,7 +1699,7 @@ export class Outpost {
     try {
       return await run(span);
     } catch (error) {
-      recordError(span, error);
+      this.telemetry?.recordError(span, error);
       throw error;
     } finally {
       span.end();
@@ -1757,25 +1708,17 @@ export class Outpost {
 
   private event(name: string, error?: Error): void {
     const span = this.startSpan(name);
-    if (error) recordError(span, error);
+    if (error) this.telemetry?.recordError(span, error);
     span.end();
   }
 }
 
-export type OutpostFactoryOptions = Omit<OutpostOptions, "client" | "confirmTimeout"> & {
-  /** Redis connection URL. Defaults to the REDIS_URL environment variable. */
-  redisUrl?: string;
+export type OutpostConfig = Omit<OutpostOptions, "client" | "confirmTimeout"> & {
+  /** Redis URL or a caller-owned Redis client. */
+  redis: string | Redis;
 };
 
-/**
- * Configure Outpost for polar.metering({ outpost: outpost({ redisUrl }) }).
- *
- * @throws MeteringError if neither redisUrl nor REDIS_URL is set.
- */
-export const outpost = ({
-  redisUrl = process.env.REDIS_URL,
-  ...options
-}: OutpostFactoryOptions = {}): MeteringOutpost => {
-  if (!redisUrl) throw new MeteringError("Outpost requires redisUrl or REDIS_URL");
-  return (client) => new Outpost(redisUrl, { ...options, client });
-};
+export const outpost =
+  ({ redis, ...options }: OutpostConfig): OutpostFactory =>
+  (client) =>
+    new Outpost(redis, { ...options, client });

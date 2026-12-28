@@ -143,9 +143,8 @@ export const SeatsPage = () => {
         <p>
           The model supports up to 1,000 seats per subscription and arbitrary
           metadata on every seat, so role, team, or external user ID can travel
-          with the assignment. Seat-based pricing is in beta today; enable it
-          under{' '}
-          <FeatureHighlight>Settings → General → Features</FeatureHighlight>.
+          with the assignment. Seat-based pricing is available to every
+          organization: create a product with a seat-based price to get started.
         </p>
       </FeatureSection>
 

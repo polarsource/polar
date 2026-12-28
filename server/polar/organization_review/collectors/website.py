@@ -67,6 +67,8 @@ Your final response must cover:
 - **Business description**: What the company does, core product/service
 - **Products & pricing**: What they sell and at what price points (if visible)
 - **Target audience**: Who the product is for
+- **Site status**: Whether the site is live, or only a placeholder ("coming soon", under \
+construction, a waitlist with nothing to buy or use, or a parked domain)
 
 Keep it factual and under 500 words. Skip sections with no relevant info.
 """
@@ -380,7 +382,9 @@ async def collect_website_data(
         )
     except Exception as e:
         log.warning("website_collector.failed", url=base_url, error=str(e))
-        return WebsiteData(base_url=base_url, scrape_error=str(e)[:200])
+        return WebsiteData(
+            base_url=base_url, scrape_error=str(e)[:200] or type(e).__name__
+        )
 
 
 # ---------------------------------------------------------------------------

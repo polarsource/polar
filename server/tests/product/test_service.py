@@ -5,6 +5,7 @@ from typing import Any
 from unittest.mock import AsyncMock, call
 
 import pytest
+from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
 from sqlalchemy import delete
 from sqlalchemy import event as sqlalchemy_event
@@ -15,7 +16,6 @@ from polar.config import settings
 from polar.custom_field.schemas import AttachedCustomFieldCreate
 from polar.enums import SubscriptionRecurringInterval, TaxBehaviorOption
 from polar.exceptions import PolarRequestValidationError
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.postgres import create_async_engine, create_async_sessionmaker
 from polar.kit.pagination import PaginationParams
 from polar.kit.trial import TrialInterval
@@ -302,6 +302,46 @@ class TestList:
         assert len(results) == 2
         assert results[0].id == products[0].id
         assert results[1].id == products[1].id
+
+    @pytest.mark.auth
+    async def test_filter_meter_id(
+        self,
+        save_fixture: SaveFixture,
+        auth_subject: AuthSubject[User],
+        session: AsyncSession,
+        organization: Organization,
+        meter: Meter,
+        product: Product,
+        product_recurring_metered: Product,
+        product_recurring_fixed_and_metered: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        other_meter = await create_meter(
+            save_fixture, id=uuid.uuid4(), organization=organization
+        )
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(other_meter, Decimal(100), None, "usd")],
+        )
+
+        session.expunge_all()
+
+        results, count = await product_service.list(
+            session,
+            auth_subject,
+            organization_id=[organization.id],
+            meter_id=[meter.id],
+            pagination=PaginationParams(1, 10),
+            sorting=[(ProductSortProperty.created_at, False)],
+        )
+
+        assert count == 2
+        assert {result.id for result in results} == {
+            product_recurring_metered.id,
+            product_recurring_fixed_and_metered.id,
+        }
 
 
 @pytest.mark.anyio
@@ -2470,7 +2510,9 @@ class TestUpdate:
 
         assert e.value.errors()[0]["loc"] == ("body", "external_id")
 
-    async def test_concurrent_attached_custom_fields(self, worker_id: str) -> None:
+    async def test_concurrent_attached_custom_fields(
+        self, worker_id: str, initialize_test_database: None
+    ) -> None:
         engine = create_async_engine(
             dsn=get_database_url(worker_id),
             application_name=f"test_{worker_id}_product_custom_fields",
@@ -2566,7 +2608,9 @@ class TestUpdate:
                     await cleanup_session.commit()
             await engine.dispose()
 
-    async def test_concurrent_medias(self, worker_id: str) -> None:
+    async def test_concurrent_medias(
+        self, worker_id: str, initialize_test_database: None
+    ) -> None:
         engine = create_async_engine(
             dsn=get_database_url(worker_id),
             application_name=f"test_{worker_id}_product_medias",

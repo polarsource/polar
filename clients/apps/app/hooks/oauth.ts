@@ -50,6 +50,10 @@ export const useOAuth = () => {
     try {
       const response = await promptAsync({ preferEphemeralSession: true })
 
+      if (response?.type === 'cancel' || response?.type === 'dismiss') {
+        return
+      }
+
       if (response?.type !== 'success') {
         Sentry.captureMessage('[OAuth] auth session failed', {
           level: 'warning',

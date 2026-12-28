@@ -1,11 +1,10 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { createClientSideAPI } from '@/utils/client'
 import { schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { formatCurrency } from '@polar-sh/currency'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
-import { getThemePreset } from '@polar-sh/ui/hooks/theming'
-import { useTheme } from 'next-themes'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -41,9 +40,6 @@ export const CustomerPortalOrders = ({
     schemas['CustomerOrder'] | null
   >(null)
 
-  const theme = useTheme()
-  const themingPreset = getThemePreset(theme.resolvedTheme as 'light' | 'dark')
-
   const {
     isShown: isOrderModalOpen,
     hide: hideOrderModal,
@@ -51,7 +47,7 @@ export const CustomerPortalOrders = ({
   } = useModal()
 
   const visibleOrders = limit ? orders.slice(0, limit) : orders
-  const ordersHref = `/${organization.slug}/portal/orders?customer_session_token=${customerSessionToken}`
+  const ordersHref = `${getCustomerPortalPath(organization.slug)}/orders?customer_session_token=${customerSessionToken}`
 
   const openOrder = (order: schemas['CustomerOrder']) => {
     if (window.matchMedia('(min-width: 768px)').matches) {
@@ -59,7 +55,7 @@ export const CustomerPortalOrders = ({
       showOrderModal()
     } else {
       router.push(
-        `/${organization.slug}/portal/orders/${order.id}?customer_session_token=${customerSessionToken}`,
+        `${getCustomerPortalPath(organization.slug)}/orders/${order.id}?customer_session_token=${customerSessionToken}`,
       )
     }
   }
@@ -128,7 +124,6 @@ export const CustomerPortalOrders = ({
                   api={api}
                   order={selectedOrder}
                   customerSessionToken={customerSessionToken}
-                  themingPreset={themingPreset}
                 />
               </Box>
             </>

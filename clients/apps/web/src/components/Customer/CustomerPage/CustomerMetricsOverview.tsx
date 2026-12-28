@@ -1,56 +1,46 @@
 'use client'
 
-import { MetricGroup } from '@/components/Metrics/dashboards/MetricGroup'
-import { ParsedMetricsResponse, useMetrics } from '@/hooks/queries'
+import { formatDay } from '@/components/Events/timestampFormat'
+import MetricChart from '@/components/Metrics/MetricChart'
+import { ShareChartModal } from '@/components/Metrics/ShareChartModal'
+import { useModal } from '@/components/Modal/useModal'
+import { ToolbarActionsMenu } from '@/components/Shared/Toolbar/ToolbarActionsMenu'
+import { type ParsedMetricsResponse, useMetrics } from '@/hooks/queries'
+import {
+  exportMetric,
+  getFormattedMetricValue,
+  getTimestampFormatter,
+} from '@/utils/metrics'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
+import { Modal, Spinner, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { useMemo } from 'react'
-import { CustomerMetricsRangeControl } from './CustomerMetricsRangeControl'
+import { ArrowUpRight, Download } from '@polar-sh/orbit/icons'
+import { useState } from 'react'
 
-const RELEVANT_METRIC_KEYS: (keyof schemas['Metrics'])[] = [
-  'active_subscriptions',
-  'average_order_value',
-  'canceled_subscriptions',
-  'checkouts',
-  'checkouts_conversion',
-  'committed_monthly_recurring_revenue',
-  'costs',
-  'cumulative_costs',
-  'cumulative_revenue',
-  'monthly_recurring_revenue',
-  'net_average_order_value',
-  'net_cumulative_revenue',
-  'net_revenue',
-  'cashflow',
-  'gross_margin',
-  'gross_margin_percentage',
-  'new_subscriptions',
-  'new_subscriptions_net_revenue',
-  'new_subscriptions_revenue',
-  'one_time_products',
-  'one_time_products_net_revenue',
-  'one_time_products_revenue',
-  'orders',
-  'renewed_subscriptions',
-  'renewed_subscriptions_net_revenue',
-  'renewed_subscriptions_revenue',
-  'revenue',
-  'succeeded_checkouts',
-]
+const METRICS = [
+  { key: 'revenue', label: 'Revenue' },
+  { key: 'costs', label: 'Costs' },
+  { key: 'gross_margin', label: 'Profit' },
+  { key: 'gross_margin_percentage', label: 'Profit margin' },
+  { key: 'orders', label: 'Orders' },
+] as const
 
-const CHART_METRICS: (keyof schemas['Metrics'])[] = [
-  'revenue',
-  'costs',
-  'gross_margin',
-  'gross_margin_percentage',
-  'orders',
-]
+type MetricKey = (typeof METRICS)[number]['key']
 
-const DISPLAY_NAMES: Record<string, string> = {
-  gross_margin: 'Profit',
-  gross_margin_percentage: 'Profit Margin',
-}
+const CHART_HEIGHT = 200
+
+const withLabels = (data: ParsedMetricsResponse): ParsedMetricsResponse => ({
+  ...data,
+  metrics: {
+    ...data.metrics,
+    ...Object.fromEntries(
+      METRICS.map(({ key, label }) => [
+        key,
+        data.metrics[key] && { ...data.metrics[key], display_name: label },
+      ]),
+    ),
+  },
+})
 
 interface CustomerMetricsOverviewProps {
   organization: schemas['Organization']
@@ -65,57 +55,127 @@ export const CustomerMetricsOverview = ({
   dateRange,
   interval,
 }: CustomerMetricsOverviewProps) => {
-  const { data: metricsData, isLoading: metricsLoading } = useMetrics({
-    startDate: dateRange.startDate,
-    endDate: dateRange.endDate,
-    organization_id: organization.id,
+  const { data: metricsData, isLoading } = useMetrics({
+    ...dateRange,
     interval,
+    organization_id: organization.id,
     customer_id: [customer.id],
+    metrics: METRICS.map(({ key }) => key),
   })
+  const [selected, setSelected] = useState<MetricKey>('revenue')
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
 
-  const relevantMetricsData = useMemo(() => {
-    if (!metricsData) {
-      return metricsData
-    }
+  const { isShown: isShareShown, show: showShare, hide: hideShare } = useModal()
 
-    const metrics = Object.fromEntries(
-      Object.entries(metricsData.metrics)
-        .filter(([key]) =>
-          RELEVANT_METRIC_KEYS.includes(key as keyof schemas['Metrics']),
-        )
-        .map(([key, metric]) =>
-          key in DISPLAY_NAMES && metric
-            ? [key, { ...metric, display_name: DISPLAY_NAMES[key] }]
-            : [key, metric],
-        ),
-    ) as ParsedMetricsResponse['metrics']
+  const data = metricsData && withLabels(metricsData)
+  const hovered =
+    hoveredIndex === null ? undefined : data?.periods[hoveredIndex]
+  const values = hovered ?? data?.totals
+  const selectedMetric = data?.metrics[selected]
+  const customerName = customer.name ?? customer.email ?? undefined
 
-    return {
-      ...metricsData,
-      metrics,
-    }
-  }, [metricsData])
+  const format = (key: MetricKey) => {
+    const metric = data?.metrics[key]
+    if (!metric || !values) return '—'
+    return getFormattedMetricValue(metric, values[key] ?? 0)
+  }
 
   return (
-    <Box flexDirection="column" rowGap="xl">
-      <Box
-        flexDirection={{ base: 'column', md: 'row' }}
-        alignItems={{ base: 'start', md: 'center' }}
-        justifyContent="between"
-        gap="l"
-      >
-        <Text as="h2" variant="heading-xxs">
-          Metrics
-        </Text>
-        <CustomerMetricsRangeControl customer={customer} />
-      </Box>
-      <MetricGroup
-        metricKeys={CHART_METRICS}
-        data={relevantMetricsData}
-        interval={interval}
-        loading={metricsLoading}
-        context={customer.name ?? customer.email ?? undefined}
-      />
-    </Box>
+    <div className="@container">
+      <div className="dark:border-polar-700 overflow-hidden rounded-xl border border-gray-200">
+        <div
+          role="group"
+          aria-label="Metric shown in the chart"
+          className="dark:bg-polar-800 grid grid-cols-2 bg-gray-50 @xl:grid-cols-3 @3xl:grid-cols-5"
+        >
+          {METRICS.map(({ key, label }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={key === selected}
+              onClick={() => setSelected(key)}
+              className="dark:border-polar-700 dark:text-polar-500 dark:aria-pressed:bg-polar-900 dark:@3xl:aria-pressed:border-b-polar-900 -ml-px flex min-w-0 cursor-pointer flex-col gap-2 border-b border-l border-gray-200 px-6 py-5 text-left text-gray-500 outline-none last:col-span-2 hover:text-black focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-inset aria-pressed:bg-white aria-pressed:text-black @3xl:last:col-span-1 @3xl:aria-pressed:border-b-white dark:hover:text-white dark:aria-pressed:text-white"
+            >
+              <Text as="span" color="inherit" truncate>
+                {label}
+              </Text>
+              <Text
+                as="span"
+                variant="heading-xs"
+                weight="book"
+                color="inherit"
+                tabularNums
+              >
+                {format(key)}
+              </Text>
+            </button>
+          ))}
+        </div>
+        <Box flexDirection="column" padding="xl">
+          <Box alignItems="center" justifyContent="between" minHeight={28}>
+            <Text color="muted" tabularNums>
+              {hovered
+                ? getTimestampFormatter(interval)(hovered.timestamp)
+                : `${formatDay(dateRange.startDate)} – ${formatDay(dateRange.endDate)}`}
+            </Text>
+            {data && (
+              <ToolbarActionsMenu
+                groups={[
+                  [
+                    {
+                      key: 'share',
+                      label: 'Share chart',
+                      icon: <ArrowUpRight />,
+                      onSelect: showShare,
+                    },
+                    {
+                      key: 'export',
+                      label: 'Export',
+                      icon: <Download />,
+                      onSelect: () => exportMetric(data, selected),
+                    },
+                  ],
+                ]}
+              />
+            )}
+          </Box>
+          <Box display="block" height={CHART_HEIGHT} minWidth={0}>
+            {data && selectedMetric ? (
+              <MetricChart
+                data={data.periods}
+                interval={interval}
+                metric={selectedMetric}
+                height={CHART_HEIGHT}
+                onDataIndexHover={setHoveredIndex}
+              />
+            ) : (
+              <Box height="100%" alignItems="center" justifyContent="center">
+                {isLoading ? (
+                  <Spinner />
+                ) : (
+                  <Text color="muted">Could not load metrics</Text>
+                )}
+              </Box>
+            )}
+          </Box>
+        </Box>
+      </div>
+      {data && (
+        <Modal
+          title={`Share ${customerName ? `${customerName} ` : ''}${selectedMetric?.display_name} Metric`}
+          className="lg:w-fit!"
+          isShown={isShareShown}
+          hide={hideShare}
+          modalContent={
+            <ShareChartModal
+              data={data}
+              interval={interval}
+              metric={selected}
+              context={customerName}
+            />
+          }
+        />
+      )}
+    </div>
   )
 }

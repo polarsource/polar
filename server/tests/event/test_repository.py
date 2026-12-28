@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -9,7 +10,6 @@ from sqlalchemy import select
 from polar.event.repository import _INSERT_STAGED_EVENTS_COLUMNS, EventRepository
 from polar.event.system import SystemEvent
 from polar.kit.utils import utc_now
-from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import Event, Organization, StagedEvent
 from polar.models.event import EventSource
 from polar.postgres import AsyncSession
@@ -475,148 +475,56 @@ class TestGetLatestMeterReset:
 
 
 @pytest.mark.anyio
-class TestGetMetersMatchingCustomers:
-    async def test_meters_with_the_same_constant_clause(
+class TestGetLatestMeterResetTimestampsByCustomerMeter:
+    async def test_latest_reset_of_each_customer_meter(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
+        organization_second: Organization,
     ) -> None:
         customer = await create_customer(save_fixture, organization=organization)
-        event = await _create_event(
-            save_fixture,
-            organization=organization,
-            ingested_at=utc_now(),
-            customer_id=customer.id,
+        customer_second = await create_customer(
+            save_fixture, organization=organization_second
         )
-        # A value of the wrong type for `name` makes the filter a constant `false`
-        never_matching_filter = Filter(
-            conjunction=FilterConjunction.and_,
-            clauses=[
-                FilterClause(property="name", operator=FilterOperator.eq, value=True)
-            ],
+        customer_without_reset = await create_customer(
+            save_fixture, organization=organization, email="other@example.com"
         )
-        never_matching_meters = [
-            await create_meter(
+        meter_id, meter_second_id = uuid.uuid4(), uuid.uuid4()
+        now = utc_now()
+
+        for reset_customer, timestamp, reset_meter_id, name in [
+            (customer, now - timedelta(days=2), meter_id, SystemEvent.meter_reset),
+            (customer, now - timedelta(days=1), meter_id, SystemEvent.meter_reset),
+            (customer, now, meter_second_id, SystemEvent.meter_reset),
+            (customer, now, meter_id, SystemEvent.meter_credited),
+            (customer_second, now, meter_id, SystemEvent.meter_reset),
+        ]:
+            await _create_event(
                 save_fixture,
-                organization=organization,
-                id=uuid.uuid4(),
-                filter=never_matching_filter,
+                organization=reset_customer.organization,
+                ingested_at=timestamp,
+                source=EventSource.system,
+                name=name,
+                user_metadata={"meter_id": str(reset_meter_id)},
+                customer_id=reset_customer.id,
             )
-            for _ in range(2)
-        ]
-        # An empty filter with a count aggregation is a constant `true`
-        always_matching_filter = Filter(conjunction=FilterConjunction.and_, clauses=[])
-        always_matching_meters = [
-            await create_meter(
-                save_fixture,
-                organization=organization,
-                id=uuid.uuid4(),
-                filter=always_matching_filter,
-            )
-            for _ in range(2)
-        ]
 
         repository = EventRepository.from_session(session)
-        matches = await repository.get_meters_matching_customers(
-            [event.id],
-            [*never_matching_meters, *always_matching_meters],
-            {customer.id},
-            set(),
+        resets = await repository.get_latest_meter_reset_timestamps_by_customer_meter(
+            [
+                (customer, meter_id),
+                (customer, meter_second_id),
+                (customer_second, meter_id),
+                (customer_without_reset, meter_id),
+            ]
         )
 
-        for meter in never_matching_meters:
-            assert matches[meter.id] == (set(), set())
-        for meter in always_matching_meters:
-            assert matches[meter.id] == ({customer.id}, set())
-
-    async def test_meters_with_the_same_constant_false_clause(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        customer = await create_customer(save_fixture, organization=organization)
-        event = await _create_event(
-            save_fixture,
-            organization=organization,
-            ingested_at=utc_now(),
-            customer_id=customer.id,
-        )
-        never_matching_filter = Filter(
-            conjunction=FilterConjunction.and_,
-            clauses=[
-                FilterClause(property="name", operator=FilterOperator.eq, value=True)
-            ],
-        )
-        meters = [
-            await create_meter(
-                save_fixture,
-                organization=organization,
-                id=uuid.uuid4(),
-                filter=never_matching_filter,
-            )
-            for _ in range(2)
-        ]
-
-        repository = EventRepository.from_session(session)
-        matches = await repository.get_meters_matching_customers(
-            [event.id], meters, {customer.id}, set()
-        )
-
-        assert all(matches[meter.id] == (set(), set()) for meter in meters)
-
-    async def test_more_meters_than_the_chunk_size(
-        self,
-        save_fixture: SaveFixture,
-        session: AsyncSession,
-        organization: Organization,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        monkeypatch.setattr("polar.event.repository._METER_MATCH_CHUNK_SIZE", 2)
-        customer = await create_customer(save_fixture, organization=organization)
-        event = await _create_event(
-            save_fixture,
-            organization=organization,
-            ingested_at=utc_now(),
-            customer_id=customer.id,
-        )
-        never_matching_filter = Filter(
-            conjunction=FilterConjunction.and_,
-            clauses=[
-                FilterClause(property="name", operator=FilterOperator.eq, value=True)
-            ],
-        )
-        always_matching_filter = Filter(conjunction=FilterConjunction.and_, clauses=[])
-        # Matching and non-matching meters interleaved, spread over 3 chunks
-        filters = [
-            always_matching_filter,
-            never_matching_filter,
-            never_matching_filter,
-            always_matching_filter,
-            always_matching_filter,
-        ]
-        meters = [
-            await create_meter(
-                save_fixture,
-                organization=organization,
-                id=uuid.uuid4(),
-                filter=filter,
-            )
-            for filter in filters
-        ]
-
-        repository = EventRepository.from_session(session)
-        matches = await repository.get_meters_matching_customers(
-            [event.id], meters, {customer.id}, set()
-        )
-
-        for meter, filter in zip(meters, filters):
-            assert matches[meter.id] == (
-                ({customer.id}, set())
-                if filter is always_matching_filter
-                else (set(), set())
-            )
+        assert resets == {
+            (customer.id, str(meter_id)): now - timedelta(days=1),
+            (customer.id, str(meter_second_id)): now,
+            (customer_second.id, str(meter_id)): now,
+        }
 
 
 @pytest.mark.anyio
@@ -678,3 +586,126 @@ class TestInsertStagedBatch:
                     }
                 ]
             )
+
+
+@pytest.mark.anyio
+class TestGetMeterCreditTotalsByPool:
+    async def test_sums_by_pool_within_window(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        meter = await create_meter(save_fixture, organization=organization)
+        other_meter = await create_meter(
+            save_fixture, id=uuid.uuid4(), organization=organization
+        )
+        now = utc_now()
+        since = now - timedelta(hours=1)
+        cutoff = now + timedelta(hours=1)
+
+        events = [
+            # Before since — excluded
+            (
+                since - timedelta(minutes=1),
+                {"meter_id": str(meter.id), "units": 999, "rollover": False},
+            ),
+            # At cutoff — excluded
+            (
+                cutoff,
+                {"meter_id": str(meter.id), "units": 888, "rollover": True},
+            ),
+            # Other meter — excluded
+            (
+                now,
+                {"meter_id": str(other_meter.id), "units": 777, "rollover": False},
+            ),
+            # Included pools
+            (
+                since,
+                {
+                    "meter_id": str(meter.id),
+                    "units": -12.5,
+                    "rollover": False,
+                    "reason": "overdraft",
+                },
+            ),
+            (
+                now - timedelta(minutes=10),
+                {"meter_id": str(meter.id), "units": 100, "rollover": False},
+            ),
+            (
+                now - timedelta(minutes=5),
+                {"meter_id": str(meter.id), "units": -30, "rollover": False},
+            ),
+            (
+                now,
+                {"meter_id": str(meter.id), "units": 50.25, "rollover": True},
+            ),
+        ]
+        for timestamp, metadata in events:
+            await _create_event(
+                save_fixture,
+                organization=organization,
+                ingested_at=timestamp,
+                timestamp=timestamp,
+                source=EventSource.system,
+                name=SystemEvent.meter_credited,
+                customer_id=customer.id,
+                user_metadata=metadata,
+            )
+
+        repository = EventRepository.from_session(session)
+        assert await repository.get_meter_credit_totals_by_pool(
+            customer, meter.id, since=since, cutoff=cutoff
+        ) == (Decimal(70), Decimal("50.25"), Decimal("-12.5"))
+
+
+@pytest.mark.anyio
+class TestHasMeterResetIngestedAfter:
+    async def test_filters_by_organization_and_ingested_at(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        customer = await create_customer(save_fixture, organization=organization)
+        meter = await create_meter(save_fixture, organization=organization)
+        now = utc_now()
+
+        await _create_event(
+            save_fixture,
+            organization=organization,
+            ingested_at=now,
+            source=EventSource.system,
+            name=SystemEvent.meter_reset,
+            customer_id=customer.id,
+            user_metadata={"meter_id": str(meter.id)},
+        )
+
+        statements: list[str] = []
+
+        def capture(_conn: Any, _cursor: Any, statement: str, *args: Any) -> None:
+            statements.append(statement)
+
+        repository = EventRepository.from_session(session)
+        bind = session.sync_session.bind
+        assert bind is not None
+        sqlalchemy_event.listen(bind, "before_cursor_execute", capture)
+        try:
+            assert (
+                await repository.has_meter_reset_ingested_after(
+                    customer, meter.id, now - timedelta(seconds=1)
+                )
+                is True
+            )
+            assert (
+                await repository.has_meter_reset_ingested_after(customer, meter.id, now)
+                is False
+            )
+        finally:
+            sqlalchemy_event.remove(bind, "before_cursor_execute", capture)
+
+        assert statements
+        assert all("events.organization_id =" in statement for statement in statements)

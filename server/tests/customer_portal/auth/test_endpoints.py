@@ -1,14 +1,17 @@
 import uuid
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from unittest.mock import MagicMock
 
 import httpx2
 import pytest
+import time_machine
 from fastapi import FastAPI
 from pytest_mock import MockerFixture
 
 from polar.config import settings
 from polar.exceptions import NotPermitted
+from polar.kit.utils import utc_now
 from polar.member_session.service import member_session as member_session_service
 from polar.models import Customer, Member, Organization
 from polar.models.member import MemberRole
@@ -81,6 +84,38 @@ async def verify(client: httpx2.AsyncClient, code: str) -> httpx2.Response:
     )
 
 
+async def select_customer(
+    client: httpx2.AsyncClient, customer_id: uuid.UUID
+) -> httpx2.Response:
+    return await client.post(
+        "/v1/customer-portal/customer-session/select",
+        json={"customer_id": str(customer_id)},
+    )
+
+
+@pytest.fixture
+async def shared_members(
+    save_fixture: SaveFixture, organization: Organization
+) -> list[Member]:
+    members = []
+    for name in ("Acme", "Beta"):
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            name=name,
+            email=f"{name.lower()}@example.com",
+        )
+        members.append(
+            await create_member(
+                save_fixture,
+                customer=customer,
+                organization=organization,
+                email="shared@example.com",
+            )
+        )
+    return members
+
+
 @pytest.mark.anyio
 class TestEmailOTPRequest:
     async def test_without_authentication_session(
@@ -134,46 +169,38 @@ class TestEmailOTPRequest:
         assert response.status_code == 202
         send_code.assert_not_called()
 
-    async def test_customer_selection(
+    async def test_slugless_organization(
         self,
         portal_client: httpx2.AsyncClient,
-        session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
+        member_owner: Member,
         send_code: MagicMock,
     ) -> None:
-        customer_1 = await create_customer(
-            save_fixture, organization=organization, email="a@example.com"
-        )
-        customer_2 = await create_customer(
-            save_fixture, organization=organization, email="b@example.com"
-        )
-        for customer in (customer_1, customer_2):
-            await create_member(
-                save_fixture,
-                customer=customer,
-                organization=organization,
-                email="shared@example.com",
-            )
+        organization.slug = None
+        await save_fixture(organization)
         await start(portal_client, organization)
 
-        response = await request_code(portal_client, "shared@example.com")
-        assert response.status_code == 409
-        assert {c["id"] for c in response.json()["customers"]} == {
-            str(customer_1.id),
-            str(customer_2.id),
-        }
+        response = await request_code(portal_client, member_owner.email)
 
-        response = await request_code(portal_client, "shared@example.com", customer_2)
         assert response.status_code == 202
-        send_code.assert_called_once()
+        send_code.assert_not_called()
 
-        response = await verify(portal_client, sent_code(send_code))
-        member_session = await member_session_service.get_by_token(
-            session, response.json()["token"]
-        )
-        assert member_session is not None
-        assert member_session.member.customer_id == customer_2.id
+    async def test_shared_email_has_the_same_response_as_an_unknown_email(
+        self,
+        portal_client: httpx2.AsyncClient,
+        organization: Organization,
+        shared_members: list[Member],
+        send_code: MagicMock,
+    ) -> None:
+        await start(portal_client, organization)
+        unknown = await request_code(portal_client, "unknown@example.com")
+        response = await request_code(portal_client, "shared@example.com")
+
+        assert response.status_code == unknown.status_code == 202
+        assert response.content == unknown.content
+        send_code.assert_called_once()
+        assert send_code.call_args.args[1] == "shared@example.com"
 
     @pytest.mark.parametrize(
         "customer_email",
@@ -206,6 +233,158 @@ class TestEmailOTPRequest:
 
         assert response.status_code == 202
         assert send_code.call_args.args[1] == "member@example.com"
+
+
+@pytest.mark.anyio
+class TestCustomerSelection:
+    async def test_select_only_after_verification(
+        self,
+        portal_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+        shared_members: list[Member],
+        send_code: MagicMock,
+    ) -> None:
+        await start(portal_client, organization)
+        response = await request_code(portal_client, "shared@example.com")
+        assert response.status_code == 202
+        selected = shared_members[1]
+        response = await select_customer(portal_client, selected.customer_id)
+        assert response.status_code == 401
+        code = sent_code(send_code)
+        invalid = await verify(portal_client, "INVALID")
+        assert invalid.status_code == 401
+        assert "customers" not in invalid.json()
+        assert (
+            await select_customer(portal_client, selected.customer_id)
+        ).status_code == 401
+
+        response = await verify(portal_client, code)
+        assert response.status_code == 200
+        assert "token" not in response.json()
+        assert {c["id"]: c["name"] for c in response.json()["customers"]} == {
+            str(shared_members[0].customer_id): "Acme",
+            str(selected.customer_id): "Beta",
+        }
+        assert (await verify(portal_client, code)).status_code == 401
+        assert (await request_code(portal_client, "new@example.com")).status_code == 401
+        cookie = settings.CUSTOMER_SESSION_AUTHENTICATION_SESSION_COOKIE_KEY
+        token = portal_client.cookies[cookie]
+        response = await select_customer(portal_client, selected.customer_id)
+        assert response.status_code == 200
+        assert cookie not in portal_client.cookies
+        member_session = await member_session_service.get_by_token(
+            session, response.json()["token"]
+        )
+        assert member_session is not None
+        assert member_session.member.id == selected.id
+        assert not member_session.member.customer.email_verified
+        send_code.assert_called_once()
+
+        portal_client.cookies.set(cookie, token)
+        assert (
+            await select_customer(portal_client, selected.customer_id)
+        ).status_code == 401
+
+    async def test_selection_expires_with_the_authentication_session(
+        self,
+        portal_client: httpx2.AsyncClient,
+        organization: Organization,
+        shared_members: list[Member],
+        send_code: MagicMock,
+    ) -> None:
+        await start(portal_client, organization)
+        response = await request_code(portal_client, "shared@example.com")
+        assert response.status_code == 202
+        response = await verify(portal_client, sent_code(send_code))
+        assert "customers" in response.json()
+        with time_machine.travel(
+            utc_now() + settings.AUTHENTICATION_SESSION_TTL + timedelta(seconds=1)
+        ):
+            response = await select_customer(
+                portal_client, shared_members[0].customer_id
+            )
+        assert response.status_code == 401
+        assert "token" not in response.json()
+
+    async def test_client_cannot_preselect_a_customer(
+        self,
+        portal_client: httpx2.AsyncClient,
+        organization: Organization,
+        shared_members: list[Member],
+        session: AsyncSession,
+        send_code: MagicMock,
+    ) -> None:
+        customer = await session.get_one(Customer, shared_members[0].customer_id)
+        await start(portal_client, organization)
+        response = await request_code(portal_client, "shared@example.com", customer)
+        assert response.status_code == 202
+        response = await verify(portal_client, sent_code(send_code))
+        assert "customers" in response.json()
+        assert "token" not in response.json()
+
+    async def test_selection_is_bound_to_session_email_and_organization(
+        self,
+        portal_client: httpx2.AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        shared_members: list[Member],
+        member_owner: Member,
+        save_fixture: SaveFixture,
+        send_code: MagicMock,
+    ) -> None:
+        other = await create_customer(save_fixture, organization=organization_second)
+        await create_member(
+            save_fixture,
+            customer=other,
+            organization=organization_second,
+            email="shared@example.com",
+        )
+        await start(portal_client, organization)
+        response = await request_code(portal_client, "shared@example.com")
+        assert response.status_code == 202
+        response = await verify(portal_client, sent_code(send_code))
+        assert len(response.json()["customers"]) == 2
+
+        for customer_id in (other.id, member_owner.customer_id, uuid.uuid4()):
+            response = await select_customer(portal_client, customer_id)
+            assert response.status_code == 401
+            assert "token" not in response.json()
+
+        await start(portal_client, organization)
+        response = await select_customer(portal_client, shared_members[0].customer_id)
+        assert response.status_code == 401
+
+    @pytest.mark.parametrize("change", ["deleted", "email", "customer_deleted"])
+    async def test_rechecks_membership_on_selection(
+        self,
+        portal_client: httpx2.AsyncClient,
+        organization: Organization,
+        shared_members: list[Member],
+        save_fixture: SaveFixture,
+        send_code: MagicMock,
+        change: str,
+        session: AsyncSession,
+    ) -> None:
+        await start(portal_client, organization)
+        response = await request_code(portal_client, "shared@example.com")
+        assert response.status_code == 202
+        response = await verify(portal_client, sent_code(send_code))
+        assert len(response.json()["customers"]) == 2
+
+        member = shared_members[0]
+        if change == "deleted":
+            member.deleted_at = utc_now()
+        elif change == "customer_deleted":
+            customer = await session.get_one(Customer, member.customer_id)
+            customer.deleted_at = utc_now()
+            await save_fixture(customer)
+        else:
+            member.email = "changed@example.com"
+        await save_fixture(member)
+        response = await select_customer(portal_client, member.customer_id)
+        assert response.status_code == 401
+        assert "token" not in response.json()
 
 
 @pytest.mark.anyio

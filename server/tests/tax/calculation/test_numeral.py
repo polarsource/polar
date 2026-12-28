@@ -718,6 +718,13 @@ class TestNumeralBackfill:
 
 @pytest.mark.anyio
 class TestNumeralRevert:
+    async def test_reinstate(self, http_mocks: dict[tuple[str, str], Mock]) -> None:
+        route = http_mocks["POST", "https://api.numeralhq.com/tax/refund_reversals"] = (
+            Mock(return_value=httpx2.Response(200, json={"id": "ref_reversal"}))
+        )
+        assert await numeral_tax_service.reinstate("ref_123")
+        assert json.loads(route.call_args.args[0].content) == {"refund_id": "ref_123"}
+
     async def test_full(self, http_mocks: dict[tuple[str, str], Mock]) -> None:
         route = http_mocks["POST", "https://api.numeralhq.com/tax/refunds"] = Mock(
             return_value=httpx2.Response(200, json={"id": "ref_123"})

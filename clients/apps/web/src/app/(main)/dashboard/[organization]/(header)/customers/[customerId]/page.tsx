@@ -1,3 +1,4 @@
+import { CustomerMetricsRangeControl } from '@/components/Customer/CustomerPage/CustomerMetricsRangeControl'
 import { CustomerOverview } from '@/components/Customer/CustomerPage/CustomerOverview'
 import { CustomerPageShell } from '@/components/Customer/CustomerPage/CustomerPageShell'
 import { Metadata } from 'next'
@@ -25,6 +26,7 @@ export default async function Page(props: {
       key={customer.id}
       organization={organization}
       customer={customer}
+      aside={<CustomerMetricsRangeControl customer={customer} />}
     >
       <CustomerOverview organization={organization} customer={customer} />
     </CustomerPageShell>

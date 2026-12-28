@@ -7,12 +7,12 @@ type Command =
   | { operation: "ingest"; arguments: { events: EventInput[] } }
   | { operation: "read"; arguments: Customer & { meter_id: string } }
   | { operation: "actor"; arguments: Customer }
+  | { operation: "benefit"; arguments: Parameters<Outpost["benefit"]>[0] }
   | { operation: "close" };
 
 const [redisUrl, baseUrl] = process.argv.slice(2);
 const outpost = new Outpost(redisUrl, {
   client: createPolarCore({ accessToken: "harness-token", baseUrl }),
-  telemetry: false,
 });
 const respond = (response: { result: unknown } | { error: string }) =>
   console.log(JSON.stringify(response));
@@ -34,6 +34,9 @@ try {
           break;
         case "read":
           respond({ result: await outpost.meter(command.arguments) });
+          break;
+        case "benefit":
+          respond({ result: await outpost.benefit(command.arguments) });
           break;
         case "actor":
           await outpost.actor(command.arguments);

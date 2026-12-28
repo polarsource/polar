@@ -11,6 +11,7 @@ from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.versioning import APIVersion
 from polar.models import Customer, Organization, Product
 from polar.models.customer_email_verification import CustomerEmailVerification
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import SubscriptionStatus
 from polar.postgres import AsyncSession
 from polar.tax.tax_id import TaxIDFormat
@@ -143,6 +144,42 @@ async def organization_allow_email_change(
     }
     await save_fixture(organization)
     return organization
+
+
+@pytest.mark.anyio
+class TestSharedPaymentToken:
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    async def test_not_listed(
+        self, client: AsyncClient, save_fixture: SaveFixture, customer: Customer
+    ) -> None:
+        await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+
+        response = await client.get("/v1/customer-portal/customers/me/payment-methods")
+
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == 0
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    async def test_not_deletable(
+        self, client: AsyncClient, save_fixture: SaveFixture, customer: Customer
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+
+        response = await client.delete(
+            f"/v1/customer-portal/customers/me/payment-methods/{payment_method.id}"
+        )
+
+        assert response.status_code == 404
 
 
 @pytest.mark.anyio
@@ -383,6 +420,25 @@ class TestUpdateDefaultPaymentMethod:
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
     @pytest.mark.keep_session_state
+    async def test_shared_payment_token(
+        self, client: AsyncClient, save_fixture: SaveFixture, customer: Customer
+    ) -> None:
+        payment_method = await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+
+        response = await client.patch(
+            "/v1/customer-portal/customers/me",
+            json={"default_payment_method_id": str(payment_method.id)},
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    @pytest.mark.keep_session_state
     @pytest.mark.api_version(V2026_04, V2026_10, V2027_01)
     async def test_null_default_payment_method_id(
         self,
@@ -438,7 +494,7 @@ class TestUpdateCustomerTaxId:
         customer: Customer,
         stripe_service_mock: MagicMock,
     ) -> None:
-        """Procedure 5 (G1 + G12): clearing tax_id syncs to Stripe with no tax_id datum."""
+        """Procedure 5 (G1 + G12): clearing tax_id is not synced to Stripe."""
         # Set a tax_id + billing_address directly on the authenticated customer.
         customer.billing_address = Address(country=CountryAlpha2("FR"))
         customer.tax_id = ("FR61954506077", TaxIDFormat.eu_vat)
@@ -451,12 +507,10 @@ class TestUpdateCustomerTaxId:
         assert response.status_code == 200, response.text
         assert response.json()["tax_id"] is None
 
-        # Stripe customer update must fire (tax_id removed from Stripe too).
         stripe_service_mock.update_customer.assert_awaited_once()
-        call_args = stripe_service_mock.update_customer.await_args
-        # `to_stripe_tax_id` is only called when customer.tax_id is not None;
-        # after clearing, tax_id kwarg should be None.
-        assert call_args.kwargs.get("tax_id") is None
+        call_kwargs = stripe_service_mock.update_customer.await_args.kwargs
+        assert "tax_id" not in call_kwargs
+        assert "address" not in call_kwargs
 
         await session.refresh(customer)
         assert customer.tax_id is None

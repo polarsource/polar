@@ -13,6 +13,7 @@ import {
 } from 'effect'
 import { HttpClient, HttpClientRequest } from 'effect/http'
 import { UsedEnvironments } from '@/services/api'
+import { HiddenNames, Usage, type UsageValue } from '@/utils/usage'
 import { VERSION } from '@/version'
 
 const OPT_OUT_VARIABLE = 'POLAR_CLI_TELEMETRY_OPTOUT'
@@ -136,13 +137,34 @@ const redactions: ReadonlyArray<RegExp> = [
   /\b[A-Za-z0-9_-]{32,}\b/g,
 ]
 
-export const redact = (text: string) =>
-  redactions
+const NAME_MINIMUM = 3
+
+export const redact = (text: string, names: Iterable<string> = []) => {
+  const scrubbed = redactions.reduce(
+    (result, pattern) => result.replace(pattern, '<redacted>'),
+    stripVTControlCharacters(text).slice(0, 1000),
+  )
+  return [...names]
+    .filter((name) => name.length >= NAME_MINIMUM)
     .reduce(
-      (result, pattern) => result.replace(pattern, '<redacted>'),
-      stripVTControlCharacters(text).slice(0, 1000),
+      (result, name) => result.replaceAll(name, '<organization>'),
+      scrubbed,
     )
     .slice(0, 200)
+}
+
+const scrubbed = (usage: Record<string, UsageValue>, names: Iterable<string>) =>
+  Object.fromEntries(
+    Object.entries(usage).map(([key, value]) => {
+      if (typeof value === 'string') return [key, redact(value, names)]
+      return [
+        key,
+        Array.isArray(value)
+          ? value.map((item: string) => redact(item, names))
+          : value,
+      ]
+    }),
+  )
 
 const field = (value: unknown, key: string): unknown =>
   typeof value === 'object' && value !== null && key in value
@@ -187,7 +209,7 @@ export const describeFailure = (error: unknown): Failure => {
   return {
     error: name,
     ...(typeof message === 'string' && message
-      ? { errorMessage: redact(message) }
+      ? { errorMessage: message }
       : {}),
     ...(typeof code === 'number' ? { errorCode: code } : {}),
   }
@@ -228,7 +250,61 @@ export class Sender extends Context.Service<
 export class Telemetry extends Context.Service<
   Telemetry,
   { record: (outcome: CommandOutcome) => Effect.Effect<void> }
->()('polar/Telemetry') {}
+>()('polar/Telemetry') {
+  static readonly make = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const sender = yield* Sender
+    const env = yield* Environment
+    const build = yield* Build
+    const used = yield* UsedEnvironments
+    const usage = yield* Usage
+    const hidden = yield* HiddenNames
+    const projectKey = env[PROJECT_KEY_VARIABLE] || PROJECT_KEY
+    const active =
+      !isOptedOut(env) &&
+      (build === 'release' ||
+        !!env[ENDPOINT_VARIABLE] ||
+        enabled(env[FORCE_VARIABLE]))
+    return Telemetry.of({
+      record: (result: CommandOutcome) =>
+        Effect.gen(function* () {
+          if (!active) return
+          const id = yield* installId(fs)
+          yield* sender.dispatch({
+            api_key: projectKey,
+            event: EVENT,
+            distinct_id: `cli:${id}`,
+            timestamp: new Date().toISOString(),
+            properties: {
+              ...scrubbed(usage, hidden),
+              command: result.command.join(' '),
+              flags: result.flags,
+              outcome: result.outcome,
+              error: result.error ?? null,
+              error_message:
+                result.errorMessage === undefined
+                  ? null
+                  : redact(result.errorMessage, hidden),
+              error_code: result.errorCode ?? null,
+              environment: [...used].sort().join(',') || null,
+              duration_ms: Math.round(result.durationMs),
+              cli_version: VERSION.replace(/^v/, ''),
+              os: process.platform,
+              arch: process.arch,
+              runtime: `bun ${Bun.version}`,
+              agent: detectAgent(env) ?? null,
+              tty: Boolean(process.stdout.isTTY),
+              ci: isCI(env),
+              build,
+              $process_person_profile: false,
+            },
+          })
+        }).pipe((effect) => Effect.ignoreCause(effect)),
+    })
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}
 
 const stateFile = join(homedir(), '.polar', 'telemetry.json')
 
@@ -256,55 +332,6 @@ const installId = (fs: FileSystem.FileSystem) =>
       )
     return id
   })
-
-export const layer = Layer.effect(
-  Telemetry,
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const sender = yield* Sender
-    const env = yield* Environment
-    const build = yield* Build
-    const used = yield* UsedEnvironments
-    const projectKey = env[PROJECT_KEY_VARIABLE] || PROJECT_KEY
-    const active =
-      !isOptedOut(env) &&
-      (build === 'release' ||
-        !!env[ENDPOINT_VARIABLE] ||
-        enabled(env[FORCE_VARIABLE]))
-    return Telemetry.of({
-      record: (result) =>
-        Effect.gen(function* () {
-          if (!active) return
-          const id = yield* installId(fs)
-          yield* sender.dispatch({
-            api_key: projectKey,
-            event: EVENT,
-            distinct_id: `cli:${id}`,
-            timestamp: new Date().toISOString(),
-            properties: {
-              command: result.command.join(' '),
-              flags: result.flags,
-              outcome: result.outcome,
-              error: result.error ?? null,
-              error_message: result.errorMessage ?? null,
-              error_code: result.errorCode ?? null,
-              environment: [...used].sort().join(',') || null,
-              duration_ms: Math.round(result.durationMs),
-              cli_version: VERSION.replace(/^v/, ''),
-              os: process.platform,
-              arch: process.arch,
-              runtime: `bun ${Bun.version}`,
-              agent: detectAgent(env) ?? null,
-              tty: Boolean(process.stdout.isTTY),
-              ci: isCI(env),
-              build,
-              $process_person_profile: false,
-            },
-          })
-        }).pipe(Effect.ignoreCause),
-    })
-  }),
-)
 
 export const send = (event: TelemetryEvent) =>
   Effect.gen(function* () {

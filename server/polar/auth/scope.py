@@ -1,8 +1,11 @@
+from collections.abc import Iterable
 from enum import StrEnum
 
 from pydantic import GetJsonSchemaHandler
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema as cs
+
+from polar.exceptions import PolarRequestValidationError
 
 
 class Scope(StrEnum):
@@ -11,6 +14,7 @@ class Scope(StrEnum):
     email = "email"
     user_read = "user:read"
     user_write = "user:write"
+    identity_tokens_write = "identity_tokens:write"
 
     organizations_read = "organizations:read"
     organizations_write = "organizations:write"
@@ -38,6 +42,9 @@ class Scope(StrEnum):
 
     benefits_read = "benefits:read"
     benefits_write = "benefits:write"
+
+    catalogs_read = "catalogs:read"
+    catalogs_write = "catalogs:write"
 
     events_read = "events:read"
     events_write = "events:write"
@@ -83,12 +90,15 @@ class Scope(StrEnum):
 
     webhooks_read = "webhooks:read"
     webhooks_write = "webhooks:write"
+    platform_webhooks_read = "platform:webhooks:read"
+    platform_webhooks_write = "platform:webhooks:write"
 
     license_keys_read = "license_keys:read"
     license_keys_write = "license_keys:write"
 
     customer_portal_read = "customer_portal:read"
     customer_portal_write = "customer_portal:write"
+    payment_recovery = "payment_recovery"
 
     notifications_read = "notifications:read"
     notifications_write = "notifications:write"
@@ -105,6 +115,7 @@ class Scope(StrEnum):
     ) -> JsonSchemaValue:
         json_schema = handler(core_schema)
         json_schema = handler.resolve_ref_schema(json_schema)
+        json_schema["enum"] = ENABLED_SCOPES
         json_schema["enumNames"] = SCOPES_SUPPORTED_DISPLAY_NAMES
         return json_schema
 
@@ -123,6 +134,7 @@ READ_ONLY_SCOPES: set[Scope] = {
     Scope.payouts_read,
     Scope.products_read,
     Scope.benefits_read,
+    Scope.catalogs_read,
     Scope.events_read,
     Scope.meters_read,
     Scope.files_read,
@@ -147,8 +159,11 @@ READ_ONLY_SCOPES: set[Scope] = {
 
 # What an unclaimed agent's tokens carry: the resources it may set up before the
 # claim (ADR-0014). Declarative config is covered by its sections' scopes, minus
-# webhooks.
+# webhooks. It can publish its catalog so people can try Polar end to end; an
+# unclaimed organization can't take payments.
 UNCLAIMED_AGENT_SCOPES: set[Scope] = {
+    Scope.catalogs_read,
+    Scope.catalogs_write,
     Scope.organizations_read,
     Scope.organizations_write,
     Scope.products_read,
@@ -168,21 +183,41 @@ UNCLAIMED_AGENT_SCOPES: set[Scope] = {
     Scope.meters_read,
     Scope.meters_write,
     Scope.custom_fields_read,
+    Scope.custom_fields_write,
 }
+
+PLATFORM_WEBHOOK_SCOPES = {Scope.platform_webhooks_read, Scope.platform_webhooks_write}
+ENABLED_SCOPES = [
+    s for s in Scope if s not in PLATFORM_WEBHOOK_SCOPES and s != Scope.payment_recovery
+]
 
 SCOPES_SUPPORTED = [
     s.value
-    for s in Scope
+    for s in ENABLED_SCOPES
     if s
     not in {
+        Scope.identity_tokens_write,
         Scope.organization_access_tokens_read,
         Scope.organization_access_tokens_write,
     }
 ]
 
-# What a claimed agent's tokens carry: it acts for the user who claimed it
-# (ADR-0014), with everything an OAuth app can be granted, like our MCP client.
-CLAIMED_AGENT_SCOPES: set[Scope] = {Scope(scope) for scope in SCOPES_SUPPORTED}
+WORKLOAD_SCOPES = {Scope(s) for s in SCOPES_SUPPORTED} - {
+    Scope.openid,
+    Scope.profile,
+    Scope.email,
+    Scope.user_read,
+    Scope.user_write,
+}
+
+PLATFORM_WORKLOAD_SCOPES = WORKLOAD_SCOPES | PLATFORM_WEBHOOK_SCOPES
+
+# Publishing catalogs is granted to a token deliberately, so it's left out of
+# OAuth clients' default scope and of claimed agents' tokens, which carry that
+# default (ADR-0014).
+DEFAULT_CLIENT_SCOPES = [s for s in SCOPES_SUPPORTED if s != Scope.catalogs_write]
+
+CLAIMED_AGENT_SCOPES: set[Scope] = {Scope(scope) for scope in DEFAULT_CLIENT_SCOPES}
 
 SCOPES_SUPPORTED_DISPLAY_NAMES: dict[Scope, str] = {
     Scope.openid: "OpenID",
@@ -190,6 +225,7 @@ SCOPES_SUPPORTED_DISPLAY_NAMES: dict[Scope, str] = {
     Scope.email: "Read your email address",
     Scope.user_read: "Read your user account",
     Scope.user_write: "Manage your user account",
+    Scope.identity_tokens_write: "Issue short-lived CLI identity tokens",
     Scope.organizations_read: "Read your organizations",
     Scope.organizations_write: "Create or modify organizations",
     Scope.custom_fields_read: "Read custom fields",
@@ -208,6 +244,8 @@ SCOPES_SUPPORTED_DISPLAY_NAMES: dict[Scope, str] = {
     Scope.products_write: "Create or modify products",
     Scope.benefits_read: "Read benefits",
     Scope.benefits_write: "Create or modify benefits",
+    Scope.catalogs_read: "Read catalogs",
+    Scope.catalogs_write: "Publish catalog changes",
     Scope.events_read: "Read events",
     Scope.events_write: "Create events",
     Scope.meters_read: "Read meters",
@@ -259,3 +297,20 @@ def scope_to_set(scope: str) -> set[Scope]:
 
 def scope_to_list(scope: str) -> list[Scope]:
     return list(scope_to_set(scope))
+
+
+def validate_scopes_within_caller(
+    caller_scopes: set[Scope], requested_scopes: Iterable[str]
+) -> None:
+    excess = {Scope(s) for s in requested_scopes} - caller_scopes
+    if excess:
+        raise PolarRequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "scopes"),
+                    "msg": "Requested scopes exceed the caller's own scopes.",
+                    "input": sorted(s.value for s in excess),
+                }
+            ]
+        )

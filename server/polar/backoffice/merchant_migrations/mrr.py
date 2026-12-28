@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
-from polar.kit.currency import get_currency_decimal_factor
+from polar_currency import get_currency_decimal_factor
+
 from polar.kit.math import polar_round
 from polar.merchant_migration.canonical import (
     CanonicalPricingScheme,

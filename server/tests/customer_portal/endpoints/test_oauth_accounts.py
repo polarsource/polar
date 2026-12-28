@@ -11,6 +11,7 @@ from sqlalchemy import select
 from polar.customer_portal.endpoints.oauth_accounts import OAUTH_CLIENTS
 from polar.kit import jwt
 from polar.kit.utils import utc_now
+from polar.member.repository import MemberRepository
 from polar.models import (
     Customer,
     CustomerSession,
@@ -142,6 +143,89 @@ class TestCallback:
     customer's OAuth callback URL and obtained a session from the state JWT
     alone, before the provider's code exchange had been attempted.
     """
+
+    @pytest.fixture
+    def discord_exchange(self, mocker: MockerFixture) -> AsyncMock:
+        oauth_client = OAUTH_CLIENTS[CustomerOAuthPlatform.discord]
+        exchange = AsyncMock(
+            return_value={
+                "access_token": "access-token",
+                "expires_at": 0,
+                "refresh_token": "refresh-token",
+            }
+        )
+        mocker.patch.object(oauth_client, "get_access_token", new=exchange)
+        mocker.patch.object(
+            oauth_client, "get_profile", return_value={"id": "123", "username": "test"}
+        )
+        return exchange
+
+    async def test_revoked_member_cannot_fall_back_to_customer(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        member: Member,
+        discord_exchange: AsyncMock,
+    ) -> None:
+        state = await _encode_state(str(member.customer_id), member_id=str(member.id))
+        await MemberRepository.from_session(session).soft_delete(member, flush=True)
+
+        response = await client.get(
+            "/v1/customer-portal/oauth-accounts/callback",
+            params={"state": state, "code": "valid-code"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 403
+        discord_exchange.assert_not_awaited()
+        assert (
+            await session.scalar(
+                select(CustomerSession).where(
+                    CustomerSession.customer_id == member.customer_id
+                )
+            )
+            is None
+        )
+        customer = await session.get(Customer, member.customer_id)
+        assert customer is not None
+        assert customer.oauth_accounts == {}
+
+    async def test_member_from_another_customer_is_rejected(
+        self,
+        client: AsyncClient,
+        member: Member,
+        customer_second: Customer,
+        discord_exchange: AsyncMock,
+    ) -> None:
+        state = await _encode_state(str(customer_second.id), member_id=str(member.id))
+
+        response = await client.get(
+            "/v1/customer-portal/oauth-accounts/callback",
+            params={"state": state, "code": "valid-code"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 403
+        discord_exchange.assert_not_awaited()
+
+    async def test_active_member_receives_only_a_member_session(
+        self,
+        client: AsyncClient,
+        member: Member,
+        discord_exchange: AsyncMock,
+    ) -> None:
+        state = await _encode_state(str(member.customer_id), member_id=str(member.id))
+
+        response = await client.get(
+            "/v1/customer-portal/oauth-accounts/callback",
+            params={"state": state, "code": "valid-code"},
+            follow_redirects=False,
+        )
+
+        assert response.status_code == 307
+        location = response.headers["location"]
+        assert "member_session_token=" in location
+        assert "customer_session_token=" not in location
 
     async def test_anonymous_without_code_does_not_create_customer_session(
         self,

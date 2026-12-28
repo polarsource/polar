@@ -1,5 +1,5 @@
-import { Effect } from 'effect'
-import { validateConfig } from './schema/config'
+import { Data, Effect } from 'effect'
+import { type PolarConfig, validateConfig } from './schema/config'
 import type { BenefitConfig } from './schema/benefit'
 import type { CustomFieldConfig } from './schema/customField'
 import type { Metadata } from './schema/metadata'
@@ -26,6 +26,17 @@ const key = (value: string): string =>
     : IDENTIFIER.test(value)
       ? value
       : literal(value)
+
+const camelCase = (value: string): string =>
+  value.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
+
+const PERIOD_SETTINGS = new Set([
+  'benefit_revocation_grace_period',
+  'trial_ended_reactivation_period',
+])
+
+const gracePeriod = (days: number): string =>
+  days === 0 ? 'immediately' : `${days} ${days === 1 ? 'day' : 'days'}`
 
 const keepsOrder = (keys: ReadonlyArray<string>): boolean => {
   const objectKeys = Object.keys(
@@ -129,6 +140,44 @@ const renderBenefit = (
     helpers.add('flag')
     return [
       `flag(${name})`,
+      ...renderMetadata(benefit.metadata),
+      ...renderVisibility(benefit.visibility),
+      ...renderDeprecated(benefit.deprecated),
+    ].join('\n')
+  }
+  if (benefit.type === 'custom') {
+    helpers.add('custom')
+    return [
+      `custom(${name})`,
+      ...call('note', benefit.properties.note ?? undefined),
+      ...renderMetadata(benefit.metadata),
+      ...renderVisibility(benefit.visibility),
+      ...renderDeprecated(benefit.deprecated),
+    ].join('\n')
+  }
+  if (benefit.type === 'license_keys') {
+    helpers.add('licenseKey')
+    const { prefix, expires, activations, limit_usage } = benefit.properties
+    return [
+      `licenseKey(${name})`,
+      ...call('prefix', prefix ?? undefined),
+      ...(expires
+        ? [
+            `.expires(${literal(expires.ttl)}, ${literal(
+              expires.ttl === 1 ? expires.timeframe : `${expires.timeframe}s`,
+            )})`,
+          ]
+        : []),
+      ...(activations
+        ? [
+            `.activations(${literal(activations.limit)}${
+              activations.enable_customer_admin
+                ? ''
+                : ', { allowCustomerDeactivation: false }'
+            })`,
+          ]
+        : []),
+      ...call('usageLimit', limit_usage ?? undefined),
       ...renderMetadata(benefit.metadata),
       ...renderVisibility(benefit.visibility),
       ...renderDeprecated(benefit.deprecated),
@@ -529,27 +578,46 @@ const renderEntries = <Resource extends { readonly external_id: string }>(
   render: (resource: Resource, helpers: Set<string>) => string,
 ): string[] => {
   const helpers = new Set<string>()
-  const useEntries = !keepsOrder(
-    resources.map((resource) => resource.external_id),
+  const lines = resources.map(
+    (resource) =>
+      `    ${key(resource.external_id)}: ${render(resource, helpers).replaceAll('\n', '\n      ')},`,
   )
-  const lines = resources.map((resource) => {
-    const expression = render(resource, helpers).replaceAll('\n', '\n      ')
-    return useEntries
-      ? `    [${literal(resource.external_id)}, ${expression}],`
-      : `    ${key(resource.external_id)}: ${expression},`
-  })
   const parameters =
     helpers.size === 0 ? '()' : `({ ${[...helpers].join(', ')} })`
   if (lines.length === 0) return [`  ${property}: ${parameters} => ({}),`]
-  return [
-    `  ${property}: ${parameters} => (${useEntries ? '[' : '{'}`,
-    ...lines,
-    `  ${useEntries ? ']' : '}'}),`,
-  ]
+  return [`  ${property}: ${parameters} => ({`, ...lines, `  }),`]
 }
+
+class DuplicateKeyError extends Data.TaggedError('DuplicateKeyError')<{
+  readonly message: string
+}> {}
+
+const duplicateKey = (config: PolarConfig) =>
+  [
+    ['meters', config.meters.map(({ external_id }) => external_id)] as const,
+    ['customFields', config.custom_fields?.map(({ slug }) => slug)] as const,
+    [
+      'benefits',
+      config.benefits?.map(({ external_id }) => external_id),
+    ] as const,
+    [
+      'products',
+      config.products?.map(({ external_id }) => external_id),
+    ] as const,
+  ].flatMap(([section, keys = []]) =>
+    keys.flatMap((name, index) =>
+      keys.indexOf(name) === index ? [] : [{ section, name }],
+    ),
+  )[0]
 
 export const generateConfig = Effect.fnUntraced(function* (input: unknown) {
   const config = yield* validateConfig(input)
+  const duplicate = duplicateKey(config)
+  if (duplicate !== undefined) {
+    return yield* new DuplicateKeyError({
+      message: `Cannot write ${duplicate.section} with the duplicate key "${duplicate.name}".`,
+    })
+  }
   const imports = new Set(['defineConfig'])
   const meters = renderEntries('meters', config.meters, (meter, helpers) => {
     helpers.add('meter')
@@ -575,10 +643,22 @@ export const generateConfig = Effect.fnUntraced(function* (input: unknown) {
       ? []
       : renderEntries('products', config.products, renderProduct(imports))
 
-  const settings =
-    config.settings === undefined
-      ? []
-      : [`  settings: ${renderObject(config.settings)},`]
+  const settingsGroups = Object.entries(config.settings ?? {}).map(
+    ([group, fields]) =>
+      `    ${key(camelCase(group))}: ${renderObject(
+        Object.fromEntries(
+          Object.entries(fields).map(([name, value]) => [
+            camelCase(name),
+            PERIOD_SETTINGS.has(name) ? gracePeriod(value) : value,
+          ]),
+        ),
+      )},`,
+  )
+  const settingsLines =
+    settingsGroups.length === 0
+      ? ['  settings: {},']
+      : ['  settings: {', ...settingsGroups, '  },']
+  const settings = config.settings === undefined ? [] : settingsLines
 
   return [
     `import { ${[...imports].join(', ')} } from '@polar-sh/config'`,

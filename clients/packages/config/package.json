@@ -4,7 +4,7 @@
   "author": "Polar",
   "license": "Apache-2.0",
   "type": "module",
-  "version": "0.0.1",
+  "version": "1.0.1",
   "repository": {
     "type": "git",
     "url": "https://github.com/polarsource/polar.git",
@@ -48,14 +48,16 @@
     "build": "tsdown",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
+    "lint": "effect-tsgo oxlint --type-aware --deny-warnings .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.lint.json"
   },
   "dependencies": {
     "@standard-schema/spec": "^1.1.0",
-    "effect": "^4.0.1"
+    "effect": "^4.2.0"
   },
   "devDependencies": {
+    "@effect/tsgo": "catalog:",
     "@polar-sh/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",

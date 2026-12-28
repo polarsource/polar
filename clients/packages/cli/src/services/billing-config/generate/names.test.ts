@@ -33,6 +33,7 @@ describe('namesOf', () => {
         },
       ],
       benefits: entries('pro', 'team'),
+      custom_fields: [{ slug: 'vat-number', type: 'text' }],
       settings: { default_presentment_currency: 'usd' },
     }
 
@@ -42,6 +43,7 @@ describe('namesOf', () => {
       meters: ['tool-calls', 'searches'],
       benefits: ['pro', 'team'],
       products: [],
+      customFields: ['vat-number'],
     })
   })
 
@@ -98,6 +100,11 @@ describe('unreadable', () => {
       'an entry without an external ID',
       { benefits: [{ external_id: 'pro' }, { external_Id: 'team' }] },
       'benefits[1] has no external_id.',
+    ],
+    [
+      'a custom field without a slug',
+      { custom_fields: [{ type: 'text' }] },
+      'custom_fields[0] has no slug.',
     ],
   ])('says why for %s', (_, input, reason) => {
     expect(unreadable(input)).toBe(reason)

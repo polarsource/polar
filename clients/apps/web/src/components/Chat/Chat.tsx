@@ -98,13 +98,12 @@ export const Chat = ({
         </div>
       )}
       <Box
-        display="flex"
         flexDirection="column"
         rowGap="l"
         flexGrow={fillHeight ? 1 : undefined}
         minHeight={fillHeight ? '0' : undefined}
       >
-        <Box display="flex" flexDirection="column" rowGap="xs">
+        <Box flexDirection="column" rowGap="xs">
           <h4 className="font-medium">{title}</h4>
           {description && (
             <Text variant="caption" color="muted">

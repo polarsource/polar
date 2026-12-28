@@ -1,3 +1,4 @@
+import builtins
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -9,7 +10,7 @@ from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.time_queries import is_under_limits
 from polar.kit.versioning import version
 from polar.models import Meter
-from polar.openapi import APITag, cli_preview
+from polar.openapi import APITag, cli_api_version, cli_preview
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -22,6 +23,8 @@ from polar.version import V2027_01
 from . import auth, sorting
 from .schemas import Meter as MeterSchema
 from .schemas import (
+    MeterActivity,
+    MeterActivityParams,
     MeterCreate,
     MeterID,
     MeterListParams,
@@ -35,6 +38,22 @@ from .service import meter as meter_service
 router = APIRouter(
     prefix="/meters", tags=["meters", APITag.public, APITag.mcp, APITag.cli]
 )
+
+
+# Declared before `/{id}`, so it doesn't catch this path.
+@router.get(
+    "/activity",
+    summary="Get Meters Activity",
+    response_model=builtins.list[MeterActivity],
+    tags=[APITag.private],
+)
+async def activity(
+    auth_subject: auth.MeterRead,
+    filters: Annotated[MeterActivityParams, Query()],
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> builtins.list[MeterActivity]:
+    """When each meter last received a matching event."""
+    return await meter_service.get_activity(session, auth_subject, filters.id)
 
 
 MeterNotFound = {
@@ -53,7 +72,10 @@ AmbiguousExternalMeter = {
     "/",
     summary="List Meters",
     response_model=ListResource[MeterSchema],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     auth_subject: auth.MeterRead,
@@ -185,6 +207,7 @@ async def quantities(
     response_model=MeterSchema,
     status_code=201,
     summary="Create Meter",
+    openapi_extra=cli_api_version(V2027_01),
     responses={201: {"description": "Meter created."}},
 )
 async def create(
@@ -200,6 +223,7 @@ async def create(
     "/{id}",
     response_model=MeterSchema,
     summary="Update Meter",
+    openapi_extra=cli_api_version(V2027_01),
     responses={
         200: {"description": "Meter updated."},
         404: MeterNotFound,

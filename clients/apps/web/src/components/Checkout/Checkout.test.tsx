@@ -49,11 +49,7 @@ describe('Checkout page', () => {
 
   it('blocks payment when the organization has been denied', async () => {
     renderCheckout({
-      paymentStatus: {
-        payment_ready: false,
-        organization_status: 'denied',
-        onboarding_resubmission_requested_at: null,
-      } as never,
+      paymentUnavailableReason: 'denied',
     })
 
     await waitFor(() =>
@@ -123,11 +119,7 @@ describe('Checkout page', () => {
   it('lets free products through in test mode while explaining the limitation', async () => {
     renderCheckout({
       checkout: freeProductCheckout(),
-      paymentStatus: {
-        payment_ready: false,
-        organization_status: 'created',
-        onboarding_resubmission_requested_at: null,
-      },
+      paymentUnavailableReason: 'test_mode',
     })
 
     expect(

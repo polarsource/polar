@@ -6,6 +6,7 @@ import uuid
 import structlog
 from authlib.oauth2 import AuthorizationServer as _AuthorizationServer
 from authlib.oauth2 import OAuth2Error
+from authlib.oauth2.claims import BaseClaims, ClaimsOption
 from authlib.oauth2.rfc6749.errors import (
     InvalidRequestError,
     UnsupportedResponseTypeError,
@@ -14,6 +15,7 @@ from authlib.oauth2.rfc6749.hooks import hooked
 from authlib.oauth2.rfc6749.util import extract_basic_authorization
 from authlib.oauth2.rfc6750 import BearerTokenGenerator
 from authlib.oauth2.rfc7009 import RevocationEndpoint as _RevocationEndpoint
+from authlib.oauth2.rfc7591 import ClientMetadataClaims
 from authlib.oauth2.rfc7591 import (
     ClientRegistrationEndpoint as _ClientRegistrationEndpoint,
 )
@@ -28,7 +30,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import Request
 from starlette.responses import Response
 
-from polar.auth.scope import Scope
+from polar.auth.scope import ENABLED_SCOPES
 from polar.kit.crypto import (
     generate_token,
     get_token_hash,
@@ -79,6 +81,20 @@ def _get_server_metadata(server: "AuthorizationServer") -> dict[str, typing.Any]
         return name
 
     return get_server_metadata(server, _dummy_url_for).model_dump(exclude_unset=True)
+
+
+class IDTokenClientMetadataClaims(BaseClaims):
+    REGISTERED_CLAIMS = ["id_token_signed_response_alg"]
+
+    @classmethod
+    def get_claims_options(
+        cls, metadata: dict[str, typing.Any]
+    ) -> dict[str, ClaimsOption]:
+        return {
+            "id_token_signed_response_alg": {
+                "values": metadata["id_token_signing_alg_values_supported"]
+            }
+        }
 
 
 class ClientRegistrationEndpoint(_ClientRegistrationEndpoint):
@@ -183,6 +199,7 @@ class ClientConfigurationEndpoint(_ClientConfigurationEndpoint):
 
         # Check if this is a public client (token_endpoint_auth_method = none)
         if isinstance(body, dict):
+            body["id_token_signed_response_alg"] = client.id_token_signed_response_alg
             token_endpoint_auth_method = body.get("token_endpoint_auth_method")
             if token_endpoint_auth_method == "none":
                 # Remove client_secret fields for public clients as a temporary workaround
@@ -291,7 +308,7 @@ class _QueryTokenMixin:
 
 
 class RevocationEndpoint(_QueryTokenMixin, _RevocationEndpoint):
-    CLIENT_AUTH_METHODS = ["client_secret_basic", "client_secret_post"]
+    CLIENT_AUTH_METHODS = ["client_secret_basic", "client_secret_post", "none"]
 
     def check_params(
         self, request: StarletteOAuth2Request, client: OAuth2Client
@@ -369,7 +386,7 @@ class AuthorizationServer(_AuthorizationServer):
     ) -> None:
         super().__init__(
             # Allow also reserved scopes for first-party clients
-            scopes_supported=[s.value for s in Scope],
+            scopes_supported=[s.value for s in ENABLED_SCOPES],
         )
         self.session = session
         self._error_uris = dict(error_uris) if error_uris is not None else None
@@ -387,8 +404,13 @@ class AuthorizationServer(_AuthorizationServer):
         authorization_server = cls(session, error_uris=error_uris)
         authorization_server.register_endpoint(RevocationEndpoint)
         authorization_server.register_endpoint(IntrospectionEndpoint)
-        authorization_server.register_endpoint(ClientRegistrationEndpoint)
-        authorization_server.register_endpoint(ClientConfigurationEndpoint)
+        client_metadata_claims = [ClientMetadataClaims, IDTokenClientMetadataClaims]
+        authorization_server.register_endpoint(
+            ClientRegistrationEndpoint(claims_classes=client_metadata_claims)
+        )
+        authorization_server.register_endpoint(
+            ClientConfigurationEndpoint(claims_classes=client_metadata_claims)
+        )
         register_grants(authorization_server)
         return authorization_server
 
@@ -422,6 +444,9 @@ class AuthorizationServer(_AuthorizationServer):
         oauth2_token = OAuth2Token(
             **token_data, client_id=client.client_id, sub_type=sub_type
         )
+        if isinstance(parent := request.refresh_token, OAuth2Token):
+            parent.refresh_token_family_id = parent.refresh_token_family_id or parent.id
+            oauth2_token.refresh_token_family_id = parent.refresh_token_family_id
         oauth2_token.sub = sub
 
         organization_ids: list[uuid.UUID] = (

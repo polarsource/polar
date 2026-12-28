@@ -17,20 +17,30 @@ from sqlalchemy import (
 from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.elements import OrderByList
 
-from polar.auth.models import AuthSubject, is_organization, is_user
+from polar.auth.models import (
+    Agent,
+    AuthSubject,
+    is_agent,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.authz.service import (
     assert_organization_permission,
     assert_resource_permission,
 )
+from polar.catalog.copy import omitted_columns
+from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.sorting import CustomFieldSortProperty
 from polar.declarative_config.guard import assert_catalog_editable
 from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.services import ResourceServiceReader
 from polar.kit.sorting import Sorting
-from polar.models import CustomField, Organization, User
+from polar.models import CustomField, Organization, Platform, User
 from polar.models.catalog import CatalogStatus
 from polar.models.custom_field import CustomFieldType
 from polar.organization.resolver import get_payload_organization
@@ -55,7 +65,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         query: str | None = None,
@@ -108,7 +118,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
     async def get_by_id(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
     ) -> CustomField | None:
         statement = self._get_readable_custom_field_statement(auth_subject).where(
@@ -121,7 +131,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         self,
         session: AsyncSession,
         custom_field_create: CustomFieldCreate,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CustomField:
         organization = await get_payload_organization(
             session, auth_subject, custom_field_create
@@ -133,12 +143,18 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             OrganizationPermission.custom_fields_manage,
         )
         await assert_catalog_editable(session, organization.id)
+        in_draft = organization.is_catalog_versioning_enabled
+        if in_draft:
+            await CatalogRepository.from_session(session).lock(organization.id)
+            await catalog_service.assert_not_in_draft(
+                session, organization, CustomField, custom_field_create.slug
+            )
 
         repository = CustomFieldRepository.from_session(session)
-        existing_field = await repository.get_by_organization_and_slug(
+        live = await repository.get_by_organization_and_slug(
             organization.id, custom_field_create.slug
         )
-        if existing_field is not None:
+        if live is not None and not in_draft:
             raise PolarRequestValidationError(
                 [
                     {
@@ -150,13 +166,37 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
                 ]
             )
 
+        inherited: dict[str, Any] = {}
+        if live is not None:
+            if live.type != custom_field_create.type:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "type"),
+                            "msg": "The type of an existing custom field can't be "
+                            "changed.",
+                            "input": custom_field_create.type,
+                        }
+                    ]
+                )
+            inherited = omitted_columns(live, custom_field_create)
+
         custom_field = CustomField(
-            **custom_field_create.model_dump(
-                exclude={"organization_id"}, by_alias=True
-            ),
             organization=organization,
+            is_current=not in_draft,
+            **{
+                **custom_field_create.model_dump(
+                    exclude={"organization_id"}, by_alias=True
+                ),
+                **inherited,
+            },
         )
         session.add(custom_field)
+        await session.flush()
+
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, custom_field)
 
         return custom_field
 
@@ -165,7 +205,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         session: AsyncSession,
         custom_field: CustomField,
         custom_field_update: CustomFieldUpdate,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CustomField:
         await assert_resource_permission(
             session,
@@ -175,10 +215,28 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         )
         await assert_catalog_editable(session, custom_field.organization_id)
         repository = CustomFieldRepository.from_session(session)
-        if not custom_field.is_current or (
+        slug_changed = (
             custom_field_update.slug is not MISSING
             and custom_field.slug != custom_field_update.slug
-            and await repository.has_versions(custom_field)
+        )
+        if custom_field.organization.is_catalog_versioning_enabled:
+            await catalog_service.assert_in_draft(
+                session, custom_field.organization, custom_field
+            )
+            if slug_changed:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "slug"),
+                            "msg": "The slug of a custom field can't be changed "
+                            "when catalog versioning is enabled.",
+                            "input": custom_field_update.slug,
+                        }
+                    ]
+                )
+        elif not custom_field.is_current or (
+            slug_changed and await repository.has_versions(custom_field)
         ):
             raise CustomFieldVersionLocked()
 
@@ -248,7 +306,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         self,
         session: AsyncSession,
         custom_field: CustomField,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
     ) -> CustomField:
         await assert_resource_permission(
             session,
@@ -257,6 +315,11 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             OrganizationPermission.custom_fields_manage,
         )
         await assert_catalog_editable(session, custom_field.organization_id)
+        if custom_field.organization.is_catalog_versioning_enabled:
+            await catalog_service.remove_from_draft(
+                session, custom_field.organization, custom_field
+            )
+            return custom_field
         if not custom_field.is_current:
             raise CustomFieldVersionLocked()
         custom_field.set_deleted_at()
@@ -283,7 +346,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
         return result.scalar_one_or_none()
 
     def _get_readable_custom_field_statement(
-        self, auth_subject: AuthSubject[User | Organization]
+        self, auth_subject: AuthSubject[Platform | User | Organization | Agent]
     ) -> Select[CustomField]:
         statement = (
             select(CustomField)
@@ -292,7 +355,7 @@ class CustomFieldService(ResourceServiceReader[CustomField]):
             .options(contains_eager(CustomField.organization))
         )
 
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject) or is_agent(auth_subject):
             statement = statement.where(
                 CustomField.organization_id.in_(
                     select_accessible_org_ids(

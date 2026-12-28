@@ -18,12 +18,12 @@ export function WebhookEndpointDisabled({
 }: schemas['WebhookEndpointDisabledProps']) {
   return (
     <WrapperPolar
-      preview={`Webhook endpoint disabled for ${organization.name} due to continuous failures`}
+      preview={`Webhook endpoint disabled for ${organization.display_name} due to continuous failures`}
     >
       <Intro>
         We've automatically disabled a webhook endpoint for{' '}
         <Text as="span" weight="bold">
-          {organization.name}
+          {organization.display_name}
         </Text>{' '}
         due to continuous delivery failures.
       </Intro>

@@ -65,6 +65,7 @@ class RefundReason(StrEnum):
                 "fraudulent",
                 "requested_by_customer",
             ]
+            | str
             | None
         ),
     ) -> "RefundReason":
@@ -290,7 +291,7 @@ class Refund(MetadataMixin, RecordModel):
             tax_amount=tax_amount,
             currency=stripe_refund.currency,
             failure_reason=failure_reason,
-            destination_details=getattr(stripe_refund, "destination_details", {}),
+            destination_details=cls.destination_details_from_stripe(stripe_refund),
             payment=payment,
             order=order,
             subscription=order.subscription,
@@ -305,11 +306,20 @@ class Refund(MetadataMixin, RecordModel):
             processor_balance_transaction_id=balance_transaction_id,
         )
 
+    @staticmethod
+    def destination_details_from_stripe(
+        stripe_refund: stripe_lib.Refund,
+    ) -> dict[str, Any]:
+        destination_details = getattr(stripe_refund, "destination_details", None)
+        if destination_details is None:
+            return {}
+        return destination_details.to_dict()
+
     def apply_stripe(self, stripe_refund: stripe_lib.Refund) -> None:
         self.status = RefundStatus(stripe_refund.status or "pending")
         failure_reason = getattr(stripe_refund, "failure_reason", None)
         self.failure_reason = RefundFailureReason.from_stripe(failure_reason)
-        self.destination_details = getattr(stripe_refund, "destination_details", {})
+        self.destination_details = self.destination_details_from_stripe(stripe_refund)
         self.processor_id = stripe_refund.id
         self.processor_reason = (
             stripe_refund.reason if stripe_refund.reason else "other"

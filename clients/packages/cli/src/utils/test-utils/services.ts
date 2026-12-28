@@ -100,7 +100,7 @@ export const fakeAuth = (
         state.sessions = state.sessions.filter(
           (session) => !targets.includes(session),
         )
-        return deleted
+        return { deleted, failed: [] }
       }),
   })
   return { auth, state }

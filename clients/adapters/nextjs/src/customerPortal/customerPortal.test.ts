@@ -122,6 +122,47 @@ describe('CustomerPortal', () => {
       )
     })
 
+    it.each([
+      ['getMemberId', 'member_id'],
+      ['getExternalMemberId', 'external_member_id'],
+    ] as const)('should name the member from %s', async (option, field) => {
+      mockCustomerSessionCreate.mockResolvedValue({
+        customer_portal_url: 'https://polar.sh/portal/session_123',
+      })
+
+      const portal = CustomerPortal({
+        accessToken: 'test-token',
+        getExternalCustomerId: vi.fn().mockResolvedValue('external_123'),
+        [option]: vi.fn().mockResolvedValue('member_123'),
+      })
+
+      await portal(new NextRequest('https://example.com/portal'))
+
+      expect(mockCustomerSessionCreate).toHaveBeenCalledWith({
+        external_customer_id: 'external_123',
+        [field]: 'member_123',
+        return_url: undefined,
+      })
+    })
+
+    it('should not name a member when none is resolved', async () => {
+      mockCustomerSessionCreate.mockResolvedValue({
+        customer_portal_url: 'https://polar.sh/portal/session_123',
+      })
+
+      const portal = CustomerPortal({
+        accessToken: 'test-token',
+        getCustomerId: vi.fn().mockResolvedValue('cust_123'),
+        getExternalMemberId: vi.fn().mockResolvedValue(''),
+      })
+
+      await portal(new NextRequest('https://example.com/portal'))
+
+      expect(
+        mockCustomerSessionCreate.mock.calls[0][0].external_member_id,
+      ).toBeUndefined()
+    })
+
     it('should handle customer session creation failure', async () => {
       const getCustomerId = vi.fn().mockResolvedValue('cust_123')
       mockCustomerSessionCreate.mockRejectedValue(new Error('API Error'))

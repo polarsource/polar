@@ -20,21 +20,42 @@ test('config serializes to JSON without exposing mutable internal data', () => {
   expect(config.toJSON().meters).toHaveLength(1)
 })
 
+test('a config without meters declares no meters', () => {
+  expect(() =>
+    defineConfig({
+      benefits: ({ credits }) => ({
+        // @ts-expect-error no meters are declared
+        calls: credits().meter('calls').units(1),
+      }),
+    }),
+  ).toThrow('references unknown meter "calls"')
+  expect(defineConfig({}).toJSON().meters).toEqual([])
+})
+
 test('defineConfig passes settings through', () => {
-  const settings = {
+  const config = defineConfig({
+    settings: {
+      payments: { currency: 'eur', tax: 'inclusive' },
+      subscriptions: {
+        allowMultipleSubscriptions: false,
+        prorationBehavior: 'prorate',
+        benefitRevocationGracePeriod: '7 days',
+        trialEndedReactivationPeriod: '21 days',
+        preventTrialAbuse: true,
+      },
+    },
+    meters: ({ meter }) => ({ tokens: meter().count() }),
+  })
+  expect(config.toJSON().settings).toEqual({
     payments: { currency: 'eur', tax: 'inclusive' },
     subscriptions: {
       allow_multiple_subscriptions: false,
       proration_behavior: 'prorate',
-      benefit_revocation_grace_period: 3,
+      benefit_revocation_grace_period: 7,
+      trial_ended_reactivation_period: 21,
       prevent_trial_abuse: true,
     },
-  } as const
-  const config = defineConfig({
-    settings,
-    meters: ({ meter }) => ({ tokens: meter().count() }),
   })
-  expect(config.toJSON().settings).toEqual(settings)
   expect(
     'settings' in
       defineConfig({
@@ -256,7 +277,6 @@ test('events must have flat metadata without reserved properties', () => {
     defineConfig({
       // @ts-expect-error events are declared with event()
       events: () => ({ plain: z.object({ tool: z.string() }) }),
-      meters: () => ({}),
     })
   }
   expectTypeOf(typeOnly).toBeFunction()
@@ -305,7 +325,6 @@ test('benefits serialize with meter credits linked by meter key', () => {
 
 test('slack channels serialize with their defaults', () => {
   const config = defineConfig({
-    meters: () => ({}),
     benefits: ({ slackChannel }) => ({
       slack: slackChannel('Slack Channel')
         .integration('0d8f6f0c-2f55-4f7a-9d6d-3f1c2a4b5c6d')
@@ -327,6 +346,86 @@ test('slack channels serialize with their defaults', () => {
       },
     },
   ])
+})
+
+test('custom benefits serialize their note', () => {
+  const config = defineConfig({
+    benefits: ({ custom }) => ({
+      support: custom('Priority support').note('Email support@acme.com'),
+      swag: custom('Swag').private(),
+    }),
+  })
+  expect(config.toJSON().benefits).toEqual([
+    {
+      external_id: 'support',
+      type: 'custom',
+      description: 'Priority support',
+      properties: { note: 'Email support@acme.com' },
+    },
+    {
+      external_id: 'swag',
+      type: 'custom',
+      description: 'Swag',
+      visibility: 'private',
+      properties: { note: null },
+    },
+  ])
+})
+
+test('license keys serialize their options', () => {
+  const config = defineConfig({
+    meters: () => ({}),
+    benefits: ({ licenseKey }) => ({
+      license: licenseKey('License key')
+        .prefix('ACME')
+        .expires(2, 'years')
+        .activations(3, { allowCustomerDeactivation: false })
+        .usageLimit(100),
+      plain: licenseKey('Plain key'),
+    }),
+  })
+  expect(config.toJSON().benefits).toEqual([
+    {
+      external_id: 'license',
+      type: 'license_keys',
+      description: 'License key',
+      properties: {
+        prefix: 'ACME',
+        expires: { ttl: 2, timeframe: 'year' },
+        activations: { limit: 3, enable_customer_admin: false },
+        limit_usage: 100,
+      },
+    },
+    {
+      external_id: 'plain',
+      type: 'license_keys',
+      description: 'Plain key',
+      properties: {
+        prefix: null,
+        expires: null,
+        activations: null,
+        limit_usage: null,
+      },
+    },
+  ])
+})
+
+test('license key expiration is capped per timeframe', () => {
+  const config = (count: number, timeframe: 'year' | 'month' | 'day') =>
+    defineConfig({
+      meters: () => ({}),
+      benefits: ({ licenseKey }) => ({
+        license: licenseKey('License key').expires(count, timeframe),
+      }),
+    })
+
+  expect(() => config(457, 'year')).not.toThrow()
+  expect(() => config(458, 'year')).toThrow(
+    'The expiry must be at most 457 years',
+  )
+  expect(() => config(36501, 'day')).toThrow(
+    'The expiry must be at most 36500 days',
+  )
 })
 
 test('meter credits only accept declared meter keys', () => {
@@ -357,13 +456,11 @@ test('meter credits require positive integer units', () => {
 test('benefit descriptions must be between 3 and 42 characters', () => {
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       benefits: ({ flag }) => ({ ab: flag() }),
     }),
   ).toThrow('Provide a name for benefit "ab"')
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       benefits: ({ flag }) => ({
         flag: flag('x'.repeat(43)),
       }),
@@ -441,7 +538,6 @@ test('products serialize prices per currency and link meters and benefits', () =
 
 test('product description and visibility are only sent when set', () => {
   const config = defineConfig({
-    meters: () => ({}),
     products: ({ product, free }) => ({
       beta: product('Beta')
         .prices(free())
@@ -483,10 +579,25 @@ test('benefits are public unless made private', () => {
   expect(reset).not.toHaveProperty('visibility')
 })
 
+test('an unknown reference carries the key and the declared ones', () => {
+  const load = () =>
+    defineConfig({
+      meters: ({ meter }) => ({ api_calls: meter().count() }),
+      products: ({ product, meter }) => ({
+        pro: product()
+          // @ts-expect-error unknown meter key
+          .prices(meter('api_call').flat().amount(usd(0.01)))
+          .recurring('monthly'),
+      }),
+    })
+  expect(load).toThrow(
+    expect.objectContaining({ reference: 'api_call', known: ['api_calls'] }),
+  )
+})
+
 test('products only reference declared meters and benefits', () => {
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       products: ({ product, meter }) => ({
         pro: product()
           // @ts-expect-error unknown meter key
@@ -497,7 +608,6 @@ test('products only reference declared meters and benefits', () => {
   ).toThrow('Product "pro" references unknown meter "unknown"')
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       benefits: ({ flag }) => ({ custom_servers: flag() }),
       products: ({ product, free }) => ({
         pro: product()
@@ -562,10 +672,10 @@ test('deprecating a meter anywhere in its chain marks it deprecated', () => {
       meters: ({ meter, events }) => ({
         apples: meter().deprecated().on(events.call).unit('token').count(),
       }),
-      benefits: ({ credits }) => [
+      benefits: ({ credits }) => ({
         // @ts-expect-error included is active, so it cannot use apples
-        ['included', credits('Apples').meter('apples').units(10)],
-      ],
+        included: credits('Apples').meter('apples').units(10),
+      }),
     }),
   ).toThrow('Benefit "included" uses meter "apples", which is deprecated.')
   expect(() =>
@@ -677,19 +787,16 @@ test('a product deprecated anywhere in its chain can price by a deprecated meter
         apples: meter().deprecated().count(),
         pears: meter().count(),
       }),
-      products: ({ product, fixed, meter }) => [
-        [
-          'pro',
-          // @ts-expect-error pro is active, so it cannot price by apples
-          product()
-            .prices(
-              fixed().amount(usd(10)),
-              meter('pears').flat().amount(usd(0.01)),
-              meter('apples').flat().amount(usd(0.02)),
-            )
-            .recurring('monthly'),
-        ],
-      ],
+      products: ({ product, fixed, meter }) => ({
+        // @ts-expect-error pro is active, so it cannot price by apples
+        pro: product()
+          .prices(
+            fixed().amount(usd(10)),
+            meter('pears').flat().amount(usd(0.01)),
+            meter('apples').flat().amount(usd(0.02)),
+          )
+          .recurring('monthly'),
+      }),
     }),
   ).toThrow('Product "pro" uses meter "apples", which is deprecated.')
 })
@@ -711,7 +818,6 @@ test('active products cannot grant a deprecated benefit', () => {
 
 test('deprecating a product after or before grants() allows deprecated benefits', () => {
   defineConfig({
-    meters: () => ({}),
     benefits: ({ flag }) => ({
       beta: flag('Beta').deprecated(),
       support: flag('Support'),
@@ -732,12 +838,11 @@ test('deprecating a product after or before grants() allows deprecated benefits'
   })
   expect(() =>
     defineConfig({
-      meters: () => ({}),
-      benefits: ({ flag }) => [['beta', flag('Beta').deprecated()]],
-      products: ({ product, free }) => [
+      benefits: ({ flag }) => ({ beta: flag('Beta').deprecated() }),
+      products: ({ product, free }) => ({
         // @ts-expect-error pro is active, so it cannot grant beta
-        ['pro', product().prices(free()).recurring('monthly').grants(['beta'])],
-      ],
+        pro: product().prices(free()).recurring('monthly').grants(['beta']),
+      }),
     }),
   ).toThrow('Product "pro" uses benefit "beta", which is deprecated.')
 })
@@ -745,7 +850,6 @@ test('deprecating a product after or before grants() allows deprecated benefits'
 test('product names must be between 3 and 64 characters', () => {
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       products: ({ product, free }) => ({
         ab: product().prices(free()).once(),
       }),
@@ -757,7 +861,6 @@ test('defineConfig rejects amounts with more decimals than the currency', () => 
   const amount = (value: number) => value
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       products: ({ product, fixed }) => ({
         pro: product()
           .prices(fixed().amount(usd(amount(9.999))))
@@ -819,7 +922,6 @@ test('metadata can only be declared once per builder', () => {
   ).toThrow('metadata() can only be called once per builder.')
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       products: ({ product, free }) => ({
         pro: product('Pro')
           .metadata({ a: 1 })
@@ -860,7 +962,6 @@ test('metadata follows the API limits', () => {
 
 test('products ask for declared custom fields in order', () => {
   const config = defineConfig({
-    meters: () => ({}),
     customFields: ({ text, checkbox }) => ({
       company: text(),
       terms: checkbox('Terms'),
@@ -888,7 +989,6 @@ test('products ask for declared custom fields in order', () => {
 
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       customFields: ({ text }) => ({ company: text() }),
       products: ({ product, free }) => ({
         pro: product()
@@ -910,7 +1010,6 @@ test('products ask for declared custom fields in order', () => {
 test('custom field helpers catch mistakes early', () => {
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       customFields: ({ text }) => ({
         // @ts-expect-error keys can only use a-z, 0-9, - and _
         teamSize: text(),
@@ -920,7 +1019,6 @@ test('custom field helpers catch mistakes early', () => {
 
   void (() =>
     defineConfig({
-      meters: () => ({}),
       customFields: ({ checkbox, select }) => ({
         // @ts-expect-error a select needs its options
         size: select('Size'),
@@ -931,7 +1029,6 @@ test('custom field helpers catch mistakes early', () => {
 
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       customFields: ({ text }) => ({
         company: text().minLength(10).maxLength(5),
       }),
@@ -939,13 +1036,11 @@ test('custom field helpers catch mistakes early', () => {
   ).toThrow('The max length must not be less than the min length')
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       customFields: ({ number }) => ({ seats: number().min(10).max(5) }),
     }),
   ).toThrow('The max must not be before the min')
   expect(() =>
     defineConfig({
-      meters: () => ({}),
       customFields: ({ date }) => ({
         start: date().min('2026-12-31').max('2026-01-01'),
       }),
@@ -955,7 +1050,6 @@ test('custom field helpers catch mistakes early', () => {
   for (const invalid of ['soon', '2026-02-30', '2026-1-1']) {
     expect(() =>
       defineConfig({
-        meters: () => ({}),
         customFields: ({ date }) => ({
           // @ts-expect-error not a YYYY-MM-DD date
           start: date().min(invalid),
@@ -966,7 +1060,6 @@ test('custom field helpers catch mistakes early', () => {
 
   void (() =>
     defineConfig({
-      meters: () => ({}),
       customFields: ({ date }) => ({
         // @ts-expect-error a Date depends on the timezone it was made in
         start: date().min(new Date()),
@@ -975,7 +1068,6 @@ test('custom field helpers catch mistakes early', () => {
 
   expect(
     defineConfig({
-      meters: () => ({}),
       customFields: ({ date }) => ({
         start: date().min('2026-01-01').max('2026-12-31'),
       }),

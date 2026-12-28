@@ -7,6 +7,7 @@ from typing import Any, cast
 import sentry_sdk
 import stripe as stripe_lib
 import structlog
+from polar_currency import format_currency, get_currency_decimal_factor
 
 from polar.auth.models import AuthSubject, User
 from polar.auth.permission import OrganizationPermission
@@ -20,7 +21,6 @@ from polar.integrations.stripe.service import stripe as stripe_service
 from polar.integrations.stripe.utils import get_expandable_id
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.csv import IterableCSVWriter
-from polar.kit.currency import format_currency, get_currency_decimal_factor
 from polar.kit.db.postgres import AsyncSessionMaker
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting

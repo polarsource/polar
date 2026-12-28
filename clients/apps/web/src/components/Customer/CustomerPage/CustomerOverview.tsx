@@ -22,14 +22,13 @@ export const CustomerOverview = ({
   const { dateRange, interval } = useCustomerMetricsParams(customer)
 
   return (
-    <Box flexDirection="column" rowGap="5xl">
+    <Box key={customer.id} flexDirection="column" rowGap="3xl">
       <CustomerMetricsOverview
         organization={organization}
         customer={customer}
         dateRange={dateRange}
         interval={interval}
       />
-      <CustomerDetailsSection organization={organization} customer={customer} />
       <CustomerSubscriptionsTable
         organization={organization}
         customer={customer}
@@ -37,10 +36,10 @@ export const CustomerOverview = ({
       <CustomerOrdersTable organization={organization} customer={customer} />
       <CustomerPaymentsTable organization={organization} customer={customer} />
       <CustomerBenefitGrantsTable
-        key={customer.id}
         organization={organization}
         customer={customer}
       />
+      <CustomerDetailsSection organization={organization} customer={customer} />
     </Box>
   )
 }

@@ -28,6 +28,7 @@ class TestWebhooks:
         request.state.async_sessionmaker.return_value.__aenter__.return_value = session
         event_fields = {
             "webhook_endpoint": webhook_endpoint_organization,
+            "organization_id": webhook_endpoint_organization.organization_id,
             "type": WebhookEventType.customer_created,
             "payload": "{}",
             "created_at": now - timedelta(minutes=10),

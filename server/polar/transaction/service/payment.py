@@ -72,14 +72,14 @@ class PaymentTransactionService(BaseTransactionService):
         if "tax_amount" in charge.metadata:
             tax_amount = int(charge.metadata["tax_amount"])
             tax_country = charge.metadata["tax_country"]
-            tax_state = charge.metadata.get("tax_state")
+            tax_state = getattr(charge.metadata, "tax_state", None)
 
         settlement_amount = balance_transaction.amount
         settlement_currency = balance_transaction.currency
         exchange_rate = balance_transaction.exchange_rate or 1.0
         settlement_tax_amount = polar_round(tax_amount * exchange_rate)
 
-        risk = getattr(charge, "outcome", None) or {}
+        outcome = getattr(charge, "outcome", None)
         transaction = Transaction(
             type=TransactionType.payment,
             processor=Processor.stripe,
@@ -95,8 +95,8 @@ class PaymentTransactionService(BaseTransactionService):
             presentment_tax_amount=tax_amount,
             exchange_rate=exchange_rate,
             charge_id=charge.id,
-            risk_level=risk.get("risk_level"),
-            risk_score=risk.get("risk_score"),
+            risk_level=getattr(outcome, "risk_level", None),
+            risk_score=getattr(outcome, "risk_score", None),
             # Filled when we handle the invoice
             order=None,
             payment_customer=None,

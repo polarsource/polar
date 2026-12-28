@@ -49,7 +49,7 @@ class AccountCredit(MetadataMixin, RecordModel):
 
     @declared_attr
     def account(cls) -> Mapped["Account"]:
-        return relationship("Account", lazy="raise", back_populates="credits")
+        return relationship("Account", lazy="raise")
 
     @declared_attr
     def campaign(cls) -> Mapped["Campaign | None"]:

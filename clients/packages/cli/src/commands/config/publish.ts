@@ -1,5 +1,5 @@
 import { Effect, Option } from 'effect'
-import { Command, Prompt } from 'effect/cli'
+import { Command, Flag, Prompt } from 'effect/cli'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import {
   type AppliedEntry,
@@ -7,6 +7,7 @@ import {
   type Catalog,
   type Catalogs,
   type LoadedConfig,
+  type MigrationPreview,
   NO_CONFIG_FILE,
   PublishOutput,
 } from '@/schemas/BillingConfig'
@@ -15,9 +16,9 @@ import { Organizations } from '@/services/organizations'
 import {
   draftedChanges,
   errors,
+  migrateHint,
   next,
   nextOpen,
-  section,
   target,
 } from '@/utils/billing-config/review'
 import { type Say, output } from '@/utils/command'
@@ -27,7 +28,16 @@ import { confirm as confirmed, configFile as file, org } from '@/utils/flags'
 import { Output } from '@/utils/output'
 import { withProgress } from '@/utils/progress'
 import { interactive, keypress } from '@/utils/prompt'
+import { publishUsage } from '@/utils/billing-config/usage'
+import { section, sectionClose, sectionRows } from '@/utils/sections'
 import * as ui from '@/utils/ui'
+
+const name = Flag.String('name').pipe(
+  Flag.optional,
+  Flag.withDescription(
+    'Name of the catalog version to publish. Defaults to the name of the draft, or v{n} if it has none',
+  ),
+)
 
 const label = (catalog: Catalog | null, fallback: string) =>
   catalog === null ? ui.dim('none') : (catalog.name ?? ui.dim(fallback))
@@ -92,8 +102,8 @@ const approve = (
                 ]),
             '',
             `${ui.INDENT}${ui.green('y')} to publish  ${ui.red('n')} to cancel`,
-          ].flatMap((line) => ui.boxRows(line)),
-          ui.boxBottom(),
+          ].flatMap((line) => sectionRows(line)),
+          sectionClose(),
         ].join('\n'),
       ),
     ).pipe(Effect.catch(() => say([ui.blank]).pipe(Effect.as(false))))
@@ -108,6 +118,7 @@ const render = (
   organization: ActiveOrganization,
   { live }: Catalogs,
   published: boolean,
+  toMigrate: MigrationPreview | null,
 ) =>
   published && live
     ? [
@@ -115,6 +126,7 @@ const render = (
         ui.success(
           `${live.name ?? 'The draft'} is live for ${target(organization)}. Existing customers stay on their current versions.`,
         ),
+        ...migrateHint(toMigrate),
         ui.blank,
       ]
     : [
@@ -126,7 +138,12 @@ const render = (
         ui.blank,
       ]
 
-export const publish = Command.make('publish', { file, org, confirmed }).pipe(
+export const publish = Command.make('publish', {
+  file,
+  org,
+  confirmed,
+  name,
+}).pipe(
   Command.withDescription(
     "Make your organization's draft catalog live, so new checkouts sell its products, benefits and meters",
   ),
@@ -141,13 +158,17 @@ export const publish = Command.make('publish', { file, org, confirmed }).pipe(
       description: 'Publish the draft of another organization, by slug or ID',
     },
     {
+      command: "polar config publish --name 'Spring launch'",
+      description: 'Name the catalog version when publishing it',
+    },
+    {
       command: 'polar config draft --confirm && polar config publish --confirm',
       description: 'Save and publish in one go, for scripts and CI',
     },
   ]),
   output({
     result: PublishOutput,
-    run: ({ file, org, confirmed }, { say }: Say) =>
+    run: ({ file, org, confirmed, name }, { say }: Say) =>
       Effect.gen(function* () {
         const billing = yield* BillingConfig
         const { json } = yield* Output
@@ -196,15 +217,12 @@ export const publish = Command.make('publish', { file, org, confirmed }).pipe(
                         : `${config.file} has ${plural(entries.length, 'change')} not in the draft`,
                     ),
                   ),
-                  Effect.catchIf(
-                    (error) =>
-                      error._tag === 'BillingConfigError' &&
-                      error.message === NO_CONFIG_FILE &&
-                      Option.isNone(file),
-                    () =>
-                      progress
-                        .finish('skipped, no config file found')
-                        .pipe(Effect.as(null)),
+                  Effect.catchTag('BillingConfigError', (error) =>
+                    error.message === NO_CONFIG_FILE && Option.isNone(file)
+                      ? progress
+                          .finish('skipped, no config file found')
+                          .pipe(Effect.as(null))
+                      : Effect.fail(error),
                   ),
                 )
               yield* progress.close
@@ -213,24 +231,50 @@ export const publish = Command.make('publish', { file, org, confirmed }).pipe(
           'columns',
         )
         if (catalogs.draft === null) {
-          return { organization, catalogs, published: false, drift }
+          return {
+            organization,
+            catalogs,
+            published: false,
+            drift,
+            toMigrate: null,
+          }
         }
-        yield* say([...summary(organization, catalogs), ...report(drift)])
+        const rename = Option.getOrUndefined(name)
+        const draft =
+          rename === undefined
+            ? catalogs.draft
+            : { ...catalogs.draft, name: rename }
+        yield* say([
+          ...summary(organization, { ...catalogs, draft }),
+          ...report(drift),
+        ])
         yield* approve(organization, drift, json, confirmed, say)
-        const live = yield* billing.publish(organization, catalogs.draft)
+        const live = yield* billing.publish(
+          organization,
+          catalogs.draft,
+          rename,
+        )
+        const toMigrate = yield* billing
+          .outdated(organization)
+          .pipe(Effect.orElseSucceed(() => null))
         return {
           organization,
           catalogs: { live, draft: null },
           published: true,
           drift,
+          toMigrate,
         }
       }),
-    render: ({ organization, catalogs, published }) =>
-      render(organization, catalogs, published),
-    json: ({ catalogs, published, drift }) => ({
+    render: ({ organization, catalogs, published, toMigrate }) =>
+      render(organization, catalogs, published, toMigrate),
+    json: ({ organization, catalogs, published, drift, toMigrate }) => ({
+      organization,
       ...catalogs,
       published,
       drift: drift?.entries ?? null,
+      subscriptions_to_migrate: toMigrate?.subscriptions_count ?? null,
+      customers_to_migrate: toMigrate?.customers_count ?? null,
     }),
+    telemetry: publishUsage,
   }),
 )

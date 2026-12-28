@@ -75,41 +75,41 @@ async def enqueue_sync_users(statement: Select[UUID]) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
     redis = create_redis("script")
+    broker = dramatiq.get_broker()
 
     try:
-        async with JobQueueManager.open(dramatiq.get_broker(), redis) as manager:
-            with Progress() as progress:
-                task_id = progress.add_task("[cyan]Enqueuing user sync...", total=None)
+        with Progress() as progress:
+            task_id = progress.add_task("[cyan]Enqueuing user sync...", total=None)
 
-                statement = statement.order_by(User.id)
-                count_statement = statement.with_only_columns(func.count()).order_by(
-                    None
-                )
+            statement = statement.order_by(User.id)
+            count_statement = statement.with_only_columns(func.count()).order_by(None)
+            async with sessionmaker() as session:
+                count_result = await session.execute(count_statement)
+            progress.update(task_id, total=count_result.scalar_one())
+
+            last_id: UUID | None = None
+            while True:
+                page_statement = statement.limit(settings.DATABASE_STREAM_YIELD_PER)
+                if last_id is not None:
+                    page_statement = page_statement.where(User.id > last_id)
+
                 async with sessionmaker() as session:
-                    count_result = await session.execute(count_statement)
-                progress.update(task_id, total=count_result.scalar_one())
-
-                last_id: UUID | None = None
-                while True:
-                    page_statement = statement.limit(settings.DATABASE_STREAM_YIELD_PER)
-                    if last_id is not None:
-                        page_statement = page_statement.where(User.id > last_id)
-
-                    async with sessionmaker() as session:
-                        user_ids = (await session.scalars(page_statement)).all()
-
+                    user_ids = (await session.scalars(page_statement)).all()
                     if not user_ids:
                         break
 
-                    for user_id in user_ids:
-                        enqueue_job("resend.sync_user", user_id)
-                    progress.advance(task_id, len(user_ids))
-                    last_id = user_ids[-1]
+                    async with JobQueueManager.open(broker, redis, session) as manager:
+                        for user_id in user_ids:
+                            enqueue_job("resend.sync_user", user_id)
+                        await manager.flush_to_database(broker, session)
+                        await session.commit()
 
-                    await manager.flush(dramatiq.get_broker(), redis)
-                    if len(user_ids) < settings.DATABASE_STREAM_YIELD_PER:
-                        break
-                    await asyncio.sleep(1)
+                progress.advance(task_id, len(user_ids))
+                last_id = user_ids[-1]
+
+                if len(user_ids) < settings.DATABASE_STREAM_YIELD_PER:
+                    break
+                await asyncio.sleep(1)
     finally:
         await engine.dispose()
         await redis.aclose()

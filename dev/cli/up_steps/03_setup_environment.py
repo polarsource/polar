@@ -16,10 +16,12 @@ NAME = "Setting up environment files"
 
 def run(ctx: Context) -> bool:
     """Generate .env files using setup-environment script."""
-    server_env_exists = check_env_file_exists(SERVER_DIR / ".env")
-    web_env_exists = check_env_file_exists(CLIENTS_DIR / "apps" / "web" / ".env.local")
-
-    if server_env_exists and web_env_exists and not ctx.clean:
+    env_files = (
+        ROOT_DIR / ".env",
+        SERVER_DIR / ".env",
+        CLIENTS_DIR / "apps" / "web" / ".env.local",
+    )
+    if all(map(check_env_file_exists, env_files)) and not (ctx.clean or ctx.database_name):
         step_status(True, "Environment files", "exist")
         return True
 
@@ -38,7 +40,7 @@ def run(ctx: Context) -> bool:
             "generation failed",
             hints=(
                 "The error above comes from dev/setup-environment; run [bold]./dev/setup-environment[/bold] directly to retry",
-                "Without server/.env the Docker containers can't start, so this must succeed before continuing",
+                "Docker Compose needs the workspace .env before starting the containers",
             ),
         )
         return False

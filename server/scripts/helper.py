@@ -67,7 +67,7 @@ def read_engine(command_timeout: float) -> AsyncEngine:
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         command_timeout=command_timeout,
         connect_timeout=settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
-        ssl="require" if settings.POSTGRES_SSL else None,
+        ssl=settings.postgres_sslmode,
     )
 
 

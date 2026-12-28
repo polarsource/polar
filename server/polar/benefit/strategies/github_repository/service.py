@@ -17,7 +17,7 @@ from polar.integrations.github_repository_benefit.service import (
     github_repository_benefit_user_service,
 )
 from polar.logging import Logger
-from polar.models import Benefit, Customer, Member, Organization, User
+from polar.models import Benefit, Customer, Member, Organization, Platform, User
 from polar.models.benefit_grant import BenefitGrantScopeArgs
 from polar.models.customer import CustomerOAuthPlatform
 
@@ -186,6 +186,7 @@ class BenefitGitHubRepositoryService(
         *,
         attempt: int = 1,
         member: Member | None = None,
+        **scope: Unpack[BenefitGrantScopeArgs],
     ) -> BenefitGrantGitHubRepositoryProperties:
         bound_logger = log.bind(
             benefit_id=str(benefit.id),
@@ -267,7 +268,7 @@ class BenefitGitHubRepositoryService(
 
     async def validate_properties(
         self,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         properties: dict[str, Any],
     ) -> BenefitGitHubRepositoryProperties:
@@ -322,16 +323,25 @@ class BenefitGitHubRepositoryService(
                 ]
             ) from e
 
-        # Check the user has access to the app installed on this repository
-        all_user_installations = (
-            await github_repository_benefit_user_service.list_user_installations(oauth)
-        )
-        if installation.id not in {i.id for i in all_user_installations}:
+        client = github.get_client(access_token=await oauth.get_access_token())
+        try:
+            repository = await client.rest.repos.async_get(
+                owner=repository_owner, repo=repository_name
+            )
+            permissions = repository.parsed_data.permissions
+        except RateLimitExceeded:
+            raise
+        except RequestFailed as e:
+            if e.response.status_code not in {403, 404}:
+                raise
+            permissions = None
+
+        if not permissions or not permissions.admin:
             raise BenefitPropertiesValidationError(
                 [
                     {
                         "type": "no_repository_acccess",
-                        "msg": "You don't have access to this repository.",
+                        "msg": "You need admin access to this repository.",
                         "loc": ("repository_name",),
                         "input": repository_name,
                     }

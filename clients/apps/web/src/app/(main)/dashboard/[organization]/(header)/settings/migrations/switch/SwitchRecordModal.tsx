@@ -5,6 +5,7 @@ import { Alert, InlineModalHeader, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { assessmentFacts } from '../review/assessmentFacts'
 import { RecordCard, TaxAfterSwitchField } from '../review/ReviewRecordFields'
+import { discountedPriceLabel } from '../review/reviewRows'
 import { paymentMethodDetail } from './cardStatus'
 import { SwitchStatusIndicator } from './SwitchStatusIndicator'
 import { periodEndMoveNotice } from './switchCopy'
@@ -27,6 +28,7 @@ export function SwitchRecordModal({
       ? `${row.discount_name} (${row.discount_code})`
       : row.discount_name
     : null
+  const discountedPrice = discountedPriceLabel(row)
   const showCustomer = Boolean(
     facts.customerName || row.customer_email || facts.customerId,
   )
@@ -139,6 +141,9 @@ export function SwitchRecordModal({
           ) : null}
           <DetailCell label="Payment method" value={paymentMethodDetail(row)} />
           {discount ? <DetailCell label="Discount" value={discount} /> : null}
+          {discountedPrice ? (
+            <DetailCell label="Price after discount" value={discountedPrice} />
+          ) : null}
           <DetailCell label="Renewal at source" value={facts.renewal} />
           {facts.automaticTax ? (
             <DetailCell

@@ -1,15 +1,11 @@
 name: Server (Skip Non-Server PRs)
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
     paths-ignore:
       - "server/**"
       - ".github/workflows/test_server.yaml"
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

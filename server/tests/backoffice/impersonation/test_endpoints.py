@@ -9,7 +9,9 @@ from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.auth.service import create_user_session
 from polar.config import settings
 from polar.models import BackofficeUser, Organization, User, UserOrganization
+from polar.models.organization import OrganizationStatus
 from polar.postgres import AsyncSession, get_db_session
+from tests.fixtures.database import SaveFixture
 
 BACKOFFICE_HOST = "backoffice.polar.test"
 DASHBOARD_HOST = "polar.test"
@@ -122,3 +124,53 @@ class TestImpersonation:
                 await auth_service._get_user_session_by_token(session, original_token)
                 is not None
             )
+
+    async def test_requires_membership_of_requested_organization(
+        self,
+        client: httpx2.AsyncClient,
+        session: AsyncSession,
+        backoffice_user: BackofficeUser,
+        organization_second: Organization,
+        user: User,
+        user_organization: UserOrganization,
+    ) -> None:
+        client.cookies.set(
+            settings.BACKOFFICE_USER_SESSION_COOKIE_KEY,
+            await create_user_session(session, backoffice_user),
+            domain=BACKOFFICE_HOST,
+        )
+        response = await client.post(
+            "/impersonation/start",
+            data={
+                "user_id": str(user.id),
+                "organization_id": str(organization_second.id),
+            },
+        )
+        assert response.status_code == 404
+        assert settings.USER_SESSION_COOKIE_KEY not in client.cookies
+
+    async def test_refuses_blocked_organization(
+        self,
+        client: httpx2.AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        backoffice_user: BackofficeUser,
+        organization: Organization,
+        user: User,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.set_status(OrganizationStatus.BLOCKED)
+        await save_fixture(organization)
+        client.cookies.set(
+            settings.BACKOFFICE_USER_SESSION_COOKIE_KEY,
+            await create_user_session(session, backoffice_user),
+            domain=BACKOFFICE_HOST,
+        )
+        response = await client.post(
+            "/impersonation/start",
+            data={"user_id": str(user.id), "organization_id": str(organization.id)},
+            headers={"HX-Request": "true"},
+        )
+        assert response.status_code == 200
+        assert "has no API access" in response.text
+        assert settings.USER_SESSION_COOKIE_KEY not in client.cookies

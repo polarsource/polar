@@ -57,10 +57,10 @@ def confirmation_dialog(
         ...     pass
     """
     variant_config: dict[str, VariantConfig] = {
-        "info": {"icon": "ℹ️", "button": "info"},
-        "success": {"icon": "✅", "button": "success"},
-        "warning": {"icon": "⚠️", "button": "warning"},
-        "error": {"icon": "❌", "button": "error"},
+        "info": {"icon": "info text-info", "button": "info"},
+        "success": {"icon": "circle-check text-success", "button": "success"},
+        "warning": {"icon": "triangle-alert text-warning", "button": "warning"},
+        "error": {"icon": "circle-x text-error", "button": "error"},
     }
 
     config = variant_config.get(variant, variant_config["warning"])
@@ -80,8 +80,8 @@ def confirmation_dialog(
 
             # Icon and title
             with tag.div(classes="flex items-center gap-3 mb-4"):
-                with tag.div(classes="text-xl"):
-                    text(config["icon"])
+                with tag.div(classes=f"text-xl icon-{config['icon']}"):
+                    pass
                 with tag.h3(classes="text-lg font-bold"):
                     text(title)
 

@@ -1,5 +1,5 @@
-// Generated from meters:list (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from meters:list (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -28,6 +28,22 @@ export const command = Command.make(
             'Filter by organization ID. Defaults to the active organization.',
           ),
         ),
+      external_id: Flag.String('external-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by meter external ID.'),
+        ),
+      catalog_id: Flag.String('catalog-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(Flag.optional, Flag.withDescription('Filter by catalog ID.')),
+      catalog_status: Flag.Literals('catalog-status', [
+        'draft',
+        'live',
+        'archived',
+      ])
+        .pipe(Flag.atLeast(1))
+        .pipe(Flag.optional, Flag.withDescription('Filter by catalog status.')),
       query: nullableStringFlag('query').pipe(
         Flag.optional,
         Flag.withDescription('Filter by name.'),
@@ -70,6 +86,9 @@ export const command = Command.make(
       const api = yield* ApiRuntime
       const query = mergeInput<Query>(config.data, {
         organization_id: config.input.organization_id,
+        external_id: config.input.external_id,
+        catalog_id: config.input.catalog_id,
+        catalog_status: config.input.catalog_status,
         query: config.input.query,
         is_archived: config.input.is_archived,
         page: config.input.page,
@@ -79,6 +98,7 @@ export const command = Command.make(
       })
       yield* api.execute({
         operationId: 'meters:list',
+        apiVersion: '2027-01',
         method: 'GET',
         requiresConfirmation: false,
         confirm: false,

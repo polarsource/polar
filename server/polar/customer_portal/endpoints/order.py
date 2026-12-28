@@ -3,12 +3,12 @@ from typing import Annotated
 
 from fastapi import Depends, Query, Response
 
-from polar.exceptions import ResourceNotFound
+from polar.exceptions import PaymentNotReady, ResourceNotFound
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.sorting import Sorting, SortingGetter
 from polar.kit.versioning import version
-from polar.models import Order
+from polar.models import Order, PaymentRecoverySession
 from polar.openapi import APITag, destructive
 from polar.order.schemas import OrderID
 from polar.order.service import (
@@ -19,7 +19,6 @@ from polar.order.service import (
     PaymentAlreadyInProgress,
     PaymentError,
 )
-from polar.payment.repository import PaymentRepository
 from polar.postgres import get_db_session
 from polar.routing import APIRouter
 from polar.version import V2027_01
@@ -27,15 +26,13 @@ from polar.version import V2027_01
 from .. import auth
 from ..schemas.order import (
     CustomerOrder,
-    CustomerOrderConfirmPayment,
     CustomerOrderCreate,
     CustomerOrderInvoice,
     CustomerOrderPay,
-    CustomerOrderPaymentConfirmation,
-    CustomerOrderPaymentStatus,
     CustomerOrderReceipt,
     CustomerOrderUpdate,
     CustomerPortalOrderListParams,
+    PaymentRecoveryOrder,
 )
 from ..service.order import CustomerOrderSortProperty
 from ..service.order import customer_order as customer_order_service
@@ -92,6 +89,7 @@ async def list(
         product_billing_type=filters.product_billing_type,
         subscription_id=filters.subscription_id,
         query=filters.query,
+        status=filters.status,
         pagination=pagination,
         sorting=sorting,
     )
@@ -108,6 +106,12 @@ async def list(
     status_code=201,
     summary="Create Order",
     response_model=CustomerOrder,
+    responses={
+        403: {
+            "description": "The organization can't renew subscriptions.",
+            "model": PaymentNotReady.schema(),
+        },
+    },
 )
 @version(starting_from=V2027_01)
 async def create(
@@ -141,6 +145,28 @@ async def get(
     return order
 
 
+@router.get(
+    "/{id}",
+    name="get",
+    summary="Get Order",
+    response_model=CustomerOrder | PaymentRecoveryOrder,
+    responses={404: OrderNotFound},
+)
+@version(starting_from=V2027_01)
+async def get_order(
+    id: OrderID,
+    auth_subject: auth.CustomerOrderRead,
+    session: AsyncSession = Depends(get_db_session),
+) -> Order | PaymentRecoveryOrder:
+    """Get an order. Payment recovery tokens return only the amount, currency and payment status."""
+    if isinstance(auth_subject, PaymentRecoverySession):
+        recovery_order = await customer_order_service.recover_payment(
+            session, auth_subject, id
+        )
+        return PaymentRecoveryOrder.from_order(recovery_order)
+    return await get(id, auth_subject, session)
+
+
 @router.patch(
     "/{id}",
     summary="Update Order",
@@ -166,9 +192,13 @@ async def update(
     "/{id}/pay",
     status_code=202,
     summary="Pay Order",
-    response_model=CustomerOrder,
+    response_model=CustomerOrder | PaymentRecoveryOrder,
     responses={
         402: {"description": "Payment failed.", "model": PaymentError.schema()},
+        403: {
+            "description": "The organization can't accept this payment.",
+            "model": PaymentNotReady.schema(),
+        },
         404: OrderNotFound,
         409: {
             "description": "Order is not eligible for retry or payment is already in progress.",
@@ -186,10 +216,20 @@ async def update(
 async def pay(
     id: OrderID,
     order_pay: CustomerOrderPay,
-    auth_subject: auth.CustomerPortalUnionBillingWrite,
+    auth_subject: auth.CustomerOrderPay,
     session: AsyncSession = Depends(get_db_session),
-) -> Order:
-    """Submit payment for an order for asynchronous settlement."""
+) -> Order | PaymentRecoveryOrder:
+    """Submit payment for asynchronous settlement.
+
+    A payment recovery token accepts only a replacement shared_payment_token_id
+    and returns the same limited fields as the recovery order lookup.
+    """
+    if isinstance(auth_subject, PaymentRecoverySession):
+        recovery_order = await customer_order_service.recover_payment(
+            session, auth_subject, id, order_pay
+        )
+        return PaymentRecoveryOrder.from_order(recovery_order)
+
     order = await customer_order_service.get_by_id(
         session, auth_subject, id, for_update=True
     )
@@ -276,78 +316,3 @@ async def receipt(
         return Response(status_code=202)
 
     return receipt
-
-
-@router.get(
-    "/{id}/payment-status",
-    summary="Get Order Payment Status",
-    response_model=CustomerOrderPaymentStatus,
-    responses={404: OrderNotFound},
-    tags=[APITag.private],
-)
-async def get_payment_status(
-    id: OrderID,
-    auth_subject: auth.CustomerPortalUnionBillingRead,
-    session: AsyncSession = Depends(get_db_session),
-) -> CustomerOrderPaymentStatus:
-    """Get the current payment status for an order."""
-    order = await customer_order_service.get_by_id(session, auth_subject, id)
-
-    if order is None:
-        raise ResourceNotFound()
-
-    payment_repository = PaymentRepository.from_session(session)
-    payment = await payment_repository.get_latest_for_order(order.id)
-
-    if payment is None:
-        return CustomerOrderPaymentStatus(
-            status="no_payment",
-            error=None,
-        )
-
-    return CustomerOrderPaymentStatus(
-        status=payment.status,
-        error=payment.decline_message if payment.decline_message is not None else None,
-    )
-
-
-@router.post(
-    "/{id}/confirm-payment",
-    summary="Confirm Retry Payment",
-    response_model=CustomerOrderPaymentConfirmation,
-    responses={
-        404: OrderNotFound,
-        409: {
-            "description": "Payment already in progress.",
-            "model": PaymentAlreadyInProgress.schema(),
-        },
-        422: {
-            "description": "Order not eligible for retry or payment confirmation failed.",
-            "model": OrderNotEligibleForRetry.schema(),
-        },
-        429: {
-            "description": "Manual retry limit exceeded.",
-            "model": ManualRetryLimitExceeded.schema(),
-        },
-    },
-    tags=[APITag.private],
-)
-async def confirm_retry_payment(
-    id: OrderID,
-    confirm_data: CustomerOrderConfirmPayment,
-    auth_subject: auth.CustomerPortalUnionBillingWrite,
-    session: AsyncSession = Depends(get_db_session),
-) -> CustomerOrderPaymentConfirmation:
-    """Confirm a retry payment using a Stripe confirmation token."""
-    order = await customer_order_service.get_by_id(session, auth_subject, id)
-
-    if order is None:
-        raise ResourceNotFound()
-
-    return await customer_order_service.confirm_retry_payment(
-        session,
-        order,
-        confirm_data.confirmation_token_id,
-        confirm_data.payment_processor,
-        confirm_data.payment_method_id,
-    )

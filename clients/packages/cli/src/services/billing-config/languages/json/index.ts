@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { type ParseError, parse, printParseErrorCode } from 'jsonc-parser'
 import { BillingConfigError, CONFIG_FILES } from '@/schemas/BillingConfig'
+import { CONFIG_SCHEMA_URL } from '@/services/api'
 import {
   dropOptionalNulls,
   type Language,
@@ -61,7 +62,9 @@ export const json: Language = {
       return { file, source, input, generated: false }
     }),
   render: (document) =>
-    Effect.succeed(`${JSON.stringify(dropOptionalNulls(document), null, 2)}\n`),
+    Effect.succeed(
+      `${JSON.stringify({ $schema: CONFIG_SCHEMA_URL, ...dropOptionalNulls(document) }, null, 2)}\n`,
+    ),
   locate: ({ source }, path, _got, target) =>
     locateInJson(source, path, target),
   remove: ({ source, input }, removals) =>

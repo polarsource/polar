@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from datetime import timedelta
 
 import pytest
 from pytest_mock import MockerFixture
@@ -6,13 +7,13 @@ from sqlalchemy import Select, update
 from sqlalchemy.dialects import postgresql
 
 from polar.kit.utils import utc_now
-from polar.models import Customer, Order
-from polar.models.order import OrderStatus
+from polar.models import Customer, Order, Product
+from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.order.repository import OrderRepository
 from polar.order.sorting import OrderSortProperty
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_order
+from tests.fixtures.random_objects import create_order, create_subscription
 
 
 @pytest.mark.anyio
@@ -98,3 +99,41 @@ class TestStreamStalePaymentLock:
         # ix_orders_payment_lock_acquired_at and scans every order.
         assert "IS true" not in compiled
         assert "orders.payment_lock_acquired_at <= now()" in compiled
+
+
+@pytest.mark.anyio
+class TestCountDunningBySubscription:
+    async def test_excludes_meter_cycle_orders(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
+            next_payment_attempt_at=utc_now() + timedelta(days=1),
+        )
+
+        repository = OrderRepository.from_session(session)
+        assert await repository.count_dunning_by_subscription(subscription.id) == 0
+
+        await create_order(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subscription=subscription,
+            status=OrderStatus.pending,
+            billing_reason=OrderBillingReasonInternal.subscription_cycle,
+            next_payment_attempt_at=utc_now() + timedelta(days=2),
+        )
+
+        assert await repository.count_dunning_by_subscription(subscription.id) == 1

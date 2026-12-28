@@ -9,6 +9,7 @@ from polar.kit.schemas import Schema, TimestampedSchema
 from polar.kit.versioning import QuerySchema
 from polar.member.schemas import Member
 from polar.models.customer_seat import SeatStatus
+from polar.organization.schemas import OrganizationIdentifier
 
 
 class SeatAssign(Schema):
@@ -131,15 +132,12 @@ class CustomerSeat(TimestampedSchema):
     )
     status: SeatStatus = Field(description="Status of the seat")
     customer_id: UUID | None = Field(
-        description=(
-            "The customer ID. When member_model_enabled is true, this is the billing "
-            "customer (purchaser). When false, this is the seat member customer."
-        ),
+        description="The billing customer ID (purchaser).",
     )
     member_id: UUID | None = Field(description="The member ID of the seat occupant")
     member: Member | None = Field(description="The member associated with this seat")
     email: str | None = Field(
-        description="Email of the seat member (set when member_model_enabled is true)",
+        description="Email of the seat member",
     )
     customer_email: str | None = Field(description="The assigned customer email")
     invitation_token_expires_at: datetime | None = Field(
@@ -168,8 +166,12 @@ class SeatClaimInfo(Schema):
 
     product_name: str = Field(..., description="Name of the product")
     product_id: UUID = Field(..., description="ID of the product")
-    organization_name: str = Field(..., description="Name of the organization")
-    organization_slug: str = Field(..., description="Slug of the organization")
+    organization_name: OrganizationIdentifier = Field(
+        ..., description="Name of the organization"
+    )
+    organization_slug: OrganizationIdentifier = Field(
+        ..., description="Slug of the organization"
+    )
     customer_email: str = Field(
         ..., description="Email of the customer assigned to this seat"
     )

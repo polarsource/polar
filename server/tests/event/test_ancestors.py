@@ -133,12 +133,8 @@ class TestGetAncestorsBatch:
             assert result[child.id] == [str(root.id)]
 
     @pytest.mark.auth(AuthSubjectFixture(subject="organization"))
-    @pytest.mark.parametrize(
-        "reducer_billing_enabled", [False, True], ids=["events", "staged_events"]
-    )
     async def test_batch_ingest_out_of_order(
         self,
-        reducer_billing_enabled: bool,
         save_fixture: SaveFixture,
         session: AsyncSession,
         organization: Organization,
@@ -148,10 +144,6 @@ class TestGetAncestorsBatch:
         Test that ancestors are correctly computed when multiple hierarchical
         events are ingested in a single batch, even when out of order.
         """
-        organization.feature_settings = {
-            "reducer_billing_enabled": reducer_billing_enabled
-        }
-        await save_fixture(organization)
         customer = await create_customer(
             save_fixture, organization=organization, external_id="test-customer-123"
         )

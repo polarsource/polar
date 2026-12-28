@@ -1,5 +1,5 @@
-// Generated from orders:list (2026-10). Do not edit.
-import type { Polar } from '@polar-sh/sdk/2026-10'
+// Generated from orders:list (2027-01). Do not edit.
+import type { Polar } from '@polar-sh/sdk/2027-01'
 import { Effect } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import { ApiRuntime } from '../runtime'
@@ -31,6 +31,12 @@ export const command = Command.make(
       product_id: Flag.String('product-id')
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by product ID.')),
+      external_product_id: Flag.String('external-product-id')
+        .pipe(Flag.atLeast(1))
+        .pipe(
+          Flag.optional,
+          Flag.withDescription('Filter by product external ID.'),
+        ),
       product_billing_type: Flag.Literals('product-billing-type', [
         'one_time',
         'recurring',
@@ -73,6 +79,12 @@ export const command = Command.make(
       ])
         .pipe(Flag.atLeast(1))
         .pipe(Flag.optional, Flag.withDescription('Filter by order status.')),
+      query: nullableStringFlag('query').pipe(
+        Flag.optional,
+        Flag.withDescription(
+          'Filter by customer name, email or external ID, invoice number, or an order, customer, subscription or checkout ID.',
+        ),
+      ),
       created_after: nullableStringFlag('created-after').pipe(
         Flag.optional,
         Flag.withDescription('Only include orders created after this date'),
@@ -130,6 +142,7 @@ export const command = Command.make(
       const query = mergeInput<Query>(config.data, {
         organization_id: config.input.organization_id,
         product_id: config.input.product_id,
+        external_product_id: config.input.external_product_id,
         product_billing_type: config.input.product_billing_type,
         discount_id: config.input.discount_id,
         customer_id: config.input.customer_id,
@@ -137,6 +150,7 @@ export const command = Command.make(
         checkout_id: config.input.checkout_id,
         subscription_id: config.input.subscription_id,
         status: config.input.status,
+        query: config.input.query,
         created_after: config.input.created_after,
         created_before: config.input.created_before,
         page: config.input.page,
@@ -146,6 +160,7 @@ export const command = Command.make(
       })
       yield* api.execute({
         operationId: 'orders:list',
+        apiVersion: '2027-01',
         method: 'GET',
         requiresConfirmation: false,
         confirm: false,

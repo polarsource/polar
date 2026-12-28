@@ -27,7 +27,9 @@ const knownEventTypes = new Set<string>([
 
 /**
  * Verify a raw Polar webhook request and return its typed payload.
- */
+{% if state_webhooks %} *
+ * @deprecated Call `validateWebhook()` on your client from `createPolar()` instead.
+{% endif %} */
 export const validateEvent = (
   body: string | Uint8Array,
   headers: Record<string, string>,

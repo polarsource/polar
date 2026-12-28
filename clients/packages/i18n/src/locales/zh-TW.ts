@@ -230,6 +230,12 @@ export default {
         activationDeleted: '已刪除授權金鑰啟用',
         activationDeletedDescription: '已成功刪除啟用',
         activationDeactivationFailed: '解除啟用失敗',
+        copyFailed: '複製失敗',
+      },
+      downloadables: {
+        sessionExpiredTitle: '您的工作階段已過期',
+        sessionExpiredDescription: '請重新登入以下載您的檔案。',
+        signInAgain: '重新登入',
       },
     },
     confirmation: {
@@ -240,6 +246,7 @@ export default {
       processingDescription: '請稍候，我們正在確認你的付款。',
       successDescription: '你現在可以使用 {product}。',
       failedDescription: '請再試一次，或聯絡客服。',
+      completeInPayingApp: '請在您用來付款的應用程式中完成驗證。',
     },
     loading: {
       processingOrder: '正在處理訂單...',
@@ -248,6 +255,7 @@ export default {
       confirmationTokenFailed: '無法建立確認權杖，請稍後再試。',
       paymentNotCompleted: '付款未完成，請再試一次。',
       paymentFormNotLoaded: '付款表單載入失敗，請重新整理頁面後再試一次。',
+      confirmFailed: '發生錯誤，請再試一次。',
     },
     cta: {
       startTrial: '開始試用',
@@ -295,14 +303,6 @@ export default {
     meter_credit: '用量額度',
     feature_flag: '功能旗標',
     slack_shared_channel: '共用 Slack 頻道',
-  },
-  ordinal: {
-    zero: '',
-    one: '',
-    two: '',
-    few: '',
-    many: '',
-    other: '',
   },
   embedPaymentMethod: {
     title: '新增付款方式',

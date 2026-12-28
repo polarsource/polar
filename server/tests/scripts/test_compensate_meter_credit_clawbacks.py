@@ -1,5 +1,4 @@
 from datetime import timedelta
-from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
@@ -10,6 +9,7 @@ from polar.kit.utils import utc_now
 from polar.models import Customer, CustomerMeter, Event, Meter, Organization
 from polar.models.event import EventSource
 from polar.redis import Redis
+from polar.reducer.credit_service import credit_reducer as credit_reducer_service
 from polar.reducer.service import reducer as reducer_service
 from scripts.compensate_meter_credit_clawbacks import CompensationMismatch, compensate
 from tests.fixtures.database import SaveFixture
@@ -41,17 +41,13 @@ async def setup_credits(
         )
         for i, unit in enumerate(units)
     ]
-    await reducer_service.sync_credits(session, customer, meter.id)
+    await credit_reducer_service.sync(session, customer, meter.id)
     if billed:
         meter.last_billed_event = credits[-1]
         await save_fixture(meter)
     customer_meter = CustomerMeter(
         customer=customer,
         meter=meter,
-        activated_at=start,
-        consumed_units=Decimal(0),
-        credited_units=0,
-        balance=Decimal(0),
     )
     await save_fixture(customer_meter)
     return customer_meter, credits

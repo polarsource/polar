@@ -36,7 +36,11 @@ from sqlalchemy.sql.util import ClauseAdapter
 from polar.event.repository import EventRepository
 from polar.kit.db.postgres import AsyncReadSession
 from polar.logging import Logger
-from polar.meter.aggregation import Aggregation, PropertyAggregation
+from polar.meter.aggregation import (
+    Aggregation,
+    LastAggregation,
+    PropertyAggregation,
+)
 from polar.meter.filter import Filter, FilterClause, FilterConjunction, FilterOperator
 from polar.models import Event
 from polar.models.event import EventSource
@@ -133,6 +137,13 @@ events_table = Table(
     Column("llm_output_tokens", Float),
     Column("user_metadata", String),
     Column("ancestors", String),
+)
+
+events_by_ingested_at_table = Table(
+    "events_by_ingested_at",
+    metadata,
+    *(Column(column.name, column.type) for column in events_table.columns),
+    Column("ingested_at", DateTime),
 )
 
 event_types_by_customer_id_table = Table(
@@ -651,7 +662,7 @@ class TinybirdEventsQuery:
         return self
 
     def filter_by_aggregation(self, aggregation: Aggregation) -> Self:
-        if not isinstance(aggregation, PropertyAggregation):
+        if not isinstance(aggregation, PropertyAggregation | LastAggregation):
             return self
         if aggregation.property in Event._filterable_fields:
             allowed_type, _ = Event._filterable_fields[aggregation.property]
@@ -668,7 +679,13 @@ class TinybirdEventsQuery:
                 if col is not None
                 else func.JSONExtractString(events_table.c.user_metadata, key)
             )
-            self._filters.append(or_(*[attr == v for v in values]))
+            condition = or_(*[attr == v for v in values])
+            if col is None and "" in values:
+                condition = and_(
+                    func.JSONType(events_table.c.user_metadata, key) == "String",
+                    condition,
+                )
+            self._filters.append(condition)
         return self
 
     def filter_by_query(self, query: str) -> Self:
@@ -869,14 +886,14 @@ class TinybirdEventsQuery:
             count_statement = count_statement.where(f)
 
         order = (
-            events_table.c.timestamp.desc()
+            (events_table.c.timestamp.desc(), events_table.c.id.desc())
             if descending
-            else events_table.c.timestamp.asc()
+            else (events_table.c.timestamp.asc(), events_table.c.id.asc())
         )
         ids_statement = (
             select(events_table.c.id)
             .where(base_filter)
-            .order_by(order)
+            .order_by(*order)
             .limit(limit)
             .offset(offset)
         )
@@ -899,6 +916,26 @@ class TinybirdEventsQuery:
         event_ids = [str(row["id"]) for row in id_rows]
 
         return event_ids, total
+
+    async def get_last_event(self) -> tuple[UUID, datetime] | None:
+        table = events_by_ingested_at_table
+        adapter = ClauseAdapter(table, adapt_on_names=True)
+        statement = (
+            sqlalchemy.select(table.c.id, table.c.ingested_at)
+            .where(
+                *(
+                    adapter.traverse(clause)
+                    for clause in (self._get_organization_filter(), *self._filters)
+                )
+            )
+            .order_by(table.c.ingested_at.desc(), table.c.id.desc())
+            .limit(1)
+        )
+        sql, params = _compile(statement)
+        rows = await client.query(sql, parameters=params, db_statement=sql)
+        if not rows:
+            return None
+        return _parse_uuid(rows[0]["id"]), _parse_datetime(rows[0]["ingested_at"])
 
     async def get_distinct_customer_ids(self) -> tuple[list[str], list[str]]:
         base_filter = self._get_organization_filter()

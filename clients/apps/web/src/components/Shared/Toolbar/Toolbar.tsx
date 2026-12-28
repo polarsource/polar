@@ -29,6 +29,7 @@ export const Toolbar = ({
   children,
 }: ToolbarProps) => (
   <Box
+    position="relative"
     alignItems="center"
     justifyContent="between"
     gap="l"

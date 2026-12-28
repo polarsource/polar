@@ -1,5 +1,5 @@
 import dataclasses
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 import pytest
 from fastapi import Depends, FastAPI, Query, Request
@@ -13,12 +13,20 @@ from pydantic import (
     Field,
     PlainSerializer,
     Tag,
+    TypeAdapter,
+    ValidationError,
     computed_field,
 )
+from pytest_mock import MockerFixture
+from starlette.responses import JSONResponse
 
+import polar.openapi
 from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.versioning import (
     APIVersion,
+    DescriptionSuffix,
+    IntegerUpTo,
+    MutuallyExclusive,
     QuerySchema,
     Version,
     VersionedJsonSchema,
@@ -112,6 +120,41 @@ class TestVersionedQueryModels:
             if api_version == NEXT_VERSION
             else {"query", "enabled", "page", "limit"}
         )
+
+
+class TestOpenAPIEndpoint:
+    @pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
+    def test_serves_encoded_schema(
+        self, query_client: TestClient, mocker: MockerFixture, api_version: APIVersion
+    ) -> None:
+        get_openapi_spy = mocker.spy(polar.openapi, "get_openapi")
+
+        response = query_client.get(f"/{api_version}/openapi.json")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/json"
+        assert response.content == JSONResponse(get_openapi_spy.spy_return).body
+
+    def test_default_schema_builder_warms_cache(self, mocker: MockerFixture) -> None:
+        get_openapi_spy = mocker.spy(polar.openapi, "get_openapi")
+        app = FastAPI(openapi_url=None)
+        router = APIRouter(tags=[APITag.public])
+
+        @router.get("/items")
+        async def items(limit: int) -> list[int]:
+            return list(range(limit))
+
+        build_default_schema = add_versioned_routers(
+            app, router, [], [CURRENT_VERSION, NEXT_VERSION], CURRENT_VERSION
+        )
+
+        schema = build_default_schema()
+        client = TestClient(app)
+
+        assert client.get("/openapi.json").content == schema
+        assert client.get(f"/{CURRENT_VERSION}/openapi.json").content == schema
+        get_openapi_spy.assert_called_once()
+        assert get_openapi_spy.call_args.kwargs["version"] == CURRENT_VERSION
 
 
 class VersionedProduct(BaseModel):
@@ -246,6 +289,33 @@ def test_versioned_fields_are_included_in_versioned_openapi_schema() -> None:
         == "Only available in the next API version."
     )
     assert set(next_product["required"]) == {"name", "shared_field", "next_field"}
+
+
+@pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
+def test_versioned_field_required_in_response(api_version: APIVersion) -> None:
+    class Settings(TypedDict):
+        name: str
+        period: Annotated[
+            NotRequired[int],
+            Version(starting_from=NEXT_VERSION, required_in_response=True),
+        ]
+
+    class Model(BaseModel):
+        settings: Settings
+
+    with api_version_context(api_version):
+        validation = Model.model_json_schema(mode="validation")["$defs"]["Settings"]
+        serialization = Model.model_json_schema(mode="serialization")["$defs"][
+            "Settings"
+        ]
+
+    assert validation["required"] == ["name"]
+    if api_version == NEXT_VERSION:
+        assert "period" in validation["properties"]
+        assert serialization["required"] == ["name", "period"]
+    else:
+        assert "period" not in validation["properties"]
+        assert serialization == validation
 
 
 @pytest.mark.parametrize("api_version", [CURRENT_VERSION, NEXT_VERSION])
@@ -401,7 +471,6 @@ def test_versioned_routes() -> None:
         )
         operation = schema["paths"]["/items"]["get"]
         assert operation["operationId"] == "items:get_items"
-        assert operation["x-speakeasy-name-override"] == "get_items"
 
 
 def test_rejects_overlapping_versioned_routes() -> None:
@@ -454,3 +523,88 @@ def test_versioned_json_schema(
         assert schema["required"] == ["value"]
         assert schema["properties"]["value"] == {**expected, "title": "Value"}
         assert Resource(value="present").model_dump() == {"value": "present"}
+
+
+class Credits(BaseModel):
+    units: Annotated[float, IntegerUpTo(up_to=CURRENT_VERSION)]
+
+
+@pytest.mark.parametrize(
+    ("api_version", "fractional", "whole", "schema_type"),
+    [
+        (APIVersion(2026, 1), 1499, 2000, "integer"),
+        (CURRENT_VERSION, 1499, 2000, "integer"),
+        (NEXT_VERSION, 1499.5, 2000, "number"),
+    ],
+)
+def test_integer_up_to(
+    api_version: APIVersion, fractional: float, whole: int, schema_type: str
+) -> None:
+    with api_version_context(api_version):
+        fractional_json = Credits(units=1499.5).model_dump(mode="json")["units"]
+        whole_json = Credits(units=2000.0).model_dump(mode="json")["units"]
+        schema = Credits.model_json_schema(mode="serialization")
+
+    assert (fractional_json, type(fractional_json)) == (fractional, type(fractional))
+    assert (whole_json, type(whole_json)) == (whole, int)
+    assert schema["properties"]["units"]["type"] == schema_type
+
+
+def test_integer_up_to_keeps_the_value_without_a_version() -> None:
+    assert Credits(units=1499.5).model_dump(mode="json") == {"units": 1499.5}
+
+
+class CustomerReference(BaseModel):
+    customer_id: Annotated[
+        str | None,
+        DescriptionSuffix(
+            "Can't be combined with `external_customer_id`.",
+            starting_from=NEXT_VERSION,
+        ),
+    ] = Field(None, description="The customer.")
+    external_customer_id: str | None = None
+
+
+CustomerReferenceInput = TypeAdapter(
+    Annotated[
+        CustomerReference,
+        MutuallyExclusive(
+            ("customer_id",), ("external_customer_id",), starting_from=NEXT_VERSION
+        ),
+    ]
+)
+
+
+@pytest.mark.parametrize(
+    ("api_version", "description"),
+    [
+        (CURRENT_VERSION, "The customer."),
+        (NEXT_VERSION, "The customer. Can't be combined with `external_customer_id`."),
+    ],
+)
+def test_description_suffix(api_version: APIVersion, description: str) -> None:
+    with api_version_context(api_version):
+        schema = CustomerReference.model_json_schema()
+    assert schema["properties"]["customer_id"]["description"] == description
+
+
+@pytest.mark.parametrize(
+    ("api_version", "data", "valid"),
+    [
+        (CURRENT_VERSION, {"customer_id": "a", "external_customer_id": "b"}, True),
+        (NEXT_VERSION, {"customer_id": "a", "external_customer_id": None}, True),
+        (NEXT_VERSION, {"customer_id": "a", "external_customer_id": "b"}, False),
+    ],
+)
+def test_mutually_exclusive(
+    api_version: APIVersion, data: dict[str, Any], valid: bool
+) -> None:
+    with api_version_context(api_version):
+        if valid:
+            CustomerReferenceInput.validate_python(data)
+        else:
+            with pytest.raises(
+                ValidationError,
+                match="customer_id and external_customer_id can't be set together",
+            ):
+                CustomerReferenceInput.validate_python(data)

@@ -2,9 +2,9 @@ import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { operations, schemas, unwrap } from '@polar-sh/client'
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
-  useQueries,
   useQuery,
   UseQueryResult,
 } from '@tanstack/react-query'
@@ -139,53 +139,6 @@ export const useMeterQuantities = (
   })
 }
 
-export const useMultipleMeterQuantities = (
-  meters: { id: string; customer_id?: string }[],
-  parameters?: Omit<
-    NonNullable<operations['meters:quantities']['parameters']['query']>,
-    'id' | 'customer_id'
-  >,
-) => {
-  const timezone = Intl.DateTimeFormat().resolvedOptions()
-    .timeZone as operations['meters:quantities']['parameters']['query']['timezone']
-
-  return useQueries({
-    queries: meters.map(({ id, customer_id }) => ({
-      queryKey: [
-        'meters',
-        'quantities',
-        { id, timezone, customer_id, ...(parameters || {}) },
-      ],
-      queryFn: async (): Promise<ParsedMeterQuantities> => {
-        const { start_timestamp, end_timestamp, interval } = parameters || {}
-        const result = await unwrap(
-          api.GET('/v1/meters/{id}/quantities', {
-            params: {
-              path: { id },
-              query: {
-                start_timestamp: start_timestamp ?? '',
-                end_timestamp: end_timestamp ?? '',
-                interval: interval as schemas['TimeInterval'],
-                timezone,
-                customer_id,
-                ...(parameters || {}),
-              },
-            },
-          }),
-        )
-        return {
-          ...result,
-          quantities: result.quantities.map((quantity) => ({
-            ...quantity,
-            timestamp: new Date(quantity.timestamp),
-          })) as ParsedMeterQuantities['quantities'],
-        }
-      },
-      retry: defaultRetry,
-    })),
-  })
-}
-
 export const useCreateMeter = (organizationId: string) =>
   useMutation({
     mutationFn: (data: schemas['MeterCreate']) =>
@@ -239,4 +192,35 @@ export const useUpdateMeter = (id: string) =>
         ],
       })
     },
+  })
+
+export interface MeterLastEvent {
+  id: string
+  at: Date
+}
+
+// When each meter last received a matching event. A list that grows a page
+// at a time keeps what it knows while the longer list refetches.
+export const useMetersActivity = (
+  ids: string[],
+  { keepPrevious = false }: { keepPrevious?: boolean } = {},
+) =>
+  useQuery({
+    queryKey: ['meters', 'activity', { ids }],
+    queryFn: async () => {
+      const activity = await unwrap(
+        api.GET('/v1/meters/activity', { params: { query: { id: ids } } }),
+      )
+      return Object.fromEntries(
+        activity.map(({ meter_id, last_event_id, last_event_at }) => [
+          meter_id,
+          last_event_id && last_event_at
+            ? { id: last_event_id, at: new Date(last_event_at) }
+            : null,
+        ]),
+      ) as Record<string, MeterLastEvent | null>
+    },
+    retry: defaultRetry,
+    enabled: ids.length > 0,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   })

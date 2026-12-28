@@ -1,5 +1,24 @@
 # @polar-sh/adapter-utils
 
+## 1.2.1
+
+### Patch Changes
+
+- 89fe7be: Update `@polar-sh/sdk` to version 1.9.0.
+
+## 1.2.0
+
+### Minor Changes
+
+- 98f954f: `CustomerPortal` takes `getMemberId` and `getExternalMemberId`, to open the portal of a team customer for one of its members.
+
+## 1.1.2
+
+### Patch Changes
+
+- d77f469: Update `@polar-sh/sdk` to version 1.4.0.
+- 77e5b4c: Update `@polar-sh/sdk` to version 1.6.0.
+
 ## 1.1.1
 
 ### Patch Changes

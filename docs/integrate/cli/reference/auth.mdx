@@ -21,6 +21,8 @@ polar auth <subcommand> [flags]
 
 - [`polar auth login`](#polar-auth-login) Sign in to Polar through your browser
 - [`polar auth whoami`](#polar-auth-whoami) Show the active organization
+- [`polar auth identity`](#polar-auth-identity) Show the issuer, audience and subject for your workload identity federation policy without issuing a token
+- [`polar auth identity-token`](#polar-auth-identity-token) Print a fresh, short-lived ID token from your saved CLI session for workload identity federation. Pass exactly one of --sandbox or --production
 - [`polar auth list`](#polar-auth-list) List the organizations you have access to
 - [`polar auth org`](#polar-auth-org) Choose the active organization
 - [`polar auth token`](#polar-auth-token) Give your app its own organization access token: a human approves it in the browser, with any --scope preselected, and the CLI prints it
@@ -70,6 +72,50 @@ Show the active organization
 
 ```bash
 polar auth whoami [flags]
+```
+
+## polar auth identity
+
+Show the issuer, audience and subject for your workload identity federation policy without issuing a token
+
+```bash
+polar auth identity [flags]
+```
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--sandbox` | `boolean` | Use the sandbox environment |
+| `--production` | `boolean` | Use the production environment |
+
+**Examples**
+
+Show the policy values for your sandbox login
+```bash
+polar auth identity --sandbox
+```
+
+## polar auth identity-token
+
+Print a fresh, short-lived ID token from your saved CLI session for workload identity federation. Pass exactly one of --sandbox or --production
+
+```bash
+polar auth identity-token [flags]
+```
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--sandbox` | `boolean` | Use the sandbox environment |
+| `--production` | `boolean` | Use the production environment |
+
+**Examples**
+
+Request a single-use token for production. Keep the output private
+```bash
+polar auth identity-token --production
 ```
 
 ## polar auth list

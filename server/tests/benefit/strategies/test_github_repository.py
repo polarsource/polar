@@ -435,6 +435,55 @@ class TestGitHubRepositoryGrantUpdate:
                 await update
             add_collaborator_mock.assert_not_awaited()
 
+    @pytest.mark.parametrize(
+        ("failing_call", "status_code", "granted"),
+        [("list", 404, True), ("list", 403, False), ("remove", 404, False)],
+    )
+    async def test_repository_change_previous_repository_request_error(
+        self,
+        failing_call: str,
+        status_code: int,
+        granted: bool,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        redis: Redis,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        error = RequestFailed(MagicMock(status_code=status_code, is_client_error=True))
+        old_client, remove_collaborator_mock = _mock_github_client()
+        if failing_call == "list":
+            old_client.paginate.side_effect = error
+        else:
+            remove_collaborator_mock.side_effect = error
+        new_client, _ = _mock_github_client()
+        add_collaborator_mock = AsyncMock()
+        new_client.rest.repos.async_add_collaborator = add_collaborator_mock
+        clients = {"old-owner": old_client, "test-owner": new_client}
+        for client in clients.values():
+            client.__aenter__.return_value = client
+            client.__aexit__.return_value = None
+        mocker.patch.object(
+            github_repository_benefit_user_service,
+            "get_repository_installation",
+            side_effect=lambda owner, name: MagicMock(id=owner),
+        )
+        mocker.patch.object(
+            github, "get_app_installation_client", side_effect=clients.__getitem__
+        )
+
+        update = self._update_repository(
+            BenefitGitHubRepositoryService(session, redis), save_fixture, organization
+        )
+        if granted:
+            result = await update
+            assert result["repository_name"] == "test-repo"
+            add_collaborator_mock.assert_awaited_once()
+        else:
+            with pytest.raises(RequestFailed):
+                await update
+            add_collaborator_mock.assert_not_awaited()
+
 
 class _AsyncPaginator:
     def __init__(self, items: list[MagicMock]) -> None:

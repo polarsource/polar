@@ -241,12 +241,20 @@ class BenefitGitHubRepositoryService(
                     "The customer needs to connect their GitHub account"
                 )
 
-            invitation = await self._get_invitation(
-                client,
-                repository_owner=repository_owner,
-                repository_name=repository_name,
-                user_id=int(oauth_account.account_id),
-            )
+            try:
+                invitation = await self._get_invitation(
+                    client,
+                    repository_owner=repository_owner,
+                    repository_name=repository_name,
+                    user_id=int(oauth_account.account_id),
+                )
+            except RequestFailed as e:
+                if e.response.status_code != 404:
+                    raise
+                raise RepositoryNotAccessibleError(
+                    "The repository is not accessible anymore"
+                ) from e
+
             if invitation is not None:
                 bound_logger.debug("Invitation not yet accepted, removing it")
                 revoke_request = client.rest.repos.async_delete_invitation(
@@ -258,6 +266,8 @@ class BenefitGitHubRepositoryService(
                     repository_owner, repository_name, oauth_account.account_username
                 )
 
+            # Unlike above, a 404 here may mean that the invitation was just accepted
+            # or the user renamed: let it raise so we retry, instead of leaving access
             try:
                 await revoke_request
             except RateLimitExceeded as e:

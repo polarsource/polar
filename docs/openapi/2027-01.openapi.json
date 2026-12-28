@@ -27893,7 +27893,7 @@
     "subscription.created": {
       "post": {
         "summary": "subscription_created",
-        "description": "Sent when a new subscription is created.\n\nWhen this event occurs, the subscription `status` might not be `active` yet, as we can still have to wait for the first payment to be processed.\n\n**Discord & Slack support:** Full",
+        "description": "Sent when a new subscription is created.\n\nThe subscription `status` is `active`, or `trialing` if it starts with a trial.\n\n**Discord & Slack support:** Full",
         "operationId": "_endpointsubscription_created_post",
         "requestBody": {
           "content": {
@@ -86815,7 +86815,7 @@
           "data"
         ],
         "title": "WebhookSubscriptionCreatedPayload",
-        "description": "Sent when a new subscription is created.\n\nWhen this event occurs, the subscription `status` might not be `active` yet, as we can still have to wait for the first payment to be processed.\n\n**Discord & Slack support:** Full"
+        "description": "Sent when a new subscription is created.\n\nThe subscription `status` is `active`, or `trialing` if it starts with a trial.\n\n**Discord & Slack support:** Full"
       },
       "WebhookSubscriptionCycledPayload": {
         "properties": {

@@ -119,7 +119,7 @@ export const SubscriptionsPage = () => {
           {
             title: 'Long-cycle renewal reminders',
             description:
-              'For subscriptions on cycles of six months or more, the customer is emailed 7 days before renewal.',
+              'For subscriptions on cycles of six months or more, the customer is emailed 30 days before renewal.',
           },
         ]}
       />

@@ -57,7 +57,9 @@ export const Primitives = () => (
     title={
       <>
         One foundation{' '}
-        <span className="block text-[#8a8b8d]">for autonomous companies</span>
+        <span className="block text-[#8a8b8d]">
+          for autonomous AI companies
+        </span>
       </>
     }
     body={

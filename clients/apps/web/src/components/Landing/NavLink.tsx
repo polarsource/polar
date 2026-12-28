@@ -96,11 +96,7 @@ export const NavLink = ({
         {...(pill ? navPill(false) : {})}
       >
         <span className={pill ? '*:font-medium!' : undefined}>
-          <Text
-            variant={pill ? 'heading-xxs' : 'body'}
-            as="span"
-            color="inherit"
-          >
+          <Text variant="body" as="span" color="inherit">
             {children}
           </Text>
         </span>

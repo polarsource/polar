@@ -60,7 +60,7 @@ export const LandingPageDesktopNavigation = () => {
         <Box alignItems="center">
           <PolarLogotype size={32} href="/" />
         </Box>
-        <Box as="ul" alignItems="center" columnGap={{ base: 's', lg: 'xl' }}>
+        <Box as="ul" alignItems="center" columnGap={{ base: 'xs', lg: 's' }}>
           {navMenus.map((menu) => (
             <Box as="li" key={menu.id}>
               <NavMenuTrigger
@@ -128,7 +128,7 @@ const NavMenuTrigger = ({
       {...navPill(isOpen)}
     >
       <span className="*:font-medium!">
-        <Text variant="heading-xxs" as="span" color="inherit">
+        <Text variant="body" as="span" color="inherit">
           {menu.title}
         </Text>
       </span>

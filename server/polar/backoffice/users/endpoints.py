@@ -12,7 +12,7 @@ from fastapi import Depends, Form, HTTPException, Query, Request
 from pydantic import UUID4, BeforeValidator
 from sqlalchemy import or_, select
 from sqlalchemy.orm import selectinload
-from tagflow import classes, tag, text
+from tagflow import attr, classes, tag, text
 
 from polar.backoffice.routing import BackofficeRouter
 from polar.integrations.stripe.service import stripe as stripe_service
@@ -33,6 +33,7 @@ from .. import formatters
 from ..components import (
     alert,
     button,
+    confirmation_dialog,
     datatable,
     description_list,
     input,
@@ -42,6 +43,7 @@ from ..components import (
 )
 from ..components._clipboard_button import clipboard_button
 from ..layout import layout
+from ..responses import HXRedirectResponse
 from ..toast import add_toast
 from .views.modals import DeleteIdentityVerificationModal
 
@@ -549,6 +551,14 @@ async def get(
                             hx_target="#modal",
                         ):
                             text("Delete Identity Verification")
+                    if user.blocked_at is None:
+                        with button(
+                            variant="error",
+                            outline=True,
+                            hx_get=str(request.url_for("users:block", id=user.id)),
+                            hx_target="#modal",
+                        ):
+                            text("Block User")
                     with button(
                         variant="error",
                         outline=True,
@@ -730,6 +740,40 @@ async def get(
                         else:
                             with tag.p(classes="text-sm text-base-content/60"):
                                 text("No connected accounts")
+
+
+@router.api_route("/{id}/block", name="users:block", methods=["GET", "POST"])
+async def block_user(
+    request: Request,
+    id: UUID4,
+    session: AsyncSession = Depends(get_db_session),
+) -> Any:
+    repository = UserRepository.from_session(session)
+    user = await repository.get_by_id(id)
+
+    if user is None:
+        raise HTTPException(status_code=404)
+
+    if request.method == "POST":
+        if user.blocked_at is not None:
+            await add_toast(request, f"User {user.email} is already blocked", "error")
+        else:
+            await user_service.block(session, user)
+            await add_toast(request, f"User {user.email} has been blocked", "success")
+        return HXRedirectResponse(
+            request, str(request.url_for("users:get", id=user.id)), 303
+        )
+
+    with confirmation_dialog(
+        f"Block User {user.email}",
+        "They will lose access to Polar immediately and won't be able to sign in. "
+        "Their organizations will keep operating.",
+        variant="error",
+        confirm_text="Block User",
+        open=True,
+    ):
+        attr("hx-post", str(request.url))
+        attr("hx-target", "#modal")
 
 
 @router.api_route(

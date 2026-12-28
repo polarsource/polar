@@ -251,6 +251,7 @@ class TestEmailSend:
             ("organization_email_verification", "code"),
             ("email_update", "url"),
             ("customer_email_update_verification", "url"),
+            ("organization_invite", "invite_url"),
         ],
     )
     async def test_redacts_secret_props(

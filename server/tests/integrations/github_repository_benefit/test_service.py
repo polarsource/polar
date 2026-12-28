@@ -4,15 +4,20 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from githubkit.exception import RequestFailed
+from httpx_oauth.oauth2 import OAuth2Token
 from pytest_mock import MockerFixture
 
+from polar.exceptions import ResourceAlreadyExists
 from polar.integrations.github_repository_benefit.service import (
     GitHubRepositoryBenefitInvalidAccessToken,
     github_repository_benefit_user_service,
 )
 from polar.integrations.github_repository_benefit.types import SimpleUser
-from polar.models import OAuthAccount
+from polar.models import OAuthAccount, User
 from polar.models.user import OAuthPlatform
+from polar.postgres import AsyncSession
+from polar.user.repository import UserRepository
+from tests.fixtures.database import SaveFixture
 
 
 @pytest.mark.anyio
@@ -194,3 +199,61 @@ class TestListRepositories:
                 oauth, [installation]
             )
         assert e.value.status_code == 401
+
+
+@pytest.mark.anyio
+class TestUpdateOAuthAccount:
+    async def test_reconnect_replaces_other_accounts(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+    ) -> None:
+        for account_id in ("1", "2"):
+            oauth_account = OAuthAccount(
+                platform=OAuthPlatform.github_repository_benefit,
+                account_id=account_id,
+                account_email=f"{account_id}@example.com",
+                account_username=f"old-{account_id}",
+                user=user,
+            )
+            await oauth_account.set_tokens(access_token="old", refresh_token="old")
+            await save_fixture(oauth_account)
+
+        session.expunge_all()
+        reloaded_user = await UserRepository.from_session(session).get_by_id(user.id)
+        assert reloaded_user is not None
+
+        github_client = MagicMock()
+        github_client.rest.users.async_get_authenticated = AsyncMock(
+            return_value=MagicMock(
+                status_code=200, parsed_data=MagicMock(id=2, login="reconnected")
+            )
+        )
+        mocker.patch(
+            "polar.integrations.github.client.get_client", return_value=github_client
+        )
+        mocker.patch(
+            "polar.integrations.github_repository_benefit.service.github_user_service.fetch_authenticated_user_primary_email",
+            return_value=("2@example.com", True),
+        )
+        token_data = OAuth2Token(
+            {"access_token": "new", "refresh_token": "new", "expires_in": 3600}
+        )
+
+        with pytest.raises(ResourceAlreadyExists):
+            await github_repository_benefit_user_service.create_oauth_account(
+                session, reloaded_user, token_data
+            )
+        await github_repository_benefit_user_service.update_oauth_account(
+            session, reloaded_user, token_data
+        )
+
+        account = await github_repository_benefit_user_service.get_oauth_account(
+            session, reloaded_user
+        )
+        assert reloaded_user.oauth_accounts == [account]
+        assert account.account_id == "2"
+        assert account.account_username == "reconnected"
+        assert await account.get_access_token() == "new"

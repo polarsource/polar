@@ -125,24 +125,32 @@ class GitHubRepositoryBenefitUserService:
         except IntegrityError as e:
             raise ResourceAlreadyExists() from e
 
+        await self._delete_other_oauth_accounts(session, user, oauth_account)
+
         return oauth_account
 
     async def update_oauth_account(
         self, session: AsyncSession, user: User, oauth2_token_data: OAuth2Token
     ) -> OAuthAccount:
-        account = user.get_oauth_account(OAuthPlatform.github_repository_benefit)
-        if account is None:
-            raise GitHubRepositoryBenefitAccountNotConnected(user)
+        access_token = oauth2_token_data["access_token"]
 
-        await account.set_tokens(
-            access_token=oauth2_token_data["access_token"],
-            refresh_token=oauth2_token_data["refresh_token"],
-        )
-        account.expires_at = oauth2_token_data["expires_at"]
-
-        client = github.get_client(access_token=await account.get_access_token())
+        client = github.get_client(access_token=access_token)
         user_data = await client.rest.users.async_get_authenticated()
         github.ensure_expected_response(user_data)
+
+        account_id = str(user_data.parsed_data.id)
+        await session.refresh(user, {"oauth_accounts"})
+        account = next(
+            (
+                oauth_account
+                for oauth_account in user.oauth_accounts
+                if oauth_account.platform == OAuthPlatform.github_repository_benefit
+                and oauth_account.account_id == account_id
+            ),
+            None,
+        )
+        if account is None:
+            raise GitHubRepositoryBenefitAccountNotConnected(user)
 
         (
             account_email,
@@ -151,12 +159,31 @@ class GitHubRepositoryBenefitUserService:
             client=client
         )
 
+        await account.set_tokens(
+            access_token=access_token,
+            refresh_token=oauth2_token_data["refresh_token"],
+        )
+        account.expires_at = oauth2_token_data["expires_at"]
         account.account_email = account_email
         account.account_username = user_data.parsed_data.login
 
         session.add(account)
+        await self._delete_other_oauth_accounts(session, user, account)
 
         return account
+
+    async def _delete_other_oauth_accounts(
+        self, session: AsyncSession, user: User, current_account: OAuthAccount
+    ) -> None:
+        for account in user.oauth_accounts:
+            if (
+                account.platform == OAuthPlatform.github_repository_benefit
+                and account.id != current_account.id
+            ):
+                await session.delete(account)
+
+        await session.flush()
+        await session.refresh(user, {"oauth_accounts"})
 
     async def get_oauth_account(
         self, session: AsyncSession, user: User

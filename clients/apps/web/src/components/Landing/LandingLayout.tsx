@@ -18,11 +18,13 @@ import { AuthModal } from '../Auth/AuthModal'
 import { useModal } from '../Modal/useModal'
 import { LandingPageDesktopNavigation } from './DesktopNav'
 import { NavLink } from './NavLink'
+import { PageTurn } from './PageTurn'
 
 export default function Layout({ children }: PropsWithChildren) {
   return (
     <>
-      <div className="sticky top-0 z-30 flex w-full flex-col">
+      <PageTurn />
+      <div data-site-nav className="sticky top-0 z-30 flex w-full flex-col">
         <LandingPageDesktopNavigation />
       </div>
       <div className="dark:bg-polar-950 relative flex flex-col overflow-x-clip bg-white px-0 md:w-full md:flex-1 md:items-center md:px-12">
@@ -31,7 +33,10 @@ export default function Layout({ children }: PropsWithChildren) {
             <LandingPageTopbar />
             <LandingPageMobileNavigation />
           </SidebarProvider>
-          <div className="dark:bg-polar-950 relative flex flex-col px-6 pt-32 md:w-full md:px-0 md:pt-0">
+          <div
+            data-site-page
+            className="dark:bg-polar-950 relative flex flex-col px-6 pt-32 md:w-full md:px-0 md:pt-0"
+          >
             {children}
           </div>
         </div>

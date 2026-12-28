@@ -124,7 +124,6 @@ interface NavBarLink extends NavMenuLink {
 
 /** The links after the menus. */
 export const navLinks: NavBarLink[] = [
-  { label: 'Pricing', href: '/pricing' },
   { label: 'Blog', href: '/blog' },
   { label: 'Company', href: '/company', wideOnly: true },
 ]

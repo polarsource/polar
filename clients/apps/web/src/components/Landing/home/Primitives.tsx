@@ -56,8 +56,8 @@ export const Primitives = () => (
     id="primitives"
     title={
       <>
-        Financial primitives{' '}
-        <span className="block text-[#8a8b8d]">for autonomous businesses</span>
+        One foundation{' '}
+        <span className="block text-[#8a8b8d]">for autonomous companies</span>
       </>
     }
     body={

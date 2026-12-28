@@ -461,6 +461,60 @@ pre.shiki {
   }
 }
 
+@keyframes page-sink {
+  from {
+    clip-path: inset(var(--site-nav) 0 0);
+    transform: scale(1);
+  }
+  to {
+    clip-path: inset(var(--site-nav) 0 0 round 1rem);
+    transform: scale(0.95);
+  }
+}
+
+@keyframes page-rise {
+  from {
+    clip-path: inset(50% 0 0 round 1.5rem 1.5rem 0 0);
+    transform: translateY(50%);
+  }
+  to {
+    clip-path: inset(var(--site-nav) 0 0 round 0);
+    transform: translateY(0);
+  }
+}
+
+html[data-page-turn] {
+  --page-turn: 0.9s cubic-bezier(0.8, 0, 0.1, 1) both;
+
+  [data-site-nav] {
+    view-transition-name: site-nav;
+  }
+
+  &::view-transition-image-pair(root) {
+    background: #e2e2e2;
+  }
+
+  &::view-transition-old(root) {
+    animation: page-sink var(--page-turn);
+  }
+
+  &::view-transition-new(root) {
+    animation: page-rise var(--page-turn);
+  }
+
+  &::view-transition-group(root) {
+    animation-duration: 0.9s;
+  }
+
+  &::view-transition-old(site-nav) {
+    display: none;
+  }
+
+  &::view-transition-new(site-nav) {
+    animation: none;
+  }
+}
+
 @keyframes marquee {
   from {
     transform: translateX(0);

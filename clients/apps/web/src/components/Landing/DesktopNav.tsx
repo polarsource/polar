@@ -50,41 +50,41 @@ export const LandingPageDesktopNavigation = () => {
         }
       }}
     >
-      <Box
+      <Grid
         position="relative"
         width="100%"
         maxWidth="80rem"
+        templateColumns="1fr auto 1fr"
         alignItems="center"
-        justifyContent="between"
       >
-        <Box alignItems="center" columnGap={{ base: 'l', lg: '2xl' }}>
-          <PolarLogotype size={26} href="/" />
-          <Box as="ul" alignItems="center" columnGap="none">
-            {navMenus.map((menu) => (
-              <Box as="li" key={menu.id}>
-                <NavMenuTrigger
-                  menu={menu}
-                  isOpen={openMenuId === menu.id}
-                  onOpen={() => setOpenMenuId(menu.id)}
-                />
-              </Box>
-            ))}
-            {navLinks.map(({ label, href, target, wideOnly }) => (
-              <Box
-                as="li"
-                key={href}
-                display={wideOnly ? { base: 'none', lg: 'flex' } : 'flex'}
-                onMouseEnter={closeMenu}
-              >
-                <NavLink href={href} target={target} pill>
-                  {label}
-                </NavLink>
-              </Box>
-            ))}
-          </Box>
+        <Box alignItems="center">
+          <PolarLogotype size={32} href="/" />
+        </Box>
+        <Box as="ul" alignItems="center" columnGap={{ base: 's', lg: 'xl' }}>
+          {navMenus.map((menu) => (
+            <Box as="li" key={menu.id}>
+              <NavMenuTrigger
+                menu={menu}
+                isOpen={openMenuId === menu.id}
+                onOpen={() => setOpenMenuId(menu.id)}
+              />
+            </Box>
+          ))}
+          {navLinks.map(({ label, href, target, wideOnly }) => (
+            <Box
+              as="li"
+              key={href}
+              display={wideOnly ? { base: 'none', lg: 'flex' } : 'flex'}
+              onMouseEnter={closeMenu}
+            >
+              <NavLink href={href} target={target} pill>
+                {label}
+              </NavLink>
+            </Box>
+          ))}
         </Box>
 
-        <Box alignItems="center" columnGap="l">
+        <Box alignItems="center" justifyContent="end" columnGap="l">
           <Button
             onClick={onLoginClick}
             variant="ghost"
@@ -94,7 +94,7 @@ export const LandingPageDesktopNavigation = () => {
           </Button>
           <GetStartedButton size="default" condensed />
         </Box>
-      </Box>
+      </Grid>
 
       {openMenu && <NavMenuPanel menu={openMenu} onNavigate={closeMenu} />}
 
@@ -128,7 +128,7 @@ const NavMenuTrigger = ({
       {...navPill(isOpen)}
     >
       <span className="*:font-medium!">
-        <Text variant="default" color="inherit">
+        <Text variant="heading-xxs" as="span" color="inherit">
           {menu.title}
         </Text>
       </span>

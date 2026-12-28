@@ -19,7 +19,8 @@ export const DisplayTitle = ({
       fontSize: size,
       fontWeight: 430,
       lineHeight: Tag === 'h2' ? 1.15 : 1,
-      letterSpacing: '-0.01em',
+      // Larger type looks looser, so the page's own title is set tighter.
+      letterSpacing: Tag === 'h1' ? '-0.025em' : '-0.015em',
     }}
   >
     {children}

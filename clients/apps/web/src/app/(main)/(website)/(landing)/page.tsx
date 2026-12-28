@@ -1,7 +1,7 @@
 import { Metadata } from 'next'
 import LandingPage from '../../../../components/Landing/LandingPage'
 export const metadata: Metadata = {
-  title: 'Financial primitives for autonomous businesses',
+  title: 'The foundation for autonomous companies',
   description:
     'Billing is a side effect of usage. You build the product, Polar runs the billing. Metering, billing, cost insights and global payments, with tax handled for you.',
   keywords:

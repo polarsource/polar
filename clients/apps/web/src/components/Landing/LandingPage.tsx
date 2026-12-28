@@ -43,8 +43,8 @@ export default function Page() {
   return (
     <div className="flex w-full flex-col font-[430] [&_:is(h2,h3,p,span)]:font-[430]!">
       <Hero />
-      {SECTIONS.map((Section) => (
-        <Reveal key={Section.name}>
+      {SECTIONS.map((Section, index) => (
+        <Reveal key={index}>
           <Section />
         </Reveal>
       ))}

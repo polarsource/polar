@@ -54,7 +54,7 @@ export const Story = () => {
         <div className="max-lg:hidden" />
         <div className="flex flex-col gap-12 md:gap-16">
           <div ref={ref}>
-            <p className="font-display max-w-4xl text-[clamp(1.5rem,2.6vw,2.5rem)] leading-[1.2] tracking-[-0.01em] text-pretty">
+            <p className="font-display max-w-4xl text-[clamp(1.5rem,2.6vw,2.5rem)] leading-[1.2] tracking-[-0.015em] text-pretty">
               {WORDS.map((word, index) => (
                 <span
                   key={index}

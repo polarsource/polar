@@ -2,7 +2,7 @@ import { Text } from '@polar-sh/orbit'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import { DisplayTitle } from '../DisplayTitle'
 import type { Tier } from '../Pricing'
-import { PageLink } from './ground'
+import { PageLink, PROSE, SECTION_TITLE } from './ground'
 import { PlanGlyph } from './PlanGlyph'
 
 const Plan = ({ tier, circles }: { tier: Tier; circles: number }) => (
@@ -24,7 +24,7 @@ const Plan = ({ tier, circles }: { tier: Tier; circles: number }) => (
           <Text variant="heading-xxs" as="span" color="inherit">
             {tier.monthly ? `$${tier.monthly} a month` : 'Free'}
           </Text>
-          <span className="text-[#111112]/65">
+          <span className={`text-[#111112]/65 ${PROSE}`}>
             <Text variant="body" as="span" color="inherit">
               <span className="whitespace-nowrap">
                 {tier.percent.toFixed(2)}% + {tier.cents}¢
@@ -44,7 +44,7 @@ const Plan = ({ tier, circles }: { tier: Tier; circles: number }) => (
 /** Every plan with what it costs a month and a transaction. */
 export const Plans = ({ tiers }: { tiers: Tier[] }) => (
   <div className="flex flex-col gap-12 md:gap-16">
-    <DisplayTitle as="h2" size="clamp(1.5rem, 1.9vw, 1.75rem)">
+    <DisplayTitle as="h2" size={SECTION_TITLE}>
       Start free, upgrade as you grow
     </DisplayTitle>
     <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">

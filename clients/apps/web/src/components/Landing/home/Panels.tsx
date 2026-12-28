@@ -3,7 +3,7 @@ import { Text } from '@polar-sh/orbit'
 import { ArrowRight } from '@polar-sh/orbit/icons'
 import type { ComponentType } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { PageLink } from './ground'
+import { PageLink, PROSE } from './ground'
 import { Light } from './Light'
 
 interface PanelBase {
@@ -36,7 +36,8 @@ type PlaceholderPanel = PanelBase
 export type Panel = PreviewPanel | RenderPanel | PlaceholderPanel
 
 const COLUMNS = {
-  2: 'md:grid-cols-2',
+  /** An odd one out takes the first row to itself. */
+  2: 'md:grid-cols-2 md:[&>li:first-child:nth-last-child(odd)]:col-span-2',
   3: 'md:grid-cols-3',
 }
 
@@ -63,7 +64,8 @@ const Caption = ({
       </span>
       <span
         className={twMerge(
-          '*:block *:leading-[1.35]! md:min-h-[2.75rem]',
+          PROSE,
+          '*:block md:min-h-[3.25rem]',
           bright ? 'opacity-90' : 'opacity-75',
         )}
       >

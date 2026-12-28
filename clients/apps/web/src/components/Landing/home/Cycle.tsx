@@ -1,9 +1,9 @@
 import { Text } from '@polar-sh/orbit'
 import type { ReactNode } from 'react'
 import { Flow } from './Flow'
-import { Ground } from './ground'
+import { Ground, PROSE } from './ground'
 
-export const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
+const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
   {
     name: 'Sense',
     body: 'Your business will feel every event the moment it happens.',
@@ -50,9 +50,9 @@ export const STEPS: { name: string; body: string; glyph: ReactNode }[] = [
   },
 ]
 
-/** The loop a business will run by itself, as four steps side by side. It sits under the Polestar. */
+/** The loop a business will run by itself, as four steps side by side under everything they act on. */
 export const Cycle = () => (
-  <Ground id="vision">
+  <Ground id="loop">
     <div className="flex flex-col gap-3">
       <Flow />
       <ol className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
@@ -78,7 +78,9 @@ export const Cycle = () => (
                 {glyph}
               </svg>
             </div>
-            <div className="relative text-[#111112]/65">
+            <div
+              className={`relative text-[#111112]/65 lg:min-h-[5rem] ${PROSE}`}
+            >
               <Text variant="body" as="p" color="inherit" wrap="pretty">
                 {body}
               </Text>

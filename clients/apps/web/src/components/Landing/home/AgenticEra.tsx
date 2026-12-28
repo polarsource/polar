@@ -1,12 +1,11 @@
 'use client'
 
 import { Text } from '@polar-sh/orbit'
-import { ArrowLeft, ArrowRight, ArrowUpRight } from '@polar-sh/orbit/icons'
-import { useState, type ComponentProps, type PropsWithChildren } from 'react'
+import { ArrowUpRight } from '@polar-sh/orbit/icons'
+import { useState, type ComponentProps } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { DisplayTitle } from '../DisplayTitle'
-import { AgentGlyph, type AgentGlyphName } from './AgentGlyph'
-import { Ground, PageLink, PillLink } from './ground'
+import { Ground, PageLink, PillLink, PROSE, SECTION_TITLE } from './ground'
 import { Light } from './Light'
 import { SetupGuide } from './SetupGuide'
 import {
@@ -22,17 +21,22 @@ import { usePlayback } from './usePlayback'
 interface Role {
   name: string
   body: string
-  glyph: AgentGlyphName
-  session: Session
+  /** What the agent is shown doing. Without one, the panel holds the commands to set it up. */
+  session?: Session
   light: ComponentProps<typeof Light>['name']
   href: string
 }
 
 const ROLES: Role[] = [
   {
+    name: 'From your terminal',
+    body: 'Hand it to your agent, or run it yourself.',
+    light: 'blue-buy',
+    href: '/integrate',
+  },
+  {
     name: 'Agent sign-up',
     body: 'An agent opens your account and hands it over.',
-    glyph: 'signUp',
     session: SIGNUP,
     light: 'blue-claim',
     href: '/docs/agents/signup',
@@ -40,7 +44,6 @@ const ROLES: Role[] = [
   {
     name: 'Coding agents',
     body: 'One command teaches your coding agent to add billing.',
-    glyph: 'build',
     session: BUILD,
     light: 'blue-build',
     href: '/docs/agents/overview',
@@ -48,7 +51,6 @@ const ROLES: Role[] = [
   {
     name: 'Operations over MCP',
     body: 'Run products, customers and refunds from any MCP client.',
-    glyph: 'operate',
     session: OPERATE,
     light: 'blue-operate',
     href: '/docs/integrate/mcp',
@@ -56,165 +58,137 @@ const ROLES: Role[] = [
   {
     name: 'Agent checkout',
     body: 'A buyer’s agent pays with tools the checkout gives it.',
-    glyph: 'buy',
     session: BUY,
     light: 'blue-buy',
     href: '/docs/features/checkout/agents',
   },
 ]
 
+const LIGHTS = [...new Set(ROLES.map(({ light }) => light))]
+
 const PANEL = 'agents-panel'
 /** The request, three steps and the result. */
 const STAGES = 5
 
-const StepButton = ({
-  label,
-  onClick,
-  children,
-}: PropsWithChildren<{ label: string; onClick: () => void }>) => (
-  <button
-    type="button"
-    aria-label={label}
-    aria-controls={PANEL}
-    onClick={onClick}
-    className="flex size-11 cursor-pointer items-center justify-center rounded-full bg-[#f4f4f4] transition-colors hover:bg-[#ebebeb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]"
-  >
-    {children}
-  </button>
-)
-
-/** What agents can do with Polar today, from opening the account to paying: a list, and the chosen one shown beside it. */
+/** How agents and Polar meet, from the first command to a purchase: a list, and the chosen one shown beside it. */
 export const AgenticEra = () => {
   const [held, setHeld] = useState(false)
-  const { ref, current, stage, choose } = usePlayback({
+  /** Someone is working with the commands, so the slide stays. */
+  const [settled, setSettled] = useState(false)
+  const { ref, inView, current, stage, choose } = usePlayback({
     count: ROLES.length,
     stages: STAGES,
-    held,
   })
-  const { name, href, session } = ROLES[current]
+  const { name, body, href, session, light } = ROLES[current]
 
   return (
     <Ground id="agents">
-      <div className="grid gap-x-3 gap-y-10 lg:grid-cols-2">
-        <div className="flex flex-col justify-between gap-12">
-          <div className="flex flex-col gap-12">
-            <div className="flex flex-col items-start gap-6">
-              <DisplayTitle as="h2" size="clamp(1.5rem, 1.9vw, 1.75rem)">
-                Native to any AI harness
-              </DisplayTitle>
-              <Text variant="body" as="p" color="inherit" wrap="pretty">
-                Run Polar headless from whatever your agents run on. Over CLI,
-                MCP, SDK and API.
-              </Text>
-              <PillLink href="/integrate" label="Integrate Polar" />
-            </div>
-            <ul className="flex flex-col gap-6">
-              {ROLES.map(({ name, body, glyph }, index) => (
-                <li key={name}>
-                  <button
-                    type="button"
-                    aria-pressed={index === current}
-                    aria-controls={PANEL}
-                    onClick={() => choose(index)}
+      <div className="grid gap-x-3 gap-y-10 lg:grid-cols-[1fr_2fr]">
+        <div className="flex min-w-0 flex-col justify-between gap-12 lg:pr-6">
+          <div className={`flex flex-col items-start gap-6 ${PROSE}`}>
+            <DisplayTitle as="h2" size={SECTION_TITLE}>
+              Ask your agent{' '}
+              <span className="block text-[#8a8b8d]">to add Polar</span>
+            </DisplayTitle>
+            <Text variant="body" as="p" color="inherit" wrap="pretty">
+              It opens the account, creates your products and writes the code.
+              Or do it yourself, over CLI, MCP, SDK and API.
+            </Text>
+            <PillLink href="/integrate" label="Integrate Polar" />
+          </div>
+          <ul className="border-b border-[#e4e4e4]">
+            {ROLES.map(({ name }, index) => (
+              <li key={name} className="relative border-t border-[#e4e4e4]">
+                {index === current ? (
+                  <span
+                    aria-hidden
                     className={twMerge(
-                      'flex cursor-pointer items-start gap-5 rounded-lg pr-3 lg:items-center transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]',
-                      index === current
-                        ? 'text-[#111112]'
-                        : 'text-[#767779] hover:text-[#111112]',
+                      'absolute inset-x-0 -top-px h-px origin-left bg-[#111112]',
+                      !settled &&
+                        'animate-[fill-line_9s_linear_both] motion-reduce:animate-none',
                     )}
-                  >
-                    <span
-                      className={twMerge(
-                        'flex size-12 shrink-0 items-center justify-center rounded-2xl transition-colors duration-300',
-                        index === current ? 'bg-[#ececec]' : 'bg-[#f4f4f4]',
-                      )}
-                    >
-                      <AgentGlyph name={glyph} />
-                    </span>
-                    <span className="flex flex-col text-left max-lg:py-2.5">
-                      <span
-                        className={twMerge(
-                          'transition-[translate] duration-300 motion-reduce:transition-none',
-                          index !== current && 'lg:translate-y-3',
-                        )}
-                      >
-                        <Text variant="heading-xxs" as="span" color="inherit">
-                          {name}
-                        </Text>
-                      </span>
-                      <span
-                        aria-hidden={index !== current}
-                        className={twMerge(
-                          'grid text-[#6b6c6e] transition-[grid-template-rows,opacity] duration-300 motion-reduce:transition-none',
-                          index === current
-                            ? 'grid-rows-[1fr] opacity-100'
-                            : 'grid-rows-[0fr] opacity-0 lg:grid-rows-[1fr]',
-                        )}
-                      >
-                        <span className="overflow-hidden">
-                          <Text variant="body" as="span" color="inherit">
-                            {body}
-                          </Text>
-                        </span>
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="flex gap-2 max-lg:hidden">
-            <StepButton label="Previous" onClick={() => choose(current - 1)}>
-              <ArrowLeft size={18} />
-            </StepButton>
-            <StepButton label="Next" onClick={() => choose(current + 1)}>
-              <ArrowRight size={18} />
-            </StepButton>
-          </div>
+                    style={{
+                      animationPlayState:
+                        held || !inView ? 'paused' : 'running',
+                    }}
+                    onAnimationEnd={() => choose(current + 1)}
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  aria-pressed={index === current}
+                  aria-controls={PANEL}
+                  onClick={() => {
+                    setSettled(false)
+                    choose(index)
+                  }}
+                  className={twMerge(
+                    'w-full cursor-pointer py-4 text-left transition-colors duration-300 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0a3cff]',
+                    index === current
+                      ? 'text-[#111112]'
+                      : 'text-[#8a8b8d] hover:text-[#111112]',
+                  )}
+                >
+                  <Text variant="heading-xxs" as="span" color="inherit">
+                    {name}
+                  </Text>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div
           id={PANEL}
           ref={ref}
-          className="flex min-w-0"
+          className="relative flex min-h-[41rem] min-w-0 flex-col overflow-hidden rounded-lg bg-[#191a30] p-4 md:min-h-[44rem] md:p-8"
           onPointerEnter={() => setHeld(true)}
           onPointerLeave={() => setHeld(false)}
           onFocus={() => setHeld(true)}
           onBlur={() => setHeld(false)}
         >
+          {LIGHTS.map((each) => (
+            <span
+              key={each}
+              className={twMerge(
+                'absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none',
+                each !== light && 'opacity-0',
+              )}
+            >
+              <Light name={each} sizes="(min-width: 1024px) 67vw, 100vw" />
+            </span>
+          ))}
           <PageLink
             href={href}
-            className="group relative flex min-h-[34rem] w-full items-center justify-center overflow-hidden rounded-lg bg-[#191a30] p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff] md:min-h-[42rem] md:p-8"
+            className="group absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
           >
             <span className="sr-only">{name}</span>
-            {ROLES.map(({ light }, index) => (
-              <span
-                key={light}
-                className={twMerge(
-                  'absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none',
-                  index !== current && 'opacity-0',
-                )}
-              >
-                <Light name={light} sizes="(min-width: 1024px) 50vw, 100vw" />
-              </span>
-            ))}
             <span className="absolute top-3 right-3 flex size-10 items-center justify-center rounded-full bg-white text-[#111112] transition-colors group-hover:bg-[#111112] group-hover:text-white">
               <ArrowUpRight size={18} />
             </span>
-            <SessionPreview key={current} session={session} stage={stage} />
           </PageLink>
+          {session ? (
+            <div className="pointer-events-none flex grow items-center justify-center">
+              <SessionPreview key={current} session={session} stage={stage} />
+            </div>
+          ) : (
+            <div className="pointer-events-none flex grow items-center justify-center max-md:pt-12">
+              <div
+                className="pointer-events-auto relative w-full max-w-2xl"
+                onPointerDown={() => setSettled(true)}
+              >
+                <SetupGuide />
+              </div>
+            </div>
+          )}
+          <div
+            className={`pointer-events-none relative pt-6 text-white ${PROSE}`}
+          >
+            <Text variant="body" as="p" color="inherit" wrap="pretty">
+              {body}
+            </Text>
+          </div>
         </div>
-      </div>
-      <div className="grid gap-x-3 gap-y-6 pt-12 md:pt-20 lg:grid-cols-2">
-        <div className="flex flex-col gap-1 lg:pr-6">
-          <Text variant="heading-xxs" as="h3" color="inherit">
-            Integrate from your terminal
-          </Text>
-          <Text variant="body" as="p" color="muted" wrap="pretty">
-            Hand it to your agent, or run it yourself.
-          </Text>
-        </div>
-        <SetupGuide />
       </div>
     </Ground>
   )

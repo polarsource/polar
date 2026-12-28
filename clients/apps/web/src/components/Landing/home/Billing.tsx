@@ -38,6 +38,7 @@ const MODELS: Panel[] = [
 /** The ways to charge. */
 export const Billing = () => (
   <TitledGround
+    large
     id="billing"
     title="Charge the way you deliver"
     body={

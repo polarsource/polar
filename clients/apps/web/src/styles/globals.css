@@ -484,14 +484,14 @@ pre.shiki {
 }
 
 html[data-page-turn] {
-  --page-turn: 0.9s cubic-bezier(0.8, 0, 0.1, 1) both;
+  --page-turn: 1.15s cubic-bezier(0.8, 0, 0.1, 1) both;
 
   [data-site-nav] {
     view-transition-name: site-nav;
   }
 
   &::view-transition-image-pair(root) {
-    background: #e2e2e2;
+    background: #f4f4f4;
   }
 
   &::view-transition-old(root) {
@@ -503,7 +503,7 @@ html[data-page-turn] {
   }
 
   &::view-transition-group(root) {
-    animation-duration: 0.9s;
+    animation-duration: 1.15s;
   }
 
   &::view-transition-old(site-nav) {
@@ -568,6 +568,15 @@ html[data-page-turn] {
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes fill-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
   }
 }
 

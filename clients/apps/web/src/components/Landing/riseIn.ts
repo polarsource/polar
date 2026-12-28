@@ -3,8 +3,8 @@ const WHOLE =
 
 const MOST = 32
 /** When the first block sets off, once the page is well on its way up. */
-const START = 260
-const STAGGER = 55
+const START = 330
+const STAGGER = 65
 /** How far the first block travels, what each one after it adds, and the furthest any goes. */
 const NEAREST = 70
 const FURTHER = 22
@@ -51,7 +51,7 @@ export const riseIn = (page: Element) => {
         { translate: [`0 ${distance}px`, '0 0'] },
         {
           delay: START + index * STAGGER + wobble(index + 50) * 40,
-          duration: 1000 + wobble(index + 100) * 300,
+          duration: 1200 + wobble(index + 100) * 300,
           easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
           fill: 'backwards',
         },

@@ -1,39 +1,35 @@
 import { AgenticEra } from './home/AgenticEra'
 import { Billing } from './home/Billing'
 import { Closing } from './home/Closing'
-import { Cycle } from './home/Cycle'
+import { Core } from './home/Core'
+import { GetPaid } from './home/GetPaid'
 import { Hero } from './home/Hero'
-import { Limits } from './home/Limits'
-import { Merchant } from './home/Merchant'
 import { Metering } from './home/Metering'
-import { Payments } from './home/Payments'
 import { Polestar } from './home/Polestar'
 import { PricingAsCode } from './home/PricingAsCode'
 import { Primitives } from './home/Primitives'
 import { Reveal } from './home/Reveal'
 import { Story } from './home/Story'
+import { Voices } from './home/Voices'
+import { Worth } from './home/Worth'
 import { Pricing } from './Pricing'
 
-/** Where all of this is heading: the Polestar, and the loop it describes right under it. */
-const Vision = () => (
-  <>
-    <Polestar className="pb-3 md:pb-3" />
-    <Cycle />
-  </>
-)
-
-/** Everything under the hero. Each fades in the first time it is scrolled to. */
+/**
+ * Everything under the hero: what Polar is, who says so and what it tells you, then usage, payments and
+ * pricing in turn, and only then how it gets into a product. Each fades in the first time it is scrolled to.
+ */
 const SECTIONS = [
   Story,
+  Core,
+  Voices,
+  Worth,
   Metering,
   Billing,
-  Payments,
-  Merchant,
-  Limits,
+  GetPaid,
   Primitives,
   PricingAsCode,
   AgenticEra,
-  Vision,
+  Polestar,
   Pricing,
   Closing,
 ]

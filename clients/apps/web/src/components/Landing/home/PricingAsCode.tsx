@@ -1,5 +1,5 @@
 import { Text } from '@polar-sh/orbit'
-import { PillLink, TitledGround } from './ground'
+import { PillLink, WideGround } from './ground'
 import { Light } from './Light'
 import { Points, type Point } from './Points'
 import { ConfigPreview } from './previews/code'
@@ -21,7 +21,7 @@ const POINTS: Point[] = [
 
 /** The catalog as a file in the repository, and what publishing a change to it does. */
 export const PricingAsCode = () => (
-  <TitledGround
+  <WideGround
     id="pricing-as-code"
     title="Pricing as code"
     body={
@@ -34,9 +34,9 @@ export const PricingAsCode = () => (
     }
   >
     <div className="relative flex overflow-hidden rounded-lg pb-6 pl-6 md:pb-12 md:pl-12">
-      <Light name="silver-code" sizes="(min-width: 1024px) 75vw, 100vw" />
+      <Light name="silver-code" sizes="100vw" />
       <ConfigPreview />
     </div>
     <Points points={POINTS} columns={3} />
-  </TitledGround>
+  </WideGround>
 )

@@ -4,27 +4,6 @@ import { Panels, type Panel } from './Panels'
 
 const PRIMITIVES: Panel[] = [
   {
-    name: 'Worldwide billing',
-    body: 'Cards, wallets and local methods, with tax handled.',
-    render: '/assets/landing/renders/card.webp',
-    position: '50% 42%',
-    href: '/features/merchant-of-record',
-  },
-  {
-    name: 'Meters',
-    body: 'Every token and agent run, counted as it happens.',
-    render: '/assets/landing/renders/meters.webp',
-    position: '50% 60%',
-    href: '/features/meters',
-  },
-  {
-    name: 'Margins',
-    body: 'What you keep, for every customer, plan and model.',
-    render: '/assets/landing/renders/margins.webp',
-    position: '50% 38%',
-    href: '/features/cost-insights',
-  },
-  {
     name: 'Versioning',
     body: 'Every pricing change, kept as a version you can review.',
     render: '/assets/landing/renders/versions.webp',
@@ -50,21 +29,20 @@ const PRIMITIVES: Panel[] = [
   },
 ]
 
-/** What Polar is, beside the primitives it is made of. */
+/** What makes a new price safe to ship. */
 export const Primitives = () => (
   <TitledGround
+    large
     id="primitives"
     title={
       <>
-        One foundation{' '}
-        <span className="block text-[#8a8b8d]">
-          for autonomous AI companies
-        </span>
+        Change pricing{' '}
+        <span className="block text-[#8a8b8d]">with confidence</span>
       </>
     }
     body={
       <Text variant="body" as="p" color="inherit" wrap="pretty">
-        See what you earn, then change it with confidence.
+        Every change is a version. Existing customers keep what they bought.
       </Text>
     }
   >

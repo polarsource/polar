@@ -1,4 +1,5 @@
 import { Text } from '@polar-sh/orbit'
+import { PROSE } from './ground'
 
 export interface Point {
   name: string
@@ -6,6 +7,7 @@ export interface Point {
 }
 
 const COLUMNS = {
+  2: 'md:grid-cols-2',
   3: 'md:grid-cols-3',
   4: 'md:grid-cols-4',
 }
@@ -24,7 +26,7 @@ export const Points = ({
     {points.map(({ name, body }) => (
       <li
         key={name}
-        className="flex flex-col gap-1 border-l-2 border-[#e4e4e4] pl-4 md:pr-6 [&>h3:is(h3)]:font-medium!"
+        className={`flex flex-col gap-1 border-l-2 border-[#e4e4e4] pl-4 md:pr-6 [&>h3:is(h3)]:font-medium! ${PROSE}`}
       >
         <Text variant="body" as="h3" color="inherit">
           {name}

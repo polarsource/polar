@@ -1,11 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Ground, SPLIT } from './ground'
-import { StoryFlow } from './StoryFlow'
+import { Ground } from './ground'
 
 const STORY =
-  'The new unit of business is usage. Every token, agent run and API call is something earned or spent. Polar counts each one, and the invoice follows.'
+  'Customers use your product. You get paid. Polar handles everything in between.'
 
 const WORDS = STORY.split(' ')
 
@@ -43,30 +42,28 @@ const useReadProgress = () => {
   return { ref, progress }
 }
 
-/** Why usage comes first, in one breath that darkens as it is read. */
+/** What Polar does, in one breath that darkens as it is read. */
 export const Story = () => {
   const { ref, progress } = useReadProgress()
   const read = Math.round(progress * WORDS.length)
 
   return (
-    <Ground id="story">
-      <div className={SPLIT}>
-        <div className="max-lg:hidden" />
-        <div className="flex flex-col gap-12 md:gap-16">
-          <div ref={ref}>
-            <p className="font-display max-w-4xl text-[clamp(1.5rem,2.6vw,2.5rem)] leading-[1.2] tracking-[-0.015em] text-pretty">
-              {WORDS.map((word, index) => (
-                <span
-                  key={index}
-                  className={`transition-colors duration-500 motion-reduce:transition-none ${index < read ? 'text-[#111112]' : 'text-[#c9c9c9]'}`}
-                >
-                  {word}{' '}
-                </span>
-              ))}
-            </p>
-          </div>
-          <StoryFlow />
-        </div>
+    <Ground
+      id="story"
+      className="flex justify-center pt-4 pb-24 text-center md:pt-16 md:pb-48"
+    >
+      <div ref={ref} className="max-w-5xl">
+        <p className="font-display text-[clamp(1.625rem,3.4vw,2.75rem)] leading-[1.2] tracking-[-0.015em] text-balance">
+          {WORDS.map((word, index) => (
+            <span
+              key={index}
+              className={`transition-colors duration-500 motion-reduce:transition-none ${index < read ? 'text-[#111112]' : 'text-[#c9c9c9]'}`}
+            >
+              {word === 'Polar' && <br className="max-md:hidden" />}
+              {word}{' '}
+            </span>
+          ))}
+        </p>
       </div>
     </Ground>
   )

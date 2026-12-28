@@ -9,7 +9,7 @@ export const Hero = () => (
   <PageHero
     lead="You build"
     title="Polar runs the business"
-    body="The foundation for autonomous AI companies."
+    body="The business foundation for autonomous AI companies."
     actions={
       <>
         <GetStartedButton size="lg" text="Get Started" />

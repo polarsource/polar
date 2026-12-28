@@ -105,7 +105,7 @@ const Node = ({ node, index }: { node: FlowNode; index: number }) => {
           </svg>
         </span>
       </span>
-      <span className="absolute flex flex-col text-[11px] leading-[1.35] whitespace-nowrap tabular-nums max-md:top-full max-md:left-1/2 max-md:mt-2 max-md:-translate-x-1/2 max-md:items-center md:top-1 md:left-full md:ml-3 md:text-xs">
+      <span className="absolute flex flex-col text-xs leading-[1.35] whitespace-nowrap tabular-nums max-md:top-full max-md:left-1/2 max-md:mt-2 max-md:-translate-x-1/2 max-md:items-center md:top-1 md:left-full md:ml-3 md:text-sm">
         <span>{node.name}</span>
         <span className="text-[#6b6c6e] max-md:hidden">{node.value}</span>
         <span className="flex items-center gap-1.5 text-[#6b6c6e]">

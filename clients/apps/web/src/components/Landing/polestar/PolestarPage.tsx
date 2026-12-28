@@ -2,7 +2,7 @@ import GetStartedButton from '@/components/Auth/GetStartedButton'
 import { Text } from '@polar-sh/orbit'
 import type { PropsWithChildren } from 'react'
 import { DisplayTitle } from '../DisplayTitle'
-import { STEPS } from '../home/Cycle'
+import { Cycle } from '../home/Cycle'
 import { Ground, TitledGround } from '../home/ground'
 import { Light } from '../home/Light'
 import { PageHero } from '../home/PageHero'
@@ -16,34 +16,6 @@ const Passage = ({ children }: PropsWithChildren) => (
       {children}
     </Text>
   </div>
-)
-
-/** The four steps of the loop, as a row of small figures. */
-const Loop = () => (
-  <ol className="grid grid-cols-2 gap-3 pt-12 md:grid-cols-4">
-    {STEPS.map(({ name, glyph }) => (
-      <li
-        key={name}
-        className="flex flex-col gap-4 rounded-lg bg-[#f4f4f4] p-5"
-      >
-        <Text variant="body" as="h3" color="inherit">
-          {name}
-        </Text>
-        <div className="flex justify-center pb-4">
-          <svg
-            aria-hidden
-            viewBox="0 0 120 120"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.25}
-            className="size-24 overflow-visible"
-          >
-            {glyph}
-          </svg>
-        </div>
-      </li>
-    ))}
-  </ol>
 )
 
 /** Where Polar is heading: the levels of autonomy, the loop behind them, and the one at the end. */
@@ -81,7 +53,7 @@ export const PolestarPage = () => (
     >
       <Levels />
     </TitledGround>
-    <TitledGround title="The loop">
+    <TitledGround title="The loop" className="pb-12 md:pb-16">
       <Passage>
         Every autonomous system runs the same loop. Sense, understand, decide,
         act. A business senses through its events and meters. It understands its
@@ -89,8 +61,8 @@ export const PolestarPage = () => (
         simulating a change before making it. Then it acts, and billing is a
         side effect.
       </Passage>
-      <Loop />
     </TitledGround>
+    <Cycle />
     <TitledGround title="A hand on the wheel">
       <Passage>
         Autonomy starts with a hand on the wheel. You define the policy, agents

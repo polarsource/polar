@@ -1,12 +1,14 @@
 'use client'
 
 import { Text } from '@polar-sh/orbit'
+import { ChevronRight } from '@polar-sh/orbit/icons'
 import { AnimatePresence, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { useEffect, useState } from 'react'
 import LogoIcon from '@/components/Brand/logos/LogoIcon'
 import { useInView } from '@/hooks/useInView'
 import { DisplayTitle } from '../DisplayTitle'
+import { PageLink } from './ground'
 
 const BEAT = 1800
 
@@ -29,21 +31,54 @@ const MOMENTS = [
 ]
 
 /** Where it all leads. Stays put while the moments pass. */
-const CLOSING = 'Let your business drive itself.'
+const CLOSING = 'Let your business drive itself'
 
-/** A line that gives way to the next: the old one lifts off as the new one comes up under it. */
-const Line = ({ text, delay = 0 }: { text: string; delay?: number }) => (
+/** How far the second line trails the first: enough to feel led, too little to read as late. */
+const TRAIL = 0.045
+
+const PAIR = {
+  below: {},
+  here: { transition: { delayChildren: 0.16, staggerChildren: TRAIL } },
+  gone: { transition: { staggerChildren: TRAIL } },
+}
+
+const LINE = {
+  below: { opacity: 0, y: '0.55em', filter: 'blur(5px)' },
+  here: {
+    opacity: 1,
+    y: 0,
+    filter: 'blur(0px)',
+    transition: { duration: 0.8, ease: [0.22, 1, 0.36, 1] as const },
+  },
+  gone: {
+    opacity: 0,
+    y: '-0.4em',
+    filter: 'blur(5px)',
+    transition: { duration: 0.32, ease: [0.5, 0, 0.75, 0.4] as const },
+  },
+}
+
+/** Both lines of a moment as one body: they lift off together, and the next pair settles into the space they left. */
+const Moment = ({ cause, response }: { cause: string; response: string }) => (
   <span className="grid justify-items-center">
     <AnimatePresence initial={false}>
       <m.span
-        key={text}
+        key={cause}
         className="col-start-1 row-start-1 whitespace-nowrap"
-        initial={{ opacity: 0, y: '0.7em', filter: 'blur(6px)' }}
-        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, y: '-0.7em', filter: 'blur(6px)' }}
-        transition={{ duration: 0.7, delay, ease: [0.3, 0, 0, 1] }}
+        variants={PAIR}
+        initial="below"
+        animate="here"
+        exit="gone"
       >
-        {text}
+        <m.span
+          variants={LINE}
+          className="block pb-[0.12em] text-[#8a8b8d] will-change-transform"
+        >
+          {cause}
+        </m.span>
+        <m.span variants={LINE} className="block will-change-transform">
+          {response}
+        </m.span>
       </m.span>
     </AnimatePresence>
   </span>
@@ -69,25 +104,30 @@ export const HeroFigure = () => {
   return (
     <div
       ref={ref}
-      role="img"
-      aria-label={[...MOMENTS.map((moment) => moment.join('. ')), CLOSING].join(
-        '. ',
-      )}
-      className="relative flex h-88 w-full items-center justify-center rounded-lg bg-[#f4f4f4] px-6 text-center text-[#111112] md:h-[33rem]"
+      className="relative h-88 w-full rounded-lg bg-[#f4f4f4] text-center text-[#111112] md:h-[33rem]"
     >
-      <span className="absolute inset-x-0 top-9 flex justify-center text-[#c8c8c8] md:top-14">
-        <LogoIcon size={32} />
-      </span>
-      <DisplayTitle as="p" size="min(7.2vw, 1.1rem + 2.4vw, 2.75rem)">
-        <span className="block pb-[0.3em] text-[#8a8b8d]">
-          <Line text={cause} />
+      <div
+        role="img"
+        aria-label={MOMENTS.map((moment) => moment.join('. ')).join('. ')}
+        className="flex size-full items-center justify-center px-3"
+      >
+        <span className="absolute inset-x-0 top-9 flex justify-center text-[#c8c8c8] md:top-14">
+          <LogoIcon size={32} />
         </span>
-        <Line text={response} delay={0.12} />
-      </DisplayTitle>
-      <div className="absolute inset-x-6 bottom-9 text-[#a8a8a8] md:bottom-14">
-        <Text variant="body" as="p" color="inherit" wrap="balance">
-          {CLOSING}
-        </Text>
+        <DisplayTitle as="p" size="min(7.8vw, 1rem + 3.6vw, 4.25rem)">
+          <Moment cause={cause} response={response} />
+        </DisplayTitle>
+      </div>
+      <div className="absolute inset-x-3 bottom-9 flex justify-center md:bottom-14">
+        <PageLink
+          href="/polestar"
+          className="inline-flex items-center gap-1 rounded-sm text-[#a8a8a8] outline-offset-4 transition-colors hover:text-[#111112] focus-visible:outline-2 focus-visible:outline-[#0a3cff]"
+        >
+          <Text variant="heading-xxs" as="span" color="inherit">
+            {CLOSING}
+          </Text>
+          <ChevronRight size={18} />
+        </PageLink>
       </div>
     </div>
   )

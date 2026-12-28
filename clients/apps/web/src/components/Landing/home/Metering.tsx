@@ -1,6 +1,6 @@
 import { Text } from '@polar-sh/orbit'
 import { DisplayTitle } from '../DisplayTitle'
-import { PillLink, TitledGround } from './ground'
+import { PillLink, PROSE, WideGround } from './ground'
 
 const COMPARED = [
   {
@@ -20,7 +20,7 @@ const COMPARED = [
   },
 ]
 
-const ROW = 'grid gap-x-6 gap-y-1 md:grid-cols-[1fr_1.3fr_1.3fr]'
+const ROW = `grid gap-x-6 gap-y-1 md:grid-cols-[1fr_1.3fr_1.3fr] ${PROSE}`
 
 /** The same three moments, the usual way and with Polar. */
 const Compared = () => (
@@ -39,13 +39,13 @@ const Compared = () => (
         <Text variant="body" as="h3" color="inherit">
           {what}
         </Text>
-        <span className="flex items-baseline gap-3 text-[#6b6c6e]">
+        <span className={`flex items-baseline gap-3 text-[#6b6c6e] ${PROSE}`}>
           <span className="size-2 shrink-0 rounded-full border border-[#a8a8a8]" />
           <Text variant="body" as="span" color="inherit" wrap="pretty">
             {standard}
           </Text>
         </span>
-        <span className="flex items-baseline gap-3">
+        <span className={`flex items-baseline gap-3 ${PROSE}`}>
           <span className="size-2 shrink-0 rounded-full bg-[#111112]" />
           <Text variant="body" as="span" color="inherit" wrap="pretty">
             {polar}
@@ -78,7 +78,7 @@ const Latency = () => (
       <DisplayTitle as="p" size="clamp(2.75rem, 4.4vw, 4rem)">
         1.7 ms
       </DisplayTitle>
-      <span className="text-[#6b6c6e]">
+      <span className={`text-[#6b6c6e] ${PROSE}`}>
         <Text variant="body" as="span" color="inherit">
           Balance read, at 10,000 events a second
         </Text>
@@ -134,7 +134,7 @@ const Latency = () => (
 
 /** The metering engine: how fast it answers, and why it can. */
 export const Metering = () => (
-  <TitledGround
+  <WideGround
     id="metering"
     title={
       <>
@@ -154,5 +154,5 @@ export const Metering = () => (
   >
     <Latency />
     <Compared />
-  </TitledGround>
+  </WideGround>
 )

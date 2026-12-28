@@ -244,6 +244,7 @@ export default {
       successTitle: '주문해 주셔서 감사합니다!',
       successDescription: '이제 {product}를 이용하실 수 있습니다.',
       completeInPayingApp: '결제에 사용한 앱에서 인증을 완료해 주세요.',
+      accessPurchase: '구매 항목 이용하기',
     },
     loading: {
       processingOrder: '주문 처리 중...',

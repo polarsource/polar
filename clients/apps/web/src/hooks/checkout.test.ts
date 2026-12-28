@@ -206,6 +206,18 @@ describe('useCheckoutConfirmedRedirect', () => {
     expect(pushedURL).toContain('email=beppe%40example.com')
   })
 
+  it('keeps embeds on the confirmation page when customer_session_token is missing', async () => {
+    await callHook({
+      embed: true,
+      checkout: baseCheckout({ customer_email: 'beppe@example.com' }),
+      customerSessionToken: null,
+    })
+
+    expect(pushMock).toHaveBeenCalledExactlyOnceWith(
+      `${CHECKOUT_URL}/confirmation?embed=true`,
+    )
+  })
+
   it('uses the checkout confirmation when the organization has no hosted portal', async () => {
     const checkout = baseCheckout()
     checkout.organization.has_hosted_portal = false

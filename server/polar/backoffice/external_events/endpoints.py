@@ -16,10 +16,11 @@ from polar.kit.pagination import PaginationParamsQuery
 from polar.kit.schemas import empty_str_to_none
 from polar.models import ExternalEvent
 from polar.models.external_event import ExternalEventSource
-from polar.postgres import AsyncSession, get_db_read_session, get_db_session
+from polar.postgres import AsyncSession, get_db_session
 
 from ..components import button, datatable, input, modal
 from ..layout import layout
+from ..responses import TagResponse
 from ..toast import add_toast
 
 
@@ -35,6 +36,8 @@ def _get_logfire_url(event: ExternalEvent) -> str:
 
 router = BackofficeRouter()
 
+EXTERNAL_EVENT_IGNORED = "external-event-ignored"
+
 
 @router.get("/", name="external_events:list")
 async def list(
@@ -43,7 +46,9 @@ async def list(
     sorting: sorting.ListSorting,
     query: str | None = Query(None),
     handled: Annotated[bool | None, BeforeValidator(empty_str_to_none), Query()] = None,
-    session: AsyncSession = Depends(get_db_read_session),
+    # The primary: the table reloads right after an event is ignored, and replica
+    # lag would still show it as unhandled.
+    session: AsyncSession = Depends(get_db_session),
 ) -> None:
     repository = ExternalEventRepository.from_session(session)
     statement = repository.get_base_statement()
@@ -93,55 +98,71 @@ async def list(
                 with button(type="submit"):
                     text("Filter")
 
-            with datatable.Datatable[ExternalEvent, ExternalEventSortProperty](
-                datatable.DatatableActionsColumn(
-                    "",
-                    datatable.DatatableActionLink[ExternalEvent](
-                        "View in Logfire",
-                        lambda _, i: _get_logfire_url(i),
-                        target="_blank",
-                    ),
-                    datatable.DatatableActionHTMX[ExternalEvent](
-                        "Resend",
-                        lambda r, i: str(r.url_for("external_events:resend", id=i.id)),
-                        target="#modal",
-                        hidden=lambda _, i: i.is_handled,
-                    ),
-                    datatable.DatatableActionHTMX[ExternalEvent](
-                        "Ignore",
-                        lambda r, i: str(r.url_for("external_events:ignore", id=i.id)),
-                        target="#modal",
-                        hidden=lambda _, i: i.is_handled,
-                    ),
-                ),
-                datatable.DatatableAttrColumn("id", "ID", clipboard=True),
-                datatable.DatatableDateTimeColumn(
-                    "created_at",
-                    "Created At",
-                    sorting=ExternalEventSortProperty.created_at,
-                ),
-                datatable.DatatableDateTimeColumn(
-                    "handled_at",
-                    "Handled At",
-                    sorting=ExternalEventSortProperty.handled_at,
-                ),
-                datatable.DatatableAttrColumn("source", "Source"),
-                datatable.DatatableAttrColumn(
-                    "external_id",
-                    "External ID",
-                    external_href=lambda _, item: (
-                        f"https://dashboard.stripe.com/events/{item.external_id}"
-                        if item.source == ExternalEventSource.stripe
-                        else None
-                    ),
-                ),
-                datatable.DatatableAttrColumn("task_name", "Task Name", clipboard=True),
-            ).render(request, items, sorting=sorting):
-                pass
-            with datatable.pagination_has_more(
-                request, pagination, len(items), has_more
+            with tag.div(
+                hx_get=str(request.url),
+                hx_trigger=f"{EXTERNAL_EVENT_IGNORED} from:body",
+                hx_target="#external-events",
+                hx_select="#external-events",
+                hx_swap="outerHTML",
             ):
                 pass
+
+            with tag.div(id="external-events", classes="flex flex-col gap-4"):
+                with datatable.Datatable[ExternalEvent, ExternalEventSortProperty](
+                    datatable.DatatableActionsColumn(
+                        "",
+                        datatable.DatatableActionLink[ExternalEvent](
+                            "View in Logfire",
+                            lambda _, i: _get_logfire_url(i),
+                            target="_blank",
+                        ),
+                        datatable.DatatableActionHTMX[ExternalEvent](
+                            "Resend",
+                            lambda r, i: str(
+                                r.url_for("external_events:resend", id=i.id)
+                            ),
+                            target="#modal",
+                            hidden=lambda _, i: i.is_handled,
+                        ),
+                        datatable.DatatableActionHTMX[ExternalEvent](
+                            "Ignore",
+                            lambda r, i: str(
+                                r.url_for("external_events:ignore", id=i.id)
+                            ),
+                            target="#modal",
+                            hidden=lambda _, i: i.is_handled,
+                        ),
+                    ),
+                    datatable.DatatableAttrColumn("id", "ID", clipboard=True),
+                    datatable.DatatableDateTimeColumn(
+                        "created_at",
+                        "Created At",
+                        sorting=ExternalEventSortProperty.created_at,
+                    ),
+                    datatable.DatatableDateTimeColumn(
+                        "handled_at",
+                        "Handled At",
+                        sorting=ExternalEventSortProperty.handled_at,
+                    ),
+                    datatable.DatatableAttrColumn("source", "Source"),
+                    datatable.DatatableAttrColumn(
+                        "external_id",
+                        "External ID",
+                        external_href=lambda _, item: (
+                            f"https://dashboard.stripe.com/events/{item.external_id}"
+                            if item.source == ExternalEventSource.stripe
+                            else None
+                        ),
+                    ),
+                    datatable.DatatableAttrColumn(
+                        "task_name", "Task Name", clipboard=True
+                    ),
+                ).render(request, items, sorting=sorting):
+                    pass
+                with datatable.pagination_has_more(
+                    request, pagination, len(items), has_more
+                ):
+                    pass
 
 
 @router.api_route(
@@ -205,7 +226,7 @@ async def ignore(
             flush=True,
         )
         await add_toast(request, "Event has been ignored.", "success")
-        return
+        return TagResponse(headers={"HX-Trigger": EXTERNAL_EVENT_IGNORED})
 
     with modal(f"Ignore Event {external_event.id}", open=True):
         with tag.div(classes="flex flex-col gap-4"):

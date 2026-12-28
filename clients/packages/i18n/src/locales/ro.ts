@@ -249,10 +249,10 @@ export default {
         copyFailed: 'Copierea a eșuat',
       },
       downloadables: {
-        sessionExpiredTitle: 'Sesiunea ta a expirat',
+        sessionExpiredTitle: 'Sesiunea dvs. a expirat',
         sessionExpiredDescription:
-          'Conectează-te din nou pentru a descărca fișierele.',
-        signInAgain: 'Conectează-te din nou',
+          'Conectați-vă din nou pentru a descărca fișierele.',
+        signInAgain: 'Conectați-vă din nou',
       },
     },
     confirmation: {
@@ -265,7 +265,7 @@ export default {
       failedDescription:
         'Vă rugăm încercați din nou sau contactați serviciul de asistență.',
       completeInPayingApp:
-        'Finalizează autentificarea în aplicația folosită pentru plată.',
+        'Finalizați autentificarea în aplicația folosită pentru plată.',
     },
     loading: {
       processingOrder: 'Se procesează comanda...',
@@ -277,7 +277,7 @@ export default {
         'Plata nu a fost finalizată. Vă rugăm încercați din nou.',
       paymentFormNotLoaded:
         'Formularul de plată nu s-a încărcat. Reîmprospătați pagina și încercați din nou.',
-      confirmFailed: 'A apărut o eroare, te rugăm să încerci din nou.',
+      confirmFailed: 'A apărut o eroare. Vă rugăm încercați din nou.',
     },
     cta: {
       startTrial: 'Începeți proba',

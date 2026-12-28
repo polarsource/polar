@@ -104,8 +104,8 @@ test.each([
       )
       expect(result._tag).toBe(authorized ? 'Success' : 'Failure')
       const authorization = new URL(open.mock.calls[0]![0])
-      expect(authorization.searchParams.get('scope')?.split(' ')).toContain(
-        'identity_tokens:write',
+      expect(authorization.searchParams.get('scope')?.split(' ')).toEqual(
+        expect.arrayContaining(['disputes:write', 'identity_tokens:write']),
       )
       expect(server.listening).toBe(false)
       await browserDone

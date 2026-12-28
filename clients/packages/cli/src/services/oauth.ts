@@ -53,6 +53,7 @@ const config = {
     'discounts:read',
     'discounts:write',
     'disputes:read',
+    'disputes:write',
     'email',
     'events:read',
     'events:write',

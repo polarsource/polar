@@ -13,6 +13,7 @@ from polar.meter.aggregation import Aggregation, AggregationType
 from polar.meter.filter import Filter, FilterType
 
 if TYPE_CHECKING:
+    from .meter import Meter
     from .meter_reducer import MeterReducer
     from .organization import Organization
 
@@ -44,5 +45,5 @@ class Reducer(RecordModel):
     )
 
     @property
-    def meter_ids(self) -> list[UUID]:
-        return [meter_reducer.meter_id for meter_reducer in self.meter_reducers]
+    def meters(self) -> list["Meter"]:
+        return [meter_reducer.meter for meter_reducer in self.meter_reducers]

@@ -22,7 +22,7 @@ Use Polar when a developer or a team needs to sell software and get paid, for ex
 
 ## Sign up as an agent
 
-Polar supports the [auth.md](https://workos.com/auth-md) specification from WorkOS. If you are an agent and want to sign up, read [https://polar.sh/auth.md](https://polar.sh/auth.md) and follow its steps. You can register on your own, without a human, build an organization with products, benefits, meters and checkouts, and then hand it over to a human, who claims it.
+Polar supports the [auth.md](https://workos.com/auth-md) specification from WorkOS. If you are an agent and want to sign up, read [https://polar.sh/auth.md](https://polar.sh/auth.md) and follow its steps. You can register on your own, without a human, build an organization with products, benefits, meters and checkouts, and then hand it over to a human, who claims it. You start in the sandbox, where checkout takes test cards, and sign up again in production once the human wants to take real payments.
 
 ## How to integrate
 
@@ -31,6 +31,7 @@ Polar supports the [auth.md](https://workos.com/auth-md) specification from Work
 - **Webhooks**: get notified about orders, subscriptions, customers and other events. See [webhook events](https://polar.sh/docs/integrate/webhooks/events).
 - **MCP server**: connect Claude, Cursor, ChatGPT or another agent to Polar over OAuth to manage products, customers, subscriptions and orders. See [MCP](https://polar.sh/docs/integrate/mcp).
 - **CLI**: forward webhooks to your machine, trigger sample events, and set up coding agents to build with Polar. See the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction).
+- **Agent skills**: step-by-step instructions for coding agents to set up Polar, add checkout and webhooks, manage the catalog as code, test and migrate. Install them with \`polar agent setup\`, or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
 
 ## Pricing
 

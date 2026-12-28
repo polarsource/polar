@@ -209,6 +209,7 @@ export default {
         activationDeleted: 'Licenckulcs aktiválás törölve',
         activationDeletedDescription: 'Aktiválás sikeresen törölve',
         activationDeactivationFailed: 'Aktiválás deaktiválása sikertelen',
+        copyFailed: 'Másolás sikertelen',
       },
       slackSharedChannel: {
         connected: 'Csatlakoztatva a Slack munkaterületedhez.',
@@ -230,6 +231,12 @@ export default {
         tryAgain: 'Próbáld újra',
         requestInvite: 'Slack-meghívó kérése',
       },
+      downloadables: {
+        sessionExpiredTitle: 'A munkamenet lejárt',
+        sessionExpiredDescription:
+          'Jelentkezzen be újra a fájlok letöltéséhez.',
+        signInAgain: 'Újra bejelentkezés',
+      },
     },
     confirmation: {
       confirmPayment: 'Fizetés megerősítése',
@@ -240,6 +247,8 @@ export default {
         'Kérjük, próbálja újra, vagy lépjen kapcsolatba az ügyfélszolgálattal.',
       successTitle: 'Köszönjük a megrendelését!',
       successDescription: 'Mostantól hozzáférése van ehhez: {product}.',
+      completeInPayingApp:
+        'Fejezze be a hitelesítést abban az alkalmazásban, amellyel fizetett.',
     },
     loading: {
       processingOrder: 'Rendelés feldolgozása...',
@@ -250,6 +259,7 @@ export default {
       paymentNotCompleted: 'A fizetés nem sikerült. Kérjük, próbálja újra.',
       paymentFormNotLoaded:
         'Nem sikerült betölteni a fizetési űrlapot. Frissítse az oldalt, és próbálja újra.',
+      confirmFailed: 'Valami hiba történt, kérjük, próbálja újra.',
     },
     cta: {
       startTrial: 'Próbaidőszak indítása',
@@ -301,14 +311,6 @@ export default {
     meter_credit: 'Használat alapú kreditek',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Megosztott Slack-csatorna',
-  },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
   },
   embedPaymentMethod: {
     title: 'Fizetési mód hozzáadása',

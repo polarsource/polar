@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 from polar.models.benefit import BenefitType
 from polar.postgres import AsyncSession
@@ -38,9 +39,17 @@ _STRATEGY_CLASS_MAP: dict[
 
 
 def get_benefit_strategy(
-    type: BenefitType, session: AsyncSession, redis: Redis
+    type: BenefitType,
+    session: AsyncSession,
+    redis: Redis,
+    *,
+    plan_change_id: UUID | None = None,
 ) -> BenefitServiceProtocol[BenefitProperties, BenefitGrantProperties]:
-    return _STRATEGY_CLASS_MAP[type](session, redis)
+    return _STRATEGY_CLASS_MAP[type](session, redis, plan_change_id=plan_change_id)
+
+
+def grant_follows_versions(type: BenefitType) -> bool:
+    return _STRATEGY_CLASS_MAP[type].grant_follows_versions
 
 
 __all__ = [
@@ -50,4 +59,5 @@ __all__ = [
     "BenefitServiceError",
     "BenefitServiceProtocol",
     "get_benefit_strategy",
+    "grant_follows_versions",
 ]

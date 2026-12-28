@@ -28,7 +28,7 @@ from polar.product.guard import (
 from polar.product.price_set import PriceSet
 
 
-def _calculate_time_proration(
+def calculate_time_proration(
     period_start: datetime, period_end: datetime, now: datetime
 ) -> Decimal:
     """
@@ -75,7 +75,7 @@ def _generate_product_credit_proration_billing_entries(
     initial_cycle_start: datetime,
     initial_cycle_end: datetime,
 ) -> list[BillingEntry]:
-    initial_cycle_pct_remaining = _calculate_time_proration(
+    initial_cycle_pct_remaining = calculate_time_proration(
         initial_cycle_start, initial_cycle_end, applies_at
     )
 
@@ -133,7 +133,7 @@ def _generate_product_debit_proration_billing_entries(
     new_cycle_end: datetime,
     new_discount: Discount | None,
 ) -> list[BillingEntry]:
-    new_cycle_pct_remaining = _calculate_time_proration(
+    new_cycle_pct_remaining = calculate_time_proration(
         new_cycle_start, new_cycle_end, applies_at
     )
 
@@ -275,10 +275,7 @@ def _generate_product_subscription_update(
     assert is_recurring_product(new_product)
     new_discount = subscription_update.after_update_discount
 
-    if (
-        subscription_update.is_interval_changed()
-        or subscription_update.proration_behavior == SubscriptionProrationBehavior.reset
-    ):
+    if subscription_update.resets_cycle():
         new_cycle_start, new_cycle_end = next_cycle_bounds(
             subscription_update.applies_at, new_product
         )
@@ -344,25 +341,22 @@ def _generate_quantity_subscription_update(
     # Like the product prorations, the discount follows the subscription regardless
     # of applicability to the current product, keeping quantity changes symmetric
     # with the recurring charge.
-    old_discount_amount = 0
-    new_discount_amount = 0
-    if subscription.discount:
-        fixed_price = subscription.get_price_by_type(ProductPriceFixed)
-        fixed_amount = fixed_price.price_amount if fixed_price is not None else None
+    fixed_price = subscription.get_price_by_type(ProductPriceFixed)
 
-        def _quantity_slice(quantity_amount: int) -> int:
-            assert subscription.discount is not None
-            amounts = (
-                [fixed_amount, quantity_amount]
-                if fixed_amount is not None
-                else [quantity_amount]
-            )
-            return subscription.discount.allocate_discount_amounts(
-                amounts, subscription.currency
-            )[-1]
+    def _quantity_slice(quantity_amount: int, discount: Discount | None) -> int:
+        if discount is None:
+            return 0
+        amounts = (
+            [fixed_price.price_amount, quantity_amount]
+            if fixed_price is not None
+            else [quantity_amount]
+        )
+        allocations = discount.allocate_discount_amounts(amounts, subscription.currency)
+        return allocations[-1]
 
-        old_discount_amount = _quantity_slice(old_base_amount)
-        new_discount_amount = _quantity_slice(new_base_amount)
+    new_discount_amount = _quantity_slice(
+        new_base_amount, subscription_update.after_update_discount
+    )
 
     start_timestamp = subscription_update.applies_at
     end_timestamp = subscription.current_period_end
@@ -381,11 +375,12 @@ def _generate_quantity_subscription_update(
         subscription_update.new_cycle_start = new_cycle_start
         subscription_update.new_cycle_end = end_timestamp = new_cycle_end
     else:
-        proration_factor = _calculate_time_proration(
+        proration_factor = calculate_time_proration(
             subscription.current_period_start,
             subscription.current_period_end,
             subscription_update.applies_at,
         )
+        old_discount_amount = _quantity_slice(old_base_amount, subscription.discount)
         old_effective = old_base_amount - old_discount_amount
         new_effective = new_base_amount - new_discount_amount
         amount_delta = new_effective - old_effective
@@ -505,6 +500,20 @@ def generate_subscription_update(
         discount_unset=discount == "unset",
         discount=discount if discount != "unset" else None,
     )
+
+    # Keep the original discount for unused-time credits. Scheduled changes
+    # check expiry at renewal against the discount in effect then.
+    if (
+        discount is None
+        and proration_behavior != SubscriptionProrationBehavior.next_period
+        and subscription_update.resets_cycle()
+        and subscription.discount is not None
+        and subscription.discount_applied_at is not None
+        and subscription.discount.is_repetition_expired(
+            subscription.discount_applied_at, applies_at
+        )
+    ):
+        subscription_update.discount_unset = True
 
     if product is not None:
         return _generate_product_subscription_update(subscription_update)

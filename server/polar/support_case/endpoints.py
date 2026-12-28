@@ -131,6 +131,11 @@ async def get_support_case(
             "is_open": is_open,
             "messages": messages,
             "attachments": attachments,
+            "evidence": (
+                dispute_case_service.list_evidence(case, attachments)
+                if isinstance(case, DisputeSupportCase)
+                else []
+            ),
         }
     )
 
@@ -165,7 +170,7 @@ async def reply_to_support_case(
         raise ResourceNotFound()
 
     files: list[File] = []
-    for file_id in message.file_ids:
+    for file_id in message.attachment_file_ids:
         file = await file_service.get(session, auth_subject, file_id)
         if (
             file is None

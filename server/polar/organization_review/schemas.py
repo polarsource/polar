@@ -238,8 +238,8 @@ class SupportEmailChange(Schema):
 
 class OrganizationData(Schema):
     id: str | None = None
-    name: str
-    slug: str
+    name: str | None
+    slug: str | None
     website: str | None = None
     email: str | None = None
     email_verified: bool = False
@@ -253,7 +253,6 @@ class OrganizationData(Schema):
     pricing_models: list[str] = Field(default_factory=list)
     switching_from: str | None = None
     previous_annual_revenue: int | None = None
-    socials: list[dict[str, str]] = Field(default_factory=list)
     created_at: datetime | None = None
     details_submitted_at: datetime | None = None
     is_blocked: bool = False
@@ -331,7 +330,7 @@ class PaymentMetrics(Schema):
 
 
 class PriorOrganization(Schema):
-    slug: str
+    slug: str | None
     status: str
     review_verdict: str | None = None
     appeal_decision: str | None = None
@@ -440,10 +439,17 @@ class WebsiteData(Schema):
     summary: str | None = Field(
         default=None, description="AI-generated summary of website content"
     )
-    scrape_error: str | None = None
+    scrape_error: str | None = Field(
+        default=None,
+        description="Set only when the scrape failed on our side",
+    )
     total_pages_attempted: int = 0
     total_pages_succeeded: int = 0
     usage: UsageInfo = Field(default_factory=UsageInfo)
+
+    @property
+    def is_unavailable(self) -> bool:
+        return self.total_pages_succeeded == 0 and self.scrape_error is None
 
 
 class PriorDimensionAssessment(Schema):

@@ -5,7 +5,9 @@ from .account_credit import AccountCredit
 from .agent import Agent
 from .authentication_session import AuthenticationSession
 from .backoffice_authentication_session import BackofficeAuthenticationSession
+from .backoffice_note import BackofficeNote
 from .backoffice_user import BackofficeUser
+from .backoffice_user_item import BackofficeUserItem
 from .backoffice_user_session import BackofficeUserSession
 from .backup_codes_enrollment import BackupCodesEnrollment
 from .benefit import Benefit
@@ -17,7 +19,9 @@ from .catalog import Catalog
 from .catalog_benefit import CatalogBenefit
 from .catalog_custom_field import CatalogCustomField
 from .catalog_meter import CatalogMeter
+from .catalog_migration import CatalogMigration
 from .catalog_product import CatalogProduct
+from .chargeback_stop_alert_decision import ChargebackStopAlertDecision
 from .checkout import Checkout
 from .checkout_link import CheckoutLink
 from .checkout_link_product import CheckoutLinkProduct
@@ -47,6 +51,7 @@ from .event import Event
 from .event_sequence import EventSequence
 from .event_type import EventType
 from .external_event import ExternalEvent
+from .federation_policy import FederationPolicy
 from .feedback import Feedback, FeedbackStatus, FeedbackType
 from .file import File
 from .issue_reward import IssueReward
@@ -56,6 +61,7 @@ from .member import Member, MemberRole
 from .member_session import MemberSession
 from .merchant_migration import (
     MerchantMigration,
+    MerchantMigrationImportScope,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
 )
@@ -71,7 +77,6 @@ from .merchant_migration_record import (
     MerchantMigrationRecordType,
 )
 from .meter import Meter
-from .meter_event import MeterEvent
 from .meter_reducer import MeterReducer
 from .metric_dashboard import MetricDashboard
 from .notification import Notification
@@ -91,16 +96,20 @@ from .organization_access_token import OrganizationAccessToken
 from .organization_agent_review import OrganizationAgentReview
 from .organization_domain import OrganizationDomain
 from .organization_email import OrganizationEmail
+from .organization_invitation import OrganizationInvitation
 from .organization_review import OrganizationReview
 from .organization_review_feedback import OrganizationReviewFeedback
 from .organization_risk_signal import OrganizationRiskSignal
 from .organization_sso_connection import OrganizationSSOConnection
 from .payment import Payment
 from .payment_method import PaymentMethod
+from .payment_recovery_session import PaymentRecoverySession
+from .payment_retry_alert_decision import PaymentRetryAlertDecision
 from .payout import Payout
 from .payout_account import PayoutAccount
 from .payout_attempt import PayoutAttempt
 from .personal_access_token import PersonalAccessToken
+from .platform import Platform
 from .pledge import Pledge
 from .processor_transaction import ProcessorTransaction
 from .product import Product, ProductVisibility
@@ -123,7 +132,6 @@ from .scheduled_cron import ScheduledCron
 from .slack_app import SlackApp
 from .staged_event import StagedEvent
 from .subscription import Subscription
-from .subscription_bulk_update import SubscriptionBulkUpdate
 from .subscription_meter import SubscriptionMeter
 from .subscription_product_price import SubscriptionProductPrice
 from .subscription_update import SubscriptionUpdate
@@ -136,6 +144,7 @@ from .support_case import (
     SupportCaseParticipant,
     SupportCaseType,
 )
+from .task import Task
 from .totp_enrollment import TOTPEnrollment
 from .transaction import Transaction
 from .trial_redemption import TrialRedemption
@@ -156,7 +165,9 @@ __all__ = [
     "Agent",
     "AuthenticationSession",
     "BackofficeAuthenticationSession",
+    "BackofficeNote",
     "BackofficeUser",
+    "BackofficeUserItem",
     "BackofficeUserSession",
     "BackupCodesEnrollment",
     "Benefit",
@@ -168,7 +179,9 @@ __all__ = [
     "CatalogBenefit",
     "CatalogCustomField",
     "CatalogMeter",
+    "CatalogMigration",
     "CatalogProduct",
+    "ChargebackStopAlertDecision",
     "Checkout",
     "CheckoutLink",
     "CheckoutLinkProduct",
@@ -197,6 +210,7 @@ __all__ = [
     "EventSequence",
     "EventType",
     "ExternalEvent",
+    "FederationPolicy",
     "Feedback",
     "FeedbackStatus",
     "FeedbackType",
@@ -210,6 +224,7 @@ __all__ = [
     "MemberSession",
     "MerchantMigration",
     "MerchantMigrationCutoverStatus",
+    "MerchantMigrationImportScope",
     "MerchantMigrationOperation",
     "MerchantMigrationOperationSelection",
     "MerchantMigrationOperationStatus",
@@ -219,7 +234,6 @@ __all__ = [
     "MerchantMigrationSourcePlatform",
     "MerchantMigrationStep",
     "Meter",
-    "MeterEvent",
     "MeterReducer",
     "MetricDashboard",
     "Model",
@@ -241,16 +255,20 @@ __all__ = [
     "OrganizationAgentReview",
     "OrganizationDomain",
     "OrganizationEmail",
+    "OrganizationInvitation",
     "OrganizationReview",
     "OrganizationReviewFeedback",
     "OrganizationRiskSignal",
     "OrganizationSSOConnection",
     "Payment",
     "PaymentMethod",
+    "PaymentRecoverySession",
+    "PaymentRetryAlertDecision",
     "Payout",
     "PayoutAccount",
     "PayoutAttempt",
     "PersonalAccessToken",
+    "Platform",
     "Pledge",
     "ProcessorTransaction",
     "Product",
@@ -274,7 +292,6 @@ __all__ = [
     "SlackApp",
     "StagedEvent",
     "Subscription",
-    "SubscriptionBulkUpdate",
     "SubscriptionMeter",
     "SubscriptionProductPrice",
     "SubscriptionUpdate",
@@ -284,6 +301,7 @@ __all__ = [
     "SupportCaseParticipant",
     "SupportCaseType",
     "TOTPEnrollment",
+    "Task",
     "TimestampedModel",
     "Transaction",
     "TrialRedemption",

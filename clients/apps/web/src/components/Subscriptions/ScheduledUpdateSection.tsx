@@ -12,6 +12,7 @@ import { ArrowUpRight as ArrowUpRightIcon } from '@polar-sh/orbit/icons'
 import Link from 'next/link'
 import { useState } from 'react'
 import { ConfirmModal } from '../Modal/ConfirmModal'
+import { toast } from '../Toast/use-toast'
 
 export const ScheduledUpdateSection = ({
   pendingUpdate,
@@ -21,7 +22,12 @@ export const ScheduledUpdateSection = ({
   subscription: schemas['Subscription']
 }) => {
   const organization = useDashboardOrganization()
-  const { data: newProduct } = useProduct(pendingUpdate.product_id ?? undefined)
+  // ScheduledMigrationBanner shows the product change of a migration.
+  const { data: newProduct } = useProduct(
+    pendingUpdate.catalog_migration_id
+      ? undefined
+      : (pendingUpdate.product_id ?? undefined),
+  )
   const clearPendingUpdate = useClearPendingSubscriptionUpdate(subscription.id)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
 
@@ -71,6 +77,12 @@ export const ScheduledUpdateSection = ({
             value={`${subscription.seats ?? 0} → ${pendingUpdate.seats}`}
           />
         )}
+        {pendingUpdate.units !== null && (
+          <DetailCell
+            label="New units"
+            value={`${subscription.units ?? 0} → ${pendingUpdate.units}`}
+          />
+        )}
         <DetailCell
           label="Will be applied on"
           value={
@@ -86,7 +98,16 @@ export const ScheduledUpdateSection = ({
         hide={() => setShowConfirmModal(false)}
         title="Cancel scheduled change"
         description="The customer's subscription will remain unchanged on the next billing cycle. Are you sure you want to cancel this pending update?"
-        onConfirm={() => clearPendingUpdate.mutateAsync()}
+        onConfirm={async () => {
+          try {
+            await clearPendingUpdate.mutateAsync({ scope: 'changes' })
+          } catch (error) {
+            toast({
+              title: 'Error',
+              description: (error as Error).message,
+            })
+          }
+        }}
       />
     </Box>
   )

@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 import pytest
 from httpx2 import AsyncClient
@@ -6,6 +7,7 @@ from httpx2 import AsyncClient
 from polar.auth.scope import Scope
 from polar.models import Customer, Organization, Payment, Product, UserOrganization
 from polar.models.payment import PaymentTrigger
+from polar.version import V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_checkout, create_order, create_payment
@@ -130,3 +132,39 @@ class TestGetPayment:
 
         assert response.status_code == 200
         assert response.json()["trigger"] == PaymentTrigger.retry_dunning
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.payments_read}),
+    )
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.parametrize(
+        ("stored_wallet", "expected_wallet"),
+        [
+            ({"wallet": {"type": "apple_pay", "apple_pay": {}}}, "apple_pay"),
+            ({"wallet": None}, None),
+            ({}, None),
+        ],
+    )
+    async def test_card_wallet(
+        self,
+        stored_wallet: dict[str, Any],
+        expected_wallet: str | None,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        payment = await create_payment(
+            save_fixture,
+            organization,
+            method_metadata={"brand": "visa", "last4": "4242", **stored_wallet},
+        )
+
+        response = await client.get(f"/v1/payments/{payment.id}")
+
+        assert response.status_code == 200
+        assert response.json()["method_metadata"] == {
+            "brand": "visa",
+            "last4": "4242",
+            "wallet": expected_wallet,
+        }

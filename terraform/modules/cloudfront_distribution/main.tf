@@ -22,6 +22,7 @@ resource "aws_acm_certificate" "this" {
   provider          = aws.us_east_1
   domain_name       = var.domain
   validation_method = "DNS"
+  key_algorithm     = "EC_prime256v1"
 
   lifecycle {
     create_before_destroy = true

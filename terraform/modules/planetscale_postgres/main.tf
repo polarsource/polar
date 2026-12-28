@@ -21,7 +21,7 @@ resource "planetscale_postgres_redacted_branch_role" "app" {
   database        = var.database
   branch          = planetscale_postgres_branch.this.name
   name            = var.app_role_name
-  inherited_roles = []
+  inherited_roles = ["pg_read_all_data", "pg_write_all_data"]
   successor       = "postgres"
 }
 

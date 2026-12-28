@@ -1,16 +1,29 @@
 import functools
 import json
 import os
+import ssl
 import tempfile
 from datetime import timedelta
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from urllib.parse import parse_qs, unquote, urlparse
 
+import httpx2
 from annotated_types import Ge
-from pydantic import AfterValidator, DirectoryPath, SecretStr, model_validator
-from pydantic_ai.models import Model, infer_model, parse_model_id
+from pydantic import (
+    AfterValidator,
+    DirectoryPath,
+    PositiveFloat,
+    SecretStr,
+    model_validator,
+)
+from pydantic_ai.models import (
+    Model,
+    create_async_httpx2_client,
+    infer_model,
+    parse_model_id,
+)
 from pydantic_ai.providers.gateway import gateway_provider
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -21,6 +34,10 @@ from polar.kit.address import Address, CountryAlpha2
 # A token hash reads `<secret_id>$<digest>`. The digest is 64 characters
 HASH_SEPARATOR = "$"
 MAX_HASH_SECRET_ID_LENGTH = 15
+
+PostgresSSLMode = Literal[
+    "disable", "allow", "prefer", "require", "verify-ca", "verify-full"
+]
 
 DEVELOPMENT_JWKS = json.dumps(
     {
@@ -41,6 +58,19 @@ DEVELOPMENT_JWKS = json.dumps(
         ]
     }
 )
+
+
+@functools.cache
+def _get_gateway_http_client() -> httpx2.AsyncClient:
+    # polar.kit.http imports this module, so its TLS 1.3 context is out of reach here.
+    ssl_context = httpx2.create_ssl_context()
+    ssl_context.minimum_version = ssl.TLSVersion.TLSv1_3
+    return create_async_httpx2_client(
+        transport=httpx2.AsyncHTTPTransport(
+            verify=ssl_context,
+            limits=httpx2.Limits(max_connections=1000, max_keepalive_connections=100),
+        )
+    )
 
 
 class Environment(StrEnum):
@@ -72,10 +102,14 @@ def _validate_email_renderer_binary_path(value: Path) -> Path:
 
 
 env = Environment(os.getenv("POLAR_ENV", Environment.development))
+env_file: str | tuple[Path, Path]
 if env == Environment.testing:
     env_file = ".env.testing"
 elif env == Environment.test:
     env_file = ".env.test"
+elif env == Environment.development:
+    server_dir = Path(__file__).resolve().parents[1]
+    env_file = (server_dir.parent / ".env", server_dir / ".env")
 else:
     env_file = ".env"
 file_extension = ".exe" if os.name == "nt" else ""
@@ -123,12 +157,10 @@ class Settings(BaseSettings):
 
     WORKER_DEFAULT_DEBOUNCE_MIN_THRESHOLD: timedelta = timedelta(seconds=15)
     WORKER_DEFAULT_DEBOUNCE_MAX_THRESHOLD: timedelta = timedelta(minutes=15)
+    TASKS_OUTBOX_ENABLED: bool = False
 
     CUSTOMER_METER_UPDATE_DEBOUNCE_MIN_THRESHOLD: timedelta = timedelta(seconds=15)
     CUSTOMER_METER_UPDATE_DEBOUNCE_MAX_THRESHOLD: timedelta = timedelta(minutes=180)
-    # Test environments only: invoices, rollovers and credit reversals still read
-    # the events, so a customer's balance could disagree with their invoice.
-    CUSTOMER_METER_UNITS_FROM_REDUCER: bool = False
 
     OUTPOST_PULL_INTERVAL: timedelta = timedelta(seconds=30)
 
@@ -160,6 +192,7 @@ class Settings(BaseSettings):
     BACKOFFICE_GOOGLE_CLIENT_SECRET: SecretStr = SecretStr("")
     BACKOFFICE_GOOGLE_HOSTED_DOMAIN: str = ""
     BACKOFFICE_DEVELOPMENT_MODE: bool = False
+    BACKOFFICE_OAUTH2_STATE_COOKIE_KEY: str = "polar_backoffice_oauth2_state"
     BACKOFFICE_AUTHENTICATION_SESSION_COOKIE_KEY: str = "polar_backoffice_auth_session"
     BACKOFFICE_AUTHENTICATION_SESSION_TTL: timedelta = timedelta(minutes=15)
     BACKOFFICE_USER_SESSION_COOKIE_KEY: str = "polar_backoffice_session"
@@ -178,6 +211,7 @@ class Settings(BaseSettings):
     # Authentication session
     AUTHENTICATION_SESSION_TTL: timedelta = timedelta(minutes=15)
     AUTHENTICATION_SESSION_COOKIE_KEY: str = "polar_auth_session"
+    AUTHENTICATION_SESSION_APPLE_COOKIE_KEY: str = "polar_apple_auth_session"
     AUTHENTICATION_SESSION_COOKIE_DOMAIN: str | None = "127.0.0.1"
 
     # Email OTP
@@ -231,12 +265,14 @@ class Settings(BaseSettings):
     POSTGRES_PORT_FALLBACK: int | None = None
     POSTGRES_DATABASE: str = "polar"
     POSTGRES_SSL: bool = False
+    POSTGRES_SSLMODE: PostgresSSLMode | None = None
     # Full connection URL, as injected by managed Postgres integrations
     # (e.g. Neon). When set, its components take precedence over the parts above.
     POSTGRES_URL_NON_POOLING: str | None = None
     # Dedicated role for migrations
     POSTGRES_MIGRATION_USER: str | None = None
     POSTGRES_MIGRATION_PWD: str | None = None
+    DATABASE_POOL_TIMEOUT_SECONDS: PositiveFloat = 1.0
     DATABASE_POOL_SIZE: int = 5
     DATABASE_SYNC_POOL_SIZE: int = 1  # Specific pool size for sync connection: since we only use it in OAuth2 router, don't waste resources.
     DATABASE_POOL_RECYCLE_SECONDS: int = 600  # 10 minutes
@@ -355,6 +391,8 @@ class Settings(BaseSettings):
     # Account risk signals (preview). Empty disables the endpoint.
     STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET: str = ""
     STRIPE_STATEMENT_DESCRIPTOR: str = "POLAR"
+    # Profile agents mint shared payment tokens for. Empty advertises no handler.
+    STRIPE_BUSINESS_PROFILE_ID: str = ""
     # The Stripe account merchants copy or import their saved cards into. Shown to
     # the merchant so they can address the transfer to us.
     MERCHANT_MIGRATION_DESTINATION_STRIPE_ACCOUNT_ID: str = ""
@@ -406,6 +444,10 @@ class Settings(BaseSettings):
     MEMORY_PROFILE_INTERVAL: int = 300  # seconds between snapshots
     MEMORY_PROFILE_S3_BUCKET_NAME: str | None = None
 
+    # Garbage collector pause monitoring
+    GC_MONITOR_ENABLED: bool = False
+    GC_MONITOR_SLOW_THRESHOLD_MS: Annotated[int, Ge(1)] = 100
+
     # Logfire
     LOGFIRE_TOKEN: str | None = None
     # Records only root spans, like request spans, without database or Redis spans
@@ -448,6 +490,7 @@ class Settings(BaseSettings):
     # (AWS_JWKS_KMS_KEY_ID); elsewhere the key set in JWKS signs in process.
     AWS_JWKS_KMS_KEY_ID: str | None = None
     AWS_JWKS_KMS_PUBLISHED_KEY_IDS: list[str] = []
+    AWS_JWKS_KMS_SIGNING_KEY_IDS: list[str] = []
 
     # Token hashing. Unset, HASH_SECRETS and CURRENT_HASH_SECRET_ID are read
     # instead.
@@ -490,6 +533,10 @@ class Settings(BaseSettings):
 
     # Chargeback Stop
     CHARGEBACK_STOP_WEBHOOK_SECRET: str = ""
+    # Real-time endpoint secrets (rtsec_…). Two during a rotation.
+    CHARGEBACK_STOP_RTE_SECRETS: list[str] = []
+    # Refund alerts up to this amount, in USD cents. Mirrors the dashboard rules.
+    CHARGEBACK_STOP_ALERT_REFUND_UP_TO: int = 10_000
 
     # PaymentRetryAlert (Mastercard retry signals, by ChargebackStop)
     PAYMENT_RETRY_ALERT_API_KEY: str = ""
@@ -667,6 +714,37 @@ class Settings(BaseSettings):
         "backoffice",
         "maintainer",
         "finance",
+        # Email senders
+        "noreply",
+        "no-reply",
+        "postmaster",
+        "abuse",
+        "mailer-daemon",
+        "hostmaster",
+        "webmaster",
+        # Official-looking
+        "support",
+        "billing",
+        "security",
+        "admin",
+        "administrator",
+        "root",
+        "notifications",
+        "verify",
+        "payments",
+        "payouts",
+        "invoice",
+        "receipt",
+        "receipts",
+        "trust",
+        "safety",
+        "compliance",
+        "official",
+        # Polar
+        "polar",
+        "polarsh",
+        "polar-sh",
+        "polarsource",
         # Misc
         ".well-known",
     ]
@@ -684,6 +762,8 @@ class Settings(BaseSettings):
     ]
     CUSTOMER_RETRY_MAX_ATTEMPTS: int = 5
     PAYMENT_RETRY_ALERT_MAX_ATTEMPTS: int = 3
+    # Share of eligible alerts left to normal dunning, to measure PRA's real lift.
+    PAYMENT_RETRY_ALERT_HOLDOUT_RATE: float = 0.5
     PAYMENT_LOCK_STALE_THRESHOLD: timedelta = timedelta(hours=1)
 
     TAX_PROCESSORS: list[TaxProcessor] = [TaxProcessor.numeral, TaxProcessor.stripe]
@@ -776,7 +856,11 @@ class Settings(BaseSettings):
             self.POSTGRES_DATABASE = database
         sslmode = parse_qs(url.query).get("sslmode", [None])[0]
         if sslmode is not None:
-            self.POSTGRES_SSL = sslmode != "disable"
+            if sslmode not in get_args(PostgresSSLMode):
+                raise ValueError(
+                    f"POSTGRES_URL_NON_POOLING has an unknown sslmode {sslmode!r}"
+                )
+            self.POSTGRES_SSLMODE = sslmode  # type: ignore[assignment]
         return self
 
     @model_validator(mode="after")
@@ -801,6 +885,12 @@ class Settings(BaseSettings):
                 "is not in HASH_SECRETS"
             )
         return self
+
+    @property
+    def postgres_sslmode(self) -> PostgresSSLMode | None:
+        if self.POSTGRES_SSLMODE is not None:
+            return self.POSTGRES_SSLMODE
+        return "require" if self.POSTGRES_SSL else None
 
     def _build_postgres_dsn(
         self,
@@ -949,7 +1039,9 @@ class Settings(BaseSettings):
             infer_model(
                 model,
                 provider_factory=functools.partial(
-                    gateway_provider, api_key=self.PYDANTIC_AI_GATEWAY_API_KEY
+                    gateway_provider,
+                    api_key=self.PYDANTIC_AI_GATEWAY_API_KEY,
+                    http_client=_get_gateway_http_client(),
                 ),
             ),
             model_provider,

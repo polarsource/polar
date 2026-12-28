@@ -11,11 +11,16 @@ describe('formatCurrency', () => {
     it('should hide decimals if not necessary', () => {
       expect(formatCurrency('compact', 'en-US')(12300, 'usd')).toEqual('$123')
     })
-    it('should be ambiguous on non-US dollar currencies in USA', () => {
-      expect(formatCurrency('compact', 'en-US')(12300, 'cad')).toEqual('$123')
+    it('should be explicit on non-US dollar currencies in USA', () => {
+      expect(formatCurrency('compact', 'en-US')(12300, 'cad')).toEqual('CA$123')
+      expect(formatCurrency('compact', 'en-US')(76000000, 'cop')).toEqual(
+        'COP 760,000',
+      )
     })
-    it('should be ambiguous on non-US dollar currencies in FR', () => {
-      expect(formatCurrency('compact', 'fr-FR')(12300, 'cad')).toEqual('123 $')
+    it('should be explicit on non-US dollar currencies in FR', () => {
+      expect(formatCurrency('compact', 'fr-FR')(12300, 'cad')).toEqual(
+        '123 $CA',
+      )
     })
     it('should handle non-decimal currencies', () => {
       expect(formatCurrency('compact', 'en-US')(12300, 'jpy')).toEqual(
@@ -45,23 +50,6 @@ describe('formatCurrency', () => {
       expect(formatCurrency('standard', 'en-US')(12300, 'jpy')).toEqual(
         '¥12,300',
       )
-    })
-    it('should disambiguate currency symbols unlike compact mode', () => {
-      // Both modes show $ for USD (ambiguous in en-US locale)
-      expect(formatCurrency('compact', 'en-US')(12345, 'usd')).toEqual(
-        '$123.45',
-      )
-      expect(formatCurrency('standard', 'en-US')(12345, 'usd')).toEqual(
-        '$123.45',
-      )
-
-      // But standard mode disambiguates CAD as CA$ while compact shows just $
-      expect(formatCurrency('compact', 'en-US')(12345, 'cad')).toEqual(
-        '$123.45',
-      ) // Ambiguous
-      expect(formatCurrency('standard', 'en-US')(12345, 'cad')).toEqual(
-        'CA$123.45',
-      ) // Disambiguated
     })
   })
 
@@ -194,6 +182,10 @@ describe('formatCurrency', () => {
       expect(formatCurrency('subcent', 'en-US')(0.000001, 'jpy')).toEqual(
         '¥0.000001',
       )
+    })
+    it('should disambiguate dollar-style currencies', () => {
+      expect(formatCurrency('subcent', 'en-US')(150, 'cop')).toEqual('COP 1.50')
+      expect(formatCurrency('subcent', 'en-US')(150, 'cad')).toEqual('CA$1.50')
     })
   })
 })

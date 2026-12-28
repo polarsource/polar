@@ -6,6 +6,7 @@ import type {
 import { languageOf } from '@/services/billing-config/languages'
 import type { SourcePath as Path } from '@/services/billing-config/languages/language'
 import { entryKey } from '@/utils/billing-config/describe'
+import type { NewVersion } from '@/utils/billing-config/versions'
 
 const KEY_ISSUES = new Set(['extra_forbidden'])
 
@@ -80,3 +81,17 @@ export const issues = (
   config: LoadedConfig,
   detail: ReadonlyArray<typeof ServerError.Type>,
 ) => detail.map((error) => issue(config, error))
+
+export const newVersionIssue = (
+  config: LoadedConfig,
+  { error, cause }: NewVersion,
+): ConfigIssue => ({
+  ...issue(config, error),
+  cause: cause.description,
+  location: languageOf(config.file)?.locate(
+    config,
+    cause.path,
+    cause.got,
+    cause.target,
+  ),
+})

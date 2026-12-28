@@ -1,5 +1,10 @@
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { getServerSideAPI } from '@/utils/client/serverside'
-import { getOrganizationOrNotFound } from '@/utils/customerPortal'
+import {
+  getOrganizationOrNotFound,
+  getPortalSignInURL,
+} from '@/utils/customerPortal'
+import { isCustomerOrder } from '@/utils/order'
 import { unwrap } from '@polar-sh/client'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
@@ -17,10 +22,10 @@ export async function generateMetadata(props: {
   )
 
   return {
-    title: `Customer portal | ${organization.name}`, // " | Polar is added by the template"
+    title: `Customer portal | ${organization.display_name}`, // " | Polar is added by the template"
     openGraph: {
-      title: `Customer portal | ${organization.name} on Polar`,
-      description: `Customer portal | ${organization.name} on Polar`,
+      title: `Customer portal | ${organization.display_name} on Polar`,
+      description: `Customer portal | ${organization.display_name} on Polar`,
       siteName: 'Polar',
       type: 'website',
       images: [
@@ -37,12 +42,12 @@ export async function generateMetadata(props: {
           url: `https://polar.sh/og?org=${organization.slug}`,
           width: 1200,
           height: 630,
-          alt: `${organization.name} on Polar`,
+          alt: `${organization.display_name} on Polar`,
         },
       ],
       card: 'summary_large_image',
-      title: `Customer portal | ${organization.name} on Polar`,
-      description: `Customer portal | ${organization.name} on Polar`,
+      title: `Customer portal | ${organization.display_name} on Polar`,
+      description: `Customer portal | ${organization.display_name} on Polar`,
     },
   }
 }
@@ -84,15 +89,23 @@ export default async function Page(props: {
       422: notFound,
       401: () =>
         redirect(
-          `/${organization.slug}/portal/request?${new URLSearchParams(searchParams)}`,
+          getPortalSignInURL(
+            organization.slug,
+            `orders/${params.id}`,
+            searchParams,
+          ),
         ),
       // Member doesn't have billing permissions - redirect to overview
       403: () =>
         redirect(
-          `/${organization.slug}/portal?${new URLSearchParams(resolvedSearchParams)}`,
+          `${getCustomerPortalPath(organization.slug)}?${new URLSearchParams(resolvedSearchParams)}`,
         ),
     },
   )
+
+  if (!isCustomerOrder(order)) {
+    notFound()
+  }
 
   return (
     <CustomerPortalPage

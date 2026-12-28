@@ -15,6 +15,7 @@ import {
 import Link from 'next/link'
 import { PropsWithChildren } from 'react'
 import { AuthModal } from '../Auth/AuthModal'
+import { AnnouncementBanner } from './AnnouncementBanner'
 import { useModal } from '../Modal/useModal'
 import { LandingPageDesktopNavigation } from './DesktopNav'
 import { NavLink } from './NavLink'
@@ -22,6 +23,7 @@ import { NavLink } from './NavLink'
 export default function Layout({ children }: PropsWithChildren) {
   return (
     <>
+      <AnnouncementBanner />
       <div className="sticky top-0 z-30 flex w-full flex-col">
         <LandingPageDesktopNavigation />
       </div>
@@ -150,7 +152,7 @@ const LandingPageTopbar = () => {
       <PolarLogotype
         className="mt-1 ml-2 md:hidden"
         logoVariant="logotype"
-        size={100}
+        size={111}
       />
       <SidebarTrigger className="md:hidden" />
     </div>

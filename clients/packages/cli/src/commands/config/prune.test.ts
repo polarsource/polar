@@ -73,6 +73,10 @@ const run = async (
           prune: (_config, unused) => Effect.sync(() => removed(unused)),
           catalogs: () => Effect.die('unused'),
           publish: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
+          migrations: () => Effect.die('unused'),
         }),
       ),
       Effect.provideService(Auth, fakeAuth().auth),
@@ -108,7 +112,7 @@ describe('polar config prune', () => {
     expect(Exit.isSuccess(exit)).toBe(true)
     expect(removed).toBe(1)
     expect(pruned).toEqual([apples])
-    expect(output).toMatch(/ {2}Deprecated Acme \(sandbox\)\n {2}╭─+╮\n/)
+    expect(output).toMatch(/ {2}02 \/ Deprecated Acme \(sandbox\)\n {2}╭─+╮\n/)
     expect(output).toMatch(/│ {2}Remove *│\n {2}│ {2}- meter {4}apples *│\n/)
     expect(output).toMatch(
       new RegExp(

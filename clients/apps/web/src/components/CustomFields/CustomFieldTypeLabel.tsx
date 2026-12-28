@@ -1,4 +1,6 @@
 import { schemas } from '@polar-sh/client'
+import { Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 import CustomFieldTypeIcon from './CustomFieldTypeIcon'
 
 const getLabel = (type: schemas['CustomFieldType']) => {
@@ -24,10 +26,12 @@ const CustomFieldTypeLabel = ({
   const label = getLabel(type)
 
   return (
-    <div className="flex flex-row items-center gap-2">
-      <CustomFieldTypeIcon type={type} />
-      <div>{label}</div>
-    </div>
+    <Box alignItems="center" gap="s">
+      <Box as="span" display="inline-flex" color="text-secondary">
+        <CustomFieldTypeIcon type={type} size={16} />
+      </Box>
+      <Text as="span">{label}</Text>
+    </Box>
   )
 }
 

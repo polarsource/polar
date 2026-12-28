@@ -12,6 +12,7 @@ import type {
 } from "../models";
 
 import {
+  AmbiguousExternalProductID,
   HTTPValidationError,
   NotPermitted,
   ProductNotDeletable,
@@ -44,6 +45,7 @@ export const listProducts = (client: ClientBase) => {
       is_recurring?: boolean | null;
       benefit_id?: string | string[] | null;
       visibility?: ProductVisibility[] | null;
+      meter_id?: string | string[] | null;
       page?: number;
       limit?: number;
       sorting?: ProductSortProperty[] | null;
@@ -63,6 +65,7 @@ export const listProducts = (client: ClientBase) => {
       is_recurring: query?.is_recurring,
       benefit_id: query?.benefit_id,
       visibility: query?.visibility,
+      meter_id: query?.meter_id,
       page: query?.page ?? 1,
       limit: query?.limit ?? 10,
       sorting: query?.sorting ?? ["-created_at"],
@@ -101,6 +104,7 @@ export const iterListProducts = (client: ClientBase) => {
       is_recurring?: boolean | null;
       benefit_id?: string | string[] | null;
       visibility?: ProductVisibility[] | null;
+      meter_id?: string | string[] | null;
       page?: number;
       limit?: number;
       sorting?: ProductSortProperty[] | null;
@@ -147,6 +151,42 @@ export const createProducts = (client: ClientBase) => {
     const response = await client.sendRequest(request, requestOptions);
     return client.parseResponse<Product>(response, "json", {
       403: NotPermitted,
+      422: HTTPValidationError,
+    });
+  };
+};
+export const getExternalProducts = (client: ClientBase) => {
+  /**
+   * Get a product by external ID.
+   *
+   * **Scopes**: `products:read` `products:write`
+   *
+   * @param external_id
+   * @param requestOptions - Request options
+   * @returns {Product}
+   * @throws {PolarNetworkError} When a network error occurs
+   * @throws {PolarRateLimitError} When the rate limit is exceeded
+   * @throws {PolarServerError} When the server returns a 5xx error
+   * @throws {ResourceNotFound} Product not found.
+   * @throws {AmbiguousExternalProductID} The external ID matches products in several accessible organizations.
+   * @throws {HTTPValidationError} Validation Error
+   */
+  return async (external_id: string, requestOptions?: RequestOptions): Promise<Product> => {
+    const pathParams = {
+      external_id: external_id,
+    };
+    const queryParams = {};
+    const request = client.buildRequest(
+      "GET",
+      "/v1/products/external/{external_id}",
+      pathParams,
+      queryParams,
+      undefined,
+    );
+    const response = await client.sendRequest(request, requestOptions);
+    return client.parseResponse<Product>(response, "json", {
+      404: ResourceNotFound,
+      409: AmbiguousExternalProductID,
       422: HTTPValidationError,
     });
   };
@@ -313,6 +353,7 @@ export function createProductsService(client: ClientBase) {
   return {
     list: listProducts(client),
     create: createProducts(client),
+    getExternal: getExternalProducts(client),
     get: getProducts(client),
     delete: deleteProducts(client),
     update: updateProducts(client),

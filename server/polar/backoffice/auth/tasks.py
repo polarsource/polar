@@ -1,4 +1,4 @@
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor
+from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
 from .repository import (
     BackofficeAuthenticationSessionRepository,
@@ -13,8 +13,8 @@ from .repository import (
     max_retries=0,
 )
 async def delete_expired_sessions() -> None:
-    async with AsyncSessionMaker() as session:
-        await BackofficeAuthenticationSessionRepository.from_session(
-            session
-        ).delete_expired()
-        await BackofficeUserSessionRepository.from_session(session).delete_expired()
+    session = SQLAlchemyMiddleware.get()
+    await BackofficeAuthenticationSessionRepository.from_session(
+        session
+    ).delete_expired()
+    await BackofficeUserSessionRepository.from_session(session).delete_expired()

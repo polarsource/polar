@@ -16,8 +16,8 @@ export async function generateMetadata(props: {
   }
   return {
     title: {
-      template: `%s | ${organization.name} | Polar`,
-      default: organization.name,
+      template: `%s | ${organization.display_name} | Polar`,
+      default: organization.display_name,
     },
   }
 }
@@ -31,14 +31,17 @@ export default async function Layout(props: {
   const slug = params.organization
 
   const user = await getAuthenticatedUser()
-  const organizations = user?.organizations ?? []
   const memberOrganizations = user?.member_organizations ?? []
 
-  const organization = organizations.find((org) => org.slug === slug)
+  const organization = user?.organizations?.find(
+    (org) => org.platform_id === null && org.slug === slug,
+  )
   if (!organization) {
     // Not accessible in this session. A member of an org that enforces SSO must
     // re-authenticate through SSO; a non-member gets a 404 (no leak).
-    const membership = memberOrganizations.find((org) => org.slug === slug)
+    const membership = memberOrganizations.find(
+      (org) => org.platform_id === null && org.slug === slug,
+    )
     if (membership?.requires_sso) {
       redirect(`/auth/sso/${slug}`)
     }

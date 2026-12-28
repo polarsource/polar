@@ -2,7 +2,7 @@
 
 import contextlib
 import json
-from collections.abc import Generator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from datetime import datetime
 from urllib.parse import urlparse
 
@@ -592,27 +592,58 @@ class OverviewSection(ChecklistMixin):
                 with tag.div(classes="space-y-2"):
                     payment_ready = setup_data.get("payment_ready", False)
 
-                    metrics = [
-                        ("Payment Ready", "Yes" if payment_ready else "No"),
-                        ("Checkout Links", setup_data.get("checkout_links_count", 0)),
-                        ("Webhooks", setup_data.get("webhooks_count", 0)),
-                        ("API Keys", setup_data.get("api_keys_count", 0)),
-                        ("Products", setup_data.get("products_count", 0)),
-                        ("Benefits", setup_data.get("benefits_count", 0)),
+                    metrics: list[tuple[str, int | str, str | None]] = [
+                        ("Payment Ready", "Yes" if payment_ready else "No", None),
+                        (
+                            "Checkout Links",
+                            setup_data.get("checkout_links_count", 0),
+                            None,
+                        ),
+                        (
+                            "Webhooks",
+                            setup_data.get("webhooks_count", 0),
+                            "webhooks:list",
+                        ),
+                        ("API Keys", setup_data.get("api_keys_count", 0), None),
+                        (
+                            "Products",
+                            setup_data.get("products_count", 0),
+                            "products:list",
+                        ),
+                        (
+                            "Benefits",
+                            setup_data.get("benefits_count", 0),
+                            "benefits:list",
+                        ),
                         (
                             "Enabled Benefits",
                             setup_data.get("enabled_benefits_count", 0),
+                            None,
                         ),
                     ]
 
-                    for label, value in metrics:
+                    for label, value, route in metrics:
                         with tag.div(
                             classes="flex items-center justify-between py-1.5 border-b border-base-200"
                         ):
                             with tag.span(classes="text-sm"):
                                 text(label)
-                            with tag.span(classes="font-mono text-sm font-semibold"):
-                                text(str(value))
+                            if route is None:
+                                with tag.span(
+                                    classes="font-mono text-sm font-semibold"
+                                ):
+                                    text(str(value))
+                            else:
+                                with tag.a(
+                                    href=str(
+                                        request.url_for(route).include_query_params(
+                                            query=str(self.org.id)
+                                        )
+                                    ),
+                                    classes="link font-mono text-sm font-semibold",
+                                    title=f"View this organization's {label.lower()}",
+                                ):
+                                    text(str(value))
 
             # --- Checklist section ---
             self._render_checklist(request)
@@ -695,36 +726,7 @@ class OverviewSection(ChecklistMixin):
                         ):
                             text(details["intended_use"])
 
-            # Social media links
-            socials = self.org.socials or []
-            if socials:
-                has_content = True
-                with tag.div(
-                    classes="pt-4 mt-4 border-t border-base-200" if has_content else ""
-                ):
-                    with tag.div(classes="text-sm font-semibold mb-3"):
-                        text("Social Media Links")
-                    with tag.div(classes="space-y-2"):
-                        for social in socials:
-                            platform = social.get("platform", "").title()
-                            url = social.get("url", "")
-                            if platform and url:
-                                with tag.div(
-                                    classes="flex items-center justify-between py-1.5"
-                                ):
-                                    with tag.span(
-                                        classes="text-sm font-medium capitalize"
-                                    ):
-                                        text(platform)
-                                    with tag.a(
-                                        href=url,
-                                        target="_blank",
-                                        rel="noopener noreferrer",
-                                        classes="text-sm link link-primary truncate max-w-xs",
-                                    ):
-                                        text(url)
-
-            if not has_content and not socials:
+            if not has_content:
                 with tag.p(classes="text-sm text-base-content/60"):
                     text("No profile information available.")
 
@@ -764,16 +766,6 @@ class OverviewSection(ChecklistMixin):
                     self.org.website if self.has_website else None,
                     self._website_domain_badge() if self.has_website else None,
                 )
-
-                if self.has_socials:
-                    social_count = len(self.org.socials)
-                    render_checklist_row(
-                        "Social Media",
-                        True,
-                        f"{social_count} link{'s' if social_count != 1 else ''}",
-                    )
-                else:
-                    render_checklist_row("Social Media", False, None)
 
                 # Test Sales — dot color based on unrefunded orders
                 # Green: no orders, or all refunded
@@ -925,14 +917,16 @@ class OverviewSection(ChecklistMixin):
                         ),
                         classes="badge badge-sm badge-warning",
                     ):
-                        text(organization.slug)
+                        text(organization.display_name)
 
     # ------------------------------------------------------------------
     # Main render: AI review first, then supporting evidence
     # ------------------------------------------------------------------
 
     @contextlib.contextmanager
-    def render(self, request: Request) -> Generator[None]:
+    def render(
+        self, request: Request, below_review: Callable[[], None] | None = None
+    ) -> Generator[None]:
         payment_metrics_url = str(
             request.url_for(
                 "organizations:overview_payment_metrics", organization_id=self.org.id
@@ -947,9 +941,12 @@ class OverviewSection(ChecklistMixin):
         # Two-column: AI review (primary, wider) + supporting evidence stacked
         with tag.div(classes="flex flex-col lg:flex-row gap-6"):
             # Left: AI Organization Review (~60%)
-            with tag.div(classes="lg:w-3/5 min-w-0"):
+            with tag.div(classes="lg:w-3/5 min-w-0 space-y-6"):
                 with self.organization_review_card(request):
                     pass
+
+                if below_review is not None:
+                    below_review()
 
             # Right: supporting evidence stacked (~40%)
             with tag.div(classes="lg:w-2/5 space-y-6"):

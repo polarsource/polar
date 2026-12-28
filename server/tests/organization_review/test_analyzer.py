@@ -14,7 +14,11 @@ from pytest_mock import MockerFixture
 
 from polar.config import settings
 from polar.models import OrganizationRiskSignal
-from polar.organization_review.analyzer import ReviewAnalyzer, _render_scraped_site
+from polar.organization_review.analyzer import (
+    WEBSITE_DENIAL_RULE,
+    ReviewAnalyzer,
+    _render_scraped_site,
+)
 from polar.organization_review.schemas import (
     CheckoutReturnUrlData,
     CheckoutSuccessUrlData,
@@ -186,21 +190,46 @@ def _stub_analyzer_io(
     mocker: MockerFixture,
     review_analyzer: ReviewAnalyzer,
     run_side_effect: BaseException,
-) -> None:
-    """Patch the heavy I/O around `analyze` so a test can target just the
-    exception-handling path: prompt building, AUP file read, and the LLM
-    agent call. The mocked `agent.run` raises `run_side_effect`.
+) -> AsyncMock:
+    """Patch the heavy I/O around `analyze`: prompt building, AUP file read,
+    and the LLM agent call. The mocked `agent.run` raises `run_side_effect`
+    and is returned so a test can inspect how it was called.
     """
     mocker.patch.object(review_analyzer, "_build_prompt", return_value="test-prompt")
     mocker.patch(
         "polar.organization_review.analyzer.fetch_policy_content",
         new=AsyncMock(return_value="test-policy"),
     )
-    mocker.patch.object(
-        review_analyzer.agent,
-        "run",
-        new=AsyncMock(side_effect=run_side_effect),
+    run = AsyncMock(side_effect=run_side_effect)
+    mocker.patch.object(review_analyzer.agent, "run", new=run)
+    return run
+
+
+class TestBuildPromptWebsiteUnavailable:
+    @pytest.mark.parametrize(
+        ("website", "expected"),
+        [
+            pytest.param(_make_website_data(), True, id="nothing read"),
+            pytest.param(
+                _make_website_data(summary="Sells fonts", total_pages_succeeded=1),
+                False,
+                id="content read",
+            ),
+            pytest.param(
+                _make_website_data(scrape_error="gateway down"),
+                False,
+                id="check failed on our side",
+            ),
+        ],
     )
+    def test_marker(
+        self, review_analyzer: ReviewAnalyzer, website: WebsiteData, expected: bool
+    ) -> None:
+        snapshot = _minimal_snapshot().model_copy(update={"website": website})
+
+        prompt = review_analyzer._build_prompt(snapshot)
+
+        assert ("WEBSITE UNAVAILABLE" in prompt) is expected
 
 
 class TestBuildPromptRiskSignals:
@@ -512,6 +541,34 @@ class TestAnalyzeReraisesOnError:
             await review_analyzer.analyze(
                 _minimal_snapshot(), context=ReviewContext.SUBMISSION
             )
+
+
+@pytest.mark.anyio
+class TestAnalyzeWebsiteDenialRule:
+    @pytest.mark.parametrize(
+        ("context", "expected"),
+        [
+            (ReviewContext.THRESHOLD, True),
+            (ReviewContext.MANUAL, True),
+            (ReviewContext.PRODUCT_CHANGED, False),
+            (ReviewContext.SUBMISSION, False),
+            (ReviewContext.APPEAL, False),
+        ],
+    )
+    async def test_only_in_threshold_and_manual_reviews(
+        self,
+        mocker: MockerFixture,
+        review_analyzer: ReviewAnalyzer,
+        context: ReviewContext,
+        expected: bool,
+    ) -> None:
+        run = _stub_analyzer_io(mocker, review_analyzer, RuntimeError("stop"))
+
+        with pytest.raises(RuntimeError):
+            await review_analyzer.analyze(_minimal_snapshot(), context=context)
+
+        instructions = run.call_args.kwargs["instructions"]
+        assert (WEBSITE_DENIAL_RULE in instructions) is expected
 
 
 class TestBuildPromptSupportEmail:

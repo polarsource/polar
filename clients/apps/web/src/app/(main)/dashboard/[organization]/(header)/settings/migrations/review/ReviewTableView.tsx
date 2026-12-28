@@ -147,6 +147,7 @@ export function ReviewTableView({
         onContinue={onContinue}
         continuing={importing}
         continueError={importError}
+        migrationId={migrationId}
       />
     )
   }

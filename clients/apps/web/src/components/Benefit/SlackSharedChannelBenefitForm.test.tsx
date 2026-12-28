@@ -179,6 +179,7 @@ describe('SlackSharedChannelBenefitForm', () => {
     } as never)
 
     const { container } = renderForm()
+    expect(container.textContent).toContain('{customer_email_domain}')
     const checkboxes = Array.from(
       container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
     )

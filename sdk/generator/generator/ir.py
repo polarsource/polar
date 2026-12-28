@@ -15,6 +15,16 @@ from pydantic import (
 
 from generator.casing import to_pascal_case
 
+CATALOG_REFERENCE = "x-polar-catalog-reference"
+
+
+class CatalogReference(BaseModel):
+    """Marks a string as the key of a catalog resource."""
+
+    model_config = {"extra": "forbid"}
+
+    resource: typing.Literal["products", "benefits", "meters", "custom_fields"]
+
 
 class PrimitiveType(BaseModel):
     """A scalar value type: string, integer, number, boolean, or unknown."""
@@ -29,6 +39,7 @@ class PrimitiveType(BaseModel):
     min_length: int | None = None
     max_length: int | None = None
     pattern: str | None = None
+    catalog_reference: CatalogReference | None = None
 
 
 class ArrayType(BaseModel):
@@ -292,6 +303,7 @@ class Pagination(BaseModel):
 
 
 CLI_PREVIEW = "x-polar-cli-preview"
+CLI_API_VERSION = "x-polar-cli-api-version"
 
 
 class CLIPreviewField(BaseModel):
@@ -320,6 +332,7 @@ class Method(BaseModel):
     deprecated: bool | None = None
     pagination: Pagination | None = None
     cli_preview: CLIPreview | None = None
+    cli_api_version: str | None = None
     destructive: bool | None = None
     security: list[dict[str, list[str]]] | None = None
     pending_response: str | None = None
@@ -374,6 +387,27 @@ class APIVersion(BaseModel):
     enums: list[Enum]
     input_unions: list[NamedUnion]
     output_unions: list[NamedUnion]
+
+    def query_selectors(
+        self, operation_id: str, names: tuple[str, ...]
+    ) -> dict[str, PrimitiveType]:
+        selectors = {}
+        for service in self.services:
+            for method in service.methods:
+                if method.operation_id != operation_id:
+                    continue
+                for param in method.query_params:
+                    if param.name not in names:
+                        continue
+                    value = param.type
+                    if isinstance(value, NullableType):
+                        value = value.inner
+                    variants = (
+                        value.variants if isinstance(value, UnionType) else [value]
+                    )
+                    (scalar,) = (v for v in variants if isinstance(v, PrimitiveType))
+                    selectors[param.name] = scalar
+        return selectors
 
     @property
     def all_models(self) -> list[Model]:
@@ -512,6 +546,15 @@ def _is_union_schema(schema: op.Schema) -> bool:
     return has_composition and not has_own_properties and schema.enum is None
 
 
+def _is_named_primitive(schema: op.Schema | None) -> typing.TypeGuard[op.Schema]:
+    return (
+        schema is not None
+        and schema.type in ("string", "integer", "number", "boolean")
+        and schema.enum is None
+        and schema.const is None
+    )
+
+
 def _convert_typeref(
     schema_or_ref: op.Schema | op.Reference,
     component_schemas: dict[str, op.Schema],
@@ -523,11 +566,20 @@ def _convert_typeref(
     """Convert an OpenAPI schema or $ref to the IR TypeRef type."""
     if isinstance(schema_or_ref, op.Reference):
         original_name = schema_or_ref.ref.split("/")[-1]
+        target = component_schemas.get(original_name)
+        if _is_named_primitive(target):
+            return _convert_typeref(
+                target,
+                component_schemas,
+                inline_schemas,
+                referenced_names,
+                *context_sets,
+                normalize_model_name=normalize_model_name,
+            )
         name = normalize_model_name(original_name)
         referenced_names.add(name)
         for cs in context_sets:
             cs.add(name)
-        target = component_schemas.get(original_name)
         if target is not None and target.enum is not None:
             return EnumRef(kind="enum", name=name)
         if target is not None and _is_union_schema(target):
@@ -641,6 +693,7 @@ def _convert_typeref(
             min_length=schema.minLength,
             max_length=schema.maxLength,
             pattern=schema.pattern,
+            catalog_reference=_catalog_reference(schema),
         )
 
     if schema_type == "null":
@@ -682,7 +735,9 @@ def _convert_typeref(
                 *context_sets,
                 normalize_model_name=normalize_model_name,
             )
-            return MapType(kind="map", value_type=value_type)
+            return MapType(
+                kind="map", value_type=value_type, key_type=_map_key_type(schema)
+            )
         if schema.title:
             name = normalize_model_name(schema.title)
             if name not in inline_schemas:
@@ -694,6 +749,23 @@ def _convert_typeref(
         return PrimitiveType(kind="primitive", type="unknown")
 
     return PrimitiveType(kind="primitive", type="unknown")
+
+
+def _catalog_reference(schema: op.Schema) -> CatalogReference | None:
+    extras = schema.__pydantic_extra__ or {}
+    if CATALOG_REFERENCE not in extras:
+        return None
+    return CatalogReference.model_validate(extras[CATALOG_REFERENCE])
+
+
+def _map_key_type(schema: op.Schema) -> TypeRef | None:
+    """The keys of a map, when they reference catalog resources."""
+    if not isinstance(schema.propertyNames, op.Schema):
+        return None
+    reference = _catalog_reference(schema.propertyNames)
+    if reference is None:
+        return None
+    return PrimitiveType(kind="primitive", type="string", catalog_reference=reference)
 
 
 def _schema_to_enum(name: str, schema: op.Schema) -> Enum:
@@ -1334,6 +1406,9 @@ def _generate_ir_version(
                     deprecated=True if operation.deprecated else None,
                     pagination=pagination,
                     cli_preview=cli_preview,
+                    cli_api_version=(operation.__pydantic_extra__ or {}).get(
+                        CLI_API_VERSION
+                    ),
                     destructive=(
                         "destructive"
                         in (operation.__pydantic_extra__ or {}).get(
@@ -1382,7 +1457,7 @@ def _generate_ir_version(
         new_refs = referenced_names - processed
         if not new_refs:
             break
-        for name in new_refs:
+        for name in sorted(new_refs):
             processed.add(name)
             is_input = name in input_names
             is_output = name in output_names

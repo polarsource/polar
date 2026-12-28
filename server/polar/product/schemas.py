@@ -4,6 +4,14 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
 
+from polar_currency import (
+    MAXIMUM_PRICE_PER_CURRENCY_DOCSTRING,
+    MINIMUM_PRICE_PER_CURRENCY_DOCSTRING,
+    PresentmentCurrency,
+    format_currency,
+    get_maximum_currency_amount,
+    get_minimum_currency_amount,
+)
 from pydantic import (
     MISSING,
     UUID4,
@@ -34,14 +42,6 @@ from polar.enums import (
     TaxBehaviorOption,
 )
 from polar.file.schemas import ProductMediaFileRead
-from polar.kit.currency import (
-    MAXIMUM_PRICE_PER_CURRENCY_DOCSTRING,
-    MINIMUM_PRICE_PER_CURRENCY_DOCSTRING,
-    PresentmentCurrency,
-    format_currency,
-    get_maximum_currency_amount,
-    get_minimum_currency_amount,
-)
 from polar.kit.db.models import Model
 from polar.kit.external_id import ExternalIDInputMixin, ExternalIDOutputMixin
 from polar.kit.metadata import (
@@ -1289,6 +1289,20 @@ class ProductListParams(QuerySchema):
     )
     visibility: builtins.list[ProductVisibility] | None = Field(
         default=None, description="Filter by visibility."
+    )
+    meter_id: Annotated[
+        MultipleQueryFilter[UUID4] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="MeterID Filter",
+        description="Filter products with a metered price on one of these meters.",
+    )
+    custom_field_slug: Annotated[
+        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+    ] = Field(
+        None,
+        title="CustomFieldSlug Filter",
+        description="Filter products with one of these custom fields attached.",
     )
 
 

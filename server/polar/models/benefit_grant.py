@@ -267,6 +267,10 @@ class BenefitGrant(RecordModel):
         )
 
     @property
+    def external_member_id(self) -> str | None:
+        return self.member.external_id if self.member is not None else None
+
+    @property
     def previous_properties(self) -> "BenefitGrantProperties | None":
         return getattr(self, "_previous_properties", None)
 

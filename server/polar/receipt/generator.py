@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, Self
 
 from fpdf.enums import Align, TableBordersLayout, XPos, YPos
+from polar_currency import format_currency
 from pydantic import BaseModel, Field
 
 from polar.config import settings
@@ -15,7 +16,6 @@ from polar.invoice.generator import (
     format_date,
 )
 from polar.invoice.seller import get_polar_additional_info
-from polar.kit.currency import format_currency
 from polar.kit.utils import utc_now
 
 if TYPE_CHECKING:
@@ -124,8 +124,8 @@ class Receipt(Invoice):
             date=order.created_at,
             paid_at=paid_at,
             seller_name=settings.INVOICES_NAME,
-            organization_name=order.organization.name,
-            statement_descriptor=f"POLAR*{order.statement_descriptor_suffix}",
+            organization_name=order.organization.display_name,
+            statement_descriptor=order.statement_descriptor,
             seller_address=settings.INVOICES_ADDRESS,
             seller_additional_info=get_polar_additional_info(order.billing_address),
             customer_name=customer_name,

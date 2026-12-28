@@ -1,12 +1,16 @@
+from uuid import UUID
+
 from fastapi import Depends, Request, Response
-from fastapi.responses import JSONResponse
-from reauth.authentication_session import AuthenticationSession
+from reauth.authentication_session import (
+    AuthenticationSession,
+    AuthenticationSessionException,
+)
 from reauth.factors.email_otp import ExpiredOTPException, InvalidOTPException
-from sqlalchemy.orm import joinedload
 
 from polar.auth.authentication_session import InvalidAuthenticationSession
-from polar.auth.exceptions import UnavailableFactorError
+from polar.auth.helpers import require_factor
 from polar.auth.turnstile import verify_turnstile
+from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.exceptions import NotPermitted
 from polar.kit.http import get_ip_address
@@ -24,13 +28,14 @@ from ..schemas.customer_session import (
     CustomerSessionCodeAuthenticateResponse,
     CustomerSessionEmailOTPRequest,
     CustomerSessionEmailOTPVerify,
+    CustomerSessionSelect,
 )
 from ..service.customer_session import (
     CustomerDoesNotExist,
-    CustomerSelectionRequired,
     CustomerSessionCodeInvalidOrExpired,
     OrganizationDoesNotExist,
 )
+from ..service.customer_session import customer_session as customer_session_service
 from .authentication_session import (
     CustomerSessionAuthenticationSessionService,
     get_authentication_session,
@@ -71,13 +76,10 @@ async def start(
     response_model=None,
     tags=[APITag.private],
     responses={
+        401: {"model": InvalidAuthenticationSession.schema()},
         403: {
             "description": "Turnstile verification failed",
             "model": NotPermitted.schema(),
-        },
-        409: {
-            "description": "Multiple customers found for this email.",
-            "model": CustomerSelectionRequiredResponse,
         },
     },
 )
@@ -85,38 +87,20 @@ async def email_otp_request(
     email_otp_request: CustomerSessionEmailOTPRequest,
     request: Request,
     authentication_session: AuthenticationSession = Depends(get_authentication_session),
-    authentication_session_service: CustomerSessionAuthenticationSessionService = (
-        Depends(get_authentication_session_service)
-    ),
     email_otp_factor: CustomerSessionEmailOTPFactor = Depends(get_email_otp_factor),
-) -> Response | None:
+) -> None:
     await verify_turnstile(email_otp_request.turnstile_token, get_ip_address(request))
 
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if email_otp_factor not in factors:
-        raise UnavailableFactorError(email_otp_factor.identifier)
+    require_factor(email_otp_factor, authentication_session)
+
+    if "verified_email" in authentication_session.context:
+        raise InvalidAuthenticationSession()
 
     try:
-        await email_otp_factor.request(
-            email_otp_request.email,
-            email_otp_request.customer_id,
-            authentication_session,
-        )
-    except CustomerSelectionRequired as e:
-        return JSONResponse(
-            status_code=409,
-            content=CustomerSelectionRequiredResponse(
-                customers=[
-                    CustomerSelectionOption(id=c.id, name=c.name) for c in e.customers
-                ],
-            ).model_dump(mode="json"),
-        )
+        await email_otp_factor.request(email_otp_request.email, authentication_session)
     except CustomerDoesNotExist, OrganizationDoesNotExist:
         # We don't want to leak information about whether the customer or organization exists
-        return None
-    return None
+        return
 
 
 @router.post(
@@ -144,12 +128,8 @@ async def email_otp_verify(
     ),
     email_otp_factor: CustomerSessionEmailOTPFactor = Depends(get_email_otp_factor),
     session: AsyncSession = Depends(get_db_session),
-) -> CustomerSessionCodeAuthenticateResponse:
-    factors = await authentication_session_service.get_available_factors(
-        authentication_session
-    )
-    if email_otp_factor not in factors:
-        raise UnavailableFactorError(email_otp_factor.identifier)
+) -> CustomerSessionCodeAuthenticateResponse | CustomerSelectionRequiredResponse:
+    require_factor(email_otp_factor, authentication_session)
 
     try:
         identity_id, email = await email_otp_factor.consume(
@@ -158,22 +138,92 @@ async def email_otp_verify(
     except (InvalidOTPException, ExpiredOTPException) as e:
         raise CustomerSessionCodeInvalidOrExpired() from e
 
-    authentication_session = await authentication_session_service.advance(
-        authentication_session, identity_id, email_otp_factor
+    member_repository = MemberRepository.from_session(session)
+    members = await member_repository.list_by_email_and_organization(
+        email, UUID(authentication_session.context["organization_id"])
     )
-    identity_id, _ = await authentication_session_service.complete(
-        authentication_session
+    if identity_id is not None:
+        members = [m for m in members if m.id == identity_id]
+    if not members:
+        raise CustomerSessionCodeInvalidOrExpired()
+    if len(members) > 1:
+        authentication_session.context["verified_email"] = email
+        await authentication_session_service.update(authentication_session)
+        return CustomerSelectionRequiredResponse(
+            customers=[
+                CustomerSelectionOption.model_validate(m.customer) for m in members
+            ]
+        )
+
+    return await _complete_login(
+        request,
+        response,
+        session,
+        authentication_session_service,
+        email_otp_factor,
+        members[0],
     )
 
-    member_repository = MemberRepository.from_session(session)
-    member = await member_repository.get_by_id(
-        identity_id, options=(joinedload(Member.customer),)
+
+@router.post(
+    "/select",
+    name="customer_portal.customer_session.select",
+    responses={
+        401: {
+            "model": CustomerSessionCodeInvalidOrExpired.schema()
+            | InvalidAuthenticationSession.schema(),
+        }
+    },
+    tags=[APITag.private],
+)
+async def select_customer(
+    selection: CustomerSessionSelect,
+    request: Request,
+    response: Response,
+    authentication_session: AuthenticationSession = Depends(get_authentication_session),
+    authentication_session_service: CustomerSessionAuthenticationSessionService = (
+        Depends(get_authentication_session_service)
+    ),
+    email_otp_factor: CustomerSessionEmailOTPFactor = Depends(get_email_otp_factor),
+    session: AsyncSession = Depends(get_db_session),
+) -> CustomerSessionCodeAuthenticateResponse:
+    email = authentication_session.context.get("verified_email")
+    if not email:
+        raise InvalidAuthenticationSession()
+
+    member = await customer_session_service.get_member_for_selection(
+        session,
+        email,
+        UUID(authentication_session.context["organization_id"]),
+        selection.customer_id,
     )
-    if member is None:
-        raise CustomerSessionCodeInvalidOrExpired()
+    return await _complete_login(
+        request,
+        response,
+        session,
+        authentication_session_service,
+        email_otp_factor,
+        member,
+    )
+
+
+async def _complete_login(
+    request: Request,
+    response: Response,
+    session: AsyncSession,
+    authentication_session_service: CustomerSessionAuthenticationSessionService,
+    email_otp_factor: CustomerSessionEmailOTPFactor,
+    member: Member,
+) -> CustomerSessionCodeAuthenticateResponse:
+    token = request.cookies[settings.CUSTOMER_SESSION_AUTHENTICATION_SESSION_COOKIE_KEY]
+    try:
+        await authentication_session_service.advance(token, member.id, email_otp_factor)
+        await authentication_session_service.complete(token)
+    except AuthenticationSessionException as e:
+        raise InvalidAuthenticationSession() from e
 
     customer = member.customer
-    if customer.email is not None and email.lower() == customer.email.lower():
+    if customer.email is not None and member.email.lower() == customer.email.lower():
         customer_repository = CustomerRepository.from_session(session)
         await customer_repository.update(customer, update_dict={"email_verified": True})
 

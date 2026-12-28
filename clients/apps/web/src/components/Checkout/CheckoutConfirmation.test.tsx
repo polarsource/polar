@@ -1,4 +1,5 @@
 import { createCheckout } from '@polar-sh/checkout/test-utils'
+import { API_VERSION } from '@polar-sh/client'
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
@@ -33,6 +34,25 @@ describe('CheckoutConfirmation', () => {
     ).toBeInTheDocument()
   })
 
+  it('refetches the checkout with the API version the page was rendered with', async () => {
+    const { api } = renderConfirmation({ checkout: { status: 'confirmed' } })
+
+    api.set({ status: 'succeeded' })
+    api.emitCheckoutEvent({
+      key: 'checkout.updated',
+      payload: { status: 'succeeded' },
+    })
+
+    await screen.findByText('Thank you for your order!')
+    expect(api.requests).toContainEqual(
+      expect.objectContaining({
+        method: 'GET',
+        path: '/v1/checkouts/client/polar_c_test',
+        apiVersion: API_VERSION,
+      }),
+    )
+  })
+
   it('sends the customer back to the checkout when it reopened', async () => {
     const { router, checkout } = renderConfirmation({
       checkout: { status: 'open' },
@@ -57,6 +77,24 @@ describe('CheckoutConfirmation', () => {
     expect(
       screen.getByText('A problem occurred while processing your order'),
     ).toBeInTheDocument()
+  })
+
+  it('sends the buyer to the paying app when a shared payment token needs authentication', () => {
+    renderConfirmation({
+      checkout: {
+        status: 'confirmed',
+        payment_processor_metadata: {
+          intent_status: 'requires_action',
+          intent_client_secret: 'pi_test_secret',
+          intent_next_action_type: 'shared_payment_token_action',
+        },
+      },
+    })
+
+    expect(
+      screen.getByText('Complete authentication in the app you used to pay.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Confirm payment')).not.toBeInTheDocument()
   })
 
   it('lists benefits as they are granted', async () => {

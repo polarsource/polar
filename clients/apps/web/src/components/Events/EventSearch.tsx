@@ -11,13 +11,15 @@ import { twMerge } from 'tailwind-merge'
 type Metadata = Record<string, string | number | boolean>
 type EventSource = schemas['EventSource']
 
-type ChipKind = 'time' | 'event' | 'customer' | 'source' | 'metadata'
+type ChipKind = 'time' | 'meter' | 'event' | 'customer' | 'source' | 'metadata'
 
 interface Chip {
   kind: ChipKind
   value: string
   token: string
-  edit: string
+  // What the input holds while the chip is edited. Without it, the chip can
+  // only be removed.
+  edit?: string
   remove?: () => void
 }
 
@@ -144,6 +146,8 @@ export const EventSearch = ({
   onEventTypesChange,
   selectedCustomerIds,
   onCustomerIdsChange,
+  meterName,
+  onClearMeter,
   source,
   onSourceChange,
   metadata,
@@ -161,6 +165,8 @@ export const EventSearch = ({
   onEventTypesChange: (names: string[] | null) => void
   selectedCustomerIds: string[]
   onCustomerIdsChange: (ids: string[] | null) => void
+  meterName?: string | null
+  onClearMeter?: () => void
   source: EventSource | null
   onSourceChange: (source: EventSource | null) => void
   metadata: Metadata
@@ -359,16 +365,24 @@ export const EventSearch = ({
           } satisfies Chip,
         ]
       : []),
-    ...selectedEventTypes.map(
-      (name): Chip => ({
-        kind: 'event',
-        value: name,
-        token: `event:${name}`,
-        edit: `event:${name}`,
-        remove: () =>
-          onEventTypesChange(selectedEventTypes.filter((n) => n !== name)),
-      }),
-    ),
+    ...(meterName
+      ? [
+          {
+            kind: 'meter',
+            value: meterName,
+            token: `meter:${meterName}`,
+            remove: onClearMeter,
+          } satisfies Chip,
+        ]
+      : []),
+    ...selectedEventTypes.map((name): Chip => ({
+      kind: 'event',
+      value: name,
+      token: `event:${name}`,
+      edit: `event:${name}`,
+      remove: () =>
+        onEventTypesChange(selectedEventTypes.filter((n) => n !== name)),
+    })),
     ...selectedCustomerIds.map((id, index): Chip => {
       const customer = selectedCustomers[index]?.data
       const label = customer?.name ?? customer?.email ?? '…'
@@ -392,24 +406,26 @@ export const EventSearch = ({
           } satisfies Chip,
         ]
       : []),
-    ...Object.entries(metadata).map(
-      ([key, v]): Chip => ({
-        kind: 'metadata',
-        value: key,
-        token: `metadata.${key}:${v}`,
-        edit: `metadata.${key}:${v}`,
-        remove: () => {
-          const { [key]: _removed, ...rest } = metadata
-          onMetadataChange(Object.keys(rest).length > 0 ? rest : null)
-        },
-      }),
-    ),
+    ...Object.entries(metadata).map(([key, v]): Chip => ({
+      kind: 'metadata',
+      value: key,
+      token: `metadata.${key}:${v}`,
+      edit: `metadata.${key}:${v}`,
+      remove: () => {
+        const { [key]: _removed, ...rest } = metadata
+        onMetadataChange(Object.keys(rest).length > 0 ? rest : null)
+      },
+    })),
   ]
   const visibleChips = chips.filter(
     (chip) => chip.kind !== editing?.kind || chip.value !== editing.value,
   )
 
   const startEditing = (chip: Chip) => {
+    if (chip.edit === undefined) {
+      chip.remove?.()
+      return
+    }
     setEditing(chip)
     setInput(chip.edit)
     setHighlighted(-1)
@@ -494,7 +510,9 @@ export const EventSearch = ({
         {visibleChips.map((chip) => (
           <Token
             key={chip.token}
-            onEdit={() => startEditing(chip)}
+            onEdit={
+              chip.edit === undefined ? undefined : () => startEditing(chip)
+            }
             onRemove={chip.remove}
           >
             {chip.token}

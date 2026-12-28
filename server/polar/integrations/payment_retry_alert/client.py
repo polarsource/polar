@@ -4,6 +4,7 @@ import httpx2
 
 from polar.config import settings
 from polar.exceptions import PolarError
+from polar.kit.http import TLS13_CONTEXT
 
 from .types import RetryOutcome
 
@@ -25,6 +26,7 @@ class PaymentRetryAlertAPIError(PolarError):
 class PaymentRetryAlertClient:
     def _get_client(self) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             base_url=settings.PAYMENT_RETRY_ALERT_API_BASE_URL,
             headers={
                 "Authorization": f"Bearer {settings.PAYMENT_RETRY_ALERT_API_KEY}",

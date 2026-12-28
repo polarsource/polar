@@ -92,5 +92,5 @@ dev docker ports --json   # for tooling
 
 For instance 0 the app is at http://localhost:3000 (web) and
 http://localhost:8000 (api, docs at `/docs`). MinIO exposes ports 9000 (API)
-and 9001 (console) on localhost; db and redis have no host port — reach them
-with `dev docker exec <service> ...`.
+and 9001 (console) on localhost. PostgreSQL and Redis publish shared host ports
+5432 and 6379 by default.

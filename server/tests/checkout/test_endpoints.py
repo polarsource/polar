@@ -1,3 +1,4 @@
+import typing
 import uuid
 from datetime import timedelta
 from types import SimpleNamespace
@@ -6,15 +7,19 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
+from sqlalchemy import event as sqlalchemy_event
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
 from polar.checkout.repository import CheckoutRepository
 from polar.checkout.schemas import CheckoutProductCreate
 from polar.checkout.service import checkout as checkout_service
+from polar.config import settings
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior, TaxProcessor
 from polar.integrations.stripe.service import StripeService
+from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
+from polar.kit.versioning import APIVersion
 from polar.kit.visibility import Visibility
 from polar.models import (
     Checkout,
@@ -29,13 +34,13 @@ from polar.models import (
 )
 from polar.models.checkout import CheckoutStatus
 from polar.models.discount import DiscountDuration, DiscountType
-from polar.models.organization import OrganizationStatus
+from polar.models.organization import STATUS_CAPABILITIES, OrganizationStatus
 from polar.models.product_price import ProductPriceSeatUnit
 from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
 from polar.tax.calculation import TaxCalculationService
 from polar.tax.calculation.base import TaxabilityReason
-from polar.version import V2027_01
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -506,6 +511,43 @@ class TestCreateCheckout:
         json = response.json()
         assert json["external_customer_id"] == "external_customer_id_value"
         assert json["customer_external_id"] == "external_customer_id_value"
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.checkouts_write}))
+    @pytest.mark.parametrize(
+        "external_customer_id_param", ["external_customer_id", "customer_external_id"]
+    )
+    async def test_customer_id_and_external_customer_id(
+        self,
+        api_prefix: str,
+        external_customer_id_param: str,
+        api_version: APIVersion,
+        client: AsyncClient,
+        product: Product,
+        user_organization: UserOrganization,
+        save_fixture: SaveFixture,
+        customer_external_id: Customer,
+    ) -> None:
+        customer_external_id.stripe_customer_id = None
+        await save_fixture(customer_external_id)
+
+        response = await client.post(
+            f"{api_prefix}/",
+            json={
+                "products": [str(product.id)],
+                "customer_id": str(customer_external_id.id),
+                external_customer_id_param: customer_external_id.external_id,
+            },
+        )
+
+        if api_version == V2027_01:
+            assert response.status_code == 422
+            assert (
+                f"customer_id and {external_customer_id_param}"
+                in response.json()["detail"][0]["msg"]
+            )
+        else:
+            assert response.status_code == 201
 
     @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.checkouts_write}))
     async def test_return_url(
@@ -1201,6 +1243,84 @@ class TestUpdateCheckout:
 
         assert response.status_code == 200
 
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.checkouts_write}))
+    async def test_external_product_id(
+        self,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        basic = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="basic",
+        )
+        pro = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+        )
+        checkout = await create_checkout(
+            save_fixture, products=[basic, pro], product=basic
+        )
+
+        response = await client.patch(
+            f"{api_prefix}/{checkout.id}", json={"external_product_id": "pro"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["product_id"] == str(pro.id)
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.checkouts_write}))
+    async def test_external_product_id_not_in_checkout(
+        self,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        checkout_open: Checkout,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro",
+        )
+
+        response = await client.patch(
+            f"{api_prefix}/{checkout_open.id}", json={"external_product_id": "pro"}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"] == ["body", "external_product_id"]
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth(AuthSubjectFixture(scopes={Scope.checkouts_write}))
+    async def test_product_id_and_external_product_id(
+        self,
+        api_prefix: str,
+        client: AsyncClient,
+        checkout_open: Checkout,
+        user_organization: UserOrganization,
+    ) -> None:
+        response = await client.patch(
+            f"{api_prefix}/{checkout_open.id}",
+            json={
+                "product_id": str(checkout_open.product_id),
+                "external_product_id": "pro",
+            },
+        )
+
+        assert response.status_code == 422
+        assert "can't be set together" in response.json()["detail"][0]["msg"]
+
 
 @pytest.mark.anyio
 class TestClientGet:
@@ -1247,6 +1367,22 @@ class TestClientGet:
 
         assert response.status_code == 410
 
+    async def test_blocked_organization(
+        self,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        checkout_open: Checkout,
+    ) -> None:
+        checkout_open.organization.set_status(OrganizationStatus.BLOCKED)
+        await save_fixture(checkout_open.organization)
+
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 403
+
     async def test_valid(
         self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
     ) -> None:
@@ -1260,6 +1396,35 @@ class TestClientGet:
         assert json["id"] == str(checkout_open.id)
         assert "metadata" not in json
 
+    async def test_query_count(
+        self,
+        api_prefix: str,
+        session: AsyncSession,
+        client: AsyncClient,
+        checkout_multiple_products: Checkout,
+    ) -> None:
+        client_secret = checkout_multiple_products.client_secret
+        session.expunge_all()
+
+        statements = 0
+
+        def count_statement(*args: typing.Any) -> None:
+            nonlocal statements
+            statements += 1
+
+        bind = session.sync_session.bind
+        assert bind is not None
+        sqlalchemy_event.listen(bind, "before_cursor_execute", count_statement)
+        try:
+            response = await client.get(f"{api_prefix}/client/{client_secret}")
+        finally:
+            sqlalchemy_event.remove(bind, "before_cursor_execute", count_statement)
+
+        assert response.status_code == 200
+        # checkout, custom fields, checkout products with their ad-hoc prices,
+        # then medias, prices and benefits once for all products
+        assert statements == 6
+
     @pytest.mark.api_version(V2027_01)
     async def test_no_product_price_id_2027_01(
         self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
@@ -1270,6 +1435,156 @@ class TestClientGet:
 
         assert response.status_code == 200
         assert "product_price_id" not in response.json()
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        api_prefix: str,
+        client: AsyncClient,
+        checkout_open: Checkout,
+    ) -> None:
+        monkeypatch.setattr(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        assert response.json()["ucp"] == {
+            "version": "2026-08-25",
+            "payment_handlers": {
+                "com.stripe.payments": [
+                    {
+                        "id": "stripe_payments",
+                        "version": "2026-06-25",
+                        "spec": "https://docs.stripe.com/agentic-commerce/protocols/ucp/stripe-payments-handler",
+                        "schema": "https://ucp.stripe.com/payments/2026-06-25/schema.json",
+                        "available_instruments": [
+                            {"type": "card"},
+                            {
+                                "type": "link",
+                                "config": {"business_profile": "profile_123"},
+                            },
+                        ],
+                        "config": {
+                            "environment": "testmode",
+                            "business_profile": "profile_123",
+                        },
+                    }
+                ]
+            },
+        }
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers_free(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        product_one_time_free_price: Product,
+    ) -> None:
+        monkeypatch.setattr(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+        checkout = await create_checkout(
+            save_fixture, products=[product_one_time_free_price]
+        )
+
+        response = await client.get(f"{api_prefix}/client/{checkout.client_secret}")
+
+        assert response.status_code == 200
+        assert response.json()["ucp"]["payment_handlers"] == {}
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers_trial(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        product: Product,
+    ) -> None:
+        monkeypatch.setattr(settings, "STRIPE_BUSINESS_PROFILE_ID", "profile_123")
+        checkout = await create_checkout(
+            save_fixture,
+            products=[product],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=7,
+        )
+
+        response = await client.get(f"{api_prefix}/client/{checkout.client_secret}")
+
+        assert response.status_code == 200
+        assert "com.stripe.payments" in response.json()["ucp"]["payment_handlers"]
+
+    @pytest.mark.api_version(V2027_01)
+    async def test_ucp_payment_handlers_unset_profile(
+        self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
+    ) -> None:
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        assert response.json()["ucp"]["payment_handlers"] == {}
+
+    async def test_no_ucp_before_2027_01(
+        self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
+    ) -> None:
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        assert "ucp" not in response.json()
+
+    async def test_payment_status_omitted_before_2027_01(
+        self, api_prefix: str, client: AsyncClient, checkout_open: Checkout
+    ) -> None:
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        organization = response.json()["organization"]
+        assert "has_hosted_portal" not in organization
+        assert "payment_ready" not in organization
+        assert "payment_unavailable_reason" not in organization
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.parametrize(
+        ("status", "payment_ready", "payment_unavailable_reason"),
+        [
+            (OrganizationStatus.ACTIVE, True, None),
+            (OrganizationStatus.CREATED, False, "test_mode"),
+            (OrganizationStatus.DENIED, False, "denied"),
+            (OrganizationStatus.OFFBOARDED, False, "unavailable"),
+        ],
+    )
+    async def test_payment_status(
+        self,
+        status: OrganizationStatus,
+        payment_ready: bool,
+        payment_unavailable_reason: str | None,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        checkout_open: Checkout,
+    ) -> None:
+        organization = checkout_open.organization
+        organization.status = status
+        organization.capabilities = STATUS_CAPABILITIES[status]
+        await save_fixture(organization)
+
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        json = response.json()["organization"]
+        assert json["has_hosted_portal"] is True
+        assert json["payment_ready"] is payment_ready
+        assert json["payment_unavailable_reason"] == payment_unavailable_reason
 
     async def test_excludes_non_public_benefits(
         self,
@@ -1475,22 +1790,63 @@ class TestClientConfirm:
                 "customer_billing_address": {"country": "FR"},
                 "confirmation_token_id": "CONFIRMATION_TOKEN_ID",
             },
-            headers={"True-Client-IP": "1.2.3.4"},
         )
 
         assert response.status_code == 200
 
         json = response.json()
         assert "customer_session_token" in json
+        assert "authorized_customer_id" not in json
+        assert "is_customer_authorized" not in json
         assert "customer_signals" not in json
 
         repository = CheckoutRepository.from_session(session)
         checkout = await repository.get_by_id(checkout_open.id)
         assert checkout is not None
         assert checkout.customer_signals == {
-            "ip_address": "1.2.3.4",
+            "ip_address": "127.0.0.1",
             "ip_country": None,
         }
+
+    async def test_email_match_stays_unauthorized_after_cancel(
+        self,
+        api_prefix: str,
+        client: AsyncClient,
+        session: AsyncSession,
+        stripe_service_mock: MagicMock,
+        checkout_open: Checkout,
+        customer: Customer,
+    ) -> None:
+        stripe_service_mock.create_payment_intent.return_value = SimpleNamespace(
+            id="pi_test", client_secret="secret", status="requires_action"
+        )
+        stripe_service_mock.cancel_payment_intent.return_value = SimpleNamespace(
+            status="canceled"
+        )
+        url = f"{api_prefix}/client/{checkout_open.client_secret}"
+        payload = {
+            "customer_email": customer.email,
+            "customer_billing_address": {"country": "FR"},
+            "confirmation_token_id": "ctoken_first",
+        }
+
+        response = await client.post(f"{url}/confirm", json=payload)
+        assert response.status_code == 200
+        assert response.json()["customer_id"] == str(customer.id)
+        assert response.json()["customer_session_token"] is None
+
+        session.expunge_all()
+        response = await client.post(f"{url}/cancel-payment")
+        assert response.status_code == 200
+        assert response.json()["status"] == "open"
+
+        session.expunge_all()
+        response = await client.post(
+            f"{url}/confirm", json={"confirmation_token_id": "ctoken_retry"}
+        )
+        assert response.status_code == 200
+        assert response.json()["customer_id"] == str(customer.id)
+        assert response.json()["customer_session_token"] is None
 
     async def test_confirm_with_discount_code(
         self,

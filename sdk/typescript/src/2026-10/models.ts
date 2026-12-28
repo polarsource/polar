@@ -1,3 +1,5 @@
+import type { CustomFieldData, NoConfig, CatalogReference, References } from "../references";
+
 /**
  * AggregationFunction
  */
@@ -792,6 +794,10 @@ export type Format = "raw" | "discord" | "slack";
  */
 export type Func = "sum" | "max" | "min" | "avg";
 /**
+ * Signing algorithm for ID tokens. Defaults to RS256.
+ */
+export type IdTokenSignedResponseAlg = "RS256" | "ES256";
+/**
  * LicenseKeyStatus
  */
 export type LicenseKeyStatus = "granted" | "revoked" | "disabled";
@@ -942,7 +948,7 @@ export type PaymentTrigger =
   | "retry_admin"
   | "retry_payment_alert";
 /**
- * Permission
+ * The permission level to grant. Read more about roles and their permissions on [GitHub documentation](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#permissions-for-each-role).
  */
 export type Permission = "pull" | "triage" | "push" | "maintain" | "admin";
 /**
@@ -1151,6 +1157,7 @@ export type Scope =
   | "email"
   | "user:read"
   | "user:write"
+  | "identity_tokens:write"
   | "organizations:read"
   | "organizations:write"
   | "custom_fields:read"
@@ -1169,6 +1176,8 @@ export type Scope =
   | "products:write"
   | "benefits:read"
   | "benefits:write"
+  | "catalogs:read"
+  | "catalogs:write"
   | "events:read"
   | "events:write"
   | "meters:read"
@@ -1932,6 +1941,8 @@ export type WebhookEventType =
   | "subscription.migrated"
   | "refund.created"
   | "refund.updated"
+  | "dispute.created"
+  | "dispute.updated"
   | "product.created"
   | "product.updated"
   | "discount.created"
@@ -6739,11 +6750,11 @@ export interface CheckoutBillingAddressFields {
 /**
  * Confirm a checkout session using a Stripe confirmation token.
  */
-export interface CheckoutConfirmStripe {
+export interface CheckoutConfirmStripe<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -6817,7 +6828,7 @@ Customers will be able to switch between those products.
 Metadata set on the checkout will be copied
 to the resulting order and/or subscription.
  */
-export interface CheckoutCreate {
+export interface CheckoutCreate<R extends References = NoConfig> {
   /**
    * The interval unit for the trial period.
    */
@@ -6843,7 +6854,7 @@ You can store up to **50 key-value pairs**.
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the discount to apply to the checkout.
    */
@@ -8301,11 +8312,11 @@ export interface CheckoutPublicConfirmed {
 /**
  * Update an existing checkout session using an access token.
  */
-export interface CheckoutUpdate {
+export interface CheckoutUpdate<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -8431,11 +8442,11 @@ You can store up to **50 key-value pairs**.
 /**
  * Update an existing checkout session using the client secret.
  */
-export interface CheckoutUpdatePublic {
+export interface CheckoutUpdatePublic<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -17121,6 +17132,10 @@ export interface OAuth2ClientConfiguration {
    */
   response_types?: "code"[];
   /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
+  /**
    * scope
    */
   scope?: string;
@@ -17170,6 +17185,10 @@ export interface OAuth2ClientConfigurationUpdate {
    * response_types
    */
   response_types?: "code"[];
+  /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
   /**
    * scope
    */
@@ -17436,11 +17455,11 @@ export interface Order {
 /**
  * Schema to create a draft order for an off-session charge.
  */
-export interface OrderCreate {
+export interface OrderCreate<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * Key-value object allowing you to store additional information.
 
@@ -17460,14 +17479,6 @@ You can store up to **50 key-value pairs**.
    */
   organization_id?: string | null;
   /**
-   * The ID of the customer the order is for. Must belong to the order's organization.
-   */
-  customer_id: string;
-  /**
-   * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
-   */
-  product_id: string;
-  /**
    * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
    */
   currency?: string | null;
@@ -17483,6 +17494,14 @@ You can store up to **50 key-value pairs**.
    * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
    */
   description?: string | null;
+  /**
+   * The ID of the customer the order is for. Must belong to the order's organization.
+   */
+  customer_id: string;
+  /**
+   * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  product_id: string;
 }
 
 /**
@@ -18937,10 +18956,6 @@ export interface OrganizationUpdate {
    */
   dispute_settings?: OrganizationDisputeSettingsUpdate | null;
   /**
-   * embed_hosts
-   */
-  embed_hosts?: string[] | null;
-  /**
    * Default presentment currency for the organization
    */
   default_presentment_currency?: PresentmentCurrency | null;
@@ -18952,6 +18967,10 @@ export interface OrganizationUpdate {
    * Whether members must access this organization through its SSO connection. Turning this on requires an active SSO session for this organization and at least one enabled SSO connection.
    */
   sso_enforced?: boolean | null;
+  /**
+   * embed_hosts
+   */
+  embed_hosts?: string[] | null;
 }
 
 /**

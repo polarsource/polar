@@ -4,14 +4,14 @@
   "reducer": {
     "id": "tokens",
     "kind": "usage",
-    "meter_ids": ["meter"],
+    "meters": [{ "id": "meter", "external_id": null, "is_current": true }],
     "filter": { "conjunction": "and", "clauses": [] },
     "aggregation": { "func": "sum", "property": "tokens" }
   },
   "credit_reducer": {
     "id": "credits",
     "kind": "credit",
-    "meter_ids": ["meter"],
+    "meters": [{ "id": "meter", "external_id": null, "is_current": true }],
     "filter": {
       "conjunction": "and",
       "clauses": [
@@ -22,6 +22,16 @@
     },
     "aggregation": { "func": "sum", "property": "units" }
   },
+  "unique": {
+    "reducer": {
+      "id": "visitors",
+      "kind": "usage",
+      "meters": [{ "id": "visitors", "external_id": null, "is_current": true }],
+      "filter": { "conjunction": "and", "clauses": [] },
+      "aggregation": { "func": "unique", "property": "visitor" }
+    },
+    "value_counts": [1000, 10000, 100000]
+  },
   "snapshot": {
     "customer_id": null,
     "cold_until": 1790856000000000,
@@ -31,6 +41,18 @@
     "min": 1,
     "max": 999
   },
+  "grants": {
+    "customer_id": null,
+    "version": 1790856000000001,
+    "benefits": [
+      { "id": "pro", "external_id": "pro-plan", "member_id": null, "external_member_id": null },
+      { "id": "seat", "external_id": null, "member_id": "member-bob", "external_member_id": "bob" }
+    ]
+  },
+  "benefits": [
+    { "id": "pro", "external_id": "pro-plan", "metadata": { "fees_percent": 5, "priority_support": true } },
+    { "id": "seat", "external_id": null, "metadata": {} }
+  ],
   "events": {
     "seed": 4242,
     "count": 1000,
@@ -43,14 +65,14 @@
       {
         "id": "tokens",
         "kind": "usage",
-        "meter_ids": ["tokens"],
+        "meters": [{ "id": "tokens", "external_id": null, "is_current": true }],
         "filter": { "conjunction": "and", "clauses": [] },
         "aggregation": { "func": "sum", "property": "tokens" }
       },
       {
         "id": "calls",
         "kind": "usage",
-        "meter_ids": ["calls"],
+        "meters": [{ "id": "calls", "external_id": null, "is_current": true }],
         "filter": {
           "conjunction": "and",
           "clauses": [{ "property": "name", "operator": "eq", "value": "llm.call" }]
@@ -60,7 +82,7 @@
       {
         "id": "cost",
         "kind": "usage",
-        "meter_ids": ["cost"],
+        "meters": [{ "id": "cost", "external_id": null, "is_current": true }],
         "filter": {
           "conjunction": "and",
           "clauses": [{ "property": "name", "operator": "eq", "value": "llm.call" }]

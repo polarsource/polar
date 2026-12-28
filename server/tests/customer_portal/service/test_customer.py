@@ -439,7 +439,6 @@ class TestUpdate:
         )
 
         assert updated_customer.tax_id is None
-        # Stripe sync still fires with no tax_id datum
         stripe_service_mock.update_customer.assert_called_once()
 
     async def test_clear_tax_id_with_explicit_none(

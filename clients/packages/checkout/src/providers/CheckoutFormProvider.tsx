@@ -342,6 +342,9 @@ export const CheckoutFormProvider = ({
           payment_method_type: confirmationToken.payment_method_preview.type,
         })
       } catch (error) {
+        if (!isShownToBuyer(error)) {
+          setError('root', { message: t('checkout.loading.confirmFailed') })
+        }
         setLoading(false)
         throw error
       }

@@ -17,7 +17,10 @@ from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.benefit.repository import BenefitRepository
 from polar.benefit.service import benefit as benefit_service
 from polar.catalog.repository import CatalogRepository
-from polar.catalog.service import CatalogMembers, CatalogRemovals
+from polar.catalog.service import (
+    CatalogMembers,
+    CatalogRemovals,
+)
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
 from polar.exceptions import PolarError, PolarRequestValidationError
@@ -30,6 +33,7 @@ from polar.models import (
     CustomField,
     Meter,
     Organization,
+    Platform,
     Product,
     ProductCustomField,
     User,
@@ -59,8 +63,11 @@ from .auth import SECTION_SCOPES
 from .export import EXPORTED_SECTIONS, export_config
 from .schemas import (
     CONFIG_BENEFIT_TYPES,
+    MAXIMUM_BENEFITS,
+    MAXIMUM_CUSTOM_FIELDS,
+    MAXIMUM_METERS,
+    MAXIMUM_PRODUCTS,
     Config,
-    ConfigAction,
     ConfigApplyResult,
     ConfigBenefitMeterCredit,
     ConfigCatalog,
@@ -72,7 +79,6 @@ from .schemas import (
     ConfigInit,
     ConfigIssue,
     ConfigIssueSeverity,
-    ConfigIssueType,
     ConfigPlan,
     ConfigProductPriceMeteredTiers,
     ConfigProductPriceMeteredUnit,
@@ -91,18 +97,16 @@ from .validation import (
     MeterChange,
     ProductChange,
     ResourceChange,
-    SettingsChange,
     is_expressible_product,
 )
 
 _METER_EXTERNAL_ID_INDEX = "ix_meters_organization_id_external_id"
 _BENEFIT_EXTERNAL_ID_INDEX = "ix_benefits_organization_id_external_id"
 _PRODUCT_EXTERNAL_ID_INDEX = "ix_products_organization_id_external_id"
-_CUSTOM_FIELD_SLUG_INDEX = "custom_fields_slug_organization_id_active_key"
 
 
 def _assert_scopes(
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     sections: Iterable[str],
     *,
     write: bool,
@@ -115,7 +119,7 @@ def _assert_scopes(
 
 
 def _assert_section_scopes(
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     config: Config,
     *,
     write: bool,
@@ -129,7 +133,7 @@ def _assert_section_scopes(
 
 async def _assert_custom_fields_permission(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization | Agent],
+    auth_subject: AuthSubject[Platform | User | Organization | Agent],
     config: Config,
     organization: Organization,
     permission: OrganizationPermission,
@@ -171,10 +175,31 @@ class ConfigUnsupportedResources(PolarError):
             *(f"product {name}" for name in products),
         ]
         super().__init__(
-            "Config can only manage feature flag, meter credit and Slack shared "
-            "channel benefits, and products with fixed, metered, seat-based or "
-            "unit-based prices. "
+            "Config can only manage feature flag, meter credit, Slack shared "
+            "channel, custom and license key benefits, and products with fixed, "
+            "metered, seat-based or unit-based prices. "
             f"Unsupported: {', '.join(unsupported)}.",
+            409,
+        )
+
+
+class ConfigMultipleSubscriptionsNotSupported(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "Config as code doesn't support multiple subscriptions per customer. "
+            "Turn off multiple subscriptions in the organization's settings, "
+            "then try again.",
+            409,
+        )
+
+
+class ConfigTooManyResources(PolarError):
+    def __init__(self, over: Sequence[tuple[str, int, int]]) -> None:
+        counts = ", ".join(f"{count} {section}" for section, count, _ in over)
+        limits = ", ".join(f"{limit} {section}" for section, _, limit in over)
+        super().__init__(
+            f"This organization has {counts}. A config holds at most {limits}. "
+            "Remove or archive the ones you no longer use, then try again.",
             409,
         )
 
@@ -197,14 +222,6 @@ class ConfigProductConflict(PolarError):
     def __init__(self) -> None:
         super().__init__(
             "A product in this config was created by a concurrent request. Retry.", 409
-        )
-
-
-class ConfigCustomFieldConflict(PolarError):
-    def __init__(self) -> None:
-        super().__init__(
-            "A custom field in this config was created by a concurrent request. Retry.",
-            409,
         )
 
 
@@ -275,7 +292,7 @@ class DeclarativeConfigService:
     async def init(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config_init: ConfigInit,
     ) -> None:
         organization = await get_payload_organization(
@@ -312,6 +329,15 @@ class DeclarativeConfigService:
                 )
             except IntegrityError as e:
                 raise _conflict(e) from e
+        product_repository = ProductRepository.from_session(session)
+        for product in await product_repository.get_all(
+            product_repository.get_organization_statement(organization.id).where(
+                Product.is_archived.is_(True)
+            )
+        ):
+            await product_repository.update(
+                product, update_dict={"is_current": False}, flush=True
+            )
         if not organization.is_config_as_code_enabled:
             await self._set_enabled(session, organization, True)
         # The catalog as it is now is the version disabling reverts to.
@@ -320,7 +346,7 @@ class DeclarativeConfigService:
     async def disable(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config_disable: ConfigDisable,
     ) -> None:
         organization = await self._get_organization(
@@ -357,6 +383,8 @@ class DeclarativeConfigService:
     async def _assert_expressible(
         self, session: AsyncReadSession, organization: Organization
     ) -> None:
+        if organization.allow_multiple_subscriptions:
+            raise ConfigMultipleSubscriptionsNotSupported()
         benefit_names = await BenefitRepository.from_session(
             session
         ).get_descriptions_excluding_types(organization.id, CONFIG_BENEFIT_TYPES)
@@ -373,14 +401,53 @@ class DeclarativeConfigService:
         if benefit_names or product_names:
             raise ConfigUnsupportedResources(benefit_names, product_names)
 
+        meter_repository = MeterRepository.from_session(session)
+        benefit_repository = BenefitRepository.from_session(session)
+        custom_field_repository = CustomFieldRepository.from_session(session)
+        counts = [
+            (
+                "meters",
+                await meter_repository.count(
+                    meter_repository.get_organization_statement(organization.id).where(
+                        Meter.archived_at.is_(None)
+                    )
+                ),
+                MAXIMUM_METERS,
+            ),
+            (
+                "benefits",
+                await benefit_repository.count(
+                    benefit_repository.get_organization_statement(organization.id)
+                ),
+                MAXIMUM_BENEFITS,
+            ),
+            (
+                "custom fields",
+                await custom_field_repository.count(
+                    custom_field_repository.get_current_statement(organization.id)
+                ),
+                MAXIMUM_CUSTOM_FIELDS,
+            ),
+            (
+                "products",
+                await product_repository.count(
+                    product_repository.get_organization_statement(
+                        organization.id
+                    ).where(Product.is_archived.is_(False))
+                ),
+                MAXIMUM_PRODUCTS,
+            ),
+        ]
+        over = [entry for entry in counts if entry[1] > entry[2]]
+        if over:
+            raise ConfigTooManyResources(over)
+
     async def apply(
         self,
         session: AsyncSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config: Config,
-        *,
-        publish: bool = True,
     ) -> ConfigApplyResult:
         _assert_section_scopes(auth_subject, config, write=True)
         organization = await self._get_organization(
@@ -433,11 +500,9 @@ class DeclarativeConfigService:
             raise ConfigInvalid(errors)
 
         removed_external_ids = _removed_external_ids(removed)
-        if draft is not None and publish:
-            await catalog_service.discard_draft(session, draft)
         draft_rows = (
             await drafts.rows(session, draft, changes)
-            if draft is not None and not publish
+            if draft is not None
             else CatalogMembers()
         )
         type_issues = validation.benefit_type_changes(
@@ -469,8 +534,10 @@ class DeclarativeConfigService:
             removed_external_ids,
             settings_update,
         )
-        settings_result = await self._apply_settings(
-            session, organization, changes.settings, draft=not publish
+        settings_result = (
+            None
+            if changes.settings is None
+            else ConfigSettingsResult(action=changes.settings.action)
         )
         meter_results, meter_ids, new_meters = await self._apply_meters(
             session,
@@ -478,7 +545,6 @@ class DeclarativeConfigService:
             organization,
             changes.meters,
             draft_rows.meters,
-            draft=not publish,
         )
         (
             custom_field_results,
@@ -489,7 +555,6 @@ class DeclarativeConfigService:
             organization,
             changes.custom_fields,
             draft_rows.custom_fields,
-            draft=not publish,
         )
         benefit_results, benefit_ids, new_benefits = await self._apply_benefits(
             session,
@@ -499,7 +564,6 @@ class DeclarativeConfigService:
             changes.benefits,
             meter_ids,
             draft_rows.benefits,
-            draft=not publish,
         )
         product_results, new_products = await self._apply_products(
             session,
@@ -510,7 +574,6 @@ class DeclarativeConfigService:
             benefit_ids,
             custom_field_ids,
             draft_rows.products,
-            draft=not publish,
             manage_custom_fields="custom_fields" in config.model_fields_set,
         )
         catalog: ConfigCatalogChange | None = None
@@ -530,53 +593,27 @@ class DeclarativeConfigService:
                 meters=new_meters,
                 custom_fields=new_custom_fields,
             )
-            after = (
-                await catalog_service.publish(
-                    session,
-                    organization,
-                    live,
-                    members,
-                    version_hash,
-                    removed_external_ids,
-                    name=config.catalog_name,
-                )
-                if publish
-                else await catalog_service.save_draft(
-                    session,
-                    organization,
-                    live,
-                    members,
-                    version_hash,
-                    removed_external_ids,
-                    settings_update,
-                    name=config.catalog_name,
-                )
+            after = await catalog_service.save_draft(
+                session,
+                organization,
+                live,
+                members,
+                version_hash,
+                removed_external_ids,
+                settings_update,
+                name=config.catalog_name,
             )
             catalog = ConfigCatalogChange(
                 before=before, after=ConfigCatalog.model_validate(after)
             )
         elif (
             draft is not None
-            and not publish
             and {"products", "benefits", "meters", "custom_fields", "settings"}
             & config.model_fields_set
         ):
             # The config describes the catalog and matches live: no draft left.
             await catalog_service.discard_draft(session, draft)
 
-        if (
-            publish
-            and changes.settings is not None
-            and changes.settings.action == ConfigAction.updated
-        ):
-            if "payments.currency" in changes.settings.update_dict:
-                await self._assert_products_have_currency(session, organization)
-            await webhook_service.send(
-                session,
-                organization,
-                WebhookEventType.organization_updated,
-                organization,
-            )
         return ConfigApplyResult(
             changes=[
                 *meter_results,
@@ -592,7 +629,7 @@ class DeclarativeConfigService:
     async def plan(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config: Config,
         catalog_id: UUID | None = None,
     ) -> ConfigPlan:
@@ -705,7 +742,7 @@ class DeclarativeConfigService:
     async def prune(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         config: Config,
     ) -> ConfigPrune:
         _assert_section_scopes(auth_subject, config, write=False)
@@ -818,7 +855,7 @@ class DeclarativeConfigService:
     async def export(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization_id: UUID | None,
         catalog_id: UUID | None = None,
     ) -> ConfigExport:
@@ -864,7 +901,7 @@ class DeclarativeConfigService:
     async def _get_organization(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         target: OrganizationIDModel,
         permission: OrganizationPermission,
         *,
@@ -878,56 +915,13 @@ class DeclarativeConfigService:
             raise ConfigAsCodeNotEnabled()
         return organization
 
-    async def _apply_settings(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-        change: SettingsChange | None,
-        *,
-        draft: bool,
-    ) -> ConfigSettingsResult | None:
-        if change is None:
-            return None
-        if change.update_dict and not draft:
-            await catalog_service.update_settings(
-                session, organization, change.organization_update_dict
-            )
-        return ConfigSettingsResult(action=change.action)
-
-    async def _assert_products_have_currency(
-        self, session: AsyncSession, organization: Organization
-    ) -> None:
-        currency = organization.default_presentment_currency
-        products = await ProductRepository.from_session(
-            session
-        ).get_products_without_currency(organization.id, currency)
-        if products:
-            raise ConfigInvalid(
-                [
-                    ConfigIssue(
-                        severity=ConfigIssueSeverity.error,
-                        type=ConfigIssueType.missing_currency,
-                        loc=["body", "settings", "payments", "currency"],
-                        msg=(
-                            "Every active product must have a price in this "
-                            "currency. Missing on: "
-                            + ", ".join(product.name for product in products)
-                            + "."
-                        ),
-                        input=currency,
-                    )
-                ]
-            )
-
     async def _apply_meters(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         changes: Sequence[MeterChange],
         draft_meters: Mapping[str, Meter],
-        *,
-        draft: bool,
     ) -> tuple[list[ConfigResult], dict[str, UUID], dict[str, Meter]]:
         repository = MeterRepository.from_session(session)
         results: list[ConfigResult] = []
@@ -959,32 +953,9 @@ class DeclarativeConfigService:
                     )
                 new_meters[change.config.external_id] = meter
             elif meter is None or change.update_dict:
-                try:
-                    async with session.begin_nested():
-                        # A draft's new row isn't current, so the live one stays.
-                        if meter is not None and not draft:
-                            await repository.update(
-                                meter, update_dict={"is_current": False}, flush=True
-                            )
-                        meter = await meter_service.create_for_organization(
-                            session, organization, change.config, draft=draft
-                        )
-                        # Metadata left out of the config is kept, as on update.
-                        if (
-                            change.existing is not None
-                            and "metadata" not in change.config.model_fields_set
-                        ):
-                            await repository.update(
-                                meter,
-                                update_dict={
-                                    "user_metadata": change.existing.user_metadata
-                                },
-                                flush=True,
-                            )
-                except IntegrityError as e:
-                    if _constraint_name(e) != _METER_EXTERNAL_ID_INDEX:
-                        raise
-                    raise ConfigMeterConflict() from e
+                meter = await meter_service.create_for_organization(
+                    session, organization, change.config, draft=True
+                )
                 new_meters[change.config.external_id] = meter
             meter_ids[change.config.external_id] = meter.id
             results.append(
@@ -1002,8 +973,6 @@ class DeclarativeConfigService:
         organization: Organization,
         changes: Sequence[CustomFieldChange],
         draft_custom_fields: Mapping[str, CustomField],
-        *,
-        draft: bool,
     ) -> tuple[list[ConfigResult], dict[str, UUID], dict[str, CustomField]]:
         repository = CustomFieldRepository.from_session(session)
         results: list[ConfigResult] = []
@@ -1027,34 +996,17 @@ class DeclarativeConfigService:
                 )
                 new_custom_fields[config.slug] = custom_field
             elif custom_field is None or change.update_dict:
-                try:
-                    async with session.begin_nested():
-                        # A draft's new row isn't current, so the live one stays.
-                        if custom_field is not None and not draft:
-                            await repository.update(
-                                custom_field,
-                                update_dict={"is_current": False},
-                                flush=True,
-                            )
-                        custom_field = await repository.create(
-                            config.type.get_model()(
-                                slug=config.slug,
-                                name=config.name,
-                                properties=config.properties,
-                                # Metadata left out of the config is kept.
-                                user_metadata=config.metadata
-                                if change.existing is None
-                                or "metadata" in config.model_fields_set
-                                else change.existing.user_metadata,
-                                is_current=not draft,
-                                organization=organization,
-                            ),
-                            flush=True,
-                        )
-                except IntegrityError as e:
-                    if _constraint_name(e) != _CUSTOM_FIELD_SLUG_INDEX:
-                        raise
-                    raise ConfigCustomFieldConflict() from e
+                custom_field = await repository.create(
+                    config.type.get_model()(
+                        slug=config.slug,
+                        name=config.name,
+                        properties=config.properties,
+                        user_metadata=config.metadata,
+                        is_current=False,
+                        organization=organization,
+                    ),
+                    flush=True,
+                )
                 new_custom_fields[config.slug] = custom_field
             custom_field_ids[config.slug] = custom_field.id
             results.append(
@@ -1070,13 +1022,11 @@ class DeclarativeConfigService:
         self,
         session: AsyncSession,
         redis: Redis,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         changes: Sequence[BenefitChange],
         meter_ids: dict[str, UUID],
         draft_benefits: Mapping[str, Benefit],
-        *,
-        draft: bool,
     ) -> tuple[list[ConfigResult], dict[str, UUID], dict[str, Benefit]]:
         repository = BenefitRepository.from_session(session)
         meter_external_ids = _external_ids_by_row_id(meter_ids)
@@ -1101,57 +1051,30 @@ class DeclarativeConfigService:
                     )
                 new_benefits[change.config.external_id] = benefit
             elif benefit is None or change.update_dict:
-                try:
-                    async with session.begin_nested():
-                        # A draft's new row isn't current, so the live one stays.
-                        if benefit is not None and not draft:
-                            await repository.update(
-                                benefit, update_dict={"is_current": False}, flush=True
-                            )
-                        benefit = await benefit_service.user_create(
-                            session,
-                            redis,
-                            benefits.benefit_create(
-                                change.config,
-                                None
-                                if is_organization(auth_subject)
-                                else organization.id,
-                                meter_ids,
-                            ),
-                            auth_subject,
-                            notify=False,
-                            declarative_config=True,
-                        )
-                        update_dict: dict[str, Any] = {
-                            "external_id": change.config.external_id,
-                            "is_current": not draft,
-                        }
-                        previous = change.existing or change.previous
-                        if previous is not None:
-                            update_dict["is_tax_applicable"] = (
-                                previous.is_tax_applicable
-                            )
-                            # Metadata left out of the config is kept, as on update.
-                            if "metadata" not in change.config.model_fields_set:
-                                update_dict["user_metadata"] = previous.user_metadata
-                        await repository.update(
-                            benefit, update_dict=update_dict, flush=True
-                        )
-                except IntegrityError as e:
-                    if _constraint_name(e) != _BENEFIT_EXTERNAL_ID_INDEX:
-                        raise
-                    raise ConfigBenefitConflict() from e
+                benefit = await benefit_service.user_create(
+                    session,
+                    redis,
+                    benefits.benefit_create(
+                        change.config,
+                        None if is_organization(auth_subject) else organization.id,
+                        meter_ids,
+                    ),
+                    auth_subject,
+                    notify=False,
+                    declarative_config=True,
+                )
+                update_dict: dict[str, Any] = {
+                    "external_id": change.config.external_id,
+                    "is_current": False,
+                }
+                previous = change.existing or change.previous
+                if previous is not None:
+                    update_dict["is_tax_applicable"] = previous.is_tax_applicable
+                await repository.update(benefit, update_dict=update_dict, flush=True)
                 new_benefits[change.config.external_id] = benefit
                 await webhook_service.send(
                     session, organization, WebhookEventType.benefit_created, benefit
                 )
-                if change.existing is not None and not draft:
-                    await webhook_service.send(
-                        session,
-                        organization,
-                        WebhookEventType.benefit_updated,
-                        change.existing,
-                    )
             benefit_ids[change.config.external_id] = benefit.id
             results.append(
                 ConfigResult(
@@ -1165,7 +1088,7 @@ class DeclarativeConfigService:
     async def _apply_products(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         changes: Sequence[ProductChange],
         meter_ids: dict[str, UUID],
@@ -1173,7 +1096,6 @@ class DeclarativeConfigService:
         custom_field_ids: dict[str, UUID],
         draft_products: Mapping[str, Product],
         *,
-        draft: bool,
         manage_custom_fields: bool,
     ) -> tuple[list[ConfigResult], dict[str, Product]]:
         repository = ProductRepository.from_session(session)
@@ -1222,58 +1144,42 @@ class DeclarativeConfigService:
                             declarative_config=True,
                         )
                 elif product is None or copy_on_write:
-                    try:
-                        async with session.begin_nested():
-                            if product is not None and not draft:
-                                await repository.update(
-                                    product,
-                                    update_dict={"is_current": False},
-                                    flush=True,
+                    product = await product_service.create(
+                        session,
+                        products.product_create(
+                            config,
+                            None if is_organization(auth_subject) else organization.id,
+                            meter_ids,
+                            custom_field_ids if manage_custom_fields else None,
+                        ),
+                        auth_subject,
+                        notify=False,
+                        declarative_config=True,
+                    )
+                    update_dict: dict[str, Any] = {
+                        "external_id": config.external_id,
+                        "is_current": False,
+                    }
+                    previous = change.existing or change.previous
+                    if previous is not None:
+                        catalog_service.copy_product_settings(previous, product)
+                        if not manage_custom_fields:
+                            product.attached_custom_fields = [
+                                ProductCustomField(
+                                    custom_field=attached.custom_field,
+                                    order=attached.order,
+                                    required=attached.required,
                                 )
-                            product = await product_service.create(
-                                session,
-                                products.product_create(
-                                    config,
-                                    None
-                                    if is_organization(auth_subject)
-                                    else organization.id,
-                                    meter_ids,
-                                    custom_field_ids if manage_custom_fields else None,
-                                ),
-                                auth_subject,
-                                notify=False,
-                                declarative_config=True,
+                                for attached in previous.attached_custom_fields
+                            ]
+                        if config.meter_interval is None:
+                            update_dict["meter_interval"] = previous.meter_interval
+                            update_dict["meter_interval_count"] = (
+                                previous.meter_interval_count
                             )
-                            update_dict: dict[str, Any] = {
-                                "external_id": config.external_id,
-                                "is_current": not draft,
-                            }
-                            previous = change.existing or change.previous
-                            if previous is not None:
-                                catalog_service.copy_product_settings(previous, product)
-                                if not manage_custom_fields:
-                                    product.attached_custom_fields = [
-                                        ProductCustomField(
-                                            custom_field=attached.custom_field,
-                                            order=attached.order,
-                                            required=attached.required,
-                                        )
-                                        for attached in previous.attached_custom_fields
-                                    ]
-                                if config.meter_interval is None:
-                                    update_dict["meter_interval"] = (
-                                        previous.meter_interval
-                                    )
-                                    update_dict["meter_interval_count"] = (
-                                        previous.meter_interval_count
-                                    )
-                            await repository.update(
-                                product, update_dict=update_dict, flush=True
-                            )
-                    except IntegrityError as e:
-                        if _constraint_name(e) != _PRODUCT_EXTERNAL_ID_INDEX:
-                            raise
-                        raise ConfigProductConflict() from e
+                    await repository.update(
+                        product, update_dict=update_dict, flush=True
+                    )
                 if (
                     in_place is None
                     and (change.existing is None or copy_on_write)
@@ -1291,9 +1197,7 @@ class DeclarativeConfigService:
                 raise products.product_error(e, change.index, external_ids) from e
             if in_place is None and (change.existing is None or copy_on_write):
                 await product_service.notify_created(session, product)
-                if change.existing is not None and not draft:
-                    await product_service.notify_retired(session, change.existing)
-            if (change.existing is None or copy_on_write) and not product.is_archived:
+            if change.existing is None or copy_on_write:
                 new_products[config.external_id] = product
             results.append(
                 ConfigResult(

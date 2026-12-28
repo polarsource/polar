@@ -19,7 +19,7 @@ export const STEPS: StepDefinition[] = [
     label: 'Config',
     title: 'Pricing as code',
     description:
-      'Events, meters, benefits and products live in one typed config. The runtime SDK reads it, so every name below is type-checked.',
+      'Events, meters, benefits and products live in one typed config, deployed with the Polar CLI. The app refers to them by their external IDs.',
     files: [
       {
         name: 'polar.config.ts',
@@ -65,10 +65,9 @@ export const STEPS: StepDefinition[] = [
       },
       {
         name: 'polar.ts',
-        code: `import { RuntimeSDK } from '@polar-sh/polar'
-import config from './polar.config'
+        code: `import { createPolar } from '@polar-sh/sdk/2027-01'
 
-export const polar = RuntimeSDK(config, {
+export const polar = createPolar({
   accessToken: process.env.POLAR_ACCESS_TOKEN,
 })`,
       },
@@ -79,17 +78,19 @@ export const polar = RuntimeSDK(config, {
     label: 'Balance',
     title: 'Read the credit balance',
     description:
-      'An actor scopes every call to one customer. Pristine means every event tracked through this SDK has been metered into the balance.',
+      'Customer meters are looked up by your own customer and meter IDs. Pristine means every event ingested by this app has been metered into the balance.',
     files: [
       {
         name: 'actions.ts',
         code: `export async function getBalance() {
   const userId = await getUserId()
 
-  const customer = polar.actor({ externalCustomerId: userId }) // !
+  const { items } = await polar.customerMeters.list({ // !
+    external_customer_id: userId, // !
+    external_meter_id: 'tool_call', // !
+  })
 
-  return customer.balance('tool_call') // !
-  // → { balance: number, pristine: boolean }
+  return items[0]?.balance ?? 0
 }`,
       },
     ],
@@ -99,24 +100,30 @@ export const polar = RuntimeSDK(config, {
     label: 'Built-in',
     title: 'Gate on balance, then track usage',
     description:
-      'Check the meter balance before doing the work, then track one event per call. Metadata is validated against the event schema.',
+      'Check the meter balance before doing the work, then ingest one event per call.',
     files: [
       {
         name: 'polar.ts',
-        code: `const customer = polar.actor({ externalCustomerId: userId }) // !
-
-const { balance } = await customer.balance('tool_call') // !
+        code: `const balance = await getBalance(userId) // !
 if (balance < count) { // !
   return { paywall: true }
 }
 
 // … run the tool …
 
-await customer.track('tool_call', { // !
-  tool: 'search',
-  server: 'builtin', // !
-  success: true,
-  duration_ms: 420,
+await polar.events.ingest({ // !
+  events: [
+    {
+      external_customer_id: userId,
+      name: 'tool_call', // !
+      metadata: {
+        tool: 'search',
+        server: 'builtin', // !
+        success: true,
+        duration_ms: 420,
+      },
+    },
+  ],
 })`,
       },
     ],
@@ -130,20 +137,30 @@ await customer.track('tool_call', { // !
     files: [
       {
         name: 'polar.ts',
-        code: `const customer = polar.actor({ externalCustomerId: userId }) // !
-
-const { granted } = await customer.access('custom_servers') // !
-if (!granted) { // !
+        code: `const { items } = await polar.benefitGrants.list({ // !
+  external_customer_id: userId,
+  external_benefit_id: 'custom_servers', // !
+  is_granted: true,
+})
+if (items.length === 0) { // !
   return { paywall: true }
 }
 
 // … run the tool on the customer's server …
 
-await customer.track('tool_call', { // !
-  tool: 'search',
-  server: 'custom', // !
-  success: true,
-  duration_ms: 420,
+await polar.events.ingest({ // !
+  events: [
+    {
+      external_customer_id: userId,
+      name: 'tool_call', // !
+      metadata: {
+        tool: 'search',
+        server: 'custom', // !
+        success: true,
+        duration_ms: 420,
+      },
+    },
+  ],
 })`,
       },
     ],
@@ -153,16 +170,18 @@ await customer.track('tool_call', { // !
     label: 'Grant',
     title: 'Grant credits without a purchase',
     description:
-      'Reward an action with credits straight from your server. The idempotency key makes it once per customer, however many times it is claimed.',
+      'Reward an action with credits straight from your server. The external ID makes it once per customer, however many times it is claimed.',
     files: [
       {
         name: 'polar.ts',
-        code: `const customer = polar.actor({ externalCustomerId: userId }) // !
+        code: `await saveSurveyAnswer(userId, answer)
 
-await saveSurveyAnswer(userId, answer)
-
-await customer.grant('tool_call', 10, { // !
-  idempotencyKey: \`survey:\${userId}\`, // !
+await polar.customerMeters.credits({ // !
+  external_customer_id: userId,
+  external_meter_id: 'tool_call', // !
+  units: 10, // !
+  rollover: false,
+  external_id: \`survey:\${userId}\`, // !
 })`,
       },
     ],

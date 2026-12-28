@@ -12,6 +12,8 @@ class PaymentMethodRule:
     currencies: frozenset[str] | None = None
     reusable: bool = True
     amount_limits: dict[str, tuple[int, int]] = field(default_factory=dict)
+    recurring_amount_limits: dict[str, tuple[int, int]] = field(default_factory=dict)
+    default_amount_limits: tuple[int, int] | None = None
 
     def is_available(
         self,
@@ -27,8 +29,16 @@ class PaymentMethodRule:
             return False
         if mode != "payment" and not self.reusable:
             return False
-        if mode != "setup" and currency in self.amount_limits:
-            minimum, maximum = self.amount_limits[currency]
+        if mode == "setup":
+            return True
+        amount_limits = (
+            self.recurring_amount_limits
+            if mode == "subscription" and currency in self.recurring_amount_limits
+            else self.amount_limits
+        )
+        limits = amount_limits.get(currency, self.default_amount_limits)
+        if limits is not None:
+            minimum, maximum = limits
             if not minimum <= amount <= maximum:
                 return False
         return True
@@ -40,7 +50,12 @@ GREATER_CHINA = frozenset({"CN", "HK", "MO"})
 
 PAYMENT_METHOD_RULES: dict[str, PaymentMethodRule] = {
     "card": PaymentMethodRule(),
-    "link": PaymentMethodRule(),
+    # Stripe rejects the whole intent with amount_too_large when `link` is listed
+    # above these, even though cards accept the amount.
+    "link": PaymentMethodRule(
+        amount_limits={"idr": (0, 999_999_999)},
+        default_amount_limits=(0, 99_999_999),
+    ),
     "amazon_pay": PaymentMethodRule(
         countries=frozenset({"US", "DE"}),
         currencies=frozenset({"usd"}),
@@ -78,7 +93,9 @@ PAYMENT_METHOD_RULES: dict[str, PaymentMethodRule] = {
         amount_limits=USD_WALLET_AMOUNT_LIMITS,
     ),
     "upi": PaymentMethodRule(
-        currencies=frozenset({"inr"}), amount_limits={"inr": (5000, 10_000_000)}
+        currencies=frozenset({"inr"}),
+        amount_limits={"inr": (5000, 10_000_000)},
+        recurring_amount_limits={"inr": (5000, 1_500_000)},
     ),
     "bancontact": PaymentMethodRule(
         countries=frozenset({"BE"}),

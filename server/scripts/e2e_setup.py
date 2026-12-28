@@ -59,18 +59,28 @@ def list_orgs() -> None:
         async with sessionmaker() as session:
             organizations = await session.execute(
                 select(Organization.slug, Organization.name)
-                .where(Organization.can_authenticate)
+                .where(
+                    Organization.platform_id.is_(None),
+                    Organization.slug.is_not(None),
+                    Organization.can_authenticate,
+                )
                 .order_by(Organization.slug)
             )
             for slug, name in organizations.all():
-                typer.echo(f"{slug}\t{name}")
+                typer.echo(f"{slug}\t{name or slug}")
 
     asyncio.run(run())
 
 
 async def _get_organization(session: AsyncSession, slug: str) -> Organization:
     organization = (
-        (await session.execute(select(Organization).where(Organization.slug == slug)))
+        (
+            await session.execute(
+                select(Organization).where(
+                    Organization.platform_id.is_(None), Organization.slug == slug
+                )
+            )
+        )
         .unique()
         .scalar_one_or_none()
     )
@@ -113,7 +123,7 @@ async def _get_manager(session: AsyncSession, organization: Organization) -> Use
     )
     if user is None:
         typer.echo(
-            f"Organization '{organization.slug}' has no admin or owner to mint a token as.",
+            f"Organization '{organization.slug or organization.id}' has no admin or owner to mint a token as.",
             err=True,
         )
         raise typer.Exit(1)
@@ -158,10 +168,11 @@ def setup(org: str = typer.Option(..., "--org", help="Organization slug")) -> No
 
     async def run() -> None:
         redis = create_redis("app")
-        async with JobQueueManager.open(dramatiq.get_broker(), redis):
-            engine = create_async_engine("script")
-            sessionmaker = create_async_sessionmaker(engine)
-            async with sessionmaker() as session:
+        engine = create_async_engine("script")
+        sessionmaker = create_async_sessionmaker(engine)
+        broker = dramatiq.get_broker()
+        async with sessionmaker() as session:
+            async with JobQueueManager.open(broker, redis, session) as manager:
                 organization = await _get_organization(session, org)
                 user = await _get_manager(session, organization)
                 token = await _mint_token(session, organization, user)
@@ -170,6 +181,7 @@ def setup(org: str = typer.Option(..., "--org", help="Organization slug")) -> No
                     "prevent_trial_abuse": False,
                 }
                 session.add(organization)
+                await manager.flush_to_database(broker, session)
                 await session.commit()
 
                 typer.echo(f"ORGANIZATION_SLUG={organization.slug}")

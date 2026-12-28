@@ -79,7 +79,7 @@ def _show_plan(targets: list[tuple[UUID, Organization | None]]) -> bool:
             is_valid = False
             table.add_row(
                 str(organization.id),
-                organization.slug,
+                organization.slug or "—",
                 organization.status.get_display_name(),
                 "[red]Ineligible status",
             )
@@ -87,7 +87,7 @@ def _show_plan(targets: list[tuple[UUID, Organization | None]]) -> bool:
 
         table.add_row(
             str(organization.id),
-            organization.slug,
+            organization.slug or "—",
             organization.status.get_display_name(),
             "[green]Reset to Created",
         )
@@ -114,6 +114,7 @@ async def reset_organizations_for_review(
     unique_ids = list(dict.fromkeys(organization_ids))
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
 
     try:
         async with sessionmaker() as session:
@@ -129,7 +130,7 @@ async def reset_organizations_for_review(
                 return
 
             async with create_redis("script") as redis:
-                async with JobQueueManager.open(dramatiq.get_broker(), redis):
+                async with JobQueueManager.open(broker, redis, session) as manager:
                     for _, organization in targets:
                         assert organization is not None
                         await organization_service.reset_onboarding_for_review(
@@ -138,9 +139,8 @@ async def reset_organizations_for_review(
                             reset_by=reset_by,
                         )
 
+                    await manager.flush_to_database(broker, session)
                     await session.commit()
-                    # JobQueueManager.open() flushes on context exit, i.e. after
-                    # the commit above.
 
             console.print(
                 f"[green]Reset {len(targets)} organization(s) for onboarding review."

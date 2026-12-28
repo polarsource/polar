@@ -48,7 +48,7 @@ class TestCustomerResolveFirstUserEventAt:
             return_value=first_user_event_at,
         )
         mocker.patch(
-            "polar.customer.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
 
@@ -77,7 +77,7 @@ class TestCustomerResolveFirstUserEventAt:
             return_value=None,
         )
         mocker.patch(
-            "polar.customer.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
 
@@ -104,7 +104,7 @@ class TestCustomerResolveFirstUserEventAt:
         await customer_service.delete(session, customer)
         await session.flush()
         mocker.patch(
-            "polar.customer.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
 
@@ -138,7 +138,7 @@ class TestCustomerResolveFirstUserEventAt:
             return_value=None,
         )
         mocker.patch(
-            "polar.customer.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
 
@@ -169,7 +169,7 @@ class TestCustomerEvent:
         assert customer.external_id is None
 
         mocker.patch(
-            "polar.customer.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
 
@@ -193,7 +193,7 @@ class TestCustomerEvent:
         )
 
         mocker.patch(
-            "polar.customer.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
 

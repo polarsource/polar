@@ -11,6 +11,7 @@ import {
 } from '@/schemas/Auth'
 import { Auth } from '@/services/auth'
 import { Organizations } from '@/services/organizations'
+import { identity, identityToken } from '@/commands/identity'
 import { token } from '@/commands/token'
 import { output } from '@/utils/command'
 import { local, production, sandbox } from '@/utils/flags'
@@ -27,13 +28,13 @@ const isSelected = (
   selection.environment === organization.environment
 
 const describe = (organization: ActiveOrganization) =>
-  `${ui.bold(organization.name)} ${ui.dim(organization.slug)} ${ui.dim(organization.environment)}`
+  `${ui.bold(organization.name)} ${ui.dim(organization.slug ?? organization.id)} ${ui.dim(organization.environment)}`
 
 const organizationRows = (
   organization: ActiveOrganization,
 ): Array<readonly [string, string]> => [
   ['Organization', ui.bold(organization.name)],
-  ['Slug', organization.slug],
+  ['Slug', organization.slug ?? '—'],
   ['Environment', organization.environment],
   ['ID', ui.dim(organization.id)],
 ]
@@ -148,6 +149,10 @@ const Logout = Schema.Struct({
   overrideActive: Schema.Boolean,
   targets: Schema.Array(PolarEnvironment),
   deleted: Schema.Array(PolarEnvironment),
+  failed: Schema.Array(
+    Schema.Struct({ environment: PolarEnvironment, message: Schema.String }),
+  ),
+  warning: Schema.optionalKey(Schema.String),
 })
 
 const activate = (organization: ActiveOrganization) =>
@@ -174,7 +179,7 @@ const selectOrganization = Effect.gen(function* () {
     choices: items.map((organization) => ({
       value: organization,
       title: `${organization.name} ${ui.dim(organization.environment)}${isSelected(organization, selection) ? ` ${ui.dim('(active)')}` : ''}`,
-      description: organization.slug,
+      description: organization.slug ?? organization.id,
     })),
   })
   return yield* activate(organization)
@@ -200,7 +205,10 @@ const selectionLines = (selection: Selection) => {
       return [
         ui.warning('Organization selection requires an interactive terminal'),
         ui.step(
-          `Run ${ui.command('polar auth list')} to see them, then ${ui.command(`${orgCommand} <id>`)} or pass ${ui.command('--org <id>')} on a command`,
+          `Run ${ui.command('polar auth list')} to see them, then ${ui.command(`${orgCommand} <slug or id>`)} once to use one for every command`,
+        ),
+        ui.step(
+          `${ui.command('--org <slug or id>')} on a command overrides it for that command only`,
         ),
         ui.blank,
       ]
@@ -373,7 +381,7 @@ const list = Command.make('list', {}).pipe(
               : []),
             ...rows.map(
               (org) =>
-                `  ${org.active ? ui.green('●') : ui.dim('○')} ${org.name.padEnd(width)}  ${ui.dim(org.slug)}  ${ui.dim(org.id)}`,
+                `  ${org.active ? ui.green('●') : ui.dim('○')} ${org.name.padEnd(width)}  ${ui.dim(org.slug ?? '—')}  ${ui.dim(org.id)}`,
             ),
             ui.blank,
           ]
@@ -482,10 +490,21 @@ const logout = Command.make('logout', {
         const auth = yield* Auth
         const overrideActive = yield* auth.override
         const targets = yield* logoutTargets(flags)
-        const deleted = yield* auth.logout(targets)
-        return { overrideActive, targets, deleted }
+        return { overrideActive, targets, ...(yield* auth.logout(targets)) }
       }),
-    render: ({ overrideActive, targets, deleted }: typeof Logout.Type) => [
+    failed: ({ failed }) =>
+      failed.length > 0
+        ? new AuthError({
+            message: failed.map(({ message }) => message).join('\n'),
+          })
+        : undefined,
+    render: ({
+      overrideActive,
+      targets,
+      deleted,
+      failed,
+      warning,
+    }: typeof Logout.Type) => [
       ui.blank,
       ...(overrideActive
         ? [
@@ -495,12 +514,19 @@ const logout = Command.make('logout', {
             ),
           ]
         : []),
-      ...targets.map((environment) =>
-        deleted.includes(environment)
-          ? ui.success(`Logged out of Polar ${ui.bold(environment)}`)
-          : ui.step(`Already logged out of ${environment}`),
-      ),
+      ...targets
+        .filter((environment) =>
+          failed.every((failure) => failure.environment !== environment),
+        )
+        .map((environment) =>
+          deleted.includes(environment)
+            ? ui.success(`Logged out of Polar ${ui.bold(environment)}`)
+            : ui.step(`Already logged out of ${environment}`),
+        ),
       ...(targets.length === 0 ? [ui.step('Already logged out')] : []),
+      ...(warning === undefined
+        ? []
+        : [ui.warning(`Could not clear the active organization: ${warning}`)]),
       ui.blank,
     ],
   }),
@@ -509,5 +535,14 @@ const logout = Command.make('logout', {
 export const auth = Command.make('auth').pipe(
   Command.withDescription('Manage your Polar sessions and active organization'),
   Command.annotate(EnvironmentVariables, tokenVariables),
-  Command.withSubcommands([login, whoami, list, org, token, logout]),
+  Command.withSubcommands([
+    login,
+    whoami,
+    identity,
+    identityToken,
+    list,
+    org,
+    token,
+    logout,
+  ]),
 )

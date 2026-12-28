@@ -4,9 +4,10 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.orm import joinedload
 
 from polar.kit.repository import RepositoryBase
-from polar.models import BillingInterval, Customer, Subscription
+from polar.models import BillingInterval, Customer, ProductPrice, Subscription
 
 from .types import IntervalChangePlan
 
@@ -19,6 +20,22 @@ class BillingIntervalRepository(RepositoryBase[BillingInterval]):
     ) -> Sequence[BillingInterval]:
         statement = self.get_base_statement().where(
             BillingInterval.subscription_id == subscription_id
+        )
+        return await self.get_all(statement)
+
+    async def get_by_subscription_with_prices(
+        self, subscription_id: UUID
+    ) -> Sequence[BillingInterval]:
+        statement = (
+            self.get_base_statement()
+            .where(BillingInterval.subscription_id == subscription_id)
+            .options(
+                joinedload(BillingInterval.meter),
+                joinedload(BillingInterval.product_price).joinedload(
+                    ProductPrice.product
+                ),
+            )
+            .order_by(BillingInterval.meter_id, BillingInterval.period_start.desc())
         )
         return await self.get_all(statement)
 
@@ -65,29 +82,6 @@ class BillingIntervalRepository(RepositoryBase[BillingInterval]):
     async def _set_local_lock_timeout(self, lock_timeout: str) -> None:
         await self.session.execute(
             select(func.set_config("lock_timeout", lock_timeout, True))
-        )
-
-    @asynccontextmanager
-    async def local_statement_timeout(
-        self, statement_timeout: str
-    ) -> AsyncIterator[None]:
-        """Restores the previous value on exit, since releasing a savepoint keeps it."""
-        previous = await self._get_statement_timeout()
-        await self._set_local_statement_timeout(statement_timeout)
-        try:
-            yield
-        finally:
-            await self._set_local_statement_timeout(previous)
-
-    async def _get_statement_timeout(self) -> str:
-        result = await self.session.execute(
-            select(func.current_setting("statement_timeout"))
-        )
-        return result.scalar_one()
-
-    async def _set_local_statement_timeout(self, statement_timeout: str) -> None:
-        await self.session.execute(
-            select(func.set_config("statement_timeout", statement_timeout, True))
         )
 
     async def apply_changes(

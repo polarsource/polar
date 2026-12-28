@@ -51,7 +51,7 @@ parser_docs_openapi.add_argument(
 parser_generate.add_argument(
     "--language",
     type=str,
-    choices=["python", "typescript", "cli"],
+    choices=["python", "python-internal", "typescript", "cli"],
     default="python",
     help="Language to emit the SDK in (default: python).",
 )
@@ -133,9 +133,12 @@ elif args.command == "generate":
 
     language = args.language
     match language:
-        case "python":
+        case "python" | "python-internal":
             emitter = PythonEmitter(
-                generate_ir(*specs), args.version, prerelease=prerelease
+                generate_ir(*specs),
+                args.version,
+                prerelease=prerelease,
+                internal=language == "python-internal",
             )
         case "typescript":
             from typescript.emitter import TypeScriptEmitter

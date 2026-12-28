@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any, Literal
 
+import stripe as stripe_lib
 from sqlalchemy import UnaryExpression, asc, desc
 from sqlalchemy.orm import contains_eager
 from sqlalchemy.sql.elements import OrderByList
@@ -12,20 +13,30 @@ from polar.customer.repository import CustomerRepository
 from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.enums import PaymentProcessor
-from polar.exceptions import PolarError, PolarRequestValidationError, ValidationError
+from polar.exceptions import (
+    NotPermitted,
+    PaymentNotReady,
+    PolarRequestValidationError,
+    ResourceNotFound,
+    ValidationError,
+)
+from polar.integrations.stripe.service import stripe as stripe_service
+from polar.integrations.stripe.utils import get_fingerprint
 from polar.invoice.service import invoice as invoice_service
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
-from polar.models import Order, Product
+from polar.models import Order, PaymentRecoverySession, Product
 from polar.models.order import OrderStatus
 from polar.models.product import ProductBillingType
 from polar.models.subscription import SubscriptionStatus
 from polar.order.repository import OrderRepository
 from polar.order.service import (
+    InvalidSharedPaymentToken,
     InvoiceDoesNotExist,
     NotExistingPaymentMethod,
     OrderNotEligibleForRetry,
+    PaymentAlreadyInProgress,
     PaymentError,
     ReceiptNotAllocated,
 )
@@ -40,16 +51,12 @@ from ..schemas.order import (
     CustomerOrderInvoice,
     CustomerOrderPay,
     CustomerOrderPayConfirmationToken,
-    CustomerOrderPaymentConfirmation,
+    CustomerOrderPayPaymentMethod,
+    CustomerOrderPaySharedPaymentToken,
     CustomerOrderPayWithoutCredentials,
     CustomerOrderReceipt,
     CustomerOrderUpdate,
 )
-
-
-class PaymentRetryValidationError(PolarError):
-    def __init__(self) -> None:
-        super().__init__("Payment method does not belong to customer", 422)
 
 
 class CustomerOrderSortProperty(StrEnum):
@@ -70,6 +77,7 @@ class CustomerOrderService:
         product_billing_type: Sequence[ProductBillingType] | None = None,
         subscription_id: Sequence[uuid.UUID] | None = None,
         query: str | None = None,
+        status: Sequence[OrderStatus] | None = None,
         pagination: PaginationParams,
         sorting: Sequence[Sorting[CustomerOrderSortProperty]] = (
             (CustomerOrderSortProperty.created_at, True),
@@ -97,6 +105,9 @@ class CustomerOrderService:
 
         if query is not None:
             statement = statement.where(Product.name.icontains(query, autoescape=True))
+
+        if status is not None:
+            statement = statement.where(Order.status.in_(status))
 
         order_by_clauses: list[OrderByList | UnaryExpression[Any]] = []
         for criterion, is_desc in sorting:
@@ -157,6 +168,8 @@ class CustomerOrderService:
             subscription.id
         ):
             message = "A draft order already exists for this subscription."
+        elif not subscription.can_reactivate_ended_trial():
+            raise PaymentNotReady()
         else:
             return await order_service.create_subscription_reactivation_order(
                 session, subscription
@@ -178,17 +191,45 @@ class CustomerOrderService:
     ) -> Order:
         return await order_service.update(session, order, order_update)
 
+    async def recover_payment(
+        self,
+        session: AsyncSession,
+        recovery: PaymentRecoverySession,
+        order_id: uuid.UUID,
+        order_pay: CustomerOrderPay | None = None,
+    ) -> Order:
+        result = await CustomerOrderRepository.from_session(
+            session
+        ).get_recoverable_order(recovery, order_id, for_update=order_pay is not None)
+        if result is None:
+            raise ResourceNotFound()
+        order, current_token_id = result
+        if order_pay is None:
+            return order
+        if (
+            not isinstance(order_pay, CustomerOrderPaySharedPaymentToken)
+            or order_pay.model_fields_set != {"shared_payment_token_id"}
+            or order_pay.shared_payment_token_id == current_token_id
+        ):
+            raise NotPermitted(
+                "Payment recovery requires only a replacement shared payment token."
+            )
+        if order.payment_lock_acquired_at is not None:
+            raise PaymentAlreadyInProgress(order)
+        return await self._submit_payment(session, order, order_pay)
+
     async def pay(
         self, session: AsyncSession, order: Order, order_pay: CustomerOrderPay
     ) -> Order:
-        original_status = order.status
-        if original_status != OrderStatus.pending and (
-            original_status != OrderStatus.draft
-            or order.subscription is None
-            or order.subscription.status != SubscriptionStatus.trial_ended
-        ):
+        if not order.is_payable_by_customer:
             raise OrderNotEligibleForRetry(order)
-
+        if order.status == OrderStatus.draft:
+            if order.subscription is not None:
+                is_payable = order.subscription.can_reactivate_ended_trial()
+            else:
+                is_payable = order.organization.can_accept_payments
+            if not is_payable:
+                raise PaymentNotReady()
         try:
             order = await order_service.update(
                 session, order, order_pay, strict_tax=True
@@ -216,6 +257,21 @@ class CustomerOrderService:
                 ]
             ) from e
 
+        order = await self._submit_payment(session, order, order_pay)
+        await CustomerRepository.from_session(session).update(
+            order.customer,
+            update_dict={
+                "billing_name": order.billing_name,
+                "billing_address": order.billing_address,
+                "tax_id": order.tax_id,
+            },
+        )
+        return order
+
+    async def _submit_payment(
+        self, session: AsyncSession, order: Order, order_pay: CustomerOrderPay
+    ) -> Order:
+        original_status = order.status
         is_payment_required = order.is_payment_required
         needs_intent = is_payment_required or order.is_payment_setup_required
         if needs_intent and order.billing_address is None:
@@ -230,11 +286,33 @@ class CustomerOrderService:
                 ]
             )
 
+        async def get_payment_method_fingerprint() -> str | None:
+            if not needs_intent:
+                return None
+            if isinstance(order_pay, CustomerOrderPayPaymentMethod):
+                method = await order_service.get_on_session_payment_method(
+                    session, order.customer_id, order_pay.payment_method_id
+                )
+                return method.fingerprint
+            if isinstance(order_pay, CustomerOrderPayConfirmationToken):
+                try:
+                    token = await stripe_service.get_confirmation_token(
+                        order_pay.confirmation_token_id
+                    )
+                except stripe_lib.StripeError:
+                    return None
+                return get_fingerprint(token.payment_method_preview)
+            return None
+
         intent_type: Literal["payment", "setup"] = (
             "payment" if is_payment_required else "setup"
         )
         try:
-            async with discount_service.redeem_order_discount(session, order):
+            async with discount_service.redeem_order_discount(
+                session,
+                order,
+                get_payment_method_fingerprint=get_payment_method_fingerprint,
+            ):
                 order.status = OrderStatus.pending
                 if not needs_intent:
                     async with order_service.acquire_payment_lock(session, order):
@@ -257,6 +335,14 @@ class CustomerOrderService:
                         confirmation_token_id=order_pay.confirmation_token_id,
                         payment_processor=PaymentProcessor.stripe,
                         intent_type=intent_type,
+                        return_url=order_pay.return_url,
+                    )
+                elif isinstance(order_pay, CustomerOrderPaySharedPaymentToken):
+                    order = await order_service.handle_on_session_payment(
+                        session,
+                        order,
+                        shared_payment_token_id=order_pay.shared_payment_token_id,
+                        intent_type=intent_type,
                     )
                 else:
                     order = await order_service.handle_on_session_payment(
@@ -264,6 +350,7 @@ class CustomerOrderService:
                         order,
                         payment_method_id=order_pay.payment_method_id,
                         intent_type=intent_type,
+                        return_url=order_pay.return_url,
                     )
         except DiscountNotRedeemableError as e:
             raise PolarRequestValidationError(
@@ -290,19 +377,21 @@ class CustomerOrderService:
                     )
                 ]
             ) from e
+        except InvalidSharedPaymentToken as e:
+            order.status = original_status
+            raise PolarRequestValidationError(
+                [
+                    ValidationError(
+                        type="value_error",
+                        loc=("body", "shared_payment_token_id"),
+                        msg=e.message,
+                        input=None,
+                    )
+                ]
+            ) from e
         except PaymentError, PolarRequestValidationError:
             order.status = original_status
             raise
-
-        # Update the customer's billing information
-        await CustomerRepository.from_session(session).update(
-            order.customer,
-            update_dict={
-                "billing_name": order.billing_name,
-                "billing_address": order.billing_address,
-                "tax_id": order.tax_id,
-            },
-        )
 
         return order
 
@@ -327,51 +416,6 @@ class CustomerOrderService:
             return None
         url, _ = result
         return CustomerOrderReceipt(url=url)
-
-    async def confirm_retry_payment(
-        self,
-        session: AsyncSession,
-        order: Order,
-        confirmation_token_id: str | None,
-        payment_processor: PaymentProcessor,
-        payment_method_id: uuid.UUID | None = None,
-    ) -> CustomerOrderPaymentConfirmation:
-        if order.subscription is None:
-            raise OrderNotEligibleForRetry(order, status_code=422)
-
-        try:
-            if confirmation_token_id is not None:
-                order = await order_service.handle_on_session_payment(
-                    session,
-                    order,
-                    confirmation_token_id=confirmation_token_id,
-                    payment_processor=payment_processor,
-                )
-            elif payment_method_id is not None:
-                order = await order_service.handle_on_session_payment(
-                    session, order, payment_method_id=payment_method_id
-                )
-        except OrderNotEligibleForRetry as e:
-            raise OrderNotEligibleForRetry(e.order, status_code=422) from e
-        except NotExistingPaymentMethod as e:
-            raise PaymentRetryValidationError() from e
-        except PaymentError as e:
-            return CustomerOrderPaymentConfirmation(
-                status="failed", error=e.error or "Payment failed. Please try again."
-            )
-
-        metadata = order.payment_processor_metadata
-        status = metadata.get("intent_status")
-        if status == "succeeded":
-            return CustomerOrderPaymentConfirmation(status="succeeded")
-        if status == "requires_action":
-            return CustomerOrderPaymentConfirmation(
-                status="requires_action",
-                client_secret=metadata.get("intent_client_secret"),
-            )
-        return CustomerOrderPaymentConfirmation(
-            status="failed", error=metadata.get("intent_error") or "Payment failed"
-        )
 
 
 customer_order = CustomerOrderService()

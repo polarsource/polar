@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "server/**"
+      - "security.txt"
       - "clients/**"
       - "!clients/apps/app/**"
       - "docs/openapi/**"
@@ -133,7 +134,7 @@ jobs:
         id: test-enabled
         run: |
           set -euo pipefail
-          enabled="$(grep -oE '^[[:space:]]*test_enabled[[:space:]]*=[[:space:]]*(true|false)' terraform/test/render.tf \
+          enabled="$(grep -oE '^[[:space:]]*test_enabled[[:space:]]*=[[:space:]]*(true|false)' terraform/test/services/main.tf \
             | grep -oE '(true|false)$' \
             | head -1 || true)"
           echo "enabled=${enabled:-false}" >> "$GITHUB_OUTPUT"
@@ -151,6 +152,7 @@ jobs:
           filters: |
             backend:
               - 'server/**'
+              - 'security.txt'
               - '.github/workflows/deploy.yml'
               - '.github/workflows/deploy-environment.yml'
               - '.github/workflows/deploy_server.sh'
@@ -176,6 +178,7 @@ jobs:
           filters: |
             backend:
               - 'server/**'
+              - 'security.txt'
               - '.github/workflows/deploy.yml'
               - '.github/workflows/deploy-environment.yml'
               - '.github/workflows/deploy_server.sh'
@@ -265,6 +268,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           context: ./server
+          build-contexts: repo=.
           target: production
           platforms: linux/amd64
           build-args: |
@@ -330,9 +334,13 @@ jobs:
         id: login-ecr-production
         uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
 
-      - name: Get today's date
-        id: date
-        run: echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # Also key on the current Amazon Linux release, so a release published
+      # after the day's first build still busts the cached `dnf upgrade` layer.
+      - name: Get DNF refresh key
+        id: dnf-refresh
+        run: |
+          release="$(curl -fsSL --retry 3 https://cdn.amazonlinux.com/al2023/core/mirrors/latest/x86_64/mirror.list | awk -F/ 'NR == 1 {print $(NF-2)}')"
+          echo "key=$(date -u +%F)-${release}" >> "$GITHUB_OUTPUT"
 
       - uses: useblacksmith/build-push-action@9b0579bbec7a6cad2f171596c57e7ac1e7658850 # v2.3.0
         id: push-lambda-worker
@@ -353,7 +361,7 @@ jobs:
           build-args: |
             RELEASE_VERSION=${{ github.sha }}
             TAILSCALE_VERSION=${{ vars.TAILSCALE_VERSION }}
-            DNF_REFRESH_DATE=${{ steps.date.outputs.today }}
+            DNF_REFRESH_DATE=${{ steps.dnf-refresh.outputs.key }}
           secrets: |
             IPINFO_ACCESS_TOKEN=${{ secrets.IPINFO_ACCESS_TOKEN }}
 
@@ -532,6 +540,7 @@ jobs:
     # Main only: `build` pushes :latest and the CI role trusts only main.
     if: always() && !failure() && !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.deploy-test.result == 'success' && (needs.changes.outputs.backend-sandbox == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -551,14 +560,17 @@ jobs:
           aws-region: us-east-2
 
       # The task definition tracks :latest, which `build` just pushed.
-      # A circuit-breaker rollback drops our deployment, so it must end COMPLETED.
+      # Poll rolloutState rather than `wait services-stable`: the service turns stable
+      # before ECS flips rolloutState to COMPLETED. A circuit-breaker rollback drops our
+      # deployment, so an empty state means it was rolled back.
       - name: Roll api-events-test onto the new image
         run: |
           deployment=$(aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --force-new-deployment \
             --query 'service.deployments[?status==`PRIMARY`].id' --output text)
-          aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"
-          state=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
-            --query "services[0].deployments[?id=='$deployment'].rolloutState" --output text)
+          while state=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query "services[0].deployments[?id=='$deployment'].rolloutState" --output text); [ "$state" = IN_PROGRESS ]; do
+            sleep 15
+          done
           echo "$deployment: ${state:-rolled back}"
           [ "$state" = COMPLETED ]
 

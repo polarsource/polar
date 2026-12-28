@@ -18,7 +18,7 @@ const humanize = (value: string): string =>
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (character) => character.toUpperCase())
 
-const buildGroups = <T extends string>(
+export const buildGroups = <T extends string>(
   options: readonly T[],
   separator: string,
 ): OptionGroup<T>[] => {
@@ -106,7 +106,7 @@ export function TreeMultiSelect<T extends string>({
   return (
     <Box flexDirection="column">
       <Box alignItems="center" justifyContent="between" columnGap="m">
-        {title ? <Text variant="label">{title}</Text> : <span />}
+        {title ? <Text variant="title">{title}</Text> : <span />}
         <Button onClick={onToggleAll} variant="secondary" size="sm">
           {allSelected ? 'Unselect all' : 'Select all'}
         </Button>
@@ -138,7 +138,7 @@ export function TreeMultiSelect<T extends string>({
                   checked={groupChecked}
                   onCheckedChange={() => onToggleGroup(group)}
                 />
-                <Text monospace>{group.label}</Text>
+                <Text>{group.label}</Text>
               </Box>
 
               <Box flexDirection="column" pl="xl">
@@ -156,7 +156,7 @@ export function TreeMultiSelect<T extends string>({
                       checked={selected.has(option)}
                       onCheckedChange={() => onToggleOption(option)}
                     />
-                    <Text monospace>{option}</Text>
+                    <Text color="muted">{option}</Text>
                     {renderOptionSuffix?.(option)}
                   </Box>
                 ))}

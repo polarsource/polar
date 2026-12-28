@@ -11,7 +11,6 @@ export const SETTINGS_SECTIONS = {
   disputes: {
     title: 'Disputes',
     isAvailable: (organization) =>
-      !!organization.feature_settings?.disputes_enabled &&
       !!organization.feature_settings?.dispute_auto_accept_enabled,
   },
   'customer-portal': { title: 'Customer Portal' },
@@ -19,6 +18,7 @@ export const SETTINGS_SECTIONS = {
   embedding: { title: 'Embedding' },
   domains: { title: 'Domains' },
   'access-tokens': { title: 'Access Tokens' },
+  'workload-identity': { title: 'Workload Identity' },
   features: { title: 'Preview Features' },
   notifications: { title: 'Notifications' },
   profile: { title: 'Profile' },

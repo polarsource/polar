@@ -22,12 +22,15 @@ export interface CurrentPlanContext {
   subscriptionRevenue: number
 }
 
+export const isEarlyMemberPlan = (plan: schemas['OrganizationPlan']): boolean =>
+  plan.product_id === null &&
+  plan.transaction_fee?.percent === EARLY_MEMBER_FEE_PERCENT &&
+  plan.transaction_fee?.fixed === EARLY_MEMBER_FEE_FIXED
+
 export const isEarlyMember = (
   subscription: schemas['OrganizationSubscription'],
 ): boolean =>
-  subscription.subscription_id === null &&
-  subscription.plan.transaction_fee?.percent === EARLY_MEMBER_FEE_PERCENT &&
-  subscription.plan.transaction_fee?.fixed === EARLY_MEMBER_FEE_FIXED
+  subscription.subscription_id === null && isEarlyMemberPlan(subscription.plan)
 
 export const monthlyPlanCost = (
   plan: schemas['OrganizationPlan'],

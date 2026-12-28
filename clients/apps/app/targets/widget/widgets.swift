@@ -75,6 +75,13 @@ struct Provider: AppIntentTimelineProvider {
         return Double(revenue) / Double(orders) / 100.0
     }
     
+    private func metricsRequest(url: URL, token: String) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("2026-10", forHTTPHeaderField: "Polar-Version")
+        return request
+    }
+
     private func checkIfUnauthorized(apiToken: String?, organizationId: String?) async -> Bool {
         guard let organizationId = organizationId else {
             return false
@@ -107,8 +114,7 @@ struct Provider: AppIntentTimelineProvider {
             return false
         }
         
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(apiToken)", forHTTPHeaderField: "Authorization")
+        let request = metricsRequest(url: url, token: apiToken)
         
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
@@ -129,8 +135,7 @@ struct Provider: AppIntentTimelineProvider {
         }
 
         for attempt in 0..<2 {
-            var request = URLRequest(url: url)
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let request = metricsRequest(url: url, token: token)
 
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)

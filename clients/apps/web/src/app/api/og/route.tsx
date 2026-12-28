@@ -47,7 +47,7 @@ export async function GET(request: Request) {
           color: '#fff',
         }}
       >
-        <LogoType width={200} />
+        <LogoType width={222} />
       </div>
 
       {/* Main copy */}

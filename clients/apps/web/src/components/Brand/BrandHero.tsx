@@ -41,7 +41,7 @@ export const BrandHero = () => (
         backgroundColor="background-secondary"
         color="text-primary"
       >
-        <LogoReveal variant="logotype" size={240} />
+        <LogoReveal variant="logotype" size={266} />
       </Box>
     </Grid>
   </Box>

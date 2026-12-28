@@ -6,6 +6,7 @@ import type {
   CustomerSeat,
   CustomerState,
   Discount,
+  Dispute,
   Member,
   Order,
   Organization,
@@ -478,6 +479,52 @@ export interface WebhookDiscountUpdatedPayload {
    * data
    */
   data: Discount;
+}
+/**
+ * Sent when a dispute is opened on a payment.
+ *
+ * **Discord & Slack support:** Basic
+ */
+export interface WebhookDisputeCreatedPayload {
+  /**
+   * type
+   */
+  type: "dispute.created";
+  /**
+   * timestamp
+   */
+  timestamp: string;
+  /**
+   * api_version
+   */
+  api_version: string;
+  /**
+   * data
+   */
+  data: Dispute;
+}
+/**
+ * Sent when the status of a dispute changes.
+ *
+ * **Discord & Slack support:** Basic
+ */
+export interface WebhookDisputeUpdatedPayload {
+  /**
+   * type
+   */
+  type: "dispute.updated";
+  /**
+   * timestamp
+   */
+  timestamp: string;
+  /**
+   * api_version
+   */
+  api_version: string;
+  /**
+   * data
+   */
+  data: Dispute;
 }
 /**
  * Sent when a new member is created.
@@ -1101,6 +1148,8 @@ export type WebhookPayload =
   | WebhookDiscountCreatedPayload
   | WebhookDiscountDeletedPayload
   | WebhookDiscountUpdatedPayload
+  | WebhookDisputeCreatedPayload
+  | WebhookDisputeUpdatedPayload
   | WebhookMemberCreatedPayload
   | WebhookMemberDeletedPayload
   | WebhookMemberUpdatedPayload
@@ -1145,6 +1194,8 @@ const knownEventTypes = new Set<string>([
   "discount.created",
   "discount.deleted",
   "discount.updated",
+  "dispute.created",
+  "dispute.updated",
   "member.created",
   "member.deleted",
   "member.updated",

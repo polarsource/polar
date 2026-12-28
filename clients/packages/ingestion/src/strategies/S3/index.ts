@@ -3,9 +3,8 @@ import * as Schema from 'effect/Schema'
 import {
   type IngestionExecutionHandler,
   IngestionStrategy,
+  type IngestionCustomer,
   type IngestionStrategyContext,
-  type IngestionStrategyCustomer,
-  type IngestionStrategyExternalCustomer,
 } from '../../strategy'
 
 export const S3StrategyContext = Schema.toStandardSchemaV1(
@@ -37,7 +36,7 @@ export class S3Strategy extends IngestionStrategy<S3StrategyContext, S3Client> {
   }: {
     s3Client: S3Client
     execute: IngestionExecutionHandler<S3StrategyContext>
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer
+    customer: IngestionCustomer
   }) {
     const plugin: Parameters<S3Client['middlewareStack']['use']>[0] = {
       applyToStack: (stack) => {
@@ -91,9 +90,7 @@ export class S3Strategy extends IngestionStrategy<S3StrategyContext, S3Client> {
     return tracked
   }
 
-  public client(
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): S3Client {
+  public client(customer: IngestionCustomer): S3Client {
     const execute = this.createExecutionHandler()
 
     return this.wrapS3Client({

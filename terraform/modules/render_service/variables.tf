@@ -36,6 +36,7 @@ variable "api_service_config" {
     pre_deploy_command     = optional(string, "uv run task pre_deploy")
     redis_db               = optional(string, "0")
     plan                   = optional(string, "standard")
+    gc_monitor_enabled     = optional(string)
   })
 }
 
@@ -136,6 +137,7 @@ variable "environment_groups" {
       POLAR_CHECKOUT_BASE_URL                    = string
       POLAR_LOG_LEVEL                            = string
       POLAR_TESTING                              = string
+      POLAR_TASKS_OUTBOX_ENABLED                 = string
       POLAR_INVOICES_ADDITIONAL_INFO             = string
       POLAR_INVOICES_VAT_NUMBERS                 = string
       POLAR_STRIPE_PUBLISHABLE_KEY               = string
@@ -169,7 +171,7 @@ variable "environment_groups" {
       POLAR_LINEAR_PAYOUT_AMOUNT_MISMATCH_TEMPLATE_ID = optional(string)
 
       POLAR_MERCHANT_MIGRATION_DESTINATION_STRIPE_ACCOUNT_ID = optional(string)
-      POLAR_CUSTOMER_METER_UNITS_FROM_REDUCER                = optional(string)
+      POLAR_STRIPE_BUSINESS_PROFILE_ID                       = optional(string)
     })
     backend_production = object({
       POLAR_CHECKOUT_LINK_HOST             = string
@@ -200,6 +202,7 @@ variable "environment_groups" {
       POLAR_AWS_KMS_KEY_ID                 = string
       POLAR_AWS_JWKS_KMS_KEY_ID            = string
       POLAR_AWS_JWKS_KMS_PUBLISHED_KEY_IDS = string # "[\"arn:aws:kms:...\"]"
+      POLAR_AWS_JWKS_KMS_SIGNING_KEY_IDS   = string
       POLAR_AWS_HASH_SECRET_ARN            = string
       AWS_ROLE_ARN                         = string
     })

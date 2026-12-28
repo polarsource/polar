@@ -9,7 +9,6 @@ import dns.resolver
 import structlog
 from sqlalchemy.exc import IntegrityError
 
-from polar.auth.permission import ROLE_PERMISSIONS, OrganizationPermission
 from polar.config import settings
 from polar.email.schemas import DomainVerificationLostEmail, DomainVerificationLostProps
 from polar.email.sender import enqueue_email_template
@@ -60,6 +59,15 @@ class OrganizationDomainVerifiedElsewhere(PolarError):
         self.domain = domain
         super().__init__(
             f"The domain {domain} is already verified by another organization.", 409
+        )
+
+
+class OrganizationDomainRequiredBySSO(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization enforces SSO. Disable SSO enforcement or verify "
+            "another domain before removing its last verified domain.",
+            409,
         )
 
 
@@ -127,8 +135,16 @@ class OrganizationDomainService:
         organization: Organization,
         organization_domain: OrganizationDomain,
     ) -> None:
-        await self.unregister_payment_method_domains(session, organization)
         repository = OrganizationDomainRepository.from_session(session)
+        if organization_domain.verified_at is not None:
+            await session.refresh(organization, with_for_update=True)
+            if organization.sso_enforced:
+                statement = repository.get_verified_statement_by_organization(
+                    organization.id
+                ).where(OrganizationDomain.id != organization_domain.id)
+                if await repository.count(statement) == 0:
+                    raise OrganizationDomainRequiredBySSO()
+        await self.unregister_payment_method_domains(session, organization)
         await repository.soft_delete(organization_domain)
 
     async def verify(
@@ -348,21 +364,18 @@ class OrganizationDomainService:
     ) -> None:
         assert organization_domain.verification_record_value is not None
         settings_url = settings.generate_frontend_url(
-            f"/dashboard/{organization.slug}/settings#domains"
+            organization.dashboard_path("/settings#domains")
         )
-        members = await user_organization_service.list_by_org(session, organization.id)
+        members = await user_organization_service.list_managers(
+            session, organization.id
+        )
         for member in members:
-            if (
-                OrganizationPermission.organization_manage
-                not in ROLE_PERMISSIONS[member.role]
-            ):
-                continue
             enqueue_email_template(
                 DomainVerificationLostEmail(
                     props=DomainVerificationLostProps(
                         email=member.user.email,
                         domain=organization_domain.domain,
-                        organization_name=organization.name,
+                        organization_name=organization.display_name,
                         settings_url=settings_url,
                         record_name=organization_domain.verification_record_name,
                         record_value=organization_domain.verification_record_value,

@@ -1,6 +1,11 @@
 import { record } from '@/utils/billing-config/describe'
 
-const SECTIONS = ['meters', 'benefits', 'products'] as const
+const SECTIONS = [
+  { section: 'meters', key: 'external_id' },
+  { section: 'benefits', key: 'external_id' },
+  { section: 'products', key: 'external_id' },
+  { section: 'custom_fields', key: 'slug' },
+] as const
 
 export interface Names {
   readonly events: ReadonlyArray<string>
@@ -8,30 +13,31 @@ export interface Names {
   readonly meters: ReadonlyArray<string>
   readonly benefits: ReadonlyArray<string>
   readonly products: ReadonlyArray<string>
+  readonly customFields: ReadonlyArray<string>
 }
 
 export const unreadable = (input: unknown) => {
   const config = record(input)
   if (config === undefined) return 'It is not an object.'
-  for (const section of SECTIONS) {
+  for (const { section, key } of SECTIONS) {
     const entries = config[section]
     if (entries === undefined) continue
     if (!Array.isArray(entries)) return `"${section}" is not a list.`
     const missing = entries.findIndex(
-      (entry) => typeof record(entry)?.['external_id'] !== 'string',
+      (entry) => typeof record(entry)?.[key] !== 'string',
     )
-    if (missing !== -1) return `${section}[${missing}] has no external_id.`
+    if (missing !== -1) return `${section}[${missing}] has no ${key}.`
   }
   return undefined
 }
 
 const unique = (names: ReadonlyArray<string>) => [...new Set(names)]
 
-const idsOf = (input: unknown, section: string) => {
+const idsOf = (input: unknown, section: string, key = 'external_id') => {
   const entries = record(input)?.[section]
   return unique(
     (Array.isArray(entries) ? entries : []).flatMap((entry) => {
-      const id = record(entry)?.['external_id']
+      const id = record(entry)?.[key]
       return typeof id === 'string' ? [id] : []
     }),
   )
@@ -57,6 +63,35 @@ const eventsByMeter = (input: unknown) => {
   )
 }
 
+export interface CustomField {
+  readonly slug: string
+  readonly type: string
+  readonly options: ReadonlyArray<string>
+}
+
+const optionValues = (properties: unknown) => {
+  const options = record(properties)?.['options']
+  return (Array.isArray(options) ? options : []).flatMap((option) => {
+    const value = record(option)?.['value']
+    return typeof value === 'string' ? [value] : []
+  })
+}
+
+export const customFieldsOf = (input: unknown): ReadonlyArray<CustomField> => {
+  const entries = record(input)?.['custom_fields']
+  return (Array.isArray(entries) ? entries : []).flatMap((entry) => {
+    const { slug, type, properties } = record(entry) ?? {}
+    if (typeof slug !== 'string') return []
+    return [
+      {
+        slug,
+        type: typeof type === 'string' ? type : '',
+        options: optionValues(properties),
+      },
+    ]
+  })
+}
+
 export const namesOf = (input: unknown): Names => {
   const events = eventsByMeter(input)
   return {
@@ -65,5 +100,6 @@ export const namesOf = (input: unknown): Names => {
     meters: idsOf(input, 'meters'),
     benefits: idsOf(input, 'benefits'),
     products: idsOf(input, 'products'),
+    customFields: idsOf(input, 'custom_fields', 'slug'),
   }
 }

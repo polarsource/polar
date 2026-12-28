@@ -3,7 +3,9 @@ import {
   formatProperty,
   OPERATOR_DISPLAY_NAMES,
 } from '@/components/Meter/MeterFilterReadOnlyConfiguration'
+import { BENEFIT_REVOCATION_GRACE_PERIOD_LABELS } from '@/components/Settings/BenefitRevocationGracePeriod'
 import { taxBehaviorOptionDisplayNames } from '@/components/Settings/OrganizationPaymentSettings'
+import { PRORATION_BEHAVIOR_LABELS } from '@/components/Settings/ProrationBehavior'
 import { getUnitLabels } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
@@ -14,6 +16,7 @@ type Product = schemas['ConfigProductRead']
 type Price = schemas['ConfigProductPriceRead']
 type Tiers = schemas['ConfigTiersRead']
 type Meter = schemas['ConfigMeterRead']
+type Benefit = schemas['ConfigBenefitRead']
 type Filter = schemas['Filter']
 type CustomField = schemas['ConfigCustomFieldRead']
 type CustomFieldReference = schemas['ConfigProductCustomFieldRead']
@@ -21,6 +24,9 @@ type SelectOption = schemas['CustomFieldSelectOption']
 type Bounds = { ge?: number; le?: number }
 type Settings = {
   payments: { currency: string; tax: schemas['TaxBehaviorOption'] }
+  subscriptions: schemas['ConfigSettingsSubscriptionsRead']
+  customer_portal: schemas['ConfigSettingsCustomerPortalRead']
+  customer_notifications: schemas['ConfigSettingsCustomerNotificationsRead']
 }
 
 export const plural = (count: number, noun: string) =>
@@ -28,6 +34,9 @@ export const plural = (count: number, noun: string) =>
 
 const capitalize = (text: string) =>
   text.charAt(0).toUpperCase() + text.slice(1)
+
+const period = (days: number) =>
+  BENEFIT_REVOCATION_GRACE_PERIOD_LABELS[days] ?? `After ${days} Days`
 
 const humanize = (key: string) => capitalize(key.replaceAll('_', ' '))
 
@@ -95,6 +104,25 @@ export const meterFields = ({
   ...meter,
 })
 
+// A license key's expiry and its activation limit each read as one field
+export const benefitFields = (benefit: Benefit) => {
+  if (benefit.type !== 'license_keys') return benefit
+  const { prefix, expires, activations, limit_usage } = benefit.properties
+  return {
+    ...benefit,
+    properties: {
+      prefix,
+      expires: expires
+        ? `${plural(expires.ttl, expires.timeframe)} after grant`
+        : null,
+      activations: activations
+        ? `${plural(activations.limit, 'activation')}${activations.enable_customer_admin ? '' : ", customers can't deactivate"}`
+        : null,
+      usage_limit: limit_usage,
+    },
+  }
+}
+
 const isoDate = (seconds: number) =>
   new Date(seconds * 1000).toISOString().slice(0, 10)
 
@@ -120,10 +148,125 @@ export const customFieldFields = ({
   }
 }
 
-export const settingsFields = ({ payments }: Settings) => ({
-  default_payment_currency: payments.currency.toUpperCase(),
-  default_tax_behavior: taxBehaviorOptionDisplayNames[payments.tax],
+const yesNo = (value: boolean) => (value ? 'Yes' : 'No')
+
+export const customerPortalSettings = ({
+  usage,
+  subscription,
+  customer,
+}: schemas['OrganizationCustomerPortalSettings']): Settings['customer_portal'] => ({
+  allow_plan_changes: subscription.update_plan,
+  allow_unit_changes: subscription.update_units ?? false,
+  allow_seat_management: subscription.update_seats,
+  allow_pausing: subscription.pause ?? false,
+  allow_email_changes: customer?.allow_email_change ?? false,
+  show_metered_usage: usage.show,
 })
+
+export const customerEmailSettings = (
+  emails: schemas['OrganizationCustomerEmailSettings'],
+): Settings['customer_notifications'] => ({
+  send_order_confirmation: emails.order_confirmation,
+  send_subscription_confirmation: emails.subscription_confirmation,
+  send_trial_conversion_reminder: emails.subscription_trial_conversion_reminder,
+  send_trial_converted: emails.subscription_cycled_after_trial,
+  send_renewal_reminder: emails.subscription_renewal_reminder,
+  send_subscription_cycled: emails.subscription_cycled,
+  send_card_expiring: emails.payment_method_expiration_reminder,
+  send_subscription_past_due: emails.subscription_past_due,
+  send_subscription_updated: emails.subscription_updated,
+  send_subscription_paused: emails.subscription_paused,
+  send_subscription_resumed: emails.subscription_resumed,
+  send_subscription_canceled: emails.subscription_cancellation,
+  send_subscription_uncanceled: emails.subscription_uncanceled,
+  send_subscription_revoked: emails.subscription_revoked,
+})
+
+const settingsSections = ({
+  payments,
+  subscriptions,
+  customer_portal,
+  customer_notifications,
+}: Settings) => ({
+  payments: {
+    default_payment_currency: payments.currency.toUpperCase(),
+    default_tax_behavior: taxBehaviorOptionDisplayNames[payments.tax],
+  },
+  subscriptions: {
+    allow_multiple_subscriptions: yesNo(
+      subscriptions.allow_multiple_subscriptions,
+    ),
+    prevent_trial_abuse: yesNo(subscriptions.prevent_trial_abuse),
+    proration_behavior:
+      PRORATION_BEHAVIOR_LABELS[subscriptions.proration_behavior],
+    benefit_revocation_grace_period: period(
+      subscriptions.benefit_revocation_grace_period,
+    ),
+    trial_ended_reactivation_period: period(
+      subscriptions.trial_ended_reactivation_period,
+    ),
+  },
+  customer_portal: {
+    allow_plan_changes: yesNo(customer_portal.allow_plan_changes),
+    allow_unit_changes: yesNo(customer_portal.allow_unit_changes),
+    allow_seat_management: yesNo(customer_portal.allow_seat_management),
+    allow_pausing: yesNo(customer_portal.allow_pausing),
+    allow_email_changes: yesNo(customer_portal.allow_email_changes),
+    show_metered_usage: yesNo(customer_portal.show_metered_usage),
+  },
+  customer_notifications: Object.fromEntries(
+    Object.entries(customer_notifications).map(([field, send]) => [
+      field,
+      yesNo(send),
+    ]),
+  ),
+})
+
+export const settingsFields = (settings: Settings): Record<string, string> =>
+  Object.assign({}, ...Object.values(settingsSections(settings)))
+
+const countSummary = (fields: Record<string, string>, verb: string) => {
+  const values = Object.values(fields)
+  const yes = values.filter((value) => value === 'Yes').length
+  if (yes === values.length) return `All ${verb}`
+  if (yes === 0) return `None ${verb}`
+  return `${yes} of ${values.length} ${verb}`
+}
+
+// Each group folds to one line; email fields drop the "Send" their heading already says
+export const settingsGroups = (settings: Settings) => {
+  const { payments, subscriptions, customer_portal, customer_notifications } =
+    settingsSections(settings)
+  return [
+    {
+      title: 'Payments',
+      summary: `${payments.default_payment_currency} · ${payments.default_tax_behavior}`,
+      fields: payments,
+    },
+    {
+      title: 'Subscriptions',
+      summary: `${subscriptions.proration_behavior} · Benefits revoked ${subscriptions.benefit_revocation_grace_period.toLowerCase()}`,
+      fields: subscriptions,
+    },
+    {
+      title: 'Customer portal',
+      summary: countSummary(customer_portal, 'enabled'),
+      fields: customer_portal,
+    },
+    {
+      title: 'Emails',
+      summary: countSummary(customer_notifications, 'sent'),
+      fields: customer_notifications,
+    },
+  ].map(({ fields, ...group }) => ({
+    ...group,
+    rows: Object.entries(fields).map(([field, value]) => ({
+      field,
+      label: fieldLabel(field.replace(/^send_/, '')),
+      value,
+    })),
+  }))
+}
 
 const listFieldLabels: Record<string, string> = {
   prices: 'Price',

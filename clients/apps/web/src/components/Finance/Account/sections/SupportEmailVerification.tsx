@@ -92,12 +92,13 @@ export const SupportEmailVerifyPrompt = ({
             : "This email isn't verified yet."}{' '}
           <button
             type="button"
-            className="cursor-pointer underline underline-offset-2 disabled:cursor-default disabled:opacity-60"
+            className="cursor-pointer underline underline-offset-2 hover:no-underline disabled:cursor-default disabled:opacity-60"
             disabled={sendCode.isPending}
             onClick={onVerifyNow}
           >
             {sendCode.isPending ? 'Sending code…' : 'Verify now'}
           </button>
+          {!sendCode.isPending && '.'}
         </p>
       </Box>
       <Modal

@@ -29,6 +29,7 @@ export interface Generated {
   readonly meters: number
   readonly benefits: number
   readonly products: number
+  readonly custom_fields: number
 }
 
 const languageOfFile = (path: string) =>
@@ -74,12 +75,12 @@ const save = (
     }
     if (current !== undefined && !isGenerated(current, generator)) {
       return yield* new BillingConfigError({
-        message: `${target} exists and was not written by polar config generate`,
+        message: `${target} exists and was not written by polar config types`,
         hint: 'Pass --out with another path, or remove the file first.',
       })
     }
     if (check) return current === undefined ? 'missing' : 'outdated'
-    yield* fs.makeDirectory(dirname(target), { recursive: true }).pipe(
+    yield* fs.makeDirectory(dirname(resolve(target)), { recursive: true }).pipe(
       Effect.andThen(fs.writeFileString(target, source)),
       Effect.mapError(
         (error) =>
@@ -132,5 +133,6 @@ export const write =
         meters: names.meters.length,
         benefits: names.benefits.length,
         products: names.products.length,
+        custom_fields: names.customFields.length,
       } satisfies Generated
     })

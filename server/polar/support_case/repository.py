@@ -6,7 +6,15 @@ from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import joinedload
 
-from polar.auth.models import AuthSubject, Organization, User, is_organization, is_user
+from polar.auth.models import (
+    AuthSubject,
+    Organization,
+    Platform,
+    User,
+    is_organization,
+    is_platform,
+    is_user,
+)
 from polar.auth.permission import OrganizationPermission
 from polar.authz.repository import select_accessible_org_ids
 from polar.kit.repository import (
@@ -54,7 +62,7 @@ class SupportCaseRepository(
                 return SupportCase.created_at
 
     def get_readable_statement(
-        self, auth_subject: AuthSubject[User | Organization]
+        self, auth_subject: AuthSubject[Platform | User | Organization]
     ) -> Select[SupportCase]:
         """Cases the subject may read: those owned by an organization they manage.
 
@@ -62,7 +70,7 @@ class SupportCaseRepository(
         (``organization:manage``), not every member, may reach a case.
         """
         statement = self.get_base_statement()
-        if is_user(auth_subject):
+        if is_platform(auth_subject) or is_user(auth_subject):
             statement = statement.where(
                 SupportCase.organization_id.in_(
                     select_accessible_org_ids(
@@ -147,6 +155,21 @@ class SupportCaseMessageRepository(
         latest = await self.get_latest_lifecycle_event(case_id)
         assert latest is not None  # always created with an `opened` event
         return latest.type != SupportCaseMessageType.closed
+
+    async def get_open_and_awaiting_platform(
+        self, case_ids: Sequence[UUID]
+    ) -> dict[UUID, tuple[bool, bool]]:
+        result = await self.session.execute(
+            select(
+                SupportCase.id,
+                self.is_open_expression(),
+                self.awaiting_platform_expression(),
+            ).where(SupportCase.id.in_(case_ids))
+        )
+        return {
+            case_id: (is_open, awaiting_platform)
+            for case_id, is_open, awaiting_platform in result
+        }
 
     @staticmethod
     def is_open_expression() -> ColumnElement[bool]:

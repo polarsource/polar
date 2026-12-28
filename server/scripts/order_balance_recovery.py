@@ -69,9 +69,10 @@ async def order_balance_recovery(
 ) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("script")
     async with sessionmaker() as session:
-        async with JobQueueManager.open(dramatiq.get_broker(), redis) as manager:
+        async with JobQueueManager.open(broker, redis, session) as manager:
             payment_repository = PaymentRepository.from_session(session)
             statement = (
                 select(Payment)
@@ -125,8 +126,9 @@ async def order_balance_recovery(
                 manager.reset()
                 typer.echo("Dry run, no changes applied")
             else:
+                await manager.flush_to_database(broker, session)
                 await session.commit()
-                await manager.flush(dramatiq.get_broker(), redis)
+                await manager.flush(broker, redis, session)
 
 
 if __name__ == "__main__":

@@ -2,9 +2,10 @@ import httpx2
 
 from polar.config import settings
 from polar.exceptions import NotPermitted
+from polar.kit.http import TLS13_CONTEXT
 
 turnstile_client = httpx2.AsyncClient(
-    base_url="https://challenges.cloudflare.com/turnstile/v0"
+    verify=TLS13_CONTEXT, base_url="https://challenges.cloudflare.com/turnstile/v0"
 )
 
 

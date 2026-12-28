@@ -34,6 +34,13 @@ export const getPaymentDeclineMessage = (
   if (payment.decline_reason === 'rule') {
     return 'Polar blocked this payment because of suspicious activity.'
   }
+  // Stripe uses this reason for its own retry blocks too; only the message tells them apart.
+  if (
+    payment.decline_reason === 'previously_declined_do_not_retry' &&
+    payment.decline_message?.includes('block future attempts')
+  ) {
+    return "The customer's bank asked to block further attempts on this card when it declined an earlier payment."
+  }
   return payment.decline_message || payment.decline_reason
 }
 

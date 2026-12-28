@@ -5,9 +5,11 @@ import { CatalogVersionSelect } from '../Products/CatalogVersionSelect'
 export const BenefitVersionSelect = ({
   organization,
   benefit,
+  iconOnly,
 }: {
   organization: schemas['Organization']
   benefit: schemas['Benefit']
+  iconOnly?: boolean
 }) => {
   const managedAsCode =
     organization.feature_settings?.config_as_code_enabled ?? false
@@ -26,6 +28,7 @@ export const BenefitVersionSelect = ({
       versions={versions?.items}
       selectedId={benefit.id}
       basePath={`/dashboard/${organization.slug}/products/benefits`}
+      iconOnly={iconOnly}
     />
   )
 }

@@ -330,7 +330,7 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
                     onSelect={() => onSelectOption(activeFilter, option)}
                     className={itemClassName}
                   >
-                    <Box display="flex" flex={1} minWidth={0}>
+                    <Box flex={1} minWidth={0}>
                       <Text as="span" truncate>
                         {option.label}
                       </Text>
@@ -359,18 +359,13 @@ const FilterPopover: React.FC<FilterPopoverProps> = ({
                         className={itemClassName}
                       >
                         {filter.icon}
-                        <Box display="flex" flexShrink={0}>
+                        <Box flexShrink={0}>
                           <Text as="span" truncate>
                             {filter.label}
                           </Text>
                         </Box>
                         {summary ? (
-                          <Box
-                            display="flex"
-                            flex={1}
-                            minWidth={0}
-                            justifyContent="end"
-                          >
+                          <Box flex={1} minWidth={0} justifyContent="end">
                             <Text
                               as="span"
                               variant="caption"

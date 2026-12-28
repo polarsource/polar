@@ -22,10 +22,12 @@ export interface ConfirmModalProps extends Omit<
   'title' | 'modalContent'
 > {
   title: string
+  headerTitle?: string
   description?: string
   body?: React.ReactNode
   destructive?: boolean
   destructiveText?: string
+  confirmText?: string
   confirmPrompt?: string
   onConfirm: () => unknown
   onCancel?: () => void
@@ -33,10 +35,12 @@ export interface ConfirmModalProps extends Omit<
 
 export const ConfirmModal = ({
   title,
+  headerTitle,
   description,
   body,
   destructive,
   destructiveText = 'Delete',
+  confirmText = 'Confirm',
   confirmPrompt = undefined,
   onConfirm,
   onCancel,
@@ -97,7 +101,7 @@ export const ConfirmModal = ({
 
   return (
     <Modal
-      title={title}
+      title={headerTitle ?? title}
       className="md:min-w-[300px] lg:max-w-[600px]"
       {...props}
       hide={hide}
@@ -162,7 +166,7 @@ export const ConfirmModal = ({
                   loading={isConfirming}
                   disabled={promptMismatch || isConfirming}
                 >
-                  {destructive ? destructiveText : 'Confirm'}
+                  {destructive ? destructiveText : confirmText}
                 </Button>
                 <Button
                   variant="ghost"

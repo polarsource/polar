@@ -158,7 +158,7 @@ export interface Money<Per extends Scale = Scale> {
   readonly per: Per
 }
 
-// Mirrors `_ZERO_DECIMAL_CURRENCIES` in server/polar/kit/currency.py.
+// Mirrors `_ZERO_DECIMAL_CURRENCIES` in server/packages/currency/src/polar_currency/__init__.py.
 const zeroDecimalCurrencies = [
   'bif',
   'clp',

@@ -4,7 +4,6 @@ import { useCallback, useRef } from 'react'
 export const useDebouncedCallback = <T extends (...args: any[]) => any>(
   callback: T,
   delay: number,
-  dependencies?: unknown[],
 ) => {
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -18,8 +17,7 @@ export const useDebouncedCallback = <T extends (...args: any[]) => any>(
         callback(...args)
       }, delay)
     },
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [callback, delay, ...(dependencies ? dependencies : [])],
+    [callback, delay],
   )
 }
 

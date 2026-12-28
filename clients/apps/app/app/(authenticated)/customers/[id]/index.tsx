@@ -10,6 +10,7 @@ import { useCustomer } from '@/hooks/polar/customers'
 import { useMetrics } from '@/hooks/polar/metrics'
 import { useOrders } from '@/hooks/polar/orders'
 import { useSubscriptions } from '@/hooks/polar/subscriptions'
+import { useMountTime } from '@/hooks/useMountTime'
 import { OrganizationContext } from '@/providers/OrganizationProvider'
 import { formatCurrency } from '@polar-sh/currency'
 import { Stack, useLocalSearchParams } from 'expo-router'
@@ -27,13 +28,11 @@ export default function Index() {
     isRefetching: isCustomerRefetching,
   } = useCustomer(organization?.id, id as string)
 
-  const startDate = useMemo(() => {
-    return new Date(customer?.created_at ?? new Date())
-  }, [customer])
+  const endDate = useMountTime()
 
-  const endDate = useMemo(() => {
-    return new Date()
-  }, [])
+  const startDate = useMemo(() => {
+    return new Date(customer?.created_at ?? endDate)
+  }, [customer, endDate])
 
   const {
     data: metrics,

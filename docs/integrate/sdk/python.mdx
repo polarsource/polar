@@ -109,21 +109,18 @@ See [Handle deliveries](/integrate/webhooks/delivery) for a full handler.
 
 ## Send usage events
 
-`polar.events.ingest` sends a list of usage events in one request:
+`polar.track` on `PolarAsync` adds an event to the SDK's queue and returns. The SDK sends queued events in batches in the background, and leaving the `async with` block sends what's left:
 
 ```python
-polar.events.ingest(
-    events=[
-        {
-            "name": "ai_usage",
-            "external_customer_id": "user_123",
-            "metadata": {"total_tokens": 77},
-        }
-    ]
-)
+async with PolarAsync(os.environ["POLAR_ACCESS_TOKEN"], environment="sandbox") as polar:
+    await polar.track(
+        name="ai_usage",
+        external_customer_id="user_123",
+        metadata={"total_tokens": 77},
+    )
 ```
 
-See [Send events](/features/usage-based-billing/event-ingestion) for batching, duplicates and limits.
+In a serverless function, call `await polar.flush()` before returning. The synchronous `Polar` client has no queue: send events with `polar.events.ingest(events=[...])` instead. See [Send events](/features/usage-based-billing/event-ingestion) for configuring the queue, duplicates and limits.
 
 ## Learn more
 

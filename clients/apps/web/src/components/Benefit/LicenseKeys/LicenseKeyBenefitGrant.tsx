@@ -66,6 +66,7 @@ const LicenseKey = ({
       <CopyToClipboardInput
         value={licenseKey.key}
         buttonLabel={t('checkout.benefits.licenseKey.copy')}
+        copyFailedLabel={t('checkout.benefits.licenseKey.copyFailed')}
         onCopy={() => {
           toast({
             title: t('checkout.benefits.licenseKey.copiedToClipboard'),

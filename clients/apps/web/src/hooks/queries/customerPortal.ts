@@ -126,11 +126,9 @@ export const useCustomerPortalSessionRequest = (
   useMutation({
     mutationFn: async ({
       email,
-      customer_id,
       turnstileToken,
     }: {
       email: string
-      customer_id?: string
       turnstileToken: string
     }) => {
       const start = await api.POST(
@@ -147,7 +145,6 @@ export const useCustomerPortalSessionRequest = (
         {
           body: {
             email,
-            ...(customer_id && { customer_id }),
             'cf-turnstile-response': turnstileToken,
           },
         },
@@ -157,39 +154,48 @@ export const useCustomerPortalSessionRequest = (
 
 export const useCustomerPortalSessionAuthenticate = (api: Client) =>
   useMutation({
-    mutationFn: ({ code }: { code: string }) =>
-      api
-        .POST('/v1/customer-portal/customer-session/email-otp/verify', {
-          body: { code },
-        })
-        .then((res) => {
-          if (res.response.status === 429) {
-            return {
-              data: undefined,
-              error: {
-                detail: 'Too many attempts. Please try again in 15 minutes.',
-              },
-              response: res.response,
-            }
-          }
+    mutationFn: async (
+      body:
+        | schemas['CustomerSessionEmailOTPVerify']
+        | schemas['CustomerSessionSelect'],
+    ) => {
+      const res =
+        'code' in body
+          ? await api.POST(
+              '/v1/customer-portal/customer-session/email-otp/verify',
+              { body },
+            )
+          : await api.POST('/v1/customer-portal/customer-session/select', {
+              body,
+            })
 
-          if (
-            res.error &&
-            'error' in res.error &&
-            res.error.error === 'InvalidAuthenticationSession'
-          ) {
-            return {
-              data: undefined,
-              error: {
-                detail:
-                  'This code has expired or was requested from another browser. Please request a new one.',
-              },
-              response: res.response,
-            }
-          }
+      if (res.response.status === 429) {
+        return {
+          data: undefined,
+          error: {
+            detail: 'Too many attempts. Please try again in 15 minutes.',
+          },
+          response: res.response,
+        }
+      }
 
-          return res
-        }),
+      if (
+        res.error &&
+        'error' in res.error &&
+        res.error.error === 'InvalidAuthenticationSession'
+      ) {
+        return {
+          data: undefined,
+          error: {
+            detail:
+              'This code has expired or was requested from another browser. Please request a new one.',
+          },
+          response: res.response,
+        }
+      }
+
+      return res
+    },
   })
 
 export const useCustomerPortalSession = (api: Client, token: string) =>
@@ -207,11 +213,23 @@ export const usePortalAuthenticatedUser = (api: Client) =>
     retry: defaultRetry,
   })
 
+export const useCustomerPortalLogout = (api: Client) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.POST('/v1/customer-portal/customer-session/logout'),
+    onSettled: () => queryClient.clear(),
+  })
+}
+
 export const useCustomerPaymentMethods = (api: Client) =>
   useQuery({
     queryKey: ['customer_payment_methods'],
     queryFn: () =>
-      unwrap(api.GET('/v1/customer-portal/customers/me/payment-methods')),
+      unwrap(
+        api.GET('/v1/customer-portal/customers/me/payment-methods', {
+          params: { query: { limit: 100 } },
+        }),
+      ),
     retry: defaultRetry,
   })
 
@@ -641,39 +659,6 @@ export const useCustomerResumeSubscription = (api: Client) =>
     },
   })
 
-export const useCustomerReactivateSubscription = (api: Client) =>
-  useMutation({
-    mutationFn: async (variables: { id: string }) => {
-      const result = await api.PATCH('/v1/customer-portal/subscriptions/{id}', {
-        params: { path: { id: variables.id } },
-        body: {
-          reactivate: true,
-        },
-      })
-      if (result.error) {
-        throw new Error(
-          extractApiErrorMessage(
-            result.error,
-            'Failed to reactivate subscription',
-          ),
-        )
-      }
-      return result
-    },
-    onSuccess: () => {
-      const queryClient = getQueryClient()
-      queryClient.invalidateQueries({
-        queryKey: ['customer_subscriptions'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_orders'],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_benefit_grants'],
-      })
-    },
-  })
-
 export const useCustomerCustomerMeters = (
   api: Client,
   parameters?: operations['customer_portal:customer_meters:list']['parameters']['query'],
@@ -691,48 +676,69 @@ export const useCustomerCustomerMeters = (
     retry: defaultRetry,
   })
 
-export const useCustomerOrderConfirmPayment = (api: Client) =>
+export const useCustomerOrderUpdate = (api: Client) =>
   useMutation({
-    mutationFn: async (variables: {
-      orderId: string
-      confirmation_token_id?: string
-      payment_method_id?: string
-      payment_processor?: schemas['PaymentProcessor']
+    mutationFn: (variables: {
+      id: string
+      body: schemas['CustomerOrderUpdate']
     }) =>
-      api.POST('/v1/customer-portal/orders/{id}/confirm-payment', {
-        params: { path: { id: variables.orderId } },
-        body: {
-          ...(variables.confirmation_token_id && {
-            confirmation_token_id: variables.confirmation_token_id,
-          }),
-          ...(variables.payment_method_id && {
-            payment_method_id: variables.payment_method_id,
-          }),
-          payment_processor: variables.payment_processor || 'stripe',
-        } as schemas['CustomerOrderConfirmPayment'],
+      api.PATCH('/v1/customer-portal/orders/{id}', {
+        params: { path: { id: variables.id } },
+        body: variables.body,
       }),
-    onSuccess: async (result, variables) => {
-      if (result.error) {
-        return
+  })
+
+export const useCustomerOrderPay = (api: Client) =>
+  useMutation({
+    mutationFn: (variables: {
+      id: string
+      body: schemas['CustomerOrderPay']
+    }) =>
+      api.PATCH('/v1/customer-portal/orders/{id}/pay', {
+        params: { path: { id: variables.id } },
+        body: variables.body,
+      }),
+  })
+
+// The API refuses a second draft order for a subscription, so reuse an open one
+export const useCustomerReactivationOrder = (api: Client) =>
+  useMutation({
+    mutationFn: async (subscriptionId: string) => {
+      const orders = await unwrap(
+        api.GET('/v1/customer-portal/orders/', {
+          params: {
+            query: {
+              subscription_id: subscriptionId,
+              status: ['draft', 'pending'],
+              limit: 1,
+            },
+          },
+        }),
+      )
+      const existing = orders.items.at(0)
+      if (existing) {
+        return existing
       }
-      // Invalidate order queries to refresh data
-      const queryClient = getQueryClient()
-      queryClient.invalidateQueries({
-        queryKey: ['customer_order', { id: variables.orderId }],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['customer_orders'],
-      })
+      return unwrap(
+        api.POST('/v1/customer-portal/orders/', {
+          body: { subscription_id: subscriptionId },
+        }),
+      )
     },
   })
 
-export const useCustomerOrderPaymentStatus = (api: Client) =>
-  useMutation({
-    mutationFn: async (variables: { orderId: string }) =>
-      api.GET('/v1/customer-portal/orders/{id}/payment-status', {
-        params: { path: { id: variables.orderId } },
-      }),
-  })
+export const invalidatePaidOrder = () => {
+  const queryClient = getQueryClient()
+  for (const queryKey of [
+    ['customer_order'],
+    ['customer_orders'],
+    ['customer-portal', 'customer'],
+    ['customer_subscriptions'],
+    ['customer_benefit_grants'],
+  ]) {
+    queryClient.invalidateQueries({ queryKey })
+  }
+}
 
 export const useCustomerSeats = (
   api: Client,

@@ -1,5 +1,6 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
 import { useSeatClaimFulfillment } from '@/hooks/useSeatClaimFulfillment'
 import { CONFIG } from '@/utils/config'
 import {
@@ -134,7 +135,7 @@ export default function ClientPage({
       setClaimingState('redirecting')
       await new Promise((resolve) => setTimeout(resolve, 600))
 
-      const portalUrl = `/${organization.slug}/portal?customer_session_token=${result.customer_session_token}`
+      const portalUrl = `${getCustomerPortalPath(organization.slug)}?customer_session_token=${result.customer_session_token}`
       router.push(portalUrl)
     } catch (error) {
       setClaimingState('idle')

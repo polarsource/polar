@@ -80,9 +80,9 @@ export const OrganizationsSheet = ({
                 <Avatar
                   size={24}
                   image={organization?.avatar_url}
-                  name={organization?.name}
+                  name={organization.display_name}
                 />
-                <Text>{organization?.name}</Text>
+                <Text>{organization.display_name}</Text>
               </Box>
               {selectedOrganization?.id === organization?.id ? (
                 <MaterialIcons

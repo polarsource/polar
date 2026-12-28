@@ -3,7 +3,9 @@ export {
   CondensedTableCell,
   CondensedTableExpanderCell,
   CondensedTableLine,
+  condensedTableMinWidth,
 } from './columns'
+export { CondensedTableEmpty } from './CondensedTableEmpty'
 export { CondensedTableHeader } from './CondensedTableHeader'
 export { CondensedTableSkeleton } from './CondensedTableSkeleton'
 export { CondensedTableView } from './CondensedTableView'

@@ -19,10 +19,10 @@
     "@polar-sh/orbit": "workspace:*",
     "@polar-sh/ui": "workspace:*",
     "@stylexjs/stylex": "catalog:",
-    "next": "^16.4.6",
+    "next": "^16.5.2",
     "next-themes": "catalog:",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "shiki": "catalog:"
   },
   "devDependencies": {
@@ -37,7 +37,7 @@
     "@typescript/native": "catalog:",
     "babel-plugin-react-compiler": "1.0.0",
     "tailwindcss": "catalog:",
-    "ts-morph": "^25.0.1",
+    "ts-morph": "^28.0.0",
     "typescript": "catalog:"
   }
 }

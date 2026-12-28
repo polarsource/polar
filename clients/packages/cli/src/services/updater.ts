@@ -11,6 +11,7 @@ import {
 import { HttpClient, HttpClientResponse } from 'effect/http'
 import type { PlatformError } from 'effect/PlatformError'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
+import { isCompiledBinary } from '@/services/telemetry'
 import { isJson } from '@/utils/output'
 
 export const PACKAGE_NAME = '@polar-sh/cli'
@@ -165,6 +166,20 @@ export const detectMethod = (
       .method
   })
 
+export const standaloneBinary = (
+  compiled: boolean = isCompiledBinary(),
+  executable: string = process.execPath,
+): Effect.Effect<string, UpdaterError> =>
+  compiled
+    ? Effect.succeed(executable)
+    : Effect.fail(
+        new UpdaterError({
+          message:
+            'polar update replaces the installed polar binary, but this CLI is running from source.',
+          hint: 'Update a source checkout with git pull.',
+        }),
+      )
+
 const RegistryVersion = Schema.Struct({ version: Schema.String })
 
 export const latestPackageVersion: Effect.Effect<
@@ -276,30 +291,39 @@ export class Updater extends Context.Service<
   Updater,
   {
     detect: Effect.Effect<Method | undefined>
+    binary: Effect.Effect<string, UpdaterError>
     latest: Effect.Effect<string, UpdaterError>
     upgrade: (
       method: PackageManager,
       version: string,
     ) => Effect.Effect<void, UpdaterError>
   }
->()('Updater') {}
-
-export const layer = Layer.effect(
-  Updater,
-  Effect.gen(function* () {
-    const services = yield* Effect.context<
-      FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-    >()
+>()('Updater') {
+  static readonly make = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const http = yield* HttpClient.HttpClient
+    const withServices = <A, E>(
+      effect: Effect.Effect<
+        A,
+        E,
+        FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+      >,
+    ) =>
+      effect.pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      )
     return Updater.of({
-      detect: detectMethod().pipe(Effect.provideContext(services)),
+      detect: detectMethod().pipe(withServices),
+      binary: standaloneBinary(),
       latest: latestPackageVersion.pipe(
         Effect.provideService(HttpClient.HttpClient, http),
       ),
       upgrade: (method, version) =>
-        upgradeWithPackageManager(method, version).pipe(
-          Effect.provideContext(services),
-        ),
+        upgradeWithPackageManager(method, version).pipe(withServices),
     })
-  }),
-)
+  })
+
+  static readonly layer = Layer.effect(this, this.make)
+}

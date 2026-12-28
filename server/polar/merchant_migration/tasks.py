@@ -13,9 +13,9 @@ from polar.logging import Logger
 from polar.models.merchant_migration import MERCHANT_MIGRATION_FINISHED_STEPS
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
-    AsyncSessionMaker,
     CronTrigger,
     RedisMiddleware,
+    SQLAlchemyMiddleware,
     TaskPriority,
     actor,
     can_retry,
@@ -46,10 +46,10 @@ class MerchantMigrationNotClosed(PolarTaskError):
 async def merchant_migration_precheck(
     merchant_migration_id: Annotated[UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        await merchant_migration_service.execute_precheck(
-            session, merchant_migration_id
-        )
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.execute_precheck(
+        session, merchant_migration_id, snapshot=SQLAlchemyMiddleware.transaction
+    )
 
 
 @actor(
@@ -62,8 +62,8 @@ async def merchant_migration_import_catalog(
     merchant_migration_id: Annotated[UUID, LoggableField],
 ) -> None:
     """Create products, discounts, and customers, one batch per run."""
-    async with AsyncSessionMaker() as session:
-        await merchant_migration_service.execute_import(session, merchant_migration_id)
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.execute_import(session, merchant_migration_id)
 
 
 @actor(
@@ -76,10 +76,34 @@ async def merchant_migration_set_up_benefits(
     merchant_migration_id: Annotated[UUID, LoggableField],
     run: Annotated[str, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        await merchant_migration_service.execute_benefits(
-            session, RedisMiddleware.get(), merchant_migration_id, run
-        )
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.execute_benefits(
+        session,
+        RedisMiddleware.get(),
+        merchant_migration_id,
+        run,
+        snapshot=SQLAlchemyMiddleware.transaction,
+    )
+
+
+@actor(
+    actor_name="merchant_migration.grant_past_purchases",
+    priority=TaskPriority.LOW,
+    time_limit=int(BENEFITS_RUN_LIMIT.total_seconds() * 1000),
+    max_retries=3,
+)
+async def merchant_migration_grant_past_purchases(
+    merchant_migration_id: Annotated[UUID, LoggableField],
+    page: int,
+) -> None:
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.execute_past_purchases(
+        session,
+        RedisMiddleware.get(),
+        merchant_migration_id,
+        page,
+        snapshot=SQLAlchemyMiddleware.transaction,
+    )
 
 
 @actor(
@@ -93,20 +117,38 @@ async def merchant_migration_keep_license_key_activations(
     expires_at: str | None = None,
     keep_expiry: bool = False,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        if await keep_key_state(
-            session,
-            benefit_grant_id,
-            activations,
-            datetime.fromisoformat(expires_at) if expires_at else None,
-            keep_expiry=keep_expiry,
-        ):
-            return
+    session = SQLAlchemyMiddleware.get()
+    if await keep_key_state(
+        session,
+        benefit_grant_id,
+        activations,
+        datetime.fromisoformat(expires_at) if expires_at else None,
+        keep_expiry=keep_expiry,
+    ):
+        return
     # The grant task hasn't made the key yet.
     if can_retry():
         raise Retry()
     log.warning(
         "merchant_migration.activations_not_kept", benefit_grant_id=benefit_grant_id
+    )
+
+
+@actor(
+    actor_name="merchant_migration.import_card_mapping",
+    priority=TaskPriority.MEDIUM,
+    time_limit=600_000,
+    max_retries=0,
+)
+async def merchant_migration_import_card_mapping(
+    import_id: Annotated[UUID, LoggableField],
+    index: Annotated[int, LoggableField],
+) -> None:
+    await merchant_migration_service.run_card_mapping_import(
+        RedisMiddleware.get(),
+        import_id,
+        index,
+        transaction=SQLAlchemyMiddleware.transaction,
     )
 
 
@@ -119,10 +161,10 @@ async def merchant_migration_verify_cards(
     offset: Annotated[int, LoggableField] = 0,
 ) -> None:
     """Link the moved cards to the imported subscriptions, one batch per run."""
-    async with AsyncSessionMaker() as session:
-        await merchant_migration_service.run_card_verification(
-            session, merchant_migration_id, offset=offset
-        )
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.run_card_verification(
+        session, merchant_migration_id, offset=offset
+    )
 
 
 @actor(
@@ -138,8 +180,8 @@ async def merchant_migration_cutover(
     merchant's provider: work already done must never be replayed by a retry of
     work that came after it.
     """
-    async with AsyncSessionMaker() as session:
-        await merchant_migration_service.run_cutover(session, merchant_migration_id)
+    session = SQLAlchemyMiddleware.get()
+    await merchant_migration_service.run_cutover(session, merchant_migration_id)
 
 
 @actor(
@@ -149,16 +191,16 @@ async def merchant_migration_cutover(
 async def merchant_migration_notify_created(
     merchant_migration_id: Annotated[UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = MerchantMigrationRepository.from_session(session)
-        migration = await repository.get_ops_by_id(merchant_migration_id)
-        if migration is None:
-            log.warning(
-                "merchant_migration.missing",
-                merchant_migration_id=merchant_migration_id,
-            )
-            return
-        await slack.notify_created(RedisMiddleware.get(), migration)
+    session = SQLAlchemyMiddleware.get()
+    repository = MerchantMigrationRepository.from_session(session)
+    migration = await repository.get_ops_by_id(merchant_migration_id)
+    if migration is None:
+        log.warning(
+            "merchant_migration.missing",
+            merchant_migration_id=merchant_migration_id,
+        )
+        return
+    await slack.notify_created(RedisMiddleware.get(), migration)
 
 
 @actor(
@@ -169,25 +211,25 @@ async def merchant_migration_notify_waiting_for_ops(
     merchant_migration_id: Annotated[UUID, LoggableField],
     step_key: Annotated[str, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = MerchantMigrationRepository.from_session(session)
-        migration = await repository.get_ops_by_id(merchant_migration_id)
-        if migration is None:
-            log.warning(
-                "merchant_migration.missing",
-                merchant_migration_id=merchant_migration_id,
-            )
-            return
-        step = pan_transfer.current_ops_step(migration.pan_transfer_steps)
-        if step is None or step.key != step_key:
-            return
-        await slack.notify_waiting_for_ops(RedisMiddleware.get(), migration, step)
+    session = SQLAlchemyMiddleware.get()
+    repository = MerchantMigrationRepository.from_session(session)
+    migration = await repository.get_ops_by_id(merchant_migration_id)
+    if migration is None:
+        log.warning(
+            "merchant_migration.missing",
+            merchant_migration_id=merchant_migration_id,
+        )
+        return
+    step = pan_transfer.current_ops_step(migration.pan_transfer_steps)
+    if step is None or step.key != step_key:
+        return
+    await slack.notify_waiting_for_ops(RedisMiddleware.get(), migration, step)
 
 
 async def _close(migration_id: UUID, *, idle_since: datetime | None) -> bool:
     steps = 0
     while True:
-        async with AsyncSessionMaker() as session:
+        async with SQLAlchemyMiddleware.transaction() as session:
             if not await merchant_migration_service.close(
                 session, migration_id, idle_since=idle_since
             ):
@@ -208,7 +250,7 @@ async def merchant_migration_close_idle() -> None:
     """Close migrations with no activity for the retention period. A migration
     that fails or is interrupted is retried by the next run."""
     idle_since = utc_now() - settings.MERCHANT_MIGRATION_IDLE_RETENTION_PERIOD
-    async with AsyncSessionMaker() as session:
+    async with SQLAlchemyMiddleware.transaction() as session:
         repository = MerchantMigrationRepository.from_session(session)
         migration_ids = await repository.list_idle_ids(idle_since)
 
@@ -239,10 +281,10 @@ async def merchant_migration_close(
     merchant_migration_id: Annotated[UUID, LoggableField],
 ) -> None:
     await _close(merchant_migration_id, idle_since=None)
-    async with AsyncSessionMaker() as session:
-        migration = await MerchantMigrationRepository.from_session(session).get_by_id(
-            merchant_migration_id
-        )
+    session = SQLAlchemyMiddleware.get()
+    migration = await MerchantMigrationRepository.from_session(session).get_by_id(
+        merchant_migration_id
+    )
     # A running precheck or import blocks the close: retry once it's done.
     if (
         migration is not None

@@ -4,9 +4,6 @@ These tests are isolated from the main Polar infrastructure to avoid
 database and service connections during unit testing.
 """
 
-import os
-import tempfile
-from collections.abc import Generator
 from typing import Any, cast
 from unittest.mock import AsyncMock
 
@@ -14,26 +11,11 @@ import pytest
 from starlette.types import Receive, Scope, Send
 
 
-@pytest.fixture(scope="module")
-def prometheus_tmpdir() -> Generator[str]:
-    """Create a temporary prometheus directory for module tests."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        os.environ["PROMETHEUS_MULTIPROC_DIR"] = tmpdir
-        yield tmpdir
-
-
 @pytest.mark.anyio
 class TestMiddlewareASGIBehavior:
     """Test ASGI middleware behavior including async calls."""
 
-    @pytest.fixture(scope="class")
-    def prometheus_tmpdir(self) -> Generator[str]:
-        """Create a temporary prometheus directory for class tests."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            os.environ["PROMETHEUS_MULTIPROC_DIR"] = tmpdir
-            yield tmpdir
-
-    async def test_non_http_scope_passthrough(self, prometheus_tmpdir: str) -> None:
+    async def test_non_http_scope_passthrough(self) -> None:
         """Test that non-HTTP scopes are passed through without metrics."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 
@@ -52,7 +34,7 @@ class TestMiddlewareASGIBehavior:
 
         assert app_called is True
 
-    async def test_lifespan_scope_passthrough(self, prometheus_tmpdir: str) -> None:
+    async def test_lifespan_scope_passthrough(self) -> None:
         """Test that lifespan scopes are passed through without metrics."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 
@@ -71,7 +53,7 @@ class TestMiddlewareASGIBehavior:
 
         assert app_called is True
 
-    async def test_status_code_capture(self, prometheus_tmpdir: str) -> None:
+    async def test_status_code_capture(self) -> None:
         """Test that status codes are correctly captured."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 
@@ -100,9 +82,7 @@ class TestMiddlewareASGIBehavior:
         # Verify the status was captured (201)
         assert any(m.get("status") == 201 for m in messages_sent)
 
-    async def test_exception_still_records_metrics(
-        self, prometheus_tmpdir: str
-    ) -> None:
+    async def test_exception_still_records_metrics(self) -> None:
         """Test that metrics are recorded even when app raises exception."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 
@@ -128,9 +108,7 @@ class TestMiddlewareASGIBehavior:
         with pytest.raises(ValueError, match="Test exception"):
             await middleware(scope, cast(Receive, None), cast(Send, noop_send))
 
-    async def test_default_status_code_on_exception(
-        self, prometheus_tmpdir: str
-    ) -> None:
+    async def test_default_status_code_on_exception(self) -> None:
         """Test that status code defaults to 500 when no response sent."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 
@@ -161,7 +139,7 @@ class TestMiddlewareASGIBehavior:
         # Can't directly assert the status_code was "500" without mocking metrics
         # but this test ensures the code path works without crashing
 
-    async def test_missing_method_uses_unknown(self, prometheus_tmpdir: str) -> None:
+    async def test_missing_method_uses_unknown(self) -> None:
         """Test that missing method in scope results in UNKNOWN."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 
@@ -187,7 +165,7 @@ class TestMiddlewareASGIBehavior:
         # Should not crash - method defaults to "UNKNOWN"
         await middleware(scope, cast(Receive, None), cast(Send, mock_send))
 
-    async def test_various_http_methods(self, prometheus_tmpdir: str) -> None:
+    async def test_various_http_methods(self) -> None:
         """Test that various HTTP methods are handled correctly."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 
@@ -215,7 +193,7 @@ class TestMiddlewareASGIBehavior:
             # Should not crash for any method
             await middleware(scope, cast(Receive, None), cast(Send, noop_send))
 
-    async def test_various_status_codes(self, prometheus_tmpdir: str) -> None:
+    async def test_various_status_codes(self) -> None:
         """Test that various status codes are captured correctly."""
         from polar.observability.http_middleware import HttpMetricsMiddleware
 

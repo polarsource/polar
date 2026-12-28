@@ -7,6 +7,7 @@ import typer
 
 from shared import (
     CLIENTS_DIR,
+    ROOT_DIR,
     SERVER_DIR,
     console,
     run_command,
@@ -26,7 +27,7 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
 
         if not force:
             console.print("[yellow]This will remove:[/yellow]")
-            console.print("  • Docker containers and volumes")
+            console.print("  • Shared Docker containers and volumes for host development and all Docker worktrees")
             console.print("  • Python virtual environment (server/.venv)")
             console.print("  • Node modules (clients/node_modules)")
             console.print("  • Environment files (.env, .env.local)")
@@ -40,8 +41,8 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
         # Stop Docker containers and remove volumes
         with console.status("[bold]Stopping Docker containers...[/bold]"):
             result = run_command(
-                ["docker", "compose", "down", "-v"],
-                cwd=SERVER_DIR,
+                ["docker", "compose", "--profile", "*", "down", "-v"],
+                cwd=ROOT_DIR,
                 capture=True,
             )
         if result and result.returncode == 0:
@@ -69,15 +70,16 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
 
         # Remove .env files
         env_files = [
+            ROOT_DIR / ".env",
             SERVER_DIR / ".env",
             CLIENTS_DIR / "apps" / "web" / ".env.local",
         ]
         for env_file in env_files:
             if env_file.exists():
                 env_file.unlink()
-                step_status(True, str(env_file.relative_to(SERVER_DIR.parent)), "removed")
+                step_status(True, str(env_file.relative_to(ROOT_DIR)), "removed")
             else:
-                step_status(True, str(env_file.relative_to(SERVER_DIR.parent)), "not found")
+                step_status(True, str(env_file.relative_to(ROOT_DIR)), "not found")
 
         # Remove .next build folder
         next_path = CLIENTS_DIR / "apps" / "web" / ".next"

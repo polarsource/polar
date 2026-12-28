@@ -9,7 +9,7 @@ from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.sorting import Sorting, SortingGetter
 from polar.kit.versioning import version
 from polar.models import Product
-from polar.openapi import APITag, cli_preview, destructive, open_world
+from polar.openapi import APITag, cli_api_version, cli_preview, destructive, open_world
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -32,7 +32,7 @@ from .schemas import (
     ProductNameCheckRequest,
     ProductUpdate,
 )
-from .service import ProductNotDeletable
+from .service import AmbiguousExternalProductID, ProductNotDeletable
 from .service import product as product_service
 from .sorting import ProductSortProperty
 
@@ -46,6 +46,12 @@ ProductNotFound = {
     "model": ResourceNotFound.schema(),
 }
 
+AmbiguousExternalProduct = {
+    "description": "The external ID matches products in several "
+    "accessible organizations.",
+    "model": AmbiguousExternalProductID.schema(),
+}
+
 
 ListSorting = Annotated[
     list[Sorting[ProductSortProperty]],
@@ -57,7 +63,10 @@ ListSorting = Annotated[
     "/",
     summary="List Products",
     response_model=ListResource[ProductSchema],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     pagination: PaginationParamsQuery,
@@ -81,6 +90,8 @@ async def list(
         is_recurring=filters.is_recurring,
         visibility=filters.visibility,
         benefit_id=filters.benefit_id,
+        meter_id=filters.meter_id,
+        custom_field_slug=filters.custom_field_slug,
         metadata=metadata,
         pagination=pagination,
         sorting=sorting,
@@ -88,6 +99,30 @@ async def list(
     return ListResource.from_paginated_results(
         [ProductSchema.model_validate(result) for result in results], count, pagination
     )
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Product by External ID",
+    openapi_extra=cli_preview(
+        ("id", "ID"), ("name", "Name"), ("is_archived", "Archived")
+    ),
+    response_model=ProductSchema,
+    responses={404: ProductNotFound, 409: AmbiguousExternalProduct},
+)
+@version(starting_from=V2027_01)
+async def get_external(
+    external_id: str,
+    auth_subject: auth.CreatorProductsRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> Product:
+    """Get a product by external ID."""
+    product = await product_service.get_external(session, auth_subject, external_id)
+
+    if product is None:
+        raise ResourceNotFound()
+
+    return product
 
 
 @router.get(

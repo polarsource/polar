@@ -62,7 +62,7 @@ def get_docker_compose_status() -> dict[str, bool]:
     """Get status of docker compose services."""
     result = run_command(
         ["docker", "compose", "ps", "--format", "{{.Name}} {{.State}}"],
-        cwd=SERVER_DIR,
+        cwd=ROOT_DIR,
         capture=True,
     )
     status = {}
@@ -91,6 +91,8 @@ def is_environment_ready() -> tuple[bool, list[str]]:
             if not found:
                 issues.append(f"{service} container not running")
 
+    if not check_env_file_exists(ROOT_DIR / ".env"):
+        issues.append("Workspace .env not found")
     if not check_env_file_exists(SERVER_DIR / ".env"):
         issues.append("server/.env not found")
     if not check_env_file_exists(CLIENTS_DIR / "apps" / "web" / ".env.local"):

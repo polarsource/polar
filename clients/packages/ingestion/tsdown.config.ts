@@ -5,6 +5,7 @@ export default defineConfig({
     'src/index.ts',
     'src/strategies/*/index.ts',
     'src/opentelemetry/index.ts',
+    'src/effect/index.ts',
   ],
   format: ['esm', 'cjs'],
   dts: { sourcemap: false },

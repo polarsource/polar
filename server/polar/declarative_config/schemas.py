@@ -1,8 +1,10 @@
 from decimal import Decimal
 from enum import StrEnum
+from functools import cache
 from typing import Annotated, Any, Literal, Self
 
 from annotated_types import Gt
+from polar_currency import PresentmentCurrency
 from pydantic import (
     UUID4,
     AfterValidator,
@@ -13,10 +15,16 @@ from pydantic import (
     Field,
     model_validator,
 )
+from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode
 
 from polar.benefit.strategies.base.schemas import (
     BENEFIT_DESCRIPTION_MAX_LENGTH,
     BENEFIT_DESCRIPTION_MIN_LENGTH,
+)
+from polar.benefit.strategies.custom.schemas import BenefitCustomCreateProperties
+from polar.benefit.strategies.license_keys.schemas import (
+    BenefitLicenseKeysCreateProperties,
+    BenefitLicenseKeysProperties,
 )
 from polar.benefit.strategies.slack_shared_channel.schemas import (
     BenefitSlackSharedChannelCreateProperties,
@@ -33,15 +41,15 @@ from polar.custom_field.schemas import (
 from polar.enums import (
     MeterInterval,
     ProrationBehaviorSetting,
+    SubscriptionProrationBehavior,
     SubscriptionRecurringInterval,
     TaxBehaviorOption,
 )
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.external_id import ExternalID
 from polar.kit.metadata import MetadataInputMixin, MetadataOutputType
 from polar.kit.schemas import IDSchema, Int32, Schema, SetSchemaReference
 from polar.kit.trial import TrialConfigurationInputMixin, TrialInterval
-from polar.kit.versioning import QuerySchema
+from polar.kit.versioning import APIVersion, QuerySchema, api_version_context
 from polar.kit.visibility import Visibility
 from polar.meter.aggregation import Aggregation
 from polar.meter.filter import Filter
@@ -57,6 +65,7 @@ from polar.models.custom_field import (
     CustomFieldTextProperties,
     CustomFieldType,
 )
+from polar.models.organization import DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD
 from polar.models.product import ProductVisibility
 from polar.models.product_price import ProductPriceAmountType
 from polar.organization.schemas import OrganizationID
@@ -170,11 +179,40 @@ class ConfigBenefitMeterCreditProperties(Schema):
         default=False,
         description="Whether unused units carry over to the next cycle.",
     )
+    prorate: bool = Field(
+        default=False,
+        description=(
+            "Whether a plan change in the middle of a cycle credits and claws "
+            "back units in proportion to the time left in the cycle."
+        ),
+    )
 
 
 class ConfigBenefitMeterCredit(ConfigBenefitBase):
     type: Literal[BenefitType.meter_credit]
     properties: ConfigBenefitMeterCreditProperties
+
+
+class ConfigBenefitCustomProperties(BenefitCustomCreateProperties):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfigBenefitCustom(ConfigBenefitBase):
+    type: Literal[BenefitType.custom]
+    properties: ConfigBenefitCustomProperties = Field(
+        default_factory=ConfigBenefitCustomProperties
+    )
+
+
+class ConfigBenefitLicenseKeysProperties(BenefitLicenseKeysCreateProperties):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ConfigBenefitLicenseKeys(ConfigBenefitBase):
+    type: Literal[BenefitType.license_keys]
+    properties: ConfigBenefitLicenseKeysProperties = Field(
+        default_factory=ConfigBenefitLicenseKeysProperties
+    )
 
 
 class ConfigBenefitSlackSharedChannelProperties(
@@ -197,7 +235,9 @@ class ConfigBenefitSlackSharedChannel(ConfigBenefitBase):
 ConfigBenefit = Annotated[
     ConfigBenefitFeatureFlag
     | ConfigBenefitMeterCredit
-    | ConfigBenefitSlackSharedChannel,
+    | ConfigBenefitSlackSharedChannel
+    | ConfigBenefitCustom
+    | ConfigBenefitLicenseKeys,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefit"),
 ]
@@ -206,6 +246,8 @@ CONFIG_BENEFIT_TYPES = (
     BenefitType.feature_flag,
     BenefitType.meter_credit,
     BenefitType.slack_shared_channel,
+    BenefitType.custom,
+    BenefitType.license_keys,
 )
 
 
@@ -481,19 +523,18 @@ ConfigCustomField = Annotated[
 class ConfigSettingsPayments(Schema):
     model_config = ConfigDict(extra="forbid")
 
-    currency: PresentmentCurrency | None = Field(
-        default=None,
+    currency: PresentmentCurrency = Field(
+        default=PresentmentCurrency.usd,
         description=(
             "The organization's default presentment currency. "
-            "Every active product must have a price in it. "
-            "Left untouched when omitted."
+            "Every active product must have a price in it. Defaults to `usd`."
         ),
     )
-    tax: TaxBehaviorOption | None = Field(
-        default=None,
+    tax: TaxBehaviorOption = Field(
+        default=TaxBehaviorOption.location,
         description=(
-            "The organization's default tax behavior, used by prices "
-            "without their own. Left untouched when omitted."
+            "The organization's default tax behavior, used by prices without "
+            "their own. Defaults to `location`."
         ),
     )
 
@@ -501,33 +542,192 @@ class ConfigSettingsPayments(Schema):
 class ConfigSettingsSubscriptions(Schema):
     model_config = ConfigDict(extra="forbid")
 
-    allow_multiple_subscriptions: bool | None = Field(
-        default=None,
+    allow_multiple_subscriptions: bool = Field(
+        default=False,
         description=(
-            "Whether a customer can have several active subscriptions at "
-            "once. Left untouched when omitted."
+            "Whether a customer can have several active subscriptions at once. "
+            "Config as code doesn't support it yet, so it must be `false`. "
+            "Defaults to `false`."
         ),
     )
-    proration_behavior: ProrationBehaviorSetting | None = Field(
-        default=None,
+    proration_behavior: ProrationBehaviorSetting = Field(
+        default=SubscriptionProrationBehavior.prorate,
         description=(
             "How customers are billed when their subscription changes. "
-            "Left untouched when omitted."
+            "Defaults to `prorate`."
         ),
     )
-    benefit_revocation_grace_period: int | None = Field(
-        default=None,
+    benefit_revocation_grace_period: int = Field(
+        default=0,
         ge=0,
         description=(
-            "Days to wait before revoking benefits while a failed payment "
-            "is retried. Left untouched when omitted."
+            "Days to wait before revoking benefits while a failed payment is "
+            "retried. Defaults to `0`."
         ),
     )
-    prevent_trial_abuse: bool | None = Field(
-        default=None,
+    trial_ended_reactivation_period: int = Field(
+        default=DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD,
+        ge=0,
         description=(
-            "Whether a customer who already had a trial is refused another "
-            "one. Left untouched when omitted."
+            "Days a customer can add a payment method to reactivate a "
+            "subscription whose trial ended without one, before it's canceled. "
+            f"Defaults to `{DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD}`."
+        ),
+    )
+    prevent_trial_abuse: bool = Field(
+        default=False,
+        description=(
+            "Whether a customer who already had a trial is refused another one. "
+            "Defaults to `false`."
+        ),
+    )
+
+
+class ConfigSettingsCustomerPortal(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    allow_plan_changes: bool = Field(
+        default=True,
+        description=(
+            "Whether customers can switch their subscription to another product. "
+            "Defaults to `true`."
+        ),
+    )
+    allow_unit_changes: bool = Field(
+        default=False,
+        description=(
+            "Whether customers can change the number of units on their "
+            "subscriptions. Defaults to `false`."
+        ),
+    )
+    allow_seat_management: bool = Field(
+        default=True,
+        description=(
+            "Whether customers can assign and manage seats on their subscriptions. "
+            "Defaults to `true`."
+        ),
+    )
+    allow_pausing: bool = Field(
+        default=False,
+        description=(
+            "Whether customers can pause and resume their subscriptions. "
+            "Defaults to `false`."
+        ),
+    )
+    allow_email_changes: bool = Field(
+        default=False,
+        description=(
+            "Whether customers can change their email address. Defaults to `false`."
+        ),
+    )
+    show_metered_usage: bool = Field(
+        default=True,
+        description=(
+            "Whether customers see their metered usage in the customer portal. "
+            "Defaults to `true`."
+        ),
+    )
+
+
+class ConfigSettingsCustomerNotifications(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    send_order_confirmation: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they complete a one-time purchase. "
+            "Defaults to `true`."
+        ),
+    )
+    send_subscription_confirmation: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they start a new subscription. "
+            "Defaults to `true`."
+        ),
+    )
+    send_trial_conversion_reminder: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a trial is about to end and convert "
+            "to a paid subscription. Defaults to `true`."
+        ),
+    )
+    send_trial_converted: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a trial ends and the subscription "
+            "becomes paid. Defaults to `true`."
+        ),
+    )
+    send_renewal_reminder: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a subscription with a long billing "
+            "cycle renews within 30 days. Defaults to `true`."
+        ),
+    )
+    send_subscription_cycled: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a subscription renews or is invoiced "
+            "for usage. Defaults to `true`."
+        ),
+    )
+    send_card_expiring: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a card backing an active subscription "
+            "is about to expire. Defaults to `true`."
+        ),
+    )
+    send_subscription_past_due: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a subscription payment fails and "
+            "becomes overdue. Defaults to `true`."
+        ),
+    )
+    send_subscription_updated: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they change their subscription to "
+            "another product. Defaults to `true`."
+        ),
+    )
+    send_subscription_paused: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they pause their subscription. "
+            "Defaults to `true`."
+        ),
+    )
+    send_subscription_resumed: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a paused subscription resumes and "
+            "billing restarts. Defaults to `true`."
+        ),
+    )
+    send_subscription_canceled: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they cancel their subscription. "
+            "Defaults to `true`."
+        ),
+    )
+    send_subscription_uncanceled: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when they reactivate a canceled "
+            "subscription. Defaults to `true`."
+        ),
+    )
+    send_subscription_revoked: bool = Field(
+        default=True,
+        description=(
+            "Whether to email customers when a canceled subscription ends at the "
+            "end of its billing cycle. Defaults to `true`."
         ),
     )
 
@@ -535,13 +735,21 @@ class ConfigSettingsSubscriptions(Schema):
 class ConfigSettings(Schema):
     model_config = ConfigDict(extra="forbid")
 
-    payments: ConfigSettingsPayments | None = Field(
-        default=None,
-        description="Payment settings. Left untouched when omitted.",
+    payments: ConfigSettingsPayments = Field(
+        default_factory=ConfigSettingsPayments,
+        description="Payment settings.",
     )
-    subscriptions: ConfigSettingsSubscriptions | None = Field(
-        default=None,
-        description="Subscription settings. Left untouched when omitted.",
+    subscriptions: ConfigSettingsSubscriptions = Field(
+        default_factory=ConfigSettingsSubscriptions,
+        description="Subscription settings.",
+    )
+    customer_portal: ConfigSettingsCustomerPortal = Field(
+        default_factory=ConfigSettingsCustomerPortal,
+        description="Customer portal settings.",
+    )
+    customer_notifications: ConfigSettingsCustomerNotifications = Field(
+        default_factory=ConfigSettingsCustomerNotifications,
+        description="Which emails Polar sends customers.",
     )
 
 
@@ -550,7 +758,10 @@ class Config(Schema):
 
     settings: ConfigSettings | None = Field(
         default=None,
-        description="Organization settings to update. Left untouched when omitted.",
+        description=(
+            "Organization settings. Settings left out are set to their default. "
+            "Leave out `settings` to keep the current ones."
+        ),
     )
     catalog_name: str | None = Field(
         default=None,
@@ -621,6 +832,39 @@ class Config(Schema):
             "**Required unless you use an organization token.**"
         ),
     )
+
+
+class _WithoutModeOverride(GenerateJsonSchema):
+    @property
+    def mode(self) -> JsonSchemaMode:
+        return self._mode
+
+
+@cache
+def config_file_json_schema(version: APIVersion) -> dict[str, Any]:
+    with api_version_context(version):
+        schema = Config.model_json_schema(schema_generator=_WithoutModeOverride)
+    properties = {
+        name: value
+        for name, value in schema["properties"].items()
+        if name != "organization_id"
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        **schema,
+        "title": "Polar billing config",
+        "properties": {
+            "$schema": {
+                "type": "string",
+                "description": (
+                    "URL of this JSON Schema. Editors use it to autocomplete "
+                    "and check the file. The CLI sends its `version` as the "
+                    "`Polar-Version` header."
+                ),
+            },
+            **properties,
+        },
+    }
 
 
 class ConfigIssueSeverity(StrEnum):
@@ -839,6 +1083,7 @@ class ConfigBenefitMeterCreditPropertiesRead(_ConfigRead):
     meter: str
     units: Int32
     rollover: bool
+    prorate: bool
 
 
 class ConfigBenefitMeterCreditRead(_ConfigRead):
@@ -868,10 +1113,34 @@ class ConfigBenefitSlackSharedChannelRead(_ConfigRead):
     properties: ConfigBenefitSlackSharedChannelPropertiesRead
 
 
+class ConfigBenefitCustomPropertiesRead(_ConfigRead):
+    note: str | None
+
+
+class ConfigBenefitCustomRead(_ConfigRead):
+    type: Literal[BenefitType.custom]
+    external_id: str
+    description: str
+    visibility: BenefitVisibility
+    metadata: MetadataOutputType
+    properties: ConfigBenefitCustomPropertiesRead
+
+
+class ConfigBenefitLicenseKeysRead(_ConfigRead):
+    type: Literal[BenefitType.license_keys]
+    external_id: str
+    description: str
+    visibility: BenefitVisibility
+    metadata: MetadataOutputType
+    properties: BenefitLicenseKeysProperties
+
+
 ConfigBenefitRead = Annotated[
     ConfigBenefitFeatureFlagRead
     | ConfigBenefitMeterCreditRead
-    | ConfigBenefitSlackSharedChannelRead,
+    | ConfigBenefitSlackSharedChannelRead
+    | ConfigBenefitCustomRead
+    | ConfigBenefitLicenseKeysRead,
     Discriminator("type"),
     SetSchemaReference("ConfigBenefitRead"),
 ]
@@ -1028,12 +1297,41 @@ class ConfigSettingsSubscriptionsRead(_ConfigRead):
     allow_multiple_subscriptions: bool
     proration_behavior: ProrationBehaviorSetting
     benefit_revocation_grace_period: int
+    trial_ended_reactivation_period: int
     prevent_trial_abuse: bool
+
+
+class ConfigSettingsCustomerPortalRead(_ConfigRead):
+    allow_plan_changes: bool
+    allow_unit_changes: bool
+    allow_seat_management: bool
+    allow_pausing: bool
+    allow_email_changes: bool
+    show_metered_usage: bool
+
+
+class ConfigSettingsCustomerNotificationsRead(_ConfigRead):
+    send_order_confirmation: bool
+    send_subscription_confirmation: bool
+    send_trial_conversion_reminder: bool
+    send_trial_converted: bool
+    send_renewal_reminder: bool
+    send_subscription_cycled: bool
+    send_card_expiring: bool
+    send_subscription_past_due: bool
+    send_subscription_updated: bool
+    send_subscription_paused: bool
+    send_subscription_resumed: bool
+    send_subscription_canceled: bool
+    send_subscription_uncanceled: bool
+    send_subscription_revoked: bool
 
 
 class ConfigSettingsRead(_ConfigRead):
     payments: ConfigSettingsPaymentsRead
     subscriptions: ConfigSettingsSubscriptionsRead
+    customer_portal: ConfigSettingsCustomerPortalRead
+    customer_notifications: ConfigSettingsCustomerNotificationsRead
 
 
 class ConfigExportDocument(_ConfigRead):
@@ -1090,6 +1388,12 @@ class ConfigExport(Schema):
         description=(
             "The current config, in the shape plan and apply accept, "
             "without `organization_id`."
+        )
+    )
+    default_settings: ConfigSettingsRead = Field(
+        description=(
+            "Every setting at its default. Settings left out of a config are "
+            "set to these, so a written config can leave them out."
         )
     )
     skipped: list[ConfigSkippedResource] = Field(

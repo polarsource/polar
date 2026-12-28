@@ -13,7 +13,7 @@
   "dependencies": {
     "@polar-sh/sdk": "link:../typescript",
     "ioredis": "^5.11.0",
-    "ws": "^8.21.0"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "^24.13.6",

@@ -1,0 +1,109 @@
+---
+title: "polar organization_domains"
+sidebarTitle: "organization_domains"
+description: "Arguments and flags for every polar organization_domains command"
+---
+
+{/* Generated from the CLI by `pnpm --filter @polar-sh/cli docs:generate`. Do not edit by hand. */}
+
+```bash
+polar organization_domains <subcommand> [flags]
+```
+
+**Subcommands**
+
+- [`polar organization_domains create`](#polar-organization_domains-create) Add a domain to an organization, pending verification. (preview, API 2027-01)
+- [`polar organization_domains delete`](#polar-organization_domains-delete) Remove a domain from an organization. (preview, API 2027-01)
+- [`polar organization_domains list`](#polar-organization_domains-list) List the domains of an organization, verified or pending. (preview, API 2027-01)
+- [`polar organization_domains verify`](#polar-organization_domains-verify) Verify a domain by looking up its DNS TXT record. (preview, API 2027-01)
+
+## polar organization_domains create
+
+Add a domain to an organization, pending verification. (preview, API 2027-01)
+
+```bash
+polar organization_domains create [flags] <id>
+```
+
+**Arguments**
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `id` | `string` |  |
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--org` | `string` | Organization ID or slug for this invocation only |
+| `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--domain` | `string` | Required. Domain name, without scheme or path. |
+
+## polar organization_domains delete
+
+Remove a domain from an organization. (preview, API 2027-01)
+
+```bash
+polar organization_domains delete [flags] <domain_id> <id>
+```
+
+**Arguments**
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `domain_id` | `string` |  |
+| `id` | `string` |  |
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--confirm`, `-c` | `boolean` | Skip the confirmation prompt for destructive requests |
+| `--org` | `string` | Organization ID or slug for this invocation only |
+
+## polar organization_domains list
+
+List the domains of an organization, verified or pending. (preview, API 2027-01)
+
+```bash
+polar organization_domains list [flags] <id>
+```
+
+**Arguments**
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `id` | `string` |  |
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--org` | `string` | Organization ID or slug for this invocation only |
+| `--data`, `-d` | `string` | JSON object; explicitly supplied flags override its top-level keys |
+| `--page` | `integer` | Page number, defaults to 1. |
+| `--limit` | `integer` | Size of a page, defaults to 10. Maximum is 100. |
+
+## polar organization_domains verify
+
+Verify a domain by looking up its DNS TXT record. (preview, API 2027-01)
+
+```bash
+polar organization_domains verify [flags] <domain_id> <id>
+```
+
+**Arguments**
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `domain_id` | `string` |  |
+| `id` | `string` |  |
+
+**Flags**
+
+| Flag | Type | Description |
+| --- | --- | --- |
+| `--fields` | `string` | Only print these fields, comma-separated; use dots for nested ones, e.g. id,name,prices.price_amount |
+| `--org` | `string` | Organization ID or slug for this invocation only |

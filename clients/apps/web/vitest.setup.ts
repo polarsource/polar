@@ -40,7 +40,7 @@ const resetDocument = () => {
 
 expect.extend(matchers)
 installViewport()
-server.listen({ onUnhandledRequest: 'error' })
+server.listen({ onUnhandledFrame: 'error' })
 
 afterEach(() => {
   cleanup()

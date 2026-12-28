@@ -23,14 +23,18 @@ from fpdf.enums import (
 )
 from fpdf.fonts import FontFace
 from fpdf.table import Table
+from polar_currency import format_currency
 from pydantic import BaseModel
 
 from polar.config import Environment, settings
 from polar.invoice.seller import get_polar_additional_info
 from polar.kit.address import Address
-from polar.kit.currency import format_currency
 from polar.kit.utils import utc_now
-from polar.tax.calculation.base import TaxabilityReason, TaxBreakdownItem
+from polar.tax.calculation.base import (
+    TaxabilityReason,
+    TaxBreakdownItem,
+    round_tax_breakdown,
+)
 
 if TYPE_CHECKING:
     from polar.models import Order
@@ -118,7 +122,7 @@ class Invoice(BaseModel):
     @property
     def tax_items(self) -> list[InvoiceTotalsItem]:
         items: list[InvoiceTotalsItem] = []
-        for item in self.tax_breakdown:
+        for item in round_tax_breakdown(self.tax_breakdown, self.tax_amount):
             if item["taxability_reason"] != TaxabilityReason.standard_rated:
                 continue
 
@@ -249,8 +253,8 @@ class Invoice(BaseModel):
             number=order.invoice_number,
             date=order.created_at,
             seller_name=settings.INVOICES_NAME,
-            organization_name=order.organization.name,
-            statement_descriptor=f"POLAR*{order.statement_descriptor_suffix}",
+            organization_name=order.organization.display_name,
+            statement_descriptor=order.statement_descriptor,
             seller_address=settings.INVOICES_ADDRESS,
             seller_additional_info=get_polar_additional_info(order.billing_address),
             customer_name=order.billing_name,

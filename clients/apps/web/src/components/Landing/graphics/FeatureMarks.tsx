@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 /* ---------- Drawings borrowed from the field guide's contents, where a chapter says the feature best ---------- */
 
 /** A drawing on the field guide's 120 square, cropped a little so it sits at the size of the marks above. */
-const poster = (drawing: ReactNode, label: string) => {
+export const poster = (drawing: ReactNode, label: string) => {
   const Poster = () => (
     <svg
       viewBox="4 4 112 112"
@@ -52,12 +52,15 @@ export const BenefitsMark = guide(
 /* ---------- Drawn in the field guide's hand, for the features it has no chapter for ---------- */
 
 /** The field guide's inks: Snow for the subject, Mist behind it, and the faintest for guides. */
-const SNOW = '#d8d8d8'
-const MIST = '#7b7b7b'
-const FOG = '#4a4a4a'
+export const SNOW = '#d8d8d8'
+export const MIST = '#7b7b7b'
+export const FOG = '#4a4a4a'
 /** The page behind the drawing, for circles that knock out the line they sit on. */
-const GROUND = 'var(--color-polar-950)'
-const DOTS = { strokeDasharray: '0.1 3', strokeLinecap: 'round' } as const
+export const GROUND = 'var(--color-polar-950)'
+export const DOTS = {
+  strokeDasharray: '0.1 3',
+  strokeLinecap: 'round',
+} as const
 
 /**
  * A trial: the free days dotted along the line under a bracket, a switch where it converts, and from there the paid
@@ -240,4 +243,32 @@ const finance = (
 export const FinanceMark = poster(
   finance,
   'A sale with its fee splitting off, and the rest running on to a payout',
+)
+
+/**
+ * Versioning: one catalog stepping down through three versions. The line that sells is Snow, and each older version
+ * runs on in Mist with the customers who stay on it.
+ */
+const versioning = (
+  <>
+    <path d="M46 40H98M70 60H98" stroke={MIST} />
+    <path
+      d="M22 40H46A4 4 0 0 1 50 44V56A4 4 0 0 0 54 60H70A4 4 0 0 1 74 64V76A4 4 0 0 0 78 80H96"
+      stroke={SNOW}
+    />
+    {[
+      [66, 40],
+      [86, 40],
+      [88, 60],
+    ].map(([x, y]) => (
+      <circle key={x + y} cx={x} cy={y} r={2} stroke={MIST} fill={GROUND} />
+    ))}
+    <circle cx={22} cy={40} r={2.5} stroke={SNOW} fill={GROUND} />
+    <rect x={95} y={77} width={6} height={6} fill={SNOW} />
+  </>
+)
+
+export const VersioningMark = poster(
+  versioning,
+  'A catalog stepping down through three versions, the older ones running on beside the current one',
 )

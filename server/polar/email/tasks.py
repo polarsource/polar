@@ -9,11 +9,12 @@ from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models.email_log import EmailLogStatus
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, CronTrigger, TaskPriority, actor
+from polar.worker import CronTrigger, SQLAlchemyMiddleware, TaskPriority, actor
 
 from .react import render_from_json
 from .repository import EmailLogRepository, extract_organization_id
-from .sender import Attachment, email_sender
+from .schemas import EmailTemplate
+from .sender import Attachment, SendEmailRejectedError, email_sender
 
 log: Logger = structlog.get_logger()
 
@@ -28,12 +29,32 @@ def _build_tags(template: str | None, email_props: dict[str, Any]) -> dict[str, 
     return tags
 
 
+SECRET_PROPS: dict[str, tuple[str, ...]] = {
+    EmailTemplate.login_code: ("code",),
+    EmailTemplate.customer_session_code: ("code",),
+    EmailTemplate.organization_email_verification: ("code",),
+    EmailTemplate.email_update: ("url",),
+    EmailTemplate.customer_email_update_verification: ("url",),
+    EmailTemplate.seat_invitation: ("claim_url",),
+}
+
+
+def _redact_secret_props(
+    template: str | None, email_props: dict[str, Any]
+) -> dict[str, Any]:
+    secret_fields = SECRET_PROPS.get(template or "", ())
+    return {
+        key: "[Redacted]" if key in secret_fields else value
+        for key, value in email_props.items()
+    }
+
+
 UNSUPPRESS_WINDOW = timedelta(days=30)
 UNSUPPRESS_MAX_BOUNCES = 1
 
 
 async def _remove_suppression_after_failure(to_email_addr: str) -> None:
-    async with AsyncSessionMaker() as session:
+    async with SQLAlchemyMiddleware.transaction() as session:
         repository = EmailLogRepository.from_session(session)
         latest = await repository.get_latest_by_to_email_addr(to_email_addr)
         if latest is None or latest.status != EmailLogStatus.failed:
@@ -98,13 +119,17 @@ async def email_send(
             attachments=attachments,
             tags=tags,
         )
+    except SendEmailRejectedError as e:
+        status = EmailLogStatus.failed
+        error = str(e)
+        log.warning("email.send_rejected", template=template)
     except Exception as e:
         status = EmailLogStatus.failed
         error = str(e)
         raise
     finally:
         try:
-            async with AsyncSessionMaker() as session:
+            async with SQLAlchemyMiddleware.transaction() as session:
                 repository = EmailLogRepository.from_session(session)
                 await repository.create_log(
                     status=status,
@@ -115,7 +140,7 @@ async def email_send(
                     from_name=from_name,
                     subject=subject,
                     email_template=template,
-                    email_props=email_props,
+                    email_props=_redact_secret_props(template, email_props),
                     error=error,
                     deduplication_key=deduplication_key,
                 )
@@ -130,6 +155,6 @@ async def email_send(
     max_retries=0,
 )
 async def email_log_prune() -> None:
-    async with AsyncSessionMaker() as session:
-        repository = EmailLogRepository.from_session(session)
-        await repository.delete_before(utc_now() - settings.EMAIL_LOG_RETENTION_PERIOD)
+    session = SQLAlchemyMiddleware.get()
+    repository = EmailLogRepository.from_session(session)
+    await repository.delete_before(utc_now() - settings.EMAIL_LOG_RETENTION_PERIOD)

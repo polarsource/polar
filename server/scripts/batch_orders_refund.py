@@ -59,10 +59,11 @@ async def batch_orders_refund(
     """Refund all paid orders for the specified organization ID."""
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("app")
 
-    async with JobQueueManager.open(dramatiq.get_broker(), redis) as job_queue_manager:
-        async with sessionmaker() as session:
+    async with sessionmaker() as session:
+        async with JobQueueManager.open(broker, redis, session) as job_queue_manager:
             organization_repository = OrganizationRepository.from_session(session)
             organization = await organization_repository.get_by_id(organization_id)
 
@@ -106,15 +107,17 @@ async def batch_orders_refund(
                                 reason=RefundReason.other,
                             )
                             # Commit and flush now since Stripe refund is now processed
+                            await job_queue_manager.flush_to_database(broker, session)
                             await session.commit()
-                            await job_queue_manager.flush(dramatiq.get_broker(), redis)
+                            await job_queue_manager.flush(broker, redis, session)
                     except RefundedAlready, RefundDisputedPayment:
                         pass
                     progress.advance(task)
                 progress.remove_task(task)
 
+            await job_queue_manager.flush_to_database(broker, session)
             await session.commit()
-            await job_queue_manager.flush(dramatiq.get_broker(), redis)
+            await job_queue_manager.flush(broker, redis, session)
 
 
 if __name__ == "__main__":

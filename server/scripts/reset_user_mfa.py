@@ -22,7 +22,7 @@ import uuid
 
 import typer
 
-from polar.auth.factors import BackupCodesFactor, TOTPFactor
+from polar.auth.factors import TOTPFactor, get_backup_codes_factor
 from polar.kit.db.postgres import create_async_sessionmaker
 from polar.postgres import create_async_engine
 from polar.user.repository import UserRepository
@@ -61,7 +61,7 @@ def reset_mfa(
                 raise typer.Exit(code=1)
 
             totp_factor = TOTPFactor(session)
-            backup_codes_factor = BackupCodesFactor(session)
+            backup_codes_factor = await get_backup_codes_factor(session)
 
             totp_enrollment = await totp_factor.get_by_identity_id(target_user.id)
             backup_codes_enrollment = await backup_codes_factor.get_enrollment(

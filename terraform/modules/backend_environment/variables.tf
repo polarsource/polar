@@ -56,7 +56,8 @@ variable "backend_config" {
     linear_team_id                                   = optional(string, "")
     linear_payout_amount_mismatch_template_id        = optional(string, "")
     merchant_migration_destination_stripe_account_id = optional(string, "")
-    customer_meter_units_from_reducer                = optional(bool, false)
+    stripe_business_profile_id                       = optional(string, "")
+    tasks_outbox_enabled                             = optional(bool, false)
   })
 }
 
@@ -117,6 +118,7 @@ variable "aws_kms_config" {
     key_id                 = string
     jwks_key_id            = string
     jwks_published_key_ids = list(string)
+    jwks_signing_key_ids   = list(string)
     role_arn               = string
   })
 }

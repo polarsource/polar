@@ -25,7 +25,7 @@ module "ec2_tailscale" {
   associate_public_ip_address = true
   advertise_routes            = module.vpc.private_subnet_cidr_blocks
   advertise_connector         = true
-  advertise_tags              = ["tag:router", "tag:production"]
+  advertise_tags              = ["tag:router", "tag:production", "tag:mcp-gateway-connector"]
   tailscale_oauth_secret_arn  = aws_secretsmanager_secret_version.ec2_tailscale.arn
   tailscale_version           = var.tailscale_version
   permissions_boundary_arn    = data.aws_iam_policy.permission_boundary.arn

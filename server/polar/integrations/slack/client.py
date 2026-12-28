@@ -5,6 +5,7 @@ import httpx2
 import structlog
 
 from polar.exceptions import PolarError
+from polar.kit.http import TLS13_CONTEXT
 
 from .payload import SlackPayload
 
@@ -26,7 +27,7 @@ class SlackClientResponseError(SlackClientError):
 
 class SlackClient:
     def __init__(self) -> None:
-        self.client = httpx2.AsyncClient(base_url=BASE_URL)
+        self.client = httpx2.AsyncClient(base_url=BASE_URL, verify=TLS13_CONTEXT)
 
     async def oauth_v2_access(
         self,
@@ -59,43 +60,6 @@ class SlackClient:
             "/conversations.create",
             bot_token=bot_token,
             json={"name": name, "is_private": is_private},
-        )
-
-    async def conversations_list(
-        self,
-        *,
-        bot_token: str,
-        cursor: str | None = None,
-        limit: int = 200,
-        types: list[str] | None = None,
-        exclude_archived: bool = True,
-    ) -> dict[str, Any]:
-        params: dict[str, Any] = {
-            "exclude_archived": str(exclude_archived).lower(),
-            "limit": limit,
-        }
-        if cursor:
-            params["cursor"] = cursor
-        if types:
-            params["types"] = ",".join(types)
-        response = await self.client.get(
-            "/conversations.list",
-            params=params,
-            headers={"Authorization": f"Bearer {bot_token}"},
-        )
-        response.raise_for_status()
-        return response.json()
-
-    async def conversations_join(
-        self,
-        *,
-        bot_token: str,
-        channel: str,
-    ) -> dict[str, Any]:
-        return await self._post_authed(
-            "/conversations.join",
-            bot_token=bot_token,
-            json={"channel": channel},
         )
 
     async def conversations_invite_shared(
@@ -184,6 +148,18 @@ class SlackClient:
             json={"channel": channel, **payload},
         )
         if not response.get("ok"):
+            raise SlackClientResponseError(response)
+        return response
+
+    async def reactions_add(
+        self, *, bot_token: str, channel: str, timestamp: str, name: str
+    ) -> dict[str, Any]:
+        response = await self._post_authed(
+            "/reactions.add",
+            bot_token=bot_token,
+            json={"channel": channel, "timestamp": timestamp, "name": name},
+        )
+        if not response.get("ok") and response.get("error") != "already_reacted":
             raise SlackClientResponseError(response)
         return response
 

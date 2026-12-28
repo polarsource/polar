@@ -2,6 +2,16 @@
 
 JavaScript utilities for embedding Polar into your website. Drop in the single CDN script (auto-init) or import per-feature from npm for tree-shaking.
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction):
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Payment Method
 
 A customer session token authenticates every embed. Create it **on your server** — your Polar access token must stay secret — then hand the token to the browser. The SDK accepts either a `polar_cst_*` or `polar_mst_*` prefix and routes internally.

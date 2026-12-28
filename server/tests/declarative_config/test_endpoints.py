@@ -1,3 +1,4 @@
+import json
 import uuid
 from typing import Any
 
@@ -5,11 +6,16 @@ import pytest
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 
+from polar.auth.scope import Scope
+from polar.declarative_config.schemas import config_file_json_schema
 from polar.kit.utils import utc_now
 from polar.meter.unit import MeterUnit
 from polar.models import Organization, UserOrganization
+from polar.models.benefit import BenefitType
+from polar.models.user_organization import OrganizationRole
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession
+from polar.version import CURRENT_API_VERSION
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -30,6 +36,8 @@ METER = {
     "unit": "custom",
     "custom_label": "call",
 }
+
+COMPANY_FIELD = {"type": "text", "slug": "company", "name": "Company", "properties": {}}
 
 
 @pytest.mark.anyio
@@ -52,6 +60,44 @@ class TestInit:
         ).get_by_id(organization.id)
         assert updated_organization is not None
         assert updated_organization.is_config_as_code_enabled
+
+
+@pytest.mark.anyio
+class TestFileSchema:
+    async def test_anonymous(self, client: AsyncClient) -> None:
+        response = await client.get("/v1/config/schema")
+
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "public, max-age=3600"
+        assert response.json() == config_file_json_schema(CURRENT_API_VERSION)
+
+    @pytest.mark.parametrize(
+        ("version", "lists_auto_proration"),
+        [("2026-10", False), ("2027-01", True)],
+    )
+    async def test_version(
+        self, version: str, lists_auto_proration: bool, client: AsyncClient
+    ) -> None:
+        response = await client.get("/v1/config/schema", params={"version": version})
+
+        assert response.status_code == 200
+        subscriptions = response.json()["$defs"]["ConfigSettingsSubscriptions"]
+        assert (
+            '"auto"' in json.dumps(subscriptions["properties"]["proration_behavior"])
+        ) is lists_auto_proration
+
+    async def test_ignores_version_header(self, client: AsyncClient) -> None:
+        response = await client.get(
+            "/v1/config/schema", headers={"Polar-Version": "2027-01"}
+        )
+
+        assert response.json() == config_file_json_schema(CURRENT_API_VERSION)
+
+    @pytest.mark.parametrize("version", ["2020-01", "latest"])
+    async def test_unknown_version(self, version: str, client: AsyncClient) -> None:
+        response = await client.get("/v1/config/schema", params={"version": version})
+
+        assert response.status_code == 404
 
 
 @pytest.mark.anyio
@@ -112,12 +158,59 @@ class TestDraft:
         # A draft is named when published.
         assert json["catalog"]["after"]["name"] is None
 
+    @pytest.mark.auth
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_member_role(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch("polar.meter.service.enqueue_job")
+        user_organization.role = OrganizationRole.member
+        await save_fixture(user_organization)
+
+        response = await client.post(
+            "/v1/config/draft",
+            json={"meters": [METER], "organization_id": str(organization.id)},
+        )
+
+        assert response.status_code == 200
+
     @pytest.mark.auth(
         AuthSubjectFixture(subject="organization"),
         AuthSubjectFixture(subject="agent"),
     )
     @pytest.mark.usefixtures("config_as_code_enabled")
     async def test_organization_token(
+        self, mocker: MockerFixture, client: AsyncClient
+    ) -> None:
+        mocker.patch("polar.meter.service.enqueue_job")
+
+        response = await client.post("/v1/config/draft", json={"meters": [METER]})
+
+        assert response.status_code == 200
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_agent_custom_fields(self, client: AsyncClient) -> None:
+        response = await client.post(
+            "/v1/config/draft", json={"custom_fields": [COMPANY_FIELD]}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["changes"] == [
+            {"resource": "custom_field", "external_id": "company", "action": "created"}
+        ]
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="organization", scopes={Scope.meters_write}),
+        AuthSubjectFixture(subject="agent", scopes={Scope.meters_write}),
+    )
+    @pytest.mark.usefixtures("config_as_code_enabled")
+    async def test_without_catalogs_write(
         self, mocker: MockerFixture, client: AsyncClient
     ) -> None:
         mocker.patch("polar.meter.service.enqueue_job")
@@ -505,7 +598,11 @@ class TestExport:
         user_organization: UserOrganization,
     ) -> None:
         await create_benefit(
-            save_fixture, organization=organization, description="Priority support"
+            save_fixture,
+            organization=organization,
+            type=BenefitType.downloadables,
+            description="Ebook",
+            properties={},
         )
 
         response = await client.get(

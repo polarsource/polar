@@ -14,10 +14,10 @@ export async function generateMetadata(props: {
   )
 
   return {
-    title: `Customer portal | ${organization.name}`, // " | Polar is added by the template"
+    title: `Customer portal | ${organization.display_name}`, // " | Polar is added by the template"
     openGraph: {
-      title: `Customer portal | ${organization.name} on Polar`,
-      description: `Customer portal | ${organization.name} on Polar`,
+      title: `Customer portal | ${organization.display_name} on Polar`,
+      description: `Customer portal | ${organization.display_name} on Polar`,
       siteName: 'Polar',
       type: 'website',
       images: [
@@ -34,12 +34,12 @@ export async function generateMetadata(props: {
           url: `https://polar.sh/og?org=${organization.slug}`,
           width: 1200,
           height: 630,
-          alt: `${organization.name} on Polar`,
+          alt: `${organization.display_name} on Polar`,
         },
       ],
       card: 'summary_large_image',
-      title: `Customer portal | ${organization.name} on Polar`,
-      description: `Customer portal | ${organization.name} on Polar`,
+      title: `Customer portal | ${organization.display_name} on Polar`,
+      description: `Customer portal | ${organization.display_name} on Polar`,
     },
   }
 }
@@ -49,6 +49,8 @@ export default async function Page(props: {
   searchParams: Promise<{
     customer_session_token?: string
     email?: string
+    logged_out?: string
+    return_to?: string
   }>
 }) {
   const searchParams = await props.searchParams
@@ -59,5 +61,12 @@ export default async function Page(props: {
     params.organization,
   )
 
-  return <RequestPage organization={organization} email={searchParams.email} />
+  return (
+    <RequestPage
+      organization={organization}
+      email={searchParams.email}
+      loggedOut={searchParams.logged_out === 'true'}
+      returnTo={searchParams.return_to}
+    />
+  )
 }

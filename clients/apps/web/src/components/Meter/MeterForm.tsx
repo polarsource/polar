@@ -80,9 +80,9 @@ const MeterForm = ({
           </FormItem>
 
           <MeterFormAggregation />
-          <MeterFormUnit />
         </>
       )}
+      <MeterFormUnit />
     </>
   )
 }

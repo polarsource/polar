@@ -20,6 +20,7 @@ from polar.models import (
     UserOrganization,
 )
 from polar.models.catalog import CatalogStatus
+from polar.models.user_organization import OrganizationRole
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
@@ -209,10 +210,32 @@ class TestList:
         response = await client.get("/v1/catalogs/")
 
         assert response.status_code == 200
+        none = {"added_count": 0, "changed_count": 0, "removed_count": 0}
         assert [item["changes"] for item in response.json()["items"]] == [
-            {"added_count": 1, "changed_count": 2, "removed_count": 0},
-            {"added_count": 3, "changed_count": 1, "removed_count": 1},
-            None,
+            {
+                "added_count": 1,
+                "changed_count": 2,
+                "removed_count": 0,
+                "products": none,
+                "benefits": {"added_count": 1, "changed_count": 1, "removed_count": 0},
+                "meters": {"added_count": 0, "changed_count": 1, "removed_count": 0},
+            },
+            {
+                "added_count": 3,
+                "changed_count": 1,
+                "removed_count": 1,
+                "products": {"added_count": 1, "changed_count": 1, "removed_count": 1},
+                "benefits": {"added_count": 1, "changed_count": 0, "removed_count": 0},
+                "meters": {"added_count": 1, "changed_count": 0, "removed_count": 0},
+            },
+            {
+                "added_count": 2,
+                "changed_count": 0,
+                "removed_count": 0,
+                "products": {"added_count": 2, "changed_count": 0, "removed_count": 0},
+                "benefits": none,
+                "meters": none,
+            },
         ]
 
 
@@ -291,6 +314,9 @@ class TestGet:
             "added_count": 1,
             "changed_count": 1,
             "removed_count": 0,
+            "products": {"added_count": 0, "changed_count": 1, "removed_count": 0},
+            "benefits": {"added_count": 0, "changed_count": 0, "removed_count": 0},
+            "meters": {"added_count": 1, "changed_count": 0, "removed_count": 0},
         }
         assert json["products"] == [
             {"external_id": "lifetime", "product_id": str(product_one_time.id)},
@@ -396,6 +422,25 @@ class TestPublish:
         assert response.status_code == 403
 
     @pytest.mark.auth(*_with_scopes(Scope.products_write))
+    async def test_without_catalogs_write(
+        self, client: AsyncClient, products_only_draft: Catalog
+    ) -> None:
+        response = await client.post(f"/v1/catalogs/{products_only_draft.id}/publish")
+
+        assert response.status_code == 403
+        assert response.json()["error"] == "insufficient_scope"
+        assert "catalogs:write" in response.headers["www-authenticate"]
+
+    @pytest.mark.auth(AuthSubjectFixture(subject="agent"))
+    async def test_unclaimed_agent(
+        self, client: AsyncClient, products_only_draft: Catalog
+    ) -> None:
+        response = await client.post(f"/v1/catalogs/{products_only_draft.id}/publish")
+
+        assert response.status_code == 200
+        assert response.json()["status"] == CatalogStatus.live
+
+    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
     async def test_products_only(
         self, client: AsyncClient, products_only_draft: Catalog
     ) -> None:
@@ -404,7 +449,28 @@ class TestPublish:
         assert response.status_code == 200
         assert response.json()["status"] == CatalogStatus.live
 
-    @pytest.mark.auth(*_with_scopes(Scope.products_write))
+    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
+    async def test_name(
+        self, client: AsyncClient, products_only_draft: Catalog
+    ) -> None:
+        response = await client.post(
+            f"/v1/catalogs/{products_only_draft.id}/publish", json={"name": "BFCM"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()["name"] == "BFCM"
+
+    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
+    async def test_empty_name(
+        self, client: AsyncClient, products_only_draft: Catalog
+    ) -> None:
+        response = await client.post(
+            f"/v1/catalogs/{products_only_draft.id}/publish", json={"name": ""}
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
     async def test_benefit_changes_without_benefits_write(
         self, client: AsyncClient, benefits_draft: Catalog
     ) -> None:
@@ -413,7 +479,7 @@ class TestPublish:
         assert response.status_code == 403
         assert response.json()["error"] == "insufficient_scope"
 
-    @pytest.mark.auth(*_with_scopes(Scope.products_write))
+    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.catalogs_write))
     async def test_removes_live_benefit_without_benefits_write(
         self,
         save_fixture: SaveFixture,
@@ -433,7 +499,9 @@ class TestPublish:
         assert response.status_code == 403
         assert response.json()["error"] == "insufficient_scope"
 
-    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.benefits_write))
+    @pytest.mark.auth(
+        *_with_scopes(Scope.products_write, Scope.catalogs_write, Scope.benefits_write)
+    )
     async def test_meter_changes_without_meters_write(
         self, client: AsyncClient, meters_draft: Catalog
     ) -> None:
@@ -442,7 +510,9 @@ class TestPublish:
         assert response.status_code == 403
         assert response.json()["error"] == "insufficient_scope"
 
-    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.meters_write))
+    @pytest.mark.auth(
+        *_with_scopes(Scope.products_write, Scope.catalogs_write, Scope.meters_write)
+    )
     async def test_meter_changes(
         self, mocker: MockerFixture, client: AsyncClient, meters_draft: Catalog
     ) -> None:
@@ -453,7 +523,9 @@ class TestPublish:
         assert response.status_code == 200
         assert response.json()["status"] == CatalogStatus.live
 
-    @pytest.mark.auth(*_with_scopes(Scope.products_write, Scope.benefits_write))
+    @pytest.mark.auth(
+        *_with_scopes(Scope.products_write, Scope.catalogs_write, Scope.benefits_write)
+    )
     async def test_benefit_changes(
         self, client: AsyncClient, benefits_draft: Catalog
     ) -> None:
@@ -461,6 +533,34 @@ class TestPublish:
 
         assert response.status_code == 200
         assert response.json()["status"] == CatalogStatus.live
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("role", "status_code"),
+        [
+            (OrganizationRole.owner, 200),
+            (OrganizationRole.admin, 200),
+            (OrganizationRole.member, 403),
+            (OrganizationRole.finance, 404),
+        ],
+    )
+    async def test_role(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        products_only_draft: Catalog,
+        role: OrganizationRole,
+        status_code: int,
+    ) -> None:
+        user_organization.role = role
+        await save_fixture(user_organization)
+
+        response = await client.post(f"/v1/catalogs/{products_only_draft.id}/publish")
+
+        assert response.status_code == status_code
+        if role == OrganizationRole.member:
+            assert response.json()["error"] == "NotPermitted"
 
     @pytest.mark.auth
     async def test_not_draft(
@@ -648,3 +748,42 @@ class TestListRemoved:
                 *map(str, (v1.id, v1.id, products["lifetime"].id, v2.id)),
             ),
         ]
+
+
+@pytest.mark.anyio
+@pytest.mark.usefixtures("config_as_code_enabled", "user_organization")
+class TestReadScopes:
+    @pytest.fixture
+    def read_urls(
+        self, organization: Organization, catalogs: tuple[Catalog, Catalog, Catalog]
+    ) -> list[str]:
+        _, live, _ = catalogs
+        return [
+            "/v1/catalogs/",
+            f"/v1/catalogs/{live.id}",
+            f"/v1/catalogs/removed?organization_id={organization.id}",
+        ]
+
+    @pytest.mark.auth(*_with_scopes(Scope.catalogs_read))
+    async def test_catalogs_read(
+        self, client: AsyncClient, read_urls: list[str]
+    ) -> None:
+        for url in read_urls:
+            response = await client.get(url)
+            assert response.status_code == 200, url
+
+    @pytest.mark.auth(*_with_scopes(Scope.catalogs_write))
+    async def test_catalogs_write(
+        self, client: AsyncClient, read_urls: list[str]
+    ) -> None:
+        for url in read_urls:
+            response = await client.get(url)
+            assert response.status_code == 200, url
+
+    @pytest.mark.auth(*_with_scopes(Scope.products_read, Scope.products_write))
+    async def test_products_scopes(
+        self, client: AsyncClient, read_urls: list[str]
+    ) -> None:
+        for url in read_urls:
+            response = await client.get(url)
+            assert response.status_code == 403, url

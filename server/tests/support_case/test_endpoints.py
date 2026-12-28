@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
@@ -387,6 +389,215 @@ class TestReplyToSupportCase:
         assert greeting_calls == []
 
 
+async def create_dispute_case_with_reason(
+    save_fixture: SaveFixture,
+    organization: Organization,
+    customer: Customer,
+    product: Product,
+    reason: str,
+) -> DisputeSupportCase:
+    case = await create_dispute_case(save_fixture, organization, customer, product)
+    case.dispute.reason = reason
+    await save_fixture(case.dispute)
+    return case
+
+
+async def get_case_evidence(
+    session: AsyncSession, case: DisputeSupportCase
+) -> dict[str, Any] | None:
+    return await session.scalar(
+        select(DisputeSupportCase.evidence).where(DisputeSupportCase.id == case.id)
+    )
+
+
+@pytest.mark.anyio
+class TestReplyToDisputeCaseWithEvidence:
+    @pytest.mark.auth
+    async def test_stores_text_and_file_evidence(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case_with_reason(
+            save_fixture, organization, customer, product, "subscription_canceled"
+        )
+        file = await create_support_case_attachment_file(save_fixture, organization)
+        await session.flush()
+
+        response = await client.post(
+            f"/v1/support-cases/{case.id}/messages",
+            json={
+                "type": "dispute",
+                "body": "The subscription was never canceled.",
+                "evidence": [
+                    {"field": "cancellation_rebuttal", "text": "Still active."},
+                    {"field": "cancellation_policy", "file_id": str(file.id)},
+                ],
+            },
+        )
+
+        assert response.status_code == 201
+        assert await get_case_evidence(session, case) == {
+            "cancellation_rebuttal": {"text": "Still active."},
+            "cancellation_policy": {"file_id": str(file.id), "size": file.size},
+        }
+        thread = (await client.get(f"/v1/support-cases/{case.id}")).json()
+        assert len(thread["attachments"]) == 1
+        assert sorted(thread["evidence"], key=lambda item: item["field"]) == [
+            {
+                "field": "cancellation_policy",
+                "text": None,
+                "attachment_id": thread["attachments"][0]["id"],
+            },
+            {
+                "field": "cancellation_rebuttal",
+                "text": "Still active.",
+                "attachment_id": None,
+            },
+        ]
+
+    @pytest.mark.auth
+    async def test_later_reply_adds_to_evidence(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case_with_reason(
+            save_fixture, organization, customer, product, "subscription_canceled"
+        )
+        for field in ("cancellation_rebuttal", "cancellation_policy_disclosure"):
+            response = await client.post(
+                f"/v1/support-cases/{case.id}/messages",
+                json={
+                    "type": "dispute",
+                    "body": "More evidence.",
+                    "evidence": [{"field": field, "text": field}],
+                },
+            )
+            assert response.status_code == 201
+
+        assert await get_case_evidence(session, case) == {
+            "cancellation_rebuttal": {"text": "cancellation_rebuttal"},
+            "cancellation_policy_disclosure": {
+                "text": "cancellation_policy_disclosure"
+            },
+        }
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "item",
+        [
+            pytest.param(
+                {"field": "refund_policy_disclosure", "text": "Shown at checkout."},
+                id="not requested for the reason",
+            ),
+            pytest.param(
+                {"field": "uncategorized_text", "text": "Goes in the body."},
+                id="explanation belongs in the body",
+            ),
+            pytest.param(
+                {"field": "cancellation_policy", "text": "Text for a file field."},
+                id="text for a file field",
+            ),
+            pytest.param({"field": "cancellation_rebuttal"}, id="empty item"),
+        ],
+    )
+    async def test_invalid_evidence_rejected(
+        self,
+        item: dict[str, str],
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case_with_reason(
+            save_fixture, organization, customer, product, "subscription_canceled"
+        )
+
+        response = await client.post(
+            f"/v1/support-cases/{case.id}/messages",
+            json={"type": "dispute", "body": "My evidence.", "evidence": [item]},
+        )
+
+        assert response.status_code == 422
+        assert await get_case_evidence(session, case) is None
+
+    @pytest.mark.auth
+    async def test_platform_provided_evidence_rejected(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case_with_reason(
+            save_fixture, organization, customer, product, "fraudulent"
+        )
+
+        response = await client.post(
+            f"/v1/support-cases/{case.id}/messages",
+            json={
+                "type": "dispute",
+                "body": "My evidence.",
+                "evidence": [{"field": "customer_name", "text": "Someone Else"}],
+            },
+        )
+
+        assert response.status_code == 422
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("mime_type", "size"),
+        [("video/mp4", 1234), ("application/pdf", 5_000_000)],
+    )
+    async def test_evidence_file_limits(
+        self,
+        mime_type: str,
+        size: int,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_dispute_case_with_reason(
+            save_fixture, organization, customer, product, "subscription_canceled"
+        )
+        file = await create_support_case_attachment_file(save_fixture, organization)
+        file.mime_type = mime_type
+        file.size = size
+        await save_fixture(file)
+        await session.flush()
+
+        response = await client.post(
+            f"/v1/support-cases/{case.id}/messages",
+            json={
+                "type": "dispute",
+                "body": "My evidence.",
+                "evidence": [{"field": "cancellation_policy", "file_id": str(file.id)}],
+            },
+        )
+
+        assert response.status_code == 422
+
+
 @pytest.mark.anyio
 class TestDownloadSupportCaseAttachment:
     @pytest.mark.auth
@@ -450,6 +661,55 @@ class TestDownloadSupportCaseAttachment:
             "00000000-0000-4000-8000-000000000000/download"
         )
         assert response.status_code == 404
+
+    @pytest.mark.auth
+    async def test_not_found_for_member_without_manage(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        user_organization.role = OrganizationRole.member
+        await save_fixture(user_organization)
+        case = await create_appeal_case(save_fixture, organization)
+        file = await create_support_case_attachment_file(save_fixture, organization)
+        attachment = await support_case_service.add_attachment(
+            session, case, file=file, audience=[SupportCaseAudience.merchant]
+        )
+        await session.flush()
+
+        response = await client.get(
+            f"/v1/support-cases/{case.id}/attachments/{attachment.id}/download"
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.auth
+    async def test_attachment_from_other_organization_case(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        case = await create_appeal_case(save_fixture, organization)
+        other_case = await create_appeal_case(save_fixture, organization_second)
+        file = await create_support_case_attachment_file(
+            save_fixture, organization_second
+        )
+        attachment = await support_case_service.add_attachment(
+            session, other_case, file=file, audience=[SupportCaseAudience.merchant]
+        )
+        await session.flush()
+
+        for case_id in (case.id, other_case.id):
+            response = await client.get(
+                f"/v1/support-cases/{case_id}/attachments/{attachment.id}/download"
+            )
+            assert response.status_code == 404
 
 
 @pytest.mark.anyio

@@ -37,9 +37,9 @@ export function SubscriptionPaused({
         access until {accessUntil}, and you won&rsquo;t be charged while
         it&rsquo;s paused.
       </Intro>
-      {previous_billing_provider && organization.name && (
+      {previous_billing_provider && (
         <BillingMigrationNotice
-          organizationName={organization.name}
+          organizationName={organization.display_name}
           previousBillingProvider={previous_billing_provider}
         />
       )}

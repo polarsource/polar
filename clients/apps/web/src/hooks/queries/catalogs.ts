@@ -1,7 +1,12 @@
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { schemas, unwrap } from '@polar-sh/client'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query'
 import { defaultRetry } from './retry'
 
 export const useLiveCatalog = (organizationId: string, enabled: boolean) =>
@@ -93,6 +98,43 @@ export const useCatalogs = (
     staleTime: 0,
   })
 
+// A publish puts a version at the front while pages load, so one can come
+// back twice.
+export const uniqueCatalogs = (
+  pages: schemas['ListResource_Catalog_'][],
+): schemas['Catalog'][] => [
+  ...new Map(
+    pages.flatMap((page) => page.items.map((item) => [item.id, item])),
+  ).values(),
+]
+
+// Every version, newest first, a page at a time as the list scrolls.
+export const useInfiniteCatalogs = (organizationId: string, limit = 30) =>
+  useInfiniteQuery({
+    queryKey: ['catalogs', 'list', 'infinite', { organizationId, limit }],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/v1/catalogs/', {
+          params: {
+            query: {
+              organization_id: organizationId,
+              status: ['live', 'archived', 'draft'],
+              page: pageParam,
+              limit,
+            },
+          },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPageParam < lastPage.pagination.max_page
+        ? lastPageParam + 1
+        : undefined,
+    retry: defaultRetry,
+    // Catalogs are published from the CLI, so refetch on every refocus
+    staleTime: 0,
+  })
+
 const catalogConfigQuery = (
   organizationId: string,
   catalogId: string | null | undefined,
@@ -135,10 +177,37 @@ export const useRemovedCatalogItems = (
     enabled,
   })
 
+// Newest first, a page at a time.
+export const useCatalogMigrations = (organizationId: string) =>
+  useInfiniteQuery({
+    queryKey: ['catalogs', 'migrations', { organizationId }],
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: {
+            query: { organization_id: organizationId, page: pageParam },
+          },
+        }),
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, _allPages, lastPageParam) =>
+      lastPageParam < lastPage.pagination.max_page
+        ? lastPageParam + 1
+        : undefined,
+    // The newest migration comes first; poll until it finishes.
+    refetchInterval: (query) =>
+      query.state.data?.pages[0]?.items[0]?.status === 'running' ? 3000 : false,
+    retry: defaultRetry,
+    staleTime: 0,
+  })
+
 export const usePublishCatalog = () =>
   useMutation({
-    mutationFn: (id: string) =>
-      api.POST('/v1/catalogs/{id}/publish', { params: { path: { id } } }),
+    mutationFn: ({ id, name }: { id: string; name?: string }) =>
+      api.POST('/v1/catalogs/{id}/publish', {
+        params: { path: { id } },
+        body: name ? { name } : undefined,
+      }),
     onSuccess: (result) => {
       if (result.error) {
         return
@@ -157,6 +226,105 @@ export const usePublishCatalog = () =>
       ]) {
         queryClient.invalidateQueries({ queryKey })
       }
+    },
+  })
+
+export const useCatalogMigration = (id: string | null) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', { id }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/migrations/{id}', {
+          params: { path: { id: id ?? '' } },
+        }),
+      ),
+    retry: defaultRetry,
+    enabled: !!id,
+  })
+
+export const useLatestCatalogMigration = (organizationId: string) =>
+  useQuery({
+    queryKey: ['catalogs', 'migrations', 'latest', { organizationId }],
+    queryFn: async () => {
+      const data = await unwrap(
+        api.GET('/v1/catalogs/migrations/', {
+          params: { query: { organization_id: organizationId, limit: 1 } },
+        }),
+      )
+      return data.items[0] ?? null
+    },
+    retry: defaultRetry,
+    staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'running' ? 2000 : false,
+  })
+
+export const useOutdatedCatalogSummary = (
+  organizationId: string,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['catalogs', 'outdated', { organizationId }],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/outdated', {
+          params: { query: { organization_id: organizationId } },
+        }),
+      ),
+    retry: defaultRetry,
+    staleTime: 0,
+    enabled,
+  })
+
+export const useOutdatedSubscriptions = (
+  organizationId: string,
+  outcome: schemas['OutdatedSubscriptionOutcome'],
+  page: number,
+  limit: number,
+) =>
+  useQuery({
+    queryKey: [
+      'catalogs',
+      'outdated',
+      'subscriptions',
+      { organizationId, outcome, page, limit },
+    ],
+    queryFn: () =>
+      unwrap(
+        api.GET('/v1/catalogs/outdated/subscriptions', {
+          params: {
+            query: { organization_id: organizationId, outcome, page, limit },
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    retry: defaultRetry,
+  })
+
+export const useStartCatalogMigration = (organizationId: string) =>
+  useMutation({
+    mutationFn: () =>
+      api.POST('/v1/catalogs/migrations/', {
+        body: { organization_id: organizationId, dry_run: false },
+      }),
+    onSuccess: (result) => {
+      const queryClient = getQueryClient()
+      const latestKey = ['catalogs', 'migrations', 'latest', { organizationId }]
+      queryClient.invalidateQueries({
+        queryKey: ['catalogs', 'migrations', { organizationId }],
+      })
+      if (result.error) {
+        // Most likely one is already running, e.g. started from the CLI
+        queryClient.invalidateQueries({ queryKey: latestKey })
+        return
+      }
+      if (!('dry_run' in result.data)) {
+        queryClient.setQueryData(latestKey, result.data)
+      }
+      queryClient.removeQueries({
+        queryKey: ['catalogs', 'outdated', { organizationId }],
+      })
+      queryClient.invalidateQueries({ queryKey: ['subscriptions'] })
     },
   })
 

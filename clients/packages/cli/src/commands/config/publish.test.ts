@@ -49,13 +49,16 @@ const run = async (
   options: Parameters<typeof runCli>[2] = {},
   entries: ReadonlyArray<AppliedEntry> | null = [],
   issues: ReadonlyArray<ConfigIssue> = [],
+  toMigrate = 0,
+  creditsToMigrate = 0,
 ) => {
   const planned = vi.fn(
     (_config: unknown, _organization: unknown, _options?: CatalogOptions) =>
       Effect.succeed({ entries: entries ?? [], issues }),
   )
-  const published = vi.fn((_organization: unknown, draft: Catalog) =>
-    Effect.succeed({ ...draft, name: 'v4' }),
+  const published = vi.fn(
+    (_organization: unknown, draft: Catalog, name?: string) =>
+      Effect.succeed({ ...draft, name: name ?? 'v4' }),
   )
   const cli = runCli(publish, args, options)
   const exit = await Effect.runPromiseExit(
@@ -75,6 +78,19 @@ const run = async (
           prune: () => Effect.die('unused'),
           catalogs: () => Effect.succeed(catalogs),
           publish: published,
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () =>
+            Effect.succeed({
+              subscriptions_count: toMigrate,
+              scheduled_subscriptions_count: 0,
+              canceling_subscriptions_count: 0,
+              changing_subscriptions_count: 0,
+              past_due_subscriptions_count: 0,
+              paused_subscriptions_count: 0,
+              customers_count: creditsToMigrate,
+            }),
+          migrate: () => Effect.die('unused'),
+          migrations: () => Effect.die('unused'),
           init: () => Effect.die('unused'),
           install: () => Effect.die('unused'),
           disable: () => Effect.die('unused'),
@@ -94,6 +110,7 @@ const run = async (
     output: stripAnsi(cli.output()),
     terminal: stripAnsi(cli.terminal()),
     published: published.mock.calls.map(([, draft]) => draft.id),
+    names: published.mock.calls.map(([, , name]) => name),
     planned: planned.mock.calls.map(([, , options]) => options?.catalogId),
     message: Exit.isFailure(exit)
       ? (Cause.squash(exit.cause) as BillingConfigError).message
@@ -110,6 +127,37 @@ describe('polar config publish', () => {
     expect(output).toContain(
       'v4 is live for Acme (sandbox). Existing customers stay on their current versions.',
     )
+  })
+
+  test('points to migrate when subscriptions are on older versions', async () => {
+    const { output } = await run(withDraft, ['--confirm'], {}, [], [], 212)
+    expect(output).toContain(
+      'Run polar config migrate to move 212 subscriptions on older versions.',
+    )
+  })
+
+  test('points to migrate when only credits are on older meters', async () => {
+    const { output } = await run(withDraft, ['--confirm'], {}, [], [], 0, 14)
+    expect(output).toContain(
+      'Run polar config migrate to move credits of 14 customers.',
+    )
+  })
+
+  test('has no migrate hint when everyone is on the live catalog', async () => {
+    const { output } = await run(withDraft, ['--confirm'])
+    expect(output).not.toContain('polar config migrate')
+  })
+
+  test('names the catalog version with --name', async () => {
+    const { output, published, names } = await run(withDraft, [
+      '--confirm',
+      '--name',
+      'BFCM',
+    ])
+    expect(published).toEqual(['cat-draft'])
+    expect(names).toEqual(['BFCM'])
+    expect(output).toMatch(/Catalog {7}v3 → BFCM/)
+    expect(output).toContain('BFCM is live for Acme (sandbox).')
   })
 
   test('compares the config file with the draft', async () => {
@@ -233,9 +281,12 @@ describe('polar config publish', () => {
   test('prints the catalogs as JSON', async () => {
     const { output } = await run(withDraft, ['--confirm', '--json'])
     expect(JSON.parse(output)).toEqual({
+      organization: acme,
       live: { id: 'cat-draft', name: 'v4' },
       draft: null,
       published: true,
+      subscriptions_to_migrate: 0,
+      customers_to_migrate: 0,
       drift: [],
     })
   })

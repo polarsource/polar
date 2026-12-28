@@ -1,6 +1,7 @@
+import { Redis } from "ioredis";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rename, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,6 +46,18 @@ export const startRedisServer = async (): Promise<RedisServer> => {
   };
 };
 
+// The old primary turns into a replica and keeps its connections open. New ones reach the promoted
+// server.
+export const failOver = async (from: RedisServer, to: RedisServer): Promise<void> => {
+  const redis = new Redis(from.socket);
+  try {
+    await redis.replicaof("127.0.0.1", 1);
+  } finally {
+    redis.disconnect();
+  }
+  await rename(to.socket, from.socket);
+};
+
 export interface PolarServer {
   client: ClientBase;
   stop(): Promise<void>;
@@ -55,6 +68,8 @@ export interface PolarServer {
 export const startPolarServer = async (
   reducers: Reducer[],
   snapshot?: Record<string, unknown>,
+  grants?: Record<string, unknown>,
+  benefits?: Record<string, unknown>[],
 ): Promise<PolarServer> => {
   let cursor = 0;
   const server = createServer(async (request, response) => {
@@ -66,13 +81,23 @@ export const startPolarServer = async (
       response.end(JSON.stringify(value));
     };
     if (url.pathname === "/v1/outpost/configuration")
-      return body({ organization_id: "org", reducers });
+      return body({ organization_id: "org", reducers, ...(benefits && { benefits }) });
     if (url.pathname === "/v1/outpost/meter-usage")
       return body(
         snapshot
           ? (JSON.parse(data).identities as Record<string, unknown>[]).map((identity) => ({
               customer_exists: true,
               ...snapshot,
+              ...identity,
+            }))
+          : [],
+      );
+    if (url.pathname === "/v1/outpost/benefit-grants")
+      return body(
+        grants
+          ? (JSON.parse(data).identities as Record<string, unknown>[]).map((identity) => ({
+              customer_exists: true,
+              ...grants,
               ...identity,
             }))
           : [],

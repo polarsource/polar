@@ -58,7 +58,7 @@ class TestLayoutContentSwap:
         assert response.status_code == 200
         assert "<html" not in response.text
         assert 'id="content"' not in response.text
-        assert "Dashboard" in response.text
+        assert "Organizations in review" in response.text
         assert 'id="menu"' in response.text
         assert 'id="page_title"' in response.text
         assert 'id="toast"' in response.text

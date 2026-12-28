@@ -13,6 +13,7 @@ from pydantic import (
 from pydantic.json_schema import SkipJsonSchema
 
 from polar.enums import SubscriptionProrationBehavior
+from polar.kit.external_id import ExternalIDOutputMixin
 from polar.kit.schemas import (
     IDSchema,
     Int32,
@@ -43,7 +44,7 @@ from polar.version import V2026_10, V2027_01
 from .organization import CustomerOrganization
 
 
-class CustomerSubscriptionProduct(ProductBase):
+class CustomerSubscriptionProduct(ExternalIDOutputMixin, ProductBase):
     prices: ProductPriceList
     benefits: BenefitPublicList
     medias: ProductMediaList
@@ -242,30 +243,11 @@ class CustomerSubscriptionResume(Schema):
     )
 
 
-class CustomerSubscriptionReactivate(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    reactivate: Literal[True] = Field(
-        description="Reactivate a subscription whose trial ended."
-    )
-
-
 class CustomerSubscriptionUpdateClear(Schema):
     model_config = ConfigDict(extra="forbid")
 
     pending_update: None = Field(description="Clear the pending subscription update.")
 
-
-CustomerSubscriptionUpdateV2026_10 = Annotated[
-    CustomerSubscriptionUpdateProduct
-    | CustomerSubscriptionUpdateSeats
-    | CustomerSubscriptionUpdateUnits
-    | CustomerSubscriptionCancel
-    | CustomerSubscriptionPause
-    | CustomerSubscriptionResume
-    | CustomerSubscriptionUpdateClear,
-    SetSchemaReference("CustomerSubscriptionUpdate"),
-]
 
 CustomerSubscriptionUpdate = Annotated[
     CustomerSubscriptionUpdateProduct
@@ -274,7 +256,6 @@ CustomerSubscriptionUpdate = Annotated[
     | CustomerSubscriptionCancel
     | CustomerSubscriptionPause
     | CustomerSubscriptionResume
-    | CustomerSubscriptionReactivate
     | CustomerSubscriptionUpdateClear,
     SetSchemaReference("CustomerSubscriptionUpdate"),
 ]

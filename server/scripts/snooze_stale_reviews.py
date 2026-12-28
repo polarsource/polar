@@ -81,7 +81,7 @@ async def _show_stale_reviews(session: AsyncSession, *, cutoff: datetime) -> int
         days = (now - row.status_updated_at).days if row.status_updated_at else "?"
         table.add_row(
             str(row.id),
-            row.slug,
+            row.slug or "—",
             row.name or "",
             str(row.status_updated_at),
             str(days),

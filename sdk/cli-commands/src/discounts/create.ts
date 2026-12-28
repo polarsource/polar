@@ -94,6 +94,10 @@ export const command = Command.make(
           'Number of months the discount should be applied.',
         ),
       ),
+      amounts: jsonFlag('amounts').pipe(
+        Flag.optional,
+        Flag.withDescription('amounts JSON: {"<key>": integer}'),
+      ),
       amount: Flag.Int('amount').pipe(
         Flag.optional,
         Flag.withDescription('amount'),
@@ -226,10 +230,6 @@ export const command = Command.make(
         'zar',
         'zmw',
       ]).pipe(Flag.optional, Flag.withDescription('currency')),
-      amounts: jsonFlag('amounts').pipe(
-        Flag.optional,
-        Flag.withDescription('amounts JSON: {"<key>": integer}'),
-      ),
       basis_points: Flag.Int('basis-points').pipe(
         Flag.optional,
         Flag.withDescription('Discount percentage in basis points.'),
@@ -255,9 +255,9 @@ export const command = Command.make(
           type: config.input.type,
           duration: config.input.duration,
           duration_in_months: config.input.duration_in_months,
+          amounts: config.input.amounts,
           amount: config.input.amount,
           currency: config.input.currency,
-          amounts: config.input.amounts,
           basis_points: config.input.basis_points,
         },
       )

@@ -20,7 +20,7 @@ import {
   type AcceptedLocale,
   type TranslationKey,
 } from '@polar-sh/i18n'
-import Markdown from 'markdown-to-jsx'
+import Markdown from 'markdown-to-jsx/react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import DownloadablesBenefitGrant from './Downloadables/DownloadablesBenefitGrant'
@@ -403,7 +403,7 @@ const BenefitGrantSlackSharedChannel = ({
 
   if (benefitGrant.is_granted) {
     return (
-      <Box display="flex" flexDirection="column" rowGap="s">
+      <Box flexDirection="column" rowGap="s">
         <Text color="muted">
           {t('checkout.benefits.slackSharedChannel.inviteSent', {
             email: invitedEmail ?? '',
@@ -432,13 +432,7 @@ const BenefitGrantSlackSharedChannel = ({
   }
 
   return (
-    <Box
-      as="form"
-      display="flex"
-      flexDirection="column"
-      rowGap="s"
-      onSubmit={onSubmit}
-    >
+    <Box as="form" flexDirection="column" rowGap="s" onSubmit={onSubmit}>
       {invitedEmail ? (
         <Text color="muted">
           {t('checkout.benefits.slackSharedChannel.setupFailed', {
@@ -540,6 +534,7 @@ export const BenefitGrant = ({
           benefitGrant={
             benefitGrant as schemas['CustomerBenefitGrantDownloadables']
           }
+          locale={locale}
         />
       )}
       {benefit.type === 'license_keys' && (

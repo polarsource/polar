@@ -4,6 +4,16 @@ Payments and Checkouts made dead simple with Next.js.
 
 `pnpm install @polar-sh/nextjs`
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction):
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Checkout
 
 Create a Checkout handler which takes care of redirections.
@@ -56,6 +66,8 @@ export const GET = CustomerPortal({
 ```
 
 If you identify customers by your own user ID, pass `getExternalCustomerId` instead of `getCustomerId`.
+
+A team customer's portal opens for one of its members. Pass `getMemberId`, or `getExternalMemberId` if you identify members by your own user ID. Both take the request and may resolve to nothing, for a customer that is not a team.
 
 ## Webhooks
 

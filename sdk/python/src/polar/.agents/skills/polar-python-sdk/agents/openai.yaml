@@ -1,0 +1,4 @@
+interface:
+  display_name: "Polar Python SDK"
+  short_description: "Call the Polar API with the Python SDK"
+  default_prompt: "Use $polar-python-sdk to call the Polar API correctly from my Python application."

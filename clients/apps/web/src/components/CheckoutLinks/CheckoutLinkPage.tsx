@@ -51,7 +51,6 @@ export const CheckoutLinkPage = ({ checkoutLink }: CheckoutLinkPageProps) => {
         <TabsContent value="link">
           <CopyToClipboardInput
             value={checkoutLink.url}
-            buttonLabel="Copy"
             className="bg-white"
             onCopy={() => {
               toast({
@@ -65,7 +64,6 @@ export const CheckoutLinkPage = ({ checkoutLink }: CheckoutLinkPageProps) => {
         <TabsContent value="embed">
           <CopyToClipboardInput
             value={checkoutEmbed}
-            buttonLabel="Copy"
             className="bg-white"
             onCopy={() => {
               toast({

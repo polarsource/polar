@@ -1,6 +1,7 @@
 'use client'
 
-import { motion } from 'motion/react'
+import { domAnimation, LazyMotion } from 'motion/react'
+import * as m from 'motion/react-m'
 import React, {
   FunctionComponent,
   MouseEvent,
@@ -80,7 +81,7 @@ export const Modal: FunctionComponent<ModalProps> = ({
           }}
         >
           <div className="block h-20 w-2 lg:max-h-[10%] lg:grow-2" />
-          <motion.div
+          <m.div
             className={twMerge(
               'dark:bg-polar-950 dark:border-polar-800 relative z-10 flex max-h-full w-full flex-col gap-y-1 overflow-x-hidden overflow-y-auto rounded-3xl bg-gray-100 p-1 shadow-sm lg:w-[800px] lg:max-w-full dark:border',
               className,
@@ -104,11 +105,16 @@ export const Modal: FunctionComponent<ModalProps> = ({
             <div className="dark:bg-polar-900 flex flex-col overflow-y-auto rounded-[20px] bg-white">
               {modalContent}
             </div>
-          </motion.div>
+          </m.div>
         </div>
       </div>
     </FocusLock>
   )
 
-  return isShown ? ReactDOM.createPortal(modal, document.body) : null
+  return isShown
+    ? ReactDOM.createPortal(
+        <LazyMotion features={domAnimation}>{modal}</LazyMotion>,
+        document.body,
+      )
+    : null
 }

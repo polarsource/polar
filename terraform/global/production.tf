@@ -869,6 +869,18 @@ resource "tfe_variable" "merchant_migration_destination_stripe_account_id_produc
   }
 }
 
+resource "tfe_variable" "stripe_business_profile_id_production" {
+  key             = "stripe_business_profile_id"
+  category        = "terraform"
+  description     = "Stripe business profile ID agents mint shared payment tokens for in production"
+  sensitive       = false
+  variable_set_id = tfe_variable_set.production.id
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
 resource "tfe_variable" "private_backoffice_enabled_production" {
   key             = "private_backoffice_enabled"
   category        = "terraform"
@@ -1002,6 +1014,30 @@ resource "tfe_variable" "planetscale_migrator_password_production" {
   description     = "PlanetScale migrator role password for production"
   sensitive       = true
   variable_set_id = tfe_variable_set.production.id
+}
+
+resource "tfe_variable" "planetscale_audit_log_token_production" {
+  key             = "planetscale_audit_log_token"
+  category        = "terraform"
+  description     = "PlanetScale service token with read_audit_logs"
+  sensitive       = true
+  variable_set_id = tfe_variable_set.production.id
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "tfe_variable" "render_audit_log_api_key_production" {
+  key             = "render_audit_log_api_key"
+  category        = "terraform"
+  description     = "Render API key with read access to the workspace audit log"
+  sensitive       = true
+  variable_set_id = tfe_variable_set.production.id
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 }
 
 resource "tfe_variable" "backoffice_google_client_id_production" {

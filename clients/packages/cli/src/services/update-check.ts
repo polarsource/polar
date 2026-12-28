@@ -1,20 +1,23 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Effect } from 'effect'
 import { VERSION } from '@/version'
 import { getLatestRelease, isNewerVersion } from '@/services/github-releases'
 
-const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const CHECK_INTERVAL_MS = DAY_MS
+const NOTICE_INTERVAL_MS = DAY_MS
 
 interface UpdateCheckState {
   lastChecked: string
   latestVersion: string
+  notifiedAt?: string
 }
 
 interface UpdateCheckOptions {
   home?: string
+  now?: number
 }
 
 const stateFile = (home: string) => join(home, '.polar', 'update-check.json')
@@ -29,32 +32,59 @@ const readState = (file: string): UpdateCheckState | undefined => {
   }
 }
 
-const checkedRecently = (state: UpdateCheckState | undefined) =>
-  state !== undefined &&
-  Date.now() - new Date(state.lastChecked).getTime() < CHECK_INTERVAL_MS
+const writeState = (file: string, state: UpdateCheckState) => {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify(state, null, 2))
+}
 
-export const availableUpdate = ({ home = homedir() }: UpdateCheckOptions = {}):
-  | string
-  | undefined => {
+const within = (since: string | undefined, span: number, now: number) =>
+  typeof since === 'string' && now - new Date(since).getTime() < span
+
+export const dueNotice = ({
+  home = homedir(),
+  now = Date.now(),
+}: UpdateCheckOptions = {}): string | undefined => {
   try {
-    const latest = readState(stateFile(home))?.latestVersion
-    return latest && isNewerVersion(latest, VERSION) ? latest : undefined
+    const state = readState(stateFile(home))
+    if (state === undefined || !isNewerVersion(state.latestVersion, VERSION)) {
+      return undefined
+    }
+    return within(state.notifiedAt, NOTICE_INTERVAL_MS, now)
+      ? undefined
+      : state.latestVersion
   } catch {
     return undefined
   }
 }
 
-export const checkForUpdate = ({ home = homedir() }: UpdateCheckOptions = {}) =>
+export const recordNotice = ({
+  home = homedir(),
+  now = Date.now(),
+}: UpdateCheckOptions = {}) => {
+  try {
+    const file = stateFile(home)
+    const state = readState(file)
+    if (state === undefined) return
+    writeState(file, { ...state, notifiedAt: new Date(now).toISOString() })
+  } catch {
+    return
+  }
+}
+
+export const checkForUpdate = ({
+  home = homedir(),
+  now = Date.now(),
+}: UpdateCheckOptions = {}) =>
   Effect.gen(function* () {
     const file = stateFile(home)
-    if (checkedRecently(readState(file))) return
+    if (within(readState(file)?.lastChecked, CHECK_INTERVAL_MS, now)) return
     const release = yield* getLatestRelease
-    const state: UpdateCheckState = {
-      lastChecked: new Date().toISOString(),
-      latestVersion: release.version,
-    }
-    yield* Effect.tryPromise(() => {
-      mkdirSync(dirname(file), { recursive: true })
-      return writeFile(file, JSON.stringify(state, null, 2))
-    })
+    const notifiedAt = readState(file)?.notifiedAt
+    yield* Effect.try(() =>
+      writeState(file, {
+        lastChecked: new Date(now).toISOString(),
+        latestVersion: release.version,
+        ...(notifiedAt === undefined ? {} : { notifiedAt }),
+      }),
+    )
   }).pipe(Effect.ignore)

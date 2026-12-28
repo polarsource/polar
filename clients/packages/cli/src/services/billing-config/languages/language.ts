@@ -92,20 +92,22 @@ export const findIn = (
 }
 
 export const readSource = (fs: FileSystem.FileSystem, file: string) =>
-  fs
-    .readFileString(file)
-    .pipe(
-      Effect.mapError(
-        () => new BillingConfigError({ message: `Could not read ${file}` }),
-      ),
-    )
+  fs.readFileString(file).pipe(
+    Effect.mapError(
+      (error) =>
+        new BillingConfigError({
+          message: `Could not read ${file}`,
+          cause: error,
+        }),
+    ),
+  )
 
 export const exists = (fs: FileSystem.FileSystem, path: string) =>
   fs.exists(path).pipe(Effect.orElseSucceed(() => false))
 
 export const ancestors = (from: string) => {
   const directories = [from]
-  for (let parent = dirname(from); parent !== directories.at(-1); ) {
+  for (let parent = dirname(from); parent !== directories.at(-1);) {
     directories.push(parent)
     parent = dirname(parent)
   }
@@ -150,9 +152,29 @@ export const isEmpty = (document: ConfigDocument) =>
     (section) => !Array.isArray(section) || section.length === 0,
   )
 
+const pathOf = (location: string) =>
+  [...location.matchAll(/\["?([^"\]]+)"?\]/g)].map(([, key]) => key).join('.')
+
+const reason = (error: BillingConfigError | Error) => {
+  const [problem = '', location = ''] = error.message.split('\n')
+  const path = pathOf(location)
+  if (path === '') return problem
+  return problem === 'Expected no excess property'
+    ? `Not supported yet: ${path}`
+    : `${problem} at ${path}`
+}
+
 export const unwritable =
   (title: string) => (error: BillingConfigError | Error) =>
     new BillingConfigError({
-      message: `This config cannot be written as ${title} yet`,
-      hint: `Pass --format json instead. ${error.message.split('\n').slice(0, 2).join(' ')}`,
+      message: `This version of the CLI can't write your catalog as ${title}`,
+      hint: reason(error),
+    })
+
+export const advised =
+  (advice: string) =>
+  ({ message, hint }: BillingConfigError) =>
+    new BillingConfigError({
+      message,
+      hint: [advice, hint].filter(Boolean).join(' '),
     })

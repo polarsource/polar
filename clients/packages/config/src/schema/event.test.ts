@@ -21,7 +21,10 @@ test('withTokens and withCosts add _llm and _cost in any order', async () => {
   expectTypeOf<EventInput<typeof completion>>().toEqualTypeOf<{
     feature: string
     readonly _llm: LLMMetadata
-    readonly _cost: { readonly amount: number; readonly currency: 'usd' }
+    readonly _cost: {
+      readonly amount: number | string
+      readonly currency: 'usd'
+    }
   }>()
 
   const metadata = {
@@ -59,6 +62,20 @@ test('declared usage is required and validated', async () => {
   expect(cost.issues?.[0]?.path).toEqual(['_cost', 'currency'])
 })
 
+test('withTokens keeps every token detail the API takes', async () => {
+  const details = {
+    ...usage,
+    uncached_input_tokens: 1,
+    cache_read_input_tokens: 2,
+    cache_write_input_tokens: 3,
+    cache_write_1h_input_tokens: 1,
+    reasoning_output_tokens: 4,
+  }
+  await expect(
+    validate(event().withTokens(), { _llm: details }),
+  ).resolves.toEqual({ value: { _llm: details } })
+})
+
 test('cost amounts fit the API decimal limits', async () => {
   const amount = async (value: number) =>
     (
@@ -71,6 +88,32 @@ test('cost amounts fit the API decimal limits', async () => {
   }
   for (const invalid of [0.1 + 0.2, 1e-13, 100_000, 1e20, -100_000]) {
     expect(await amount(invalid)).toEqual(['_cost', 'amount'])
+  }
+})
+
+test('cost amounts can be decimal strings, and are numbers once validated', async () => {
+  const costs = event().withCosts()
+  await expect(
+    validate(costs, { _cost: { amount: '0.25', currency: 'usd' } }),
+  ).resolves.toEqual({ value: { _cost: { amount: 0.25, currency: 'usd' } } })
+  await expect(
+    validate(costs, { _cost: { amount: '0.000000000001', currency: 'usd' } }),
+  ).resolves.toEqual({ value: { _cost: { amount: 1e-12, currency: 'usd' } } })
+  for (const invalid of [
+    '',
+    '1e3',
+    '0x10',
+    '0.1234567890123',
+    '10000.0000000000001',
+    '99999.123456789012',
+    '100000',
+  ]) {
+    const result = await validate(costs, {
+      _cost: { amount: invalid, currency: 'usd' },
+    })
+    expect(result.issues).toEqual([
+      expect.objectContaining({ path: ['_cost', 'amount'] }),
+    ])
   }
 })
 
@@ -106,4 +149,12 @@ test('events without usage only run their own schema', async () => {
   await expect(validate(event(), { anything: 1 })).resolves.toEqual({
     value: {},
   })
+})
+
+test('events take object metadata, before and after the schema transforms it', () => {
+  // @ts-expect-error the input is a string, and Polar stores metadata as an object
+  event(z.string().transform((tool) => ({ tool })))
+  // @ts-expect-error the output is a string
+  event(z.object({ tool: z.string() }).transform(({ tool }) => tool))
+  expectTypeOf(event(z.object({ tool: z.string() }))).not.toBeString()
 })

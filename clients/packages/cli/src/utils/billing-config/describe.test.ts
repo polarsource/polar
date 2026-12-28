@@ -198,6 +198,14 @@ describe('describeValue for products and benefits', () => {
     expect(
       describeValue({ meter: 'tool_call', units: 50, rollover: true }),
     ).toBe('50 tool_call credits, unused credits roll over')
+    expect(
+      describeValue({
+        meter: 'tool_call',
+        units: 50,
+        rollover: false,
+        prorate: true,
+      }),
+    ).toBe('50 tool_call credits, prorated on plan changes')
   })
 
   test('joins lists of references and names empty lists', () => {

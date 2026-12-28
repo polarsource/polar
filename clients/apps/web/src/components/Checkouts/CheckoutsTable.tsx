@@ -2,7 +2,6 @@
 
 import { CustomerEntityLink } from '@/components/Customer/CustomerEntityLink'
 import { EventTimestamp } from '@/components/Events/EventTimestamp'
-import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import {
   CondensedTableView,
@@ -86,23 +85,16 @@ const ProductCell = ({
   organization: schemas['Organization']
 }) => {
   const [product] = checkout.products
-  return (
-    <>
-      {checkout.products.length === 1 ? (
-        <ProductEntityLink
-          organization={organization}
-          product={product}
-          filterable
-        />
-      ) : (
-        <Text color="muted" truncate>
-          {getProductLabel(checkout)}
-        </Text>
-      )}
-      {checkout.products.length === 1 && (
-        <CatalogVersionLabel organization={organization} version={product} />
-      )}
-    </>
+  return checkout.products.length === 1 ? (
+    <ProductEntityLink
+      organization={organization}
+      product={product}
+      filterable
+    />
+  ) : (
+    <Text color="muted" truncate>
+      {getProductLabel(checkout)}
+    </Text>
   )
 }
 

@@ -12,6 +12,8 @@ Every request is signed with the endpoint's secret. The TypeScript and Python SD
   Build against the [sandbox](/integrate/sandbox) first. Test purchases, renewals, cancellations and refunds there trigger the same events without real money.
 </Info>
 
+If you manage multiple merchants through the Platform API, you can [receive events for all of them at one platform endpoint](/integrate/platform/overview#receive-webhooks-for-all-merchants).
+
 ## Create an endpoint
 
 The URL must use `https://` and be publicly reachable. Polar rejects `localhost` and private IP addresses. To receive events on your machine, use [`polar webhook listen`](#test-locally) instead.
@@ -24,7 +26,8 @@ The URL must use `https://` and be publicly reachable. Polar rejects `localhost`
     - Choose a **Format**: **Raw** for your own code, or **Discord** or **Slack**
     - Choose the **API Version** of the payloads
     - Select the **Events** you want to receive
-    - Click **Create webhook**
+    - Click **Create**
+    - Click **Copy Secret** and save the secret before closing the window
   </Tab>
   <Tab title="CLI">
     ```bash
@@ -58,7 +61,7 @@ const endpoint = await polar.webhooks.createWebhookEndpoint({
   events: ["customer.state_changed", "order.paid"],
 });
 
-console.log(endpoint.secret);
+const signingSecret = endpoint.secret;
 ```
 
 ```python Python
@@ -68,7 +71,7 @@ endpoint = polar.webhooks.create_webhook_endpoint(
     events=["customer.state_changed", "order.paid"],
 )
 
-print(endpoint.secret)
+signing_secret = endpoint.secret
 ```
 
 ```bash cURL
@@ -101,13 +104,15 @@ Subscribe only to the events your handler acts on. For access control, `customer
 
 ## Copy the secret
 
-Polar generates the secret when it creates the endpoint. You can't set your own.
+Polar shows the signing secret only when you create the endpoint or reset its secret. In the dashboard, click **Copy Secret** and store it on your server as `POLAR_WEBHOOK_SECRET` before you click **Done**.
 
-- Open the endpoint in **Settings → Webhooks**
-- Click **Copy Secret**
-- Store it on your server as `POLAR_WEBHOOK_SECRET`
+Creating an endpoint or resetting its secret through the API requires the `webhooks:write` scope. Save `secret` from the response. A token with only `webhooks:read` cannot retrieve a signing secret.
 
-To rotate it, click **Reset Secret**, or run `polar webhooks reset_webhook_endpoint_secret <id>`. The old secret stops working immediately, so update your server right away.
+List, get and update responses omit `secret` starting with API version `2027-01`. Earlier versions return an empty string. Keep your stored secret when you refresh endpoint details.
+
+<Warning>
+  If you lose the secret, open the endpoint in **Settings → Webhooks** and click **Reset Secret**, or run `polar webhooks reset_webhook_endpoint_secret <id>`. The old secret stops working immediately. Save the new one and update your server right away.
+</Warning>
 
 Secrets generated on or after 8 September 2026, 00:00 UTC are signed with [Standard Webhooks](https://www.standardwebhooks.com/). Older secrets use Polar's original HMAC scheme. The endpoint page shows which one applies. See [Custom validation](/integrate/webhooks/delivery#custom-validation).
 

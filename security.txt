@@ -1,0 +1,6 @@
+Contact: mailto:security@polar.sh
+Expires: 2027-05-31T22:00:00.000Z
+Preferred-Languages: en
+Canonical: https://polar.sh/.well-known/security.txt
+Canonical: https://api.polar.sh/.well-known/security.txt
+Policy: https://polar.sh/docs/security

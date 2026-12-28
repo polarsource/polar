@@ -5,8 +5,9 @@ from pydantic import MISSING
 from pydantic.types import UUID4
 
 from polar.kit.schemas import Int32, Schema
-from polar.kit.versioning import Omissible
+from polar.kit.versioning import Omissible, Version
 from polar.models.benefit import BenefitType
+from polar.version import V2027_01
 
 from ..base.schemas import (
     BenefitBase,
@@ -25,6 +26,7 @@ class BenefitMeterCreditProperties(Schema):
 
     units: int
     rollover: bool
+    prorate: Annotated[bool, Version(starting_from=V2027_01)] = False
     meter_id: UUID4
 
 
@@ -35,6 +37,7 @@ class BenefitMeterCreditCreateProperties(Schema):
 
     units: Annotated[Int32, Gt(0)]
     rollover: bool
+    prorate: Annotated[bool, Version(starting_from=V2027_01)] = False
     meter_id: UUID4
 
 
@@ -45,6 +48,7 @@ class BenefitMeterCreditSubscriberProperties(Schema):
 
     units: int
     rollover: bool
+    prorate: Annotated[bool, Version(starting_from=V2027_01)] = False
     meter_id: UUID4
 
 

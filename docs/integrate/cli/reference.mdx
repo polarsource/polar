@@ -16,8 +16,10 @@ polar <subcommand> [flags]
 
 - [`polar auth`](/integrate/cli/reference/auth) Manage your Polar sessions and active organization
 - [`polar agent`](/integrate/cli/reference/agent) Set up coding agents to build with Polar
+- [`polar config`](/integrate/cli/reference/config) Manage your billing configuration
+- [`polar docs`](/integrate/cli/reference/docs) Search and read the Polar documentation from the terminal
 - [`polar webhook`](/integrate/cli/reference/webhook) Test webhooks against your local server
-- [`polar update`](/integrate/cli/reference/update) Update the CLI to the latest release
+- [`polar update`](/integrate/cli/reference/update) Update the CLI to the latest release. With --plugins, also update the Polar plugins and skills in your coding agents
 
 ## API resources
 
@@ -30,6 +32,7 @@ polar <subcommand> [flags]
 - [`polar customer_seats`](/integrate/cli/reference/customer_seats)
 - [`polar customers`](/integrate/cli/reference/customers)
 - [`polar discounts`](/integrate/cli/reference/discounts)
+- [`polar disputes`](/integrate/cli/reference/disputes)
 - [`polar event_types`](/integrate/cli/reference/event_types)
 - [`polar events`](/integrate/cli/reference/events)
 - [`polar files`](/integrate/cli/reference/files)
@@ -37,6 +40,7 @@ polar <subcommand> [flags]
 - [`polar meters`](/integrate/cli/reference/meters)
 - [`polar metrics`](/integrate/cli/reference/metrics)
 - [`polar orders`](/integrate/cli/reference/orders)
+- [`polar organization_domains`](/integrate/cli/reference/organization_domains)
 - [`polar organizations`](/integrate/cli/reference/organizations)
 - [`polar payments`](/integrate/cli/reference/payments)
 - [`polar products`](/integrate/cli/reference/products)
@@ -52,7 +56,7 @@ These flags work with every command.
 | --- | --- | --- |
 | `--help`, `-h` | `boolean` | Show help information |
 | `--version`, `-v` | `boolean` | Show version information |
-| `--completions` | `<bash\|zsh\|fish\|sh>` | Print shell completion script (choices: bash, zsh, fish, sh) |
+| `--completions` | `<bash\|zsh\|fish\|powershell\|sh\|pwsh>` | Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh) |
 | `--log-level` | `<all\|trace\|debug\|info\|warn\|warning\|error\|fatal\|none>` | Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none) |
 | `--json` | `boolean` | Print the result as JSON |
 

@@ -1,5 +1,3 @@
-import contextlib
-from collections.abc import AsyncIterator
 from unittest.mock import patch
 
 import pytest
@@ -36,11 +34,6 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_organization_review
 
 _post_appeal_greeting = post_appeal_greeting.__wrapped__  # type: ignore[attr-defined]
-
-
-@contextlib.asynccontextmanager
-async def _session_maker(session: AsyncSession) -> AsyncIterator[AsyncSession]:
-    yield session
 
 
 def _reply(body: str) -> ReviewAppealSupportCaseMessageCreate:
@@ -316,8 +309,8 @@ class TestPostAppealGreeting:
         )
 
         with patch(
-            "polar.organization_review.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         ):
             await _post_appeal_greeting(case.id)
         await session.flush()
@@ -352,8 +345,8 @@ class TestPostAppealGreeting:
         )
 
         with patch(
-            "polar.organization_review.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         ):
             await _post_appeal_greeting(case.id)
             await _post_appeal_greeting(case.id)

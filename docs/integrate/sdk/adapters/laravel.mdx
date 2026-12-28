@@ -3,11 +3,15 @@ title: "Laravel"
 description: "Use the community-maintained laravel-polar package: a Billable trait for checkouts, subscriptions, orders and the Customer Portal, plus webhook events."
 ---
 
+import Prerequisites from "/snippets/adapters/prerequisites.mdx";
+
 `danestves/laravel-polar` adds Polar checkouts, subscriptions and webhooks to a Laravel app. A `Billable` trait gives your models methods for checkout, plan changes and the Customer Portal, and the package stores subscriptions and orders in your database from webhooks.
 
 <Note>
 This provider is not maintained or officially supported by Polar. Use at your own discretion. If you have questions about the provider, please contact the project maintainer.
 </Note>
+
+<Prerequisites />
 
 ## Installation
 
@@ -67,8 +71,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | The Polar webhook secret is used to verify that the webhook requests
-    | are coming from Polar. You can find your webhook secret in the Polar
-    | dashboard > Settings > Webhooks on each registered webhook.
+    | are coming from Polar. Save the secret when you create the webhook
+    | endpoint or reset its secret in Settings > Webhooks.
     |
     | We (the developers) recommend using a single webhook for all your
     | integrations. This way you can use the same secret for all your

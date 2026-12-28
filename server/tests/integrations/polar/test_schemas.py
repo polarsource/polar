@@ -1,8 +1,8 @@
 from typing import Any
 
-from polar.v2026_04.outputs import Product, Subscription
+from polar_sdk import deserialize
+from polar_sdk.v2026_04.outputs import Product, Subscription
 
-from polar import deserialize
 from polar.integrations.polar.schemas import (
     OrganizationPlan,
     OrganizationSubscription,

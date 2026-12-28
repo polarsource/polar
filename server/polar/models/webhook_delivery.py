@@ -1,13 +1,14 @@
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, Text, Uuid
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, Text, Uuid, text
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from polar.kit.db.models.base import OrganizationCreatedAtIndexMixin, RecordModel
 
 if TYPE_CHECKING:
     from .organization import Organization
+    from .platform import Platform
     from .webhook_endpoint import WebhookEndpoint
     from .webhook_event import WebhookEvent
 
@@ -15,6 +16,12 @@ if TYPE_CHECKING:
 class WebhookDelivery(OrganizationCreatedAtIndexMixin, RecordModel):
     __tablename__ = "webhook_deliveries"
     __table_args__ = (
+        Index(
+            "ix_webhook_deliveries_platform_id_created_at",
+            "platform_id",
+            "created_at",
+            postgresql_where=text("platform_id IS NOT NULL"),
+        ),
         Index(
             "ix_webhook_deliveries_webhook_endpoint_id_created_at",
             "webhook_endpoint_id",
@@ -31,6 +38,14 @@ class WebhookDelivery(OrganizationCreatedAtIndexMixin, RecordModel):
             }
         },
     )
+
+    platform_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("platforms.id", ondelete="CASCADE"), nullable=True
+    )
+
+    @declared_attr
+    def platform(cls) -> Mapped["Platform | None"]:
+        return relationship("Platform", lazy="raise")
 
     webhook_endpoint_id: Mapped[UUID] = mapped_column(
         Uuid,

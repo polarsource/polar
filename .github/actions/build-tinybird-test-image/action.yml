@@ -1,0 +1,94 @@
+name: "Build Tinybird test image"
+description: "Snapshot the pinned Tinybird Local with the polar_test workspace deployed, verify it, and tag it locally (no push)"
+inputs:
+  image:
+    description: "Image repository to tag the snapshot with"
+    required: true
+outputs:
+  image:
+    description: "The tagged snapshot"
+    value: ${{ steps.tag.outputs.image }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Image tag and base
+      id: tag
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        echo "image=$IMAGE:$(git rev-parse HEAD:server/tinybird HEAD:server/scripts/tinybird_test_workspace.py HEAD:.github/tinybird-test-image HEAD:.github/actions/build-tinybird-test-image | sha256sum | cut -c1-40)" >> "$GITHUB_OUTPUT"
+        echo "base=$(sed -n 's/^FROM //p' .github/tinybird-test-image/Dockerfile)" >> "$GITHUB_OUTPUT"
+
+    - name: Start Tinybird Local
+      shell: bash
+      env:
+        BASE_IMAGE: ${{ steps.tag.outputs.base }}
+      run: |
+        docker run -d --name tinybird -p 7181:7181 -p 7182:7182 \
+          -e TB_LOCAL_CSV_WORKERS=1 -e TB_LOCAL_MCP=false -e TB_LOCAL_KAFKA=false \
+          "$BASE_IMAGE"
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+      with:
+        enable-cache: true
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version-file: "server/pyproject.toml"
+
+    - name: Install Tinybird CLI (locked)
+      shell: bash
+      run: |
+        uv sync --frozen --no-install-project --project .github/tinybird-test-image --python 3.11
+
+    - name: 🔧 uv install
+      shell: bash
+      working-directory: ./server
+      run: |
+        touch /tmp/email-renderer
+        uv sync --frozen --no-dev
+
+    - name: Deploy the test workspace
+      shell: bash
+      working-directory: ./server
+      env:
+        POLAR_ENV: testing
+        POLAR_EMAIL_RENDERER_BINARY_PATH: /tmp/email-renderer
+      run: |
+        export PATH="$GITHUB_WORKSPACE/.github/tinybird-test-image/.venv/bin:$PATH"
+        timeout 120 bash -c 'until curl -sf http://127.0.0.1:7181/tokens >/dev/null; do sleep 1; done'
+        uv run python -m scripts.tinybird_test_workspace --workspace-name polar_test > /dev/null
+
+    - name: Snapshot the container
+      shell: bash
+      env:
+        IMAGE_REF: ${{ steps.tag.outputs.image }}
+        BASE_IMAGE: ${{ steps.tag.outputs.base }}
+        SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        REVISION: ${{ github.sha }}
+      run: |
+        docker stop -t 120 tinybird
+        docker commit \
+          --change "LABEL org.opencontainers.image.source=$SOURCE" \
+          --change "LABEL org.opencontainers.image.revision=$REVISION" \
+          --change "LABEL org.opencontainers.image.base.name=$BASE_IMAGE" \
+          tinybird "$IMAGE_REF"
+        docker rm tinybird
+
+    - name: Verify the snapshot serves the workspace
+      shell: bash
+      working-directory: ./server
+      env:
+        IMAGE_REF: ${{ steps.tag.outputs.image }}
+        POLAR_ENV: testing
+        POLAR_EMAIL_RENDERER_BINARY_PATH: /tmp/email-renderer
+      run: |
+        docker run -d --name tinybird -p 7181:7181 -p 7182:7182 "$IMAGE_REF"
+        timeout 120 bash -c 'until curl -sf http://127.0.0.1:7181/tokens >/dev/null; do sleep 1; done'
+        token=$(uv run python -m scripts.tinybird_test_workspace --workspace-name polar_test --existing)
+        curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:7181/v0/datasources/events_by_ingested_at > /dev/null
+        docker rm -f tinybird

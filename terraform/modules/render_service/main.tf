@@ -230,6 +230,9 @@ resource "render_web_service" "api" {
       POLAR_POSTGRES_MIGRATION_USER = { value = var.postgres_config.migration_user }
       POLAR_POSTGRES_MIGRATION_PWD  = { value = var.postgres_config.migration_password }
     },
+    var.api_service_config.gc_monitor_enabled == null ? {} : {
+      POLAR_GC_MONITOR_ENABLED = { value = var.api_service_config.gc_monitor_enabled }
+    },
   )
 }
 
@@ -274,15 +277,20 @@ resource "render_web_service" "api_copy" {
 
   custom_domains = length(each.value.custom_domains) > 0 ? each.value.custom_domains : null
 
-  env_vars = {
-    SERVICE_NAME             = { value = each.key }
-    WEB_CONCURRENCY          = { value = coalesce(each.value.web_concurrency, var.api_service_config.web_concurrency) }
-    FORWARDED_ALLOW_IPS      = { value = var.api_service_config.forwarded_allow_ips }
-    POLAR_BACKOFFICE_ENABLED = { value = "false" }
-    POLAR_ALLOWED_HOSTS      = { value = var.api_service_config.allowed_hosts }
-    POLAR_CORS_ORIGINS       = { value = var.api_service_config.cors_origins }
-    POLAR_DATABASE_POOL_SIZE = { value = var.api_service_config.database_pool_size }
-  }
+  env_vars = merge(
+    {
+      SERVICE_NAME             = { value = each.key }
+      WEB_CONCURRENCY          = { value = coalesce(each.value.web_concurrency, var.api_service_config.web_concurrency) }
+      FORWARDED_ALLOW_IPS      = { value = var.api_service_config.forwarded_allow_ips }
+      POLAR_BACKOFFICE_ENABLED = { value = "false" }
+      POLAR_ALLOWED_HOSTS      = { value = var.api_service_config.allowed_hosts }
+      POLAR_CORS_ORIGINS       = { value = var.api_service_config.cors_origins }
+      POLAR_DATABASE_POOL_SIZE = { value = var.api_service_config.database_pool_size }
+    },
+    var.api_service_config.gc_monitor_enabled == null ? {} : {
+      POLAR_GC_MONITOR_ENABLED = { value = var.api_service_config.gc_monitor_enabled }
+    },
+  )
 }
 
 resource "render_web_service" "worker" {

@@ -1,4 +1,4 @@
-# Webhook processing
+# Webhook validation
 
 Use these instructions whenever implementing or modifying a Polar webhook receiver.
 
@@ -11,7 +11,6 @@ Use these instructions whenever implementing or modifying a Polar webhook receiv
 5. Use the `webhook-id` header as a durable deduplication key.
 6. Persist or enqueue the verified event and respond with a 2xx within two seconds.
 7. Make the worker idempotent because failed deliveries can be retried.
-8. Choose incremental benefit-grant tracking or complete customer-state reconciliation deliberately.
 
 ## Express receiver
 
@@ -79,18 +78,3 @@ app.use(express.json());
 Acknowledging an unknown but correctly signed event avoids repeated delivery failures when the selected SDK version does not recognize a newer event type. If the application requires strict processing of every subscribed event, alert on the unknown type and upgrade deliberately.
 
 Pass unexpected errors to `next` so Express 4 and Express 5 error middleware can produce a 5xx response. Throwing from an async handler is forwarded automatically only by Express 5.
-
-## Track benefit grants
-
-Use `benefit_grant.created`, `benefit_grant.updated`, and `benefit_grant.revoked` when the application maintains a local grant ledger. These events carry the grant ID, benefit ID, customer, optional member, source subscription or order, grant state, and benefit-specific properties.
-
-- Upsert the grant by `event.data.id` on `benefit_grant.created` and `benefit_grant.updated`.
-- Mark that grant revoked on `benefit_grant.revoked`.
-- Correlate through `event.data.customer.external_id` when set, or a stored Polar customer ID otherwise; do not use email as the durable key.
-- Derive access from whether any grant with `is_granted` and without `is_revoked` remains for the customer, member, and benefit.
-
-Do not disable a feature merely because one grant was revoked. The same benefit can be granted through more than one subscription or order, so another active grant may still authorize access.
-
-Use `customer.state_changed` instead when the application wants a complete current snapshot without maintaining individual grants. Compute the desired access state from `event.data.granted_benefits`, then idempotently write both enabled and disabled states. Snapshot reconciliation is also useful for repairing an incremental ledger after missed or failed processing.
-
-Do not perform slow provisioning, network calls, or other substantial work in the receiver. Perform it in the durable worker after the verified event has been accepted.

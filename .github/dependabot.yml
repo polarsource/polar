@@ -38,6 +38,18 @@ updates:
         dependency-type: "development"
         patterns:
           - "*"
+  - package-ecosystem: "docker"
+    directory: "/.github/tinybird-test-image"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "uv"
+    directory: "/.github/tinybird-test-image"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "uv"
     directory: "/lambda/image-resizer"
     schedule:
@@ -50,6 +62,36 @@ updates:
         patterns:
           - "*"
       image-resizer-development:
+        dependency-type: "development"
+        patterns:
+          - "*"
+  - package-ecosystem: "uv"
+    directory: "/lambda/planetscale-audit-log"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      planetscale-audit-log-production:
+        dependency-type: "production"
+        patterns:
+          - "*"
+      planetscale-audit-log-development:
+        dependency-type: "development"
+        patterns:
+          - "*"
+  - package-ecosystem: "uv"
+    directory: "/lambda/render-audit-log"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      render-audit-log-production:
+        dependency-type: "production"
+        patterns:
+          - "*"
+      render-audit-log-development:
         dependency-type: "development"
         patterns:
           - "*"
@@ -68,32 +110,55 @@ updates:
         dependency-type: "development"
         patterns:
           - "*"
+  # The clients pnpm workspace shares one lockfile, clients/pnpm-lock.yaml.
+  # Dependabot only updates it from an entry on the workspace root: an entry
+  # on a single workspace changes its package.json alone, and the frozen
+  # install in CI then fails. This entry updates every workspace.
+  # Major updates open one pull request each, outside the groups.
+  # The Expo SDK pins the versions of its native modules, React and React
+  # Native. Upgrade those with `npx expo install --fix` when moving to a new SDK.
   - package-ecosystem: "npm"
-    directories:
-      - "/clients"
-      - "/clients/apps/*"
-      - "/clients/adapters/*"
-      - "/clients/packages/*"
-      - "/clients/examples/*"
-      - "/clients/scripts/*"
+    directory: "/clients"
     schedule:
       interval: "weekly"
     cooldown:
       default-days: 7
     groups:
-      clients-production:
+      clients-root-production:
         dependency-type: "production"
         patterns:
           - "*"
-      clients-development:
+        update-types:
+          - "minor"
+          - "patch"
+      clients-root-development:
         dependency-type: "development"
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "jest-expo"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-test-renderer"
+      - dependency-name: "@types/react"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@react-native/*"
+      - dependency-name: "@react-native-community/*"
+      - dependency-name: "@react-native-async-storage/*"
+      - dependency-name: "@sentry/react-native"
+      - dependency-name: "@shopify/flash-list"
+      - dependency-name: "@shopify/react-native-skia"
   - package-ecosystem: "npm"
     directory: "/server/emails"
     schedule:

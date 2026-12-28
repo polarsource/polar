@@ -1,22 +1,17 @@
-import type { models } from '@polar-sh/sdk/2027-01'
+import type { ActorInput, models } from '@polar-sh/sdk/2027-01'
+import type { ContextualEventInput } from '@polar-sh/sdk/metering'
 import { type IngestionContext, PolarIngestion } from './ingestion'
 
-export type IngestionStrategyCustomer =
-  | { customerId: string }
-  | { customer_id: string }
-
-export type IngestionStrategyExternalCustomer =
-  | { externalCustomerId: string }
-  | { external_customer_id: string }
+// Who the usage is for: the identity polar.actor() takes, or the actor it returns
+export type IngestionCustomer =
+  | ActorInput
+  | { track(event: ContextualEventInput): Promise<void> }
 
 export type IngestionExecutionHandler<TUsageContext extends IngestionContext> =
-  (
-    ctx: TUsageContext,
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ) => Promise<void>
+  (ctx: TUsageContext, customer: IngestionCustomer) => Promise<void>
 
 export type IngestionStrategyContext = IngestionContext & {
-  strategy: 'S3' | 'LLM' | 'DeltaTime' | 'Stream' | (string & {})
+  strategy: 'S3' | 'LLM' | 'Stream' | (string & {})
 }
 
 export abstract class IngestionStrategy<
@@ -24,10 +19,7 @@ export abstract class IngestionStrategy<
   TStrategyClient,
 > extends PolarIngestion<TUsageContext> {
   public createExecutionHandler(): IngestionExecutionHandler<TUsageContext> {
-    return async (
-      context: TUsageContext,
-      customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-    ) => {
+    return async (context: TUsageContext, customer: IngestionCustomer) => {
       try {
         await this.execute(context, customer)
       } catch (error) {
@@ -55,7 +47,5 @@ export abstract class IngestionStrategy<
     return this
   }
 
-  public abstract client(
-    customer: IngestionStrategyCustomer | IngestionStrategyExternalCustomer,
-  ): TStrategyClient
+  public abstract client(customer: IngestionCustomer): TStrategyClient
 }

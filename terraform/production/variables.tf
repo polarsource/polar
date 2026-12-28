@@ -36,6 +36,18 @@ variable "planetscale_metrics_token" {
   sensitive   = true
 }
 
+variable "planetscale_audit_log_token" {
+  description = "PlanetScale service token with read_audit_logs."
+  type        = string
+  sensitive   = true
+}
+
+variable "render_audit_log_api_key" {
+  description = "Render API key with read access to the workspace audit log."
+  type        = string
+  sensitive   = true
+}
+
 variable "ghcr_auth_token" {
   description = "GitHub Container Registry auth token (Personal Access Token with read:packages scope)"
   type        = string
@@ -544,6 +556,12 @@ variable "grafana_cloud_aws_external_id" {
 
 variable "merchant_migration_destination_stripe_account_id" {
   description = "Stripe account ID merchants copy or import saved cards into"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_business_profile_id" {
+  description = "Stripe business profile ID agents mint shared payment tokens for"
   type        = string
   default     = ""
 }

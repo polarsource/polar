@@ -1,6 +1,6 @@
 import { expect, expectTypeOf, test } from 'vitest'
 import { z } from 'zod'
-import { createEventReferences, event } from './event'
+import { createEventHandles, event } from './event'
 import { metadataKey } from './metadata'
 import { and, eq, gt, gte, like, lt, meter, ne, notLike, or } from './meter'
 
@@ -85,7 +85,7 @@ const definitions = {
   embedding: event().withTokens(),
 }
 
-const events = createEventReferences(definitions)
+const events = createEventHandles(definitions)
 
 test('comparisons on event properties are scoped to their event', () => {
   expect(
@@ -233,7 +233,12 @@ test('meters on events with tokens and costs aggregate on _llm and _cost', () =>
     .toEqualTypeOf<
       | '_llm.input_tokens'
       | '_llm.cached_input_tokens'
+      | '_llm.uncached_input_tokens'
+      | '_llm.cache_read_input_tokens'
+      | '_llm.cache_write_input_tokens'
+      | '_llm.cache_write_1h_input_tokens'
       | '_llm.output_tokens'
+      | '_llm.reasoning_output_tokens'
       | '_llm.total_tokens'
       | '_cost.amount'
     >()
@@ -246,7 +251,12 @@ test('meters on events with tokens and costs aggregate on _llm and _cost', () =>
     .toEqualTypeOf<
       | '_llm.input_tokens'
       | '_llm.cached_input_tokens'
+      | '_llm.uncached_input_tokens'
+      | '_llm.cache_read_input_tokens'
+      | '_llm.cache_write_input_tokens'
+      | '_llm.cache_write_1h_input_tokens'
       | '_llm.output_tokens'
+      | '_llm.reasoning_output_tokens'
       | '_llm.total_tokens'
     >()
   expectTypeOf(meter<typeof definitions>().on(events.tool_call).sum)

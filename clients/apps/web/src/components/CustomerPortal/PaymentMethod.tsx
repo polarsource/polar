@@ -5,14 +5,20 @@ import {
 } from '@/hooks/queries/customerPortal'
 import type { Client, operations, schemas } from '@polar-sh/client'
 import { Button } from '@polar-sh/orbit'
-import { Status } from '@polar-sh/orbit'
-import { X } from '@polar-sh/orbit/icons'
+import { Pill } from '@polar-sh/orbit'
+import { EllipsisVertical } from '@polar-sh/orbit/icons'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@polar-sh/ui/components/atoms/DropdownMenu'
 import {
   PaymentMethodDisplay,
   getPaymentMethodCardInfo,
   getPaymentMethodTypeLabel,
 } from '../PaymentMethodDisplay'
-import { PortalListItem } from './PortalPrimitives'
+import { Box } from '@polar-sh/orbit/Box'
 
 type PaymentMethodType =
   operations['customer_portal:customers:list_payment_methods']['responses']['200']['content']['application/json']['items'][number]
@@ -75,37 +81,60 @@ const PaymentMethod = ({
   }
 
   return (
-    <PortalListItem
-      title={<PaymentMethodDisplay type={paymentMethod.type} card={card} />}
-      meta={isDefault ? <Status size="small" status="Default" /> : undefined}
-      actions={
-        <>
-          {!isDefault && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onSetDefaultPaymentMethod}
-              loading={updateCustomer.isPending}
-              disabled={updateCustomer.isPending}
+    <Box
+      as="li"
+      display="flex"
+      alignItems="center"
+      justifyContent="between"
+      columnGap="l"
+      padding="l"
+      borderRadius="l"
+      borderWidth={1}
+      borderStyle="solid"
+      borderColor="border-primary"
+      backgroundColor="background-primary"
+    >
+      <PaymentMethodDisplay type={paymentMethod.type} card={card} />
+      <Box alignItems="center" columnGap="l" flexShrink={0}>
+        {isDefault && <Pill color="gray">Default</Pill>}
+        {!isDefault || deletable ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              asChild
+              disabled={
+                updateCustomer.isPending || deletePaymentMethod.isPending
+              }
             >
-              Make default
-            </Button>
-          )}
-          {deletable && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={`Remove ${methodLabel}`}
-              onClick={onDeletePaymentMethod}
-              loading={deletePaymentMethod.isPending}
-              disabled={deletePaymentMethod.isPending}
-            >
-              <X className="size-4" />
-            </Button>
-          )}
-        </>
-      }
-    />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`Actions for ${methodLabel}`}
+                loading={
+                  updateCustomer.isPending || deletePaymentMethod.isPending
+                }
+              >
+                <EllipsisVertical className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {!isDefault && (
+                <DropdownMenuItem onClick={onSetDefaultPaymentMethod}>
+                  Make default
+                </DropdownMenuItem>
+              )}
+              {deletable && (
+                <DropdownMenuItem
+                  onClick={onDeletePaymentMethod}
+                  className="text-red-500 focus:text-red-500"
+                >
+                  Delete
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </Box>
+    </Box>
   )
 }
 

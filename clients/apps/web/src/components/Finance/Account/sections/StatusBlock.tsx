@@ -6,7 +6,7 @@ import type {
   BackgroundColorToken,
   TextColorToken,
 } from '@polar-sh/orbit/theme'
-import { m } from 'motion/react'
+import * as m from 'motion/react-m'
 import type { LucideIcon } from '@polar-sh/orbit/icons'
 import type { ReactNode } from 'react'
 

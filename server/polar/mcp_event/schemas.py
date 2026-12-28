@@ -12,7 +12,7 @@ from polar.webhook.constants import WEBHOOK_SECRET_PREFIX
 from polar.webhook.schemas import EndpointURL
 
 
-def _validate_secret(value: str) -> str:
+def validate_secret(value: str) -> str:
     try:
         key = base64.b64decode(value.removeprefix(WEBHOOK_SECRET_PREFIX), validate=True)
     except binascii.Error:
@@ -57,7 +57,7 @@ class MCPEventUnsubscribe(Schema):
 
 
 class MCPEventSubscribe(MCPEventUnsubscribe):
-    secret: Annotated[str, AfterValidator(_validate_secret)]
+    secret: Annotated[str, AfterValidator(validate_secret)]
     ttl_ms: int | None = Field(None, ge=1)
 
 

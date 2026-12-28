@@ -212,6 +212,7 @@ export default {
         activationDeleted: 'Lizenzschlüssel-Aktivierung gelöscht',
         activationDeletedDescription: 'Aktivierung erfolgreich gelöscht',
         activationDeactivationFailed: 'Deaktivierung fehlgeschlagen',
+        copyFailed: 'Kopieren fehlgeschlagen',
       },
       slackSharedChannel: {
         connected: 'Mit deinem Slack-Arbeitsbereich verbunden.',
@@ -233,6 +234,12 @@ export default {
         tryAgain: 'Erneut versuchen',
         requestInvite: 'Slack-Einladung anfordern',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Ihre Sitzung ist abgelaufen',
+        sessionExpiredDescription:
+          'Melden Sie sich erneut an, um Ihre Dateien herunterzuladen.',
+        signInAgain: 'Erneut anmelden',
+      },
     },
     confirmation: {
       confirmPayment: 'Zahlung bestätigen',
@@ -245,6 +252,8 @@ export default {
         'Bitte versuchen Sie es erneut oder kontaktieren Sie den Support.',
       successTitle: 'Vielen Dank für Ihre Bestellung!',
       successDescription: 'Sie haben jetzt Zugriff auf {product}.',
+      completeInPayingApp:
+        'Schließen Sie die Authentifizierung in der App ab, mit der Sie bezahlt haben.',
     },
     loading: {
       processingOrder: 'Bestellung wird bearbeitet...',
@@ -257,6 +266,8 @@ export default {
         'Die Zahlung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut.',
       paymentFormNotLoaded:
         'Das Zahlungsformular konnte nicht geladen werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',
+      confirmFailed:
+        'Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut.',
     },
     cta: {
       startTrial: 'Testphase starten',
@@ -308,14 +319,6 @@ export default {
     meter_credit: 'Verbrauchsguthaben',
     feature_flag: 'Feature-Flag',
     slack_shared_channel: 'Geteilter Slack-Kanal',
-  },
-  ordinal: {
-    zero: '.',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '.',
-    other: '.',
   },
   embedPaymentMethod: {
     title: 'Zahlungsmethode hinzufügen',

@@ -352,6 +352,30 @@ To act on a renewal, listen to `subscription.cycled` rather than `order.created`
   </Card>
 </Columns>
 
+### Disputes
+
+<Columns cols={2}>
+  <Card
+    title="dispute.created"
+    icon="link"
+    href="/api-reference/current/dispute_created"
+    horizontal
+  >
+    Sent when a dispute is opened on a payment.
+  </Card>
+
+  <Card
+    title="dispute.updated"
+    icon="link"
+    href="/api-reference/current/dispute_updated"
+    horizontal
+  >
+    Sent when the status of a dispute changes.
+  </Card>
+</Columns>
+
+A dispute needs a response when its `status` is `needs_response`. `evidence_due_by` is the deadline.
+
 ### Benefit grants
 
 <Columns cols={2}>

@@ -165,18 +165,6 @@ resource "tfe_variable" "backend_logo_dev_publishable_key_test" {
   }
 }
 
-resource "tfe_variable" "backend_secret_test" {
-  key             = "backend_secret"
-  category        = "terraform"
-  description     = "Backend Secret for test"
-  sensitive       = true
-  variable_set_id = tfe_variable_set.test.id
-
-  lifecycle {
-    ignore_changes = [value]
-  }
-}
-
 resource "tfe_variable" "backend_sentry_dsn_test" {
   key             = "backend_sentry_dsn"
   category        = "terraform"

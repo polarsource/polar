@@ -20,8 +20,12 @@ interface MetricChartProps {
   width?: number
   onDataIndexHover?: (index: number | null) => void
   simple?: boolean
+  animated?: boolean
+  interactive?: boolean
   showYAxis?: boolean
   chartType?: 'line' | 'bar'
+  maxBarSize?: number
+  yAxisFormatter?: (value: number) => string
   activeCursorIndex?: number | null
 }
 
@@ -35,8 +39,12 @@ const MetricChart = ({
   width,
   onDataIndexHover,
   simple = false,
+  animated,
+  interactive,
   showYAxis = false,
   chartType = 'line',
+  maxBarSize,
+  yAxisFormatter,
   activeCursorIndex,
 }: MetricChartProps) => {
   const { resolvedTheme } = useTheme()
@@ -112,8 +120,12 @@ const MetricChart = ({
         width={width}
         showYAxis={showYAxis}
         chartType={chartType}
+        maxBarSize={maxBarSize}
+        yAxisFormatter={yAxisFormatter}
         onDataIndexHover={onDataIndexHover}
         simple={simple}
+        animated={animated}
+        interactive={interactive}
         ticks={ticks}
         activeCursorIndex={activeCursorIndex}
       />

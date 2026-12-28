@@ -138,20 +138,36 @@ describe('Credentials', () => {
 
     await expect(
       run((credentials) => credentials.read('sandbox')),
-    ).rejects.toThrow('OS keyring unavailable')
+    ).rejects.toThrow('OS keyring unavailable: missing native module.')
   })
 
-  test('fails when the keyring denies access', async () => {
-    keyring.accessError = new Error('locked')
+  test('says which operation the keyring refused, and why', async () => {
+    keyring.accessError = Object.assign(new Error('User canceled'), {
+      code: 'NoStorageAccess',
+    })
 
     await expect(
       run((credentials) => credentials.read('sandbox')),
-    ).rejects.toThrow('OS keyring unavailable')
+    ).rejects.toThrow(
+      'Could not read the saved sandbox session from the OS keyring: User canceled (NoStorageAccess).',
+    )
+    await expect(
+      run((credentials) => credentials.delete('production')),
+    ).rejects.toThrow(
+      'Could not remove the saved production session from the OS keyring: User canceled (NoStorageAccess). Unlock your keychain',
+    )
+  })
+
+  test('only a failed save says that nothing was written to a file', async () => {
+    keyring.accessError = new Error('locked')
+
     await expect(
       run((credentials) => credentials.write('sandbox', session)),
-    ).rejects.toThrow('OS keyring unavailable')
+    ).rejects.toThrow(
+      'Could not save the sandbox session to the OS keyring: locked. Unlock your keychain or configure Linux Secret Service. For headless use, supply POLAR_ACCESS_TOKEN. No credentials were written to a file.',
+    )
     await expect(
       run((credentials) => credentials.delete('sandbox')),
-    ).rejects.toThrow('OS keyring unavailable')
+    ).rejects.not.toThrow('written to a file')
   })
 })

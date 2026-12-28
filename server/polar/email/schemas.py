@@ -1,20 +1,22 @@
 import json
 import sys
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
+from polar_currency import format_currency
 from pydantic import (
     AfterValidator,
     BaseModel,
     Discriminator,
     TypeAdapter,
     computed_field,
+    model_validator,
 )
 
 from polar.benefit.schemas import Benefit
 from polar.enums import TaxBehavior
-from polar.kit.currency import format_currency
 from polar.kit.visibility import Visibility
+from polar.models.user_organization import OrganizationRole
 from polar.notifications.notification import (
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerFileFlaggedMaliciousNotificationPayload,
@@ -43,6 +45,9 @@ class EmailTemplate(StrEnum):
     organization_access_token_leaked = "organization_access_token_leaked"
     organization_invite = "organization_invite"
     organization_offboarded = "organization_offboarded"
+    dispute_opened = "dispute_opened"
+    dispute_response_reminder = "dispute_response_reminder"
+    dispute_status_changed = "dispute_status_changed"
     support_case_organization_new_message = "support_case_organization_new_message"
     payment_method_expiration_reminder = "payment_method_expiration_reminder"
     personal_access_token_leaked = "personal_access_token_leaked"
@@ -73,6 +78,7 @@ class EmailTemplate(StrEnum):
     notification_credits_granted = "notification_credits_granted"
     notification_file_flagged_malicious = "notification_file_flagged_malicious"
     domain_verification_lost = "domain_verification_lost"
+    merchant_migration_switch_ready = "merchant_migration_switch_ready"
     organization_email_verification = "organization_email_verification"
     chargeback_prevention_refund = "chargeback_prevention_refund"
     polar_self_subscription_cancellation = "polar_self_subscription_cancellation"
@@ -97,8 +103,22 @@ EmailBenefitList = Annotated[
 ]
 
 
+EMAIL_MAX_BENEFITS = 10
+
+
 class ProductEmail(ProductBase):
     benefits: EmailBenefitList
+    additional_benefits_count: int = 0
+
+    @model_validator(mode="after")
+    def _truncate_benefits(self) -> Self:
+        # Keeps the props JSON small: it's passed to the renderer as a single
+        # argv argument, which is capped at 128 KB on Linux. One benefit over the
+        # limit is shown in full rather than as "+1 more".
+        if len(self.benefits) > EMAIL_MAX_BENEFITS + 1:
+            self.additional_benefits_count = len(self.benefits) - EMAIL_MAX_BENEFITS
+            self.benefits = self.benefits[:EMAIL_MAX_BENEFITS]
+        return self
 
 
 class OrderEmail(OrderBase):
@@ -125,7 +145,7 @@ class CustomerSessionCodeProps(EmailProps):
     organization: Organization
     code: str
     code_lifetime_minutes: int
-    url: str
+    url: str | None
     domain: str
 
 
@@ -228,6 +248,7 @@ class OrganizationAccessTokenLeakedEmail(BaseModel):
 class OrganizationInviteProps(EmailProps):
     organization_name: str
     inviter_email: str
+    role: OrganizationRole
     invite_url: str
 
 
@@ -236,6 +257,52 @@ class OrganizationInviteEmail(BaseModel):
         EmailTemplate.organization_invite
     )
     props: OrganizationInviteProps
+
+
+class DisputeOpenedProps(EmailProps):
+    organization_name: str
+    amount: str
+    respond_by: str | None
+    auto_accept_at: str | None
+    url: str
+
+
+class DisputeOpenedEmail(BaseModel):
+    template: Literal[EmailTemplate.dispute_opened] = EmailTemplate.dispute_opened
+    props: DisputeOpenedProps
+
+
+class DisputeResponseReminderProps(EmailProps):
+    organization_name: str
+    amount: str
+    respond_by: str
+    url: str
+
+
+class DisputeResponseReminderEmail(BaseModel):
+    template: Literal[EmailTemplate.dispute_response_reminder] = (
+        EmailTemplate.dispute_response_reminder
+    )
+    props: DisputeResponseReminderProps
+
+
+DisputeStatusUpdate = Literal[
+    "under_review", "won", "lost", "accepted", "accepted_automatically"
+]
+
+
+class DisputeStatusChangedProps(EmailProps):
+    organization_name: str
+    amount: str
+    update: DisputeStatusUpdate
+    url: str
+
+
+class DisputeStatusChangedEmail(BaseModel):
+    template: Literal[EmailTemplate.dispute_status_changed] = (
+        EmailTemplate.dispute_status_changed
+    )
+    props: DisputeStatusChangedProps
 
 
 class SupportCaseOrganizationNewMessageProps(EmailProps):
@@ -542,6 +609,19 @@ class DomainVerificationLostEmail(BaseModel):
     props: DomainVerificationLostProps
 
 
+class MerchantMigrationSwitchReadyProps(EmailProps):
+    organization_name: str
+    source_platform: str
+    migration_url: str
+
+
+class MerchantMigrationSwitchReadyEmail(BaseModel):
+    template: Literal[EmailTemplate.merchant_migration_switch_ready] = (
+        EmailTemplate.merchant_migration_switch_ready
+    )
+    props: MerchantMigrationSwitchReadyProps
+
+
 class OrganizationEmailVerificationProps(EmailProps):
     code: str
     code_lifetime_minutes: int
@@ -667,6 +747,9 @@ Email = Annotated[
     | OrganizationAccessTokenLeakedEmail
     | OrganizationInviteEmail
     | OrganizationOffboardedEmail
+    | DisputeOpenedEmail
+    | DisputeResponseReminderEmail
+    | DisputeStatusChangedEmail
     | SupportCaseOrganizationNewMessageEmail
     | PaymentMethodExpirationReminderEmail
     | PersonalAccessTokenLeakedEmail
@@ -695,6 +778,7 @@ Email = Annotated[
     | NotificationCreditsGrantedEmail
     | NotificationFileFlaggedMaliciousEmail
     | DomainVerificationLostEmail
+    | MerchantMigrationSwitchReadyEmail
     | OrganizationEmailVerificationEmail
     | ChargebackPreventionRefundEmail
     | PolarSelfSubscriptionCancellationEmail

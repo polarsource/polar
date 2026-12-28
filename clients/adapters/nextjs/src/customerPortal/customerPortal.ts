@@ -1,4 +1,5 @@
 import { createCustomerSessions } from '@polar-sh/sdk/2026-10/services/customer_sessions'
+import type { MemberOption } from '@polar-sh/adapter-utils'
 import { createPolarCore, type Environment } from '@polar-sh/sdk/2026-10'
 import { type NextRequest, NextResponse } from 'next/server'
 
@@ -24,9 +25,11 @@ function configIsExternalCustomerIdConfig(
   return typeof config.getExternalCustomerId === 'function'
 }
 
-export type CustomerPortalConfig =
+export type CustomerPortalConfig = (
   | CustomerPortalCustomerIdConfig
   | CustomerPortalExternalCustomerIdConfig
+) &
+  MemberOption<NextRequest>
 
 export const CustomerPortal = (config: CustomerPortalConfig) => {
   const { accessToken, environment, returnUrl } = config
@@ -34,6 +37,11 @@ export const CustomerPortal = (config: CustomerPortalConfig) => {
   const polar = createPolarCore({
     accessToken,
     environment,
+  })
+
+  const resolveMember = async (req: NextRequest) => ({
+    member_id: (await config.getMemberId?.(req)) || undefined,
+    external_member_id: (await config.getExternalMemberId?.(req)) || undefined,
   })
 
   return async (req: NextRequest) => {
@@ -51,10 +59,13 @@ export const CustomerPortal = (config: CustomerPortalConfig) => {
         )
       }
 
+      const member = await resolveMember(req)
+
       try {
         const { customer_portal_url } = await createCustomerSessions(polar)({
           return_url: decodedReturnUrl,
           external_customer_id: externalCustomerId,
+          ...member,
         })
 
         return NextResponse.redirect(customer_portal_url)
@@ -73,10 +84,13 @@ export const CustomerPortal = (config: CustomerPortalConfig) => {
       )
     }
 
+    const member = await resolveMember(req)
+
     try {
       const { customer_portal_url } = await createCustomerSessions(polar)({
         return_url: decodedReturnUrl,
         customer_id: customerId,
+        ...member,
       })
 
       return NextResponse.redirect(customer_portal_url)

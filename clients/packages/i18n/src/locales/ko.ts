@@ -208,6 +208,7 @@ export default {
         activationDeleted: '라이선스 키 비활성화됨',
         activationDeletedDescription: '라이선스 키가 비활성화되었습니다',
         activationDeactivationFailed: '라이선스 키 비활성화 실패',
+        copyFailed: '복사 실패',
       },
       slackSharedChannel: {
         connected: 'Slack 워크스페이스에 연결되었습니다.',
@@ -228,6 +229,11 @@ export default {
         tryAgain: '다시 시도',
         requestInvite: 'Slack 초대 요청',
       },
+      downloadables: {
+        sessionExpiredTitle: '세션이 만료되었습니다',
+        sessionExpiredDescription: '파일을 다운로드하려면 다시 로그인하세요.',
+        signInAgain: '다시 로그인',
+      },
     },
     confirmation: {
       confirmPayment: '결제 확인',
@@ -237,6 +243,7 @@ export default {
       failedDescription: '다시 시도하거나 고객지원팀에 문의해 주세요.',
       successTitle: '주문해 주셔서 감사합니다!',
       successDescription: '이제 {product}를 이용하실 수 있습니다.',
+      completeInPayingApp: '결제에 사용한 앱에서 인증을 완료해 주세요.',
     },
     loading: {
       processingOrder: '주문 처리 중...',
@@ -247,6 +254,7 @@ export default {
       paymentNotCompleted: '결제가 완료되지 않았습니다. 다시 시도해 주세요.',
       paymentFormNotLoaded:
         '결제 양식을 불러오지 못했습니다. 페이지를 새로고침한 후 다시 시도해 주세요.',
+      confirmFailed: '문제가 발생했습니다. 다시 시도해 주세요.',
     },
     cta: {
       startTrial: '체험 시작하기',
@@ -298,14 +306,6 @@ export default {
     meter_credit: '사용량 크레딧',
     feature_flag: '기능 플래그',
     slack_shared_channel: '공유 Slack 채널',
-  },
-  ordinal: {
-    zero: '번째',
-    one: '번째',
-    two: '번째',
-    few: '번째',
-    many: '번째',
-    other: '번째',
   },
   embedPaymentMethod: {
     title: '결제 수단 추가',

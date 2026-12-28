@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import { Flag, GlobalFlag } from 'effect/cli'
 
 export const Output = GlobalFlag.Setting('output')({
@@ -10,5 +10,5 @@ export const Output = GlobalFlag.Setting('output')({
 })
 
 export const isJson = Effect.serviceOption(Output).pipe(
-  Effect.map((output) => output._tag === 'Some' && output.value.json),
+  Effect.map((output) => Option.isSome(output) && output.value.json),
 )

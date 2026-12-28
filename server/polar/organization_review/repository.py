@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import NotNullable, func, select, update
+from sqlalchemy import BigInteger, NotNullable, Numeric, cast, func, select, update
 from sqlalchemy.orm import joinedload, selectinload
 
 from polar.kit.repository.base import (
@@ -26,6 +26,7 @@ from polar.models.payout_account import PayoutAccount
 from polar.models.product import Product
 from polar.models.product_price import ProductPrice, ProductPriceSource
 from polar.models.refund import Refund, RefundStatus
+from polar.models.transaction import Transaction, TransactionType
 from polar.models.user import User
 from polar.models.user_organization import UserOrganization
 from polar.models.webhook_endpoint import WebhookEndpoint, WebhookFormat
@@ -156,18 +157,28 @@ class OrganizationReviewRepository(
 
     async def get_payment_stats(self, organization_id: UUID) -> tuple[int, int, int]:
         """Returns (total_payments, succeeded_payments, total_amount_cents)."""
-        statement = select(
-            func.count(Payment.id),
-            func.count(Payment.id).filter(Payment.status == PaymentStatus.succeeded),
-            func.coalesce(
-                func.sum(Payment.amount).filter(
+        statement = (
+            select(
+                func.count(Payment.id),
+                func.count(Payment.id).filter(
                     Payment.status == PaymentStatus.succeeded
                 ),
-                0,
-            ),
-        ).where(
-            Payment.organization_id == organization_id,
-            ~Payment.is_deleted,
+                func.coalesce(
+                    func.sum(Transaction.amount).filter(
+                        Payment.status == PaymentStatus.succeeded
+                    ),
+                    0,
+                ),
+            )
+            .outerjoin(
+                Transaction,
+                onclause=(Transaction.charge_id == Payment.processor_id)
+                & (Transaction.type == TransactionType.payment),
+            )
+            .where(
+                Payment.organization_id == organization_id,
+                ~Payment.is_deleted,
+            )
         )
         result = await self.session.execute(statement)
         row = result.one()
@@ -194,12 +205,20 @@ class OrganizationReviewRepository(
 
     async def get_refund_stats(self, organization_id: UUID) -> tuple[int, int]:
         """Returns (refunded_orders_count, refund_amount_cents)."""
-        statement = select(
-            func.count(func.distinct(Refund.order_id)),
-            func.coalesce(func.sum(Refund.amount), 0),
-        ).where(
-            Refund.organization_id == organization_id,
-            Refund.status == RefundStatus.succeeded,
+        statement = (
+            select(
+                func.count(func.distinct(Refund.order_id)),
+                func.coalesce(-func.sum(Transaction.amount), 0),
+            )
+            .outerjoin(
+                Transaction,
+                onclause=(Transaction.refund_id == Refund.id)
+                & (Transaction.type == TransactionType.refund),
+            )
+            .where(
+                Refund.organization_id == organization_id,
+                Refund.status == RefundStatus.succeeded,
+            )
         )
         result = await self.session.execute(statement)
         row = result.one()
@@ -228,18 +247,35 @@ class OrganizationReviewRepository(
     async def _get_dispute_stats(
         self, organization_id: UUID, statuses: set[DisputeStatus]
     ) -> tuple[int, int]:
-        statement = select(
-            func.count(Dispute.id),
-            func.coalesce(func.sum(Dispute.amount), 0),
-        ).where(
-            Dispute.payment_id.in_(
-                select(Payment.id).where(
-                    Payment.organization_id == organization_id,
-                    ~Payment.is_deleted,
-                )
-            ),
-            Dispute.status.in_(statuses),
-            ~Dispute.is_deleted,
+        statement = (
+            select(
+                func.count(Dispute.id),
+                cast(
+                    func.round(
+                        func.coalesce(
+                            func.sum(
+                                Dispute.amount
+                                * cast(Transaction.amount, Numeric)
+                                / func.nullif(Transaction.presentment_amount, 0)
+                            ),
+                            0,
+                        )
+                    ),
+                    BigInteger,
+                ),
+            )
+            .join(Payment, Payment.id == Dispute.payment_id)
+            .outerjoin(
+                Transaction,
+                onclause=(Transaction.charge_id == Payment.processor_id)
+                & (Transaction.type == TransactionType.payment),
+            )
+            .where(
+                Payment.organization_id == organization_id,
+                ~Payment.is_deleted,
+                Dispute.status.in_(statuses),
+                ~Dispute.is_deleted,
+            )
         )
         result = await self.session.execute(statement)
         row = result.one()

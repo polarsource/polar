@@ -73,7 +73,8 @@ export const boxProps: PropRow[] = [
   {
     name: 'borderColor',
     type: 'BorderColorToken',
-    description: 'border-primary | border-secondary | border-warning.',
+    description:
+      'border-primary | border-secondary | border-warning | border-danger.',
   },
   {
     name: 'borderRadius',
@@ -135,6 +136,6 @@ export const boxProps: PropRow[] = [
     name: 'opacity',
     type: 'number',
     description:
-      'Visual props also include cursor, pointerEvents, userSelect, textAlign.',
+      'Visual props also include cursor, pointerEvents, userSelect, textAlign, whiteSpace, overflowWrap.',
   },
 ]

@@ -191,14 +191,19 @@ const defaults: ProductCheckoutPublic = {
     id: 'org_1',
     slug: 'test-org',
     name: 'Test Org',
+    display_name: 'Test Org',
     avatar_url: null,
     created_at: now.toISOString(),
     modified_at: null,
     proration_behavior: 'invoice',
     allow_customer_updates: true,
+    payment_ready: true,
+    has_hosted_portal: true,
+    payment_unavailable_reason: null,
   },
   attached_custom_fields: null,
   payment_method_types: ['card'],
+  ucp: { version: '2026-08-25', payment_handlers: {} },
 
   // ProductCheckoutMixin fields
   product: {

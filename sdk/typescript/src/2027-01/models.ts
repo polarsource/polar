@@ -1,3 +1,5 @@
+import type { CustomFieldData, NoConfig, CatalogReference, References } from "../references";
+
 /**
  * AggregationFunction
  */
@@ -724,6 +726,34 @@ export type DiscountSortProperty =
  */
 export type DiscountType = "fixed" | "percentage";
 /**
+ * DisputeEvidenceField
+ */
+export type DisputeEvidenceField =
+  | "access_activity_log"
+  | "cancellation_policy"
+  | "cancellation_policy_disclosure"
+  | "cancellation_rebuttal"
+  | "customer_communication"
+  | "customer_email_address"
+  | "customer_name"
+  | "customer_purchase_ip"
+  | "duplicate_charge_documentation"
+  | "duplicate_charge_explanation"
+  | "product_description"
+  | "refund_policy"
+  | "refund_policy_disclosure"
+  | "refund_refusal_explanation"
+  | "uncategorized_file"
+  | "uncategorized_text";
+/**
+ * DisputeEvidenceKind
+ */
+export type DisputeEvidenceKind = "text" | "file";
+/**
+ * DisputeEvidenceSource
+ */
+export type DisputeEvidenceSource = "merchant" | "platform";
+/**
  * DisputeSortProperty
  */
 export type DisputeSortProperty = "created_at" | "-created_at" | "amount" | "-amount";
@@ -737,6 +767,10 @@ export type DisputeStatus =
   | "under_review"
   | "lost"
   | "won";
+/**
+ * Environment
+ */
+export type Environment = "testmode" | "livemode";
 /**
  * EventNamesSortProperty
  */
@@ -795,6 +829,10 @@ export type Format = "raw" | "discord" | "slack";
  * Func
  */
 export type Func = "sum" | "max" | "min" | "avg";
+/**
+ * Signing algorithm for ID tokens. Defaults to RS256.
+ */
+export type IdTokenSignedResponseAlg = "RS256" | "ES256";
 /**
  * LicenseKeyStatus
  */
@@ -875,19 +913,9 @@ export type OrderSortProperty =
  */
 export type OrderStatus = "draft" | "pending" | "paid" | "refunded" | "partially_refunded" | "void";
 /**
- * OrganizationSocialPlatforms
+ * OrganizationPaymentUnavailableReason
  */
-export type OrganizationSocialPlatforms =
-  | "x"
-  | "github"
-  | "facebook"
-  | "instagram"
-  | "youtube"
-  | "tiktok"
-  | "linkedin"
-  | "threads"
-  | "discord"
-  | "other";
+export type OrganizationPaymentUnavailableReason = "test_mode" | "denied" | "unavailable";
 /**
  * OrganizationSortProperty
  */
@@ -946,7 +974,7 @@ export type PaymentTrigger =
   | "retry_admin"
   | "retry_payment_alert";
 /**
- * Permission
+ * The permission level to grant. Read more about roles and their permissions on [GitHub documentation](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#permissions-for-each-role).
  */
 export type Permission = "pull" | "triage" | "push" | "maintain" | "admin";
 /**
@@ -1155,6 +1183,7 @@ export type Scope =
   | "email"
   | "user:read"
   | "user:write"
+  | "identity_tokens:write"
   | "organizations:read"
   | "organizations:write"
   | "custom_fields:read"
@@ -1173,6 +1202,8 @@ export type Scope =
   | "products:write"
   | "benefits:read"
   | "benefits:write"
+  | "catalogs:read"
+  | "catalogs:write"
   | "events:read"
   | "events:write"
   | "meters:read"
@@ -1932,6 +1963,8 @@ export type WebhookEventType =
   | "subscription.migrated"
   | "refund.created"
   | "refund.updated"
+  | "dispute.created"
+  | "dispute.updated"
   | "product.created"
   | "product.updated"
   | "discount.created"
@@ -2082,6 +2115,20 @@ export interface AlreadyCanceledSubscription {
 }
 
 /**
+ * AmbiguousExternalBenefitID
+ */
+export interface AmbiguousExternalBenefitID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalBenefitID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
  * AmbiguousExternalCustomerID
  */
 export interface AmbiguousExternalCustomerID {
@@ -2110,13 +2157,27 @@ export interface AmbiguousExternalMeterID {
 }
 
 /**
- * AmbiguousExternalWebhookEndpointID
+ * AmbiguousExternalOrganizationID
  */
-export interface AmbiguousExternalWebhookEndpointID {
+export interface AmbiguousExternalOrganizationID {
   /**
    * error
    */
-  error: "AmbiguousExternalWebhookEndpointID";
+  error: "AmbiguousExternalOrganizationID";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * AmbiguousExternalProductID
+ */
+export interface AmbiguousExternalProductID {
+  /**
+   * error
+   */
+  error: "AmbiguousExternalProductID";
   /**
    * detail
    */
@@ -2164,17 +2225,21 @@ export interface AttachedCustomFieldCreate {
  */
 export interface AuthorizeOrganization {
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * id
    */
   id: string;
   /**
    * slug
    */
-  slug: string;
+  slug: string | null;
   /**
    * name
    */
-  name: string;
+  name: string | null;
   /**
    * avatar_url
    */
@@ -4571,7 +4636,7 @@ export interface BenefitGrantCreate {
 /**
  * Manually grant a benefit using external IDs.
  */
-export interface BenefitGrantCreateExternal {
+export interface BenefitGrantCreateExternal<R extends References = NoConfig> {
   /**
    * The ID of the customer in your system.
    */
@@ -4579,7 +4644,7 @@ export interface BenefitGrantCreateExternal {
   /**
    * The ID of the benefit in your system. Resolves to the current version of the benefit.
    */
-  external_benefit_id: string;
+  external_benefit_id: CatalogReference<R, "benefits">;
   /**
    * The ID of the member in your system, scoped to the customer. If not provided, the benefit is granted to the customer's owner.
    */
@@ -6131,6 +6196,10 @@ export interface BenefitMeterCreditCreateProperties {
    */
   rollover: boolean;
   /**
+   * prorate
+   */
+  prorate?: boolean;
+  /**
    * meter_id
    */
   meter_id: string;
@@ -6148,6 +6217,10 @@ export interface BenefitMeterCreditProperties {
    * rollover
    */
   rollover: boolean;
+  /**
+   * prorate
+   */
+  prorate?: boolean;
   /**
    * meter_id
    */
@@ -6278,6 +6351,10 @@ export interface BenefitMeterCreditSubscriberProperties {
    * rollover
    */
   rollover: boolean;
+  /**
+   * prorate
+   */
+  prorate?: boolean;
   /**
    * meter_id
    */
@@ -6710,13 +6787,17 @@ export interface BenefitSubscriberOrganization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -6951,6 +7032,10 @@ export interface CardPaymentMetadata {
    * The last 4 digits of the card number.
    */
   last4: string;
+  /**
+   * The digital wallet the card was paid through, if any, e.g. Apple Pay or Google Pay.
+   */
+  wallet: string | null;
 }
 
 /**
@@ -7259,13 +7344,15 @@ export interface CheckoutBillingAddressFields {
 /**
  * Confirm a checkout session using a Stripe shared payment token granted by an agent.
 
-Only supported for one-time payments.
+Subscriptions require a recurring token matching the product's interval and
+currency, which is then charged on every renewal. On a trial, the token is
+first charged when the trial ends. Not supported for free checkouts.
  */
-export interface CheckoutConfirmSharedPaymentToken {
+export interface CheckoutConfirmSharedPaymentToken<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -7331,11 +7418,11 @@ export interface CheckoutConfirmSharedPaymentToken {
 /**
  * Confirm a checkout session using a Stripe confirmation token.
  */
-export interface CheckoutConfirmStripe {
+export interface CheckoutConfirmStripe<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -7958,13 +8045,17 @@ export interface CheckoutOrganization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -7977,6 +8068,18 @@ export interface CheckoutOrganization {
    * Whether customers can update their subscriptions from the customer portal.
    */
   allow_customer_updates: boolean;
+  /**
+   * Whether this organization has a Polar-hosted customer portal.
+   */
+  has_hosted_portal: boolean;
+  /**
+   * Whether the organization can accept payments.
+   */
+  payment_ready: boolean;
+  /**
+   * Why the organization can't accept payments.
+   */
+  payment_unavailable_reason: OrganizationPaymentUnavailableReason | null;
 }
 
 /**
@@ -8072,7 +8175,7 @@ Customers will be able to switch between those products.
 Metadata set on the checkout will be copied
 to the resulting order and/or subscription.
  */
-export interface CheckoutProductsCreate {
+export interface CheckoutProductsCreate<R extends References = NoConfig> {
   /**
    * The interval unit for the trial period.
    */
@@ -8098,7 +8201,7 @@ You can store up to **50 key-value pairs**.
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the discount to apply to the checkout.
    */
@@ -8144,7 +8247,7 @@ You can store up to **50 key-value pairs**.
    */
   allow_trial?: boolean;
   /**
-   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
    */
   customer_id?: string | null;
   /**
@@ -8152,7 +8255,7 @@ You can store up to **50 key-value pairs**.
    */
   is_business_customer?: boolean;
   /**
-   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
    */
   external_customer_id?: string | null;
   /**
@@ -8245,7 +8348,7 @@ Customers will be able to switch between those products.
 Metadata set on the checkout will be copied
 to the resulting order and/or subscription.
  */
-export interface CheckoutProductsExternalCreate {
+export interface CheckoutProductsExternalCreate<R extends References = NoConfig> {
   /**
    * The interval unit for the trial period.
    */
@@ -8271,7 +8374,7 @@ You can store up to **50 key-value pairs**.
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the discount to apply to the checkout.
    */
@@ -8317,7 +8420,7 @@ You can store up to **50 key-value pairs**.
    */
   allow_trial?: boolean;
   /**
-   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer.
+   * ID of an existing customer in the organization. The customer data will be pre-filled in the checkout form. The resulting order will be linked to this customer. Can't be combined with `external_customer_id`.
    */
   customer_id?: string | null;
   /**
@@ -8325,7 +8428,7 @@ You can store up to **50 key-value pairs**.
    */
   is_business_customer?: boolean;
   /**
-   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set.
+   * ID of the customer in your system. If a matching customer exists on Polar, the resulting order will be linked to this customer. Otherwise, a new customer will be created with this external ID set. Can't be combined with `customer_id`.
    */
   external_customer_id?: string | null;
   /**
@@ -8393,21 +8496,22 @@ You can store up to **50 key-value pairs**.
   /**
    * List of product external IDs available to select at that checkout. The first one will be selected by default.
    */
-  external_products: string[];
+  external_products: CatalogReference<R, "products">[];
   /**
    * Optional mapping of product external IDs to a list of ad-hoc prices to create for that product. If not set, catalog prices of the product will be used.
    */
-  prices?: Record<
-    string,
-    (
-      | ProductPriceFixedCreate
-      | ProductPriceCustomCreate
-      | ProductPriceSeatBasedCreate
-      | ProductPriceUnitBasedCreate
-      | ProductPriceMeteredUnitCreate
-      | ProductPriceMeteredTiersCreate
-    )[]
-  > | null;
+  prices?:
+    | {
+        [Key in CatalogReference<R, "products">]?: (
+          | ProductPriceFixedCreate
+          | ProductPriceCustomCreate
+          | ProductPriceSeatBasedCreate
+          | ProductPriceUnitBasedCreate
+          | ProductPriceMeteredUnitCreate
+          | ProductPriceMeteredTiersCreate
+        )[];
+      }
+    | null;
 }
 
 /**
@@ -8665,6 +8769,10 @@ export interface CheckoutPublic {
    * Payment method types to offer in the payment form.
    */
   payment_method_types: string[];
+  /**
+   * ucp
+   */
+  ucp: UCP;
 }
 
 /**
@@ -8918,6 +9026,10 @@ export interface CheckoutPublicConfirmed {
    */
   payment_method_types: string[];
   /**
+   * ucp
+   */
+  ucp: UCP;
+  /**
    * customer_session_token
    */
   customer_session_token: string | null;
@@ -8926,11 +9038,11 @@ export interface CheckoutPublicConfirmed {
 /**
  * Update an existing checkout session using an access token.
  */
-export interface CheckoutUpdate {
+export interface CheckoutUpdate<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -8998,6 +9110,10 @@ You can store up to **50 key-value pairs**.
    */
   metadata?: Record<string, string | number | boolean>;
   /**
+   * ID in your system of the product to checkout. Must be present in the checkout's product list. Can't be combined with `product_id`.
+   */
+  external_product_id?: CatalogReference<R, "products">;
+  /**
    * currency
    */
   currency?: PresentmentCurrency;
@@ -9052,11 +9168,11 @@ You can store up to **50 key-value pairs**.
 /**
  * Update an existing checkout session using the client secret.
  */
-export interface CheckoutUpdatePublic {
+export interface CheckoutUpdatePublic<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * ID of the product to checkout. Must be present in the checkout's product list.
    */
@@ -11083,6 +11199,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput | null;
@@ -11189,7 +11309,7 @@ export interface CustomerMeterCreditNotReversible {
 /**
  * Schema to manually grant credits on a customer meter using external IDs.
  */
-export interface CustomerMeterCreditsExternalIDCreate {
+export interface CustomerMeterCreditsExternalIDCreate<R extends References = NoConfig> {
   /**
    * The number of units to credit.
    */
@@ -11209,7 +11329,7 @@ export interface CustomerMeterCreditsExternalIDCreate {
   /**
    * The external ID of the meter, as set by config as code.
    */
-  external_meter_id: string;
+  external_meter_id: CatalogReference<R, "meters">;
 }
 
 /**
@@ -11293,6 +11413,10 @@ export interface CustomerOrder {
    */
   tax_amount: number;
   /**
+   * Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated.
+   */
+  tax_behavior: TaxBehavior | null;
+  /**
    * Amount in cents, after discounts and taxes.
    */
   total_amount: number;
@@ -11328,6 +11452,10 @@ export interface CustomerOrder {
    * billing_address
    */
   billing_address: Address | null;
+  /**
+   * tax_id
+   */
+  tax_id: unknown[] | null;
   /**
    * The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
    */
@@ -11372,10 +11500,6 @@ export interface CustomerOrder {
    * When the next automatic payment retry is scheduled. `null` if the order is not in dunning or all retries have been exhausted.
    */
   next_payment_attempt_at?: string | null;
-  /**
-   * tax_id
-   */
-  tax_id: unknown[] | null;
   /**
    * product
    */
@@ -11488,6 +11612,32 @@ export interface CustomerOrderPayPaymentMethod {
    * payment_method_id
    */
   payment_method_id: string;
+}
+
+/**
+ * Pay an order with a Stripe shared payment token granted by an agent.
+ */
+export interface CustomerOrderPaySharedPaymentToken {
+  /**
+   * The name of the customer that should appear on the invoice.
+   */
+  billing_name?: string | null;
+  /**
+   * The address of the customer that should appear on the invoice. Address fields used for tax calculation can only be updated on draft orders.
+   */
+  billing_address?: AddressInput;
+  /**
+   * Tax ID for the billing address on a draft order. Set to null to remove it.
+   */
+  tax_id?: string | null;
+  /**
+   * Discount code to apply to the draft order. Set to null to remove it.
+   */
+  discount_code?: string | null;
+  /**
+   * ID of the Stripe shared payment token (`spt_...`).
+   */
+  shared_payment_token_id: string;
 }
 
 /**
@@ -11773,13 +11923,17 @@ export interface CustomerOrganization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -12259,6 +12413,10 @@ export interface CustomerProduct {
    */
   organization_id: string;
   /**
+   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+   */
+  external_id: string | null;
+  /**
    * List of available prices for this product.
    */
   prices: ProductPrice[];
@@ -12445,11 +12603,11 @@ export interface CustomerSession {
  */
 export interface CustomerSessionCustomerExternalIDCreate {
   /**
-   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
    */
   member_id?: string | null;
   /**
-   * External ID of the member to create a session for. Alternative to `member_id`.
+   * External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
    */
   external_member_id?: string | null;
   /**
@@ -12457,7 +12615,7 @@ export interface CustomerSessionCustomerExternalIDCreate {
    */
   return_url?: string | null;
   /**
-   * External ID of the customer to create a session for.
+   * External ID of the customer to create a session for. Can't be combined with `customer_id`.
    */
   external_customer_id: string;
 }
@@ -12467,11 +12625,11 @@ export interface CustomerSessionCustomerExternalIDCreate {
  */
 export interface CustomerSessionCustomerIDCreate {
   /**
-   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers.
+   * ID of the member to create a session for. When not provided and the organization has `member_model_enabled`, the owner member of the customer will be used for individual customers. Can't be combined with `external_member_id`.
    */
   member_id?: string | null;
   /**
-   * External ID of the member to create a session for. Alternative to `member_id`.
+   * External ID of the member to create a session for. Alternative to `member_id`. Can't be combined with it. Works with either `customer_id` or `external_customer_id`: the member must belong to that customer.
    */
   external_member_id?: string | null;
   /**
@@ -12479,7 +12637,7 @@ export interface CustomerSessionCustomerIDCreate {
    */
   return_url?: string | null;
   /**
-   * ID of the customer to create a session for.
+   * ID of the customer to create a session for. Can't be combined with `external_customer_id`.
    */
   customer_id: string;
 }
@@ -12508,6 +12666,18 @@ export interface CustomerStateBenefitGrant {
    * The ID of the benefit concerned by this grant.
    */
   benefit_id: string;
+  /**
+   * The external ID of the benefit concerned by this grant, if any. It stays the same across benefit versions.
+   */
+  external_benefit_id: string | null;
+  /**
+   * The ID of the member holding this grant, or `None` for a grant to the whole customer.
+   */
+  member_id: string | null;
+  /**
+   * The external ID of the member holding this grant, if any. `None` for a grant to the whole customer.
+   */
+  external_member_id: string | null;
   /**
    * The type of the benefit concerned by this grant.
    */
@@ -12644,6 +12814,10 @@ export interface CustomerStateMeter {
    */
   meter_id: string;
   /**
+   * The external ID of the meter, if any. It stays the same across meter versions.
+   */
+  external_meter_id: string | null;
+  /**
    * The number of consumed units.
    */
   consumed_units: number;
@@ -12733,6 +12907,10 @@ export interface CustomerStateSubscription {
    * The ID of the subscribed product.
    */
   product_id: string;
+  /**
+   * The external ID of the subscribed product, if any. It stays the same across product versions.
+   */
+  external_product_id: string | null;
   /**
    * The ID of the applied discount, if any.
    */
@@ -13200,6 +13378,10 @@ export interface CustomerSubscriptionProduct {
    */
   organization_id: string;
   /**
+   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
+   */
+  external_id: string | null;
+  /**
    * List of prices for this product.
    */
   prices: ProductPrice[];
@@ -13215,16 +13397,6 @@ export interface CustomerSubscriptionProduct {
    * organization
    */
   organization: CustomerOrganization;
-}
-
-/**
- * CustomerSubscriptionReactivate
- */
-export interface CustomerSubscriptionReactivate {
-  /**
-   * Reactivate a subscription whose trial ended.
-   */
-  reactivate: true;
 }
 
 /**
@@ -13382,6 +13554,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput | null;
@@ -13438,6 +13614,10 @@ You can store up to **50 key-value pairs**.
    */
   name?: string | null;
   /**
+   * billing_name
+   */
+  billing_name?: string | null;
+  /**
    * billing_address
    */
   billing_address?: AddressInput;
@@ -13485,6 +13665,10 @@ You can store up to **50 key-value pairs**.
    * name
    */
   name?: string | null;
+  /**
+   * billing_name
+   */
+  billing_name?: string | null;
   /**
    * billing_address
    */
@@ -13622,10 +13806,6 @@ export interface CustomerUpdatedMetadata {
  */
 export interface DiscountFixedCreate {
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.
-   */
-  external_id?: string;
-  /**
    * Key-value object allowing you to store additional information.
 
 The key must be a string with a maximum length of **40 characters**.
@@ -13723,10 +13903,6 @@ export interface DiscountFixedOnceForeverDuration {
    */
   id: string;
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
-  /**
    * metadata
    */
   metadata: MetadataOutputType;
@@ -13796,10 +13972,6 @@ export interface DiscountFixedOnceForeverDurationBase {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -13871,10 +14043,6 @@ export interface DiscountFixedRepeatDuration {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -13950,10 +14118,6 @@ export interface DiscountFixedRepeatDurationBase {
    */
   id: string;
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
-  /**
    * metadata
    */
   metadata: MetadataOutputType;
@@ -13995,10 +14159,6 @@ export interface DiscountFixedRepeatDurationBase {
  * Schema to create a percentage discount.
  */
 export interface DiscountPercentageCreate {
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.
-   */
-  external_id?: string;
   /**
    * Key-value object allowing you to store additional information.
 
@@ -14100,10 +14260,6 @@ export interface DiscountPercentageOnceForeverDuration {
    */
   id: string;
   /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
-  /**
    * metadata
    */
   metadata: MetadataOutputType;
@@ -14173,10 +14329,6 @@ export interface DiscountPercentageOnceForeverDurationBase {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -14248,10 +14400,6 @@ export interface DiscountPercentageRepeatDuration {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -14326,10 +14474,6 @@ export interface DiscountPercentageRepeatDurationBase {
    * The ID of the object.
    */
   id: string;
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource.
-   */
-  external_id: string | null;
   /**
    * metadata
    */
@@ -14456,10 +14600,6 @@ export interface DiscountRedemptionLimitReached {
  * Schema to update a discount.
  */
 export interface DiscountUpdate {
-  /**
-   * An ID from your own system to reference this resource. It must be unique within the organization for this type of resource. It must start with a letter or digit and contain only letters, digits, `_`, `-`, `.` and `:`.
-   */
-  external_id?: string;
   /**
    * Key-value object allowing you to store additional information.
 
@@ -14600,6 +14740,10 @@ export interface Dispute {
    * The ID of the support case for this dispute, if one was opened.
    */
   case_id: string | null;
+  /**
+   * The evidence to provide when countering the dispute, based on its `reason`.
+   */
+  evidence_requirements: DisputeEvidenceRequirement[];
 }
 
 /**
@@ -14692,6 +14836,24 @@ export interface DisputeCustomer {
    * avatar_url
    */
   avatar_url: string | null;
+}
+
+/**
+ * A piece of evidence that supports countering a dispute.
+ */
+export interface DisputeEvidenceRequirement {
+  /**
+   * The evidence the card network expects.
+   */
+  field: DisputeEvidenceField;
+  /**
+   * Whether the evidence is text or an uploaded file.
+   */
+  kind: DisputeEvidenceKind;
+  /**
+   * Who provides the evidence. `platform` evidence is filled in by Polar from the order.
+   */
+  source: DisputeEvidenceSource;
 }
 
 /**
@@ -14877,11 +15039,11 @@ You can store up to **50 key-value pairs**.
    */
   metadata?: EventMetadataInput;
   /**
-   * ID of the customer in your Polar organization associated with the event.
+   * ID of the customer in your Polar organization associated with the event. Can't be combined with `external_customer_id` or `external_member_id`.
    */
   customer_id: string;
   /**
-   * ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B.
+   * ID of the member within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `external_customer_id` or `external_member_id`.
    */
   member_id?: string | null;
 }
@@ -14925,11 +15087,11 @@ You can store up to **50 key-value pairs**.
    */
   metadata?: EventMetadataInput;
   /**
-   * ID of the customer in your system associated with the event.
+   * ID of the customer in your system associated with the event. Can't be combined with `customer_id` or `member_id`.
    */
   external_customer_id: string;
   /**
-   * ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B.
+   * ID of the member in your system within the customer's organization who performed the action. Used for member-level attribution in B2B. Can't be combined with `customer_id` or `member_id`.
    */
   external_member_id?: string | null;
 }
@@ -15517,6 +15679,20 @@ export interface HTTPValidationError {
 }
 
 /**
+ * HostedPortalUnavailable
+ */
+export interface HostedPortalUnavailable {
+  /**
+   * error
+   */
+  error: "HostedPortalUnavailable";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
  * InactiveSubscription
  */
 export interface InactiveSubscription {
@@ -15689,6 +15865,22 @@ export interface LLMMetadata {
    */
   input_tokens: number;
   /**
+   * The number of LLM input tokens neither read from nor written to the cache. `input_tokens` is the sum of `uncached_input_tokens`, `cache_read_input_tokens` and `cache_write_input_tokens`.
+   */
+  uncached_input_tokens?: number;
+  /**
+   * The number of LLM input tokens read from the cache. Part of `input_tokens`. Replaces the deprecated `cached_input_tokens`.
+   */
+  cache_read_input_tokens?: number;
+  /**
+   * The number of LLM input tokens written to the cache, with any retention. Part of `input_tokens`.
+   */
+  cache_write_input_tokens?: number;
+  /**
+   * The part of `cache_write_input_tokens` written to the cache with a 1-hour retention.
+   */
+  cache_write_1h_input_tokens?: number;
+  /**
    * The number of LLM cached tokens that were used for the event.
    */
   cached_input_tokens?: number;
@@ -15696,6 +15888,10 @@ export interface LLMMetadata {
    * The number of LLM output tokens used for the event.
    */
   output_tokens: number;
+  /**
+   * The number of LLM reasoning (thinking) tokens used for the event. Part of `output_tokens`.
+   */
+  reasoning_output_tokens?: number;
   /**
    * The total number of LLM tokens used for the event.
    */
@@ -16119,7 +16315,7 @@ export interface LicenseKeyUpdate {
 /**
  * LicenseKeyValidate
  */
-export interface LicenseKeyValidate {
+export interface LicenseKeyValidate<R extends References = NoConfig> {
   /**
    * key
    */
@@ -16131,19 +16327,27 @@ export interface LicenseKeyValidate {
   /**
    * activation_id
    */
-  activation_id?: string | null;
+  activation_id?: string;
   /**
-   * benefit_id
+   * The benefit ID.
    */
-  benefit_id?: string | null;
+  benefit_id?: string;
+  /**
+   * The ID in your system of the benefit the license key must belong to. Matches every version of the benefit. Can't be combined with `benefit_id`.
+   */
+  external_benefit_id?: CatalogReference<R, "benefits">;
   /**
    * customer_id
    */
-  customer_id?: string | null;
+  customer_id?: string;
+  /**
+   * The ID in your system of the customer the license key must belong to. Can't be combined with `customer_id`.
+   */
+  external_customer_id?: string;
   /**
    * increment_usage
    */
-  increment_usage?: number | null;
+  increment_usage?: number;
   /**
    * Key-value object allowing you to set conditions that must match when validating the license key.
 
@@ -16607,6 +16811,20 @@ export interface ListResourceOrganization {
 }
 
 /**
+ * ListResourceOrganizationDomain
+ */
+export interface ListResourceOrganizationDomain {
+  /**
+   * items
+   */
+  items: OrganizationDomain[];
+  /**
+   * pagination
+   */
+  pagination: Pagination;
+}
+
+/**
  * ListResourcePayment
  */
 export interface ListResourcePayment {
@@ -16628,6 +16846,20 @@ export interface ListResourcePaymentMethod {
    * items
    */
   items: PaymentMethod[];
+  /**
+   * pagination
+   */
+  pagination: Pagination;
+}
+
+/**
+ * ListResourcePlatformWebhookEndpoint
+ */
+export interface ListResourcePlatformWebhookEndpoint {
+  /**
+   * items
+   */
+  items: PlatformWebhookEndpoint[];
   /**
    * pagination
    */
@@ -17034,7 +17266,19 @@ export interface MeterCreditedMetadata {
   /**
    * reason
    */
-  reason?: "benefit" | "manual";
+  reason?: "benefit" | "manual" | "meter_version_change" | "overdraft";
+  /**
+   * from_meter_id
+   */
+  from_meter_id?: string;
+  /**
+   * subscription_id
+   */
+  subscription_id?: string;
+  /**
+   * catalog_migration_id
+   */
+  catalog_migration_id?: string;
 }
 
 /**
@@ -17135,6 +17379,10 @@ export interface MeterResetMetadata {
    * meter_id
    */
   meter_id: string;
+  /**
+   * to_meter_id
+   */
+  to_meter_id?: string;
 }
 
 /**
@@ -17962,20 +18210,6 @@ export interface MetricsTotals {
 }
 
 /**
- * MissingBillingDetails
- */
-export interface MissingBillingDetails {
-  /**
-   * error
-   */
-  error: "MissingBillingDetails";
-  /**
-   * detail
-   */
-  detail: string;
-}
-
-/**
  * MissingInvoiceBillingDetails
  */
 export interface MissingInvoiceBillingDetails {
@@ -18018,20 +18252,6 @@ export interface NotPermitted {
 }
 
 /**
- * NotTrialEndedSubscription
- */
-export interface NotTrialEndedSubscription {
-  /**
-   * error
-   */
-  error: "NotTrialEndedSubscription";
-  /**
-   * detail
-   */
-  detail: string;
-}
-
-/**
  * OAuth2ClientConfiguration
  */
 export interface OAuth2ClientConfiguration {
@@ -18051,6 +18271,10 @@ export interface OAuth2ClientConfiguration {
    * response_types
    */
   response_types?: "code"[];
+  /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
   /**
    * scope
    */
@@ -18101,6 +18325,10 @@ export interface OAuth2ClientConfigurationUpdate {
    * response_types
    */
   response_types?: "code"[];
+  /**
+   * Signing algorithm for ID tokens. Defaults to RS256.
+   */
+  id_token_signed_response_alg?: IdTokenSignedResponseAlg;
   /**
    * scope
    */
@@ -18228,6 +18456,10 @@ export interface Order {
    */
   tax_amount: number;
   /**
+   * Tax behavior of the order. `inclusive` means the price includes tax, `exclusive` means tax is added on top. `null` if tax was not calculated.
+   */
+  tax_behavior: TaxBehavior | null;
+  /**
    * Amount in cents, after discounts and taxes.
    */
   total_amount: number;
@@ -18263,6 +18495,10 @@ export interface Order {
    * billing_address
    */
   billing_address: Address | null;
+  /**
+   * tax_id
+   */
+  tax_id: unknown[] | null;
   /**
    * The invoice number associated with this order. `null` while the order is in `draft` status; assigned at finalize.
    */
@@ -18367,11 +18603,11 @@ export interface Order {
 /**
  * Schema to create a draft order for an off-session charge.
  */
-export interface OrderCreate {
+export interface OrderCreate<R extends References = NoConfig> {
   /**
    * Key-value object storing custom field values.
    */
-  custom_field_data?: Record<string, string | number | boolean | null>;
+  custom_field_data?: CustomFieldData<R>;
   /**
    * Key-value object allowing you to store additional information.
 
@@ -18391,6 +18627,22 @@ You can store up to **50 key-value pairs**.
    */
   organization_id?: string | null;
   /**
+   * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
+   */
+  currency?: string | null;
+  /**
+   * A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`.
+   */
+  amount?: number | null;
+  /**
+   * The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`.
+   */
+  units?: number | null;
+  /**
+   * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
+   */
+  description?: string | null;
+  /**
    * The ID of the customer the order is for. Must belong to the order's organization.
    */
   customer_id: string;
@@ -18398,6 +18650,35 @@ You can store up to **50 key-value pairs**.
    * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
    */
   product_id: string;
+}
+
+/**
+ * Schema to create a draft order for an off-session charge,
+referencing the customer and product by their external IDs.
+ */
+export interface OrderCreateExternal<R extends References = NoConfig> {
+  /**
+   * Key-value object storing custom field values.
+   */
+  custom_field_data?: CustomFieldData<R>;
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization.
+   */
+  organization_id?: string | null;
   /**
    * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
    */
@@ -18414,6 +18695,120 @@ You can store up to **50 key-value pairs**.
    * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
    */
   description?: string | null;
+  /**
+   * The ID of the customer in your system the order is for. Must belong to the order's organization.
+   */
+  external_customer_id: string;
+  /**
+   * The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  external_product_id: CatalogReference<R, "products">;
+}
+
+/**
+ * Schema to create a draft order for an off-session charge,
+referencing the customer by its external ID.
+ */
+export interface OrderCreateExternalCustomer<R extends References = NoConfig> {
+  /**
+   * Key-value object storing custom field values.
+   */
+  custom_field_data?: CustomFieldData<R>;
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization.
+   */
+  organization_id?: string | null;
+  /**
+   * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
+   */
+  currency?: string | null;
+  /**
+   * A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`.
+   */
+  amount?: number | null;
+  /**
+   * The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`.
+   */
+  units?: number | null;
+  /**
+   * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
+   */
+  description?: string | null;
+  /**
+   * The ID of the customer in your system the order is for. Must belong to the order's organization.
+   */
+  external_customer_id: string;
+  /**
+   * The ID of the one-time product to charge for. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  product_id: string;
+}
+
+/**
+ * Schema to create a draft order for an off-session charge,
+referencing the product by its external ID.
+ */
+export interface OrderCreateExternalProduct<R extends References = NoConfig> {
+  /**
+   * Key-value object storing custom field values.
+   */
+  custom_field_data?: CustomFieldData<R>;
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the organization the order belongs to. **Required unless you use an organization token.** The customer and product must belong to this organization.
+   */
+  organization_id?: string | null;
+  /**
+   * The currency to charge in (ISO 4217, lowercase, e.g. `usd`). Defaults to the organization's default currency; specify it to force a different one, or when the product isn't priced in the organization's default currency.
+   */
+  currency?: string | null;
+  /**
+   * A custom amount to charge, in the smallest currency unit. Overrides the product's price; defaults to the product's configured price (0 for free products). A positive amount must be at least the currency's minimum. Can't be combined with `units`.
+   */
+  amount?: number | null;
+  /**
+   * The number of units to charge for. Required when the product has unit-based pricing, and rejected otherwise. The amount comes from the price's tiers. Can't be combined with `amount`.
+   */
+  units?: number | null;
+  /**
+   * A custom description for the order's line item, shown on the invoice and receipt (e.g. `5,000 tokens`). Defaults to the product name.
+   */
+  description?: string | null;
+  /**
+   * The ID of the customer the order is for. Must belong to the order's organization.
+   */
+  customer_id: string;
+  /**
+   * The ID of the one-time product in your system to charge for. Resolves to the current version of the product. Must belong to the order's organization. Only fixed-price, free and unit-based products are supported.
+   */
+  external_product_id: CatalogReference<R, "products">;
 }
 
 /**
@@ -19227,13 +19622,17 @@ export interface Organization {
    */
   id: string;
   /**
+   * Organization name for display, falling back to the slug and then the ID.
+   */
+  display_name: string;
+  /**
    * Organization name shown in checkout, customer portal, emails etc.
    */
-  name: string;
+  name: string | null;
   /**
-   * Unique organization slug in checkout, customer portal and credit card statements.
+   * Organization slug used in checkout, the customer portal and card statements.
    */
-  slug: string;
+  slug: string | null;
   /**
    * Avatar URL shown in checkout, customer portal, emails etc.
    */
@@ -19254,10 +19653,6 @@ export interface Organization {
    * Official website of the organization.
    */
   website: string | null;
-  /**
-   * Links to social profiles.
-   */
-  socials: OrganizationSocialLink[];
   /**
    * Current organization status
    */
@@ -19289,7 +19684,7 @@ export interface Organization {
   /**
    * Settings related to subscriptions management
    */
-  subscription_settings: OrganizationSubscriptionSettings;
+  subscription_settings: OrganizationSubscriptionSettingsOutput;
   /**
    * Settings related to customer emails
    */
@@ -19303,13 +19698,17 @@ export interface Organization {
    */
   dispute_settings: OrganizationDisputeSettings;
   /**
-   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-   */
-  embed_hosts: string[];
-  /**
    * Two-letter country code (ISO 3166-1 alpha-2).
    */
   country?: CountryAlpha2 | null;
+  /**
+   * ID of the platform that manages the organization.
+   */
+  platform_id: string | null;
+  /**
+   * ID of the organization in its platform's system.
+   */
+  external_id: string | null;
   /**
    * ID of the transactions account.
    */
@@ -19489,9 +19888,17 @@ export interface OrganizationCreate {
    */
   name: string;
   /**
-   * slug
+   * Required, except for an organization created by a platform.
    */
-  slug: string;
+  slug?: string | null;
+  /**
+   * ID of the organization in the platform's system. Only a platform can set it.
+   */
+  external_id?: string | null;
+  /**
+   * Prefix of customer invoice numbers. Defaults to the slug, or to the start of the organization ID. Only a platform can set it.
+   */
+  customer_invoice_prefix?: string;
   /**
    * avatar_url
    */
@@ -19511,10 +19918,6 @@ export interface OrganizationCreate {
    */
   website?: string | null;
   /**
-   * Link to social profiles.
-   */
-  socials?: OrganizationSocialLink[] | null;
-  /**
    * Additional, private, business details Polar needs about active organizations for compliance (KYC).
    */
   details?: OrganizationDetailsInput | null;
@@ -19529,7 +19932,7 @@ export interface OrganizationCreate {
   /**
    * subscription_settings
    */
-  subscription_settings?: OrganizationSubscriptionSettings | null;
+  subscription_settings?: OrganizationSubscriptionSettingsInput | null;
   /**
    * customer_email_settings
    */
@@ -19675,6 +20078,126 @@ export interface OrganizationDisputeSettingsUpdate {
 }
 
 /**
+ * OrganizationDomain
+ */
+export interface OrganizationDomain {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * Domain name.
+   */
+  domain: string;
+  /**
+   * When Polar verified the domain. `null` while pending.
+   */
+  verified_at: string | null;
+  /**
+   * Name of the DNS TXT record that proves ownership.
+   */
+  verification_record_name: string;
+  /**
+   * Value of the DNS TXT record that proves ownership.
+   */
+  verification_record_value: string | null;
+}
+
+/**
+ * OrganizationDomainAlreadyExists
+ */
+export interface OrganizationDomainAlreadyExists {
+  /**
+   * error
+   */
+  error: "OrganizationDomainAlreadyExists";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrganizationDomainCreate
+ */
+export interface OrganizationDomainCreate {
+  /**
+   * Domain name, without scheme or path.
+   */
+  domain: string;
+}
+
+/**
+ * OrganizationDomainRequiredBySSO
+ */
+export interface OrganizationDomainRequiredBySSO {
+  /**
+   * error
+   */
+  error: "OrganizationDomainRequiredBySSO";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrganizationDomainVerificationFailed
+ */
+export interface OrganizationDomainVerificationFailed {
+  /**
+   * error
+   */
+  error: "OrganizationDomainVerificationFailed";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrganizationDomainVerifiedElsewhere
+ */
+export interface OrganizationDomainVerifiedElsewhere {
+  /**
+   * error
+   */
+  error: "OrganizationDomainVerifiedElsewhere";
+  /**
+   * detail
+   */
+  detail: string;
+}
+
+/**
+ * OrganizationEmbedHosts
+ */
+export interface OrganizationEmbedHosts {
+  /**
+   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
+   */
+  hosts: string[];
+}
+
+/**
+ * OrganizationEmbedHostsAdd
+ */
+export interface OrganizationEmbedHostsAdd {
+  /**
+   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
+   */
+  hosts: string[];
+}
+
+/**
  * OrganizationFeatureSettings
  */
 export interface OrganizationFeatureSettings {
@@ -19682,10 +20205,6 @@ export interface OrganizationFeatureSettings {
    * If this organization has issue funding enabled
    */
   issue_funding_enabled?: boolean;
-  /**
-   * If this organization has Wallets enabled
-   */
-  wallets_enabled?: boolean;
   /**
    * If this organization has checkout localization enabled
    */
@@ -19711,15 +20230,11 @@ export interface OrganizationFeatureSettings {
    */
   preview_access_enabled?: boolean;
   /**
-   * If this organization has the disputes dashboard enabled
-   */
-  disputes_enabled?: boolean;
-  /**
    * If this organization has single sign-on configuration enabled
    */
   sso_enabled?: boolean;
   /**
-   * If this organization can set a threshold below which Polar concedes disputes on its behalf. Requires `disputes_enabled`.
+   * If this organization can set a threshold below which Polar concedes disputes on its behalf.
    */
   dispute_auto_accept_enabled?: boolean;
   /**
@@ -19727,21 +20242,21 @@ export interface OrganizationFeatureSettings {
    */
   merchant_migration_enabled?: boolean;
   /**
-   * If this organization's ingested events are queued in `staged_events` and moved to `events` out of band.
-   */
-  staged_events_ingest_enabled?: boolean;
-  /**
    * If this organization can manage its configuration from a declarative config document.
    */
   config_as_code_enabled?: boolean;
+  /**
+   * If changes to this organization's products, benefits and meters create new versions, published as catalogs. Config as code implies it.
+   */
+  catalog_versioning_enabled?: boolean;
   /**
    * If this organization's metered usage is billed from the reducer instead of the legacy billing entries.
    */
   reducer_billing_enabled?: boolean;
   /**
-   * If this organization can migrate its billing from Lemon Squeezy to Polar.
+   * If this organization can use unique aggregation meters with reducer billing.
    */
-  lemon_squeezy_migration_enabled?: boolean;
+  reducer_unique_meters_enabled?: boolean;
 }
 
 /**
@@ -19786,23 +20301,9 @@ export interface OrganizationNotReadyForPayments {
 }
 
 /**
- * OrganizationSocialLink
+ * OrganizationSubscriptionSettingsInput
  */
-export interface OrganizationSocialLink {
-  /**
-   * The social platform of the URL
-   */
-  platform: OrganizationSocialPlatforms;
-  /**
-   * The URL to the organization profile
-   */
-  url: string;
-}
-
-/**
- * OrganizationSubscriptionSettings
- */
-export interface OrganizationSubscriptionSettings {
+export interface OrganizationSubscriptionSettingsInput {
   /**
    * allow_multiple_subscriptions
    */
@@ -19819,6 +20320,36 @@ export interface OrganizationSubscriptionSettings {
    * trial_ended_reactivation_period
    */
   trial_ended_reactivation_period?: number;
+  /**
+   * prevent_trial_abuse
+   */
+  prevent_trial_abuse: boolean;
+  /**
+   * allow_customer_updates
+   */
+  allow_customer_updates: boolean;
+}
+
+/**
+ * OrganizationSubscriptionSettingsOutput
+ */
+export interface OrganizationSubscriptionSettingsOutput {
+  /**
+   * allow_multiple_subscriptions
+   */
+  allow_multiple_subscriptions: boolean;
+  /**
+   * proration_behavior
+   */
+  proration_behavior: PublicSubscriptionProrationBehavior | "auto";
+  /**
+   * benefit_revocation_grace_period
+   */
+  benefit_revocation_grace_period: number;
+  /**
+   * trial_ended_reactivation_period
+   */
+  trial_ended_reactivation_period: number;
   /**
    * prevent_trial_abuse
    */
@@ -19850,10 +20381,6 @@ export interface OrganizationUpdate {
    */
   website?: string | null;
   /**
-   * Links to social profiles.
-   */
-  socials?: OrganizationSocialLink[];
-  /**
    * Additional, private, business details Polar needs about active organizations for compliance (KYC).
    */
   details?: OrganizationDetailsInput;
@@ -19868,7 +20395,7 @@ export interface OrganizationUpdate {
   /**
    * subscription_settings
    */
-  subscription_settings?: OrganizationSubscriptionSettings;
+  subscription_settings?: OrganizationSubscriptionSettingsInput;
   /**
    * customer_email_settings
    */
@@ -19881,10 +20408,6 @@ export interface OrganizationUpdate {
    * dispute_settings
    */
   dispute_settings?: OrganizationDisputeSettingsUpdate;
-  /**
-   * Hosts allowed to embed this organization's checkout. An entry is a host and an optional port, without a scheme: HTTPS is always allowed, and HTTP too for local hosts — `localhost`, any `.localhost` or `.local` name, and loopback or private addresses. `*.example.com` matches any subdomain, but not `example.com` itself. An app origin such as `chrome-extension://abcdef` carries its scheme, having no host to match on.
-   */
-  embed_hosts?: string[];
   /**
    * Default presentment currency for the organization
    */
@@ -20217,6 +20740,150 @@ export interface PendingSubscriptionUpdate {
    * Whether the subscription's current discount will be removed.
    */
   discount_unset: boolean;
+  /**
+   * ID of the catalog migration that scheduled this update. `null` if the update wasn't scheduled by a catalog migration.
+   */
+  catalog_migration_id: string | null;
+}
+
+/**
+ * PlatformWebhookEndpoint
+ */
+export interface PlatformWebhookEndpoint {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * The platform that owns the endpoint.
+   */
+  platform_id: string;
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * The name of the endpoint.
+   */
+  name: string | null;
+  /**
+   * The API version used for event payloads.
+   */
+  api_version: string;
+  /**
+   * format
+   */
+  format: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled: boolean;
+}
+
+/**
+ * PlatformWebhookEndpointCreate
+ */
+export interface PlatformWebhookEndpointCreate {
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * A name for the endpoint.
+   */
+  name?: string | null;
+  /**
+   * format
+   */
+  format?: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+}
+
+/**
+ * PlatformWebhookEndpointUpdate
+ */
+export interface PlatformWebhookEndpointUpdate {
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url?: string;
+  /**
+   * Set to null to clear the name.
+   */
+  name?: string | null;
+  /**
+   * The events that will trigger the webhook.
+   */
+  events?: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled?: boolean;
+}
+
+/**
+ * PlatformWebhookEndpointWithSecret
+ */
+export interface PlatformWebhookEndpointWithSecret {
+  /**
+   * Creation timestamp of the object.
+   */
+  created_at: string;
+  /**
+   * Last modification timestamp of the object.
+   */
+  modified_at: string | null;
+  /**
+   * The ID of the object.
+   */
+  id: string;
+  /**
+   * The platform that owns the endpoint.
+   */
+  platform_id: string;
+  /**
+   * The URL where the webhook events will be sent.
+   */
+  url: string;
+  /**
+   * The name of the endpoint.
+   */
+  name: string | null;
+  /**
+   * The API version used for event payloads.
+   */
+  api_version: string;
+  /**
+   * format
+   */
+  format: "raw";
+  /**
+   * The events that will trigger the webhook.
+   */
+  events: WebhookEventType[];
+  /**
+   * Whether the endpoint receives events.
+   */
+  enabled: boolean;
+  /**
+   * The secret used to sign the webhook events.
+   */
+  secret: string;
 }
 
 /**
@@ -22184,11 +22851,11 @@ export interface SeatClaimInfo {
   /**
    * Name of the organization
    */
-  organization_name: string;
+  organization_name: string | null;
   /**
    * Slug of the organization
    */
-  organization_slug: string;
+  organization_slug: string | null;
   /**
    * Email of the customer assigned to this seat
    */
@@ -22661,11 +23328,47 @@ You can store up to **50 key-value pairs**.
   /**
    * The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used.
    */
-  currency?: PresentmentCurrency | null;
+  currency?: PresentmentCurrency;
   /**
-   * The ID of the customer to create the subscription for.
+   * The ID of the customer to create the subscription for. Can't be combined with `external_customer_id`.
    */
   customer_id: string;
+}
+
+/**
+ * Create a subscription using external IDs for the customer and the product.
+ */
+export interface SubscriptionCreateExternal<R extends References = NoConfig> {
+  /**
+   * Key-value object allowing you to store additional information.
+
+The key must be a string with a maximum length of **40 characters**.
+The value must be either:
+
+* A string with a maximum length of **500 characters**
+* An integer
+* A floating-point number
+* A boolean
+
+You can store up to **50 key-value pairs**.
+   */
+  metadata?: Record<string, string | number | boolean>;
+  /**
+   * The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
+   */
+  external_customer_id: string;
+  /**
+   * The ID of the recurring product in your system to subscribe to. Resolves to the current version of the product. Must be a free product or have a trial with no upfront payment setup required. Otherwise, the customer should go through a checkout flow.
+   */
+  external_product_id: CatalogReference<R, "products">;
+  /**
+   * The ID of the organization owning the customer and product. **Required unless your credential identifies one organization.** Omit this field when using an organization token.
+   */
+  organization_id?: string | null;
+  /**
+   * The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used.
+   */
+  currency?: PresentmentCurrency;
 }
 
 /**
@@ -22693,9 +23396,9 @@ You can store up to **50 key-value pairs**.
   /**
    * The currency of the subscription. The product must have a free price in this currency or have a trial with no upfront payment setup required. If not set, the organization's default currency is used.
    */
-  currency?: PresentmentCurrency | null;
+  currency?: PresentmentCurrency;
   /**
-   * The ID of the customer in your system to create the subscription for. It must already exist in Polar.
+   * The ID of the customer in your system to create the subscription for. It must already exist in Polar. Can't be combined with `customer_id`.
    */
   external_customer_id: string;
 }
@@ -24095,7 +24798,7 @@ export interface SubscriptionUnitsUpdatedMetadata {
 /**
  * SubscriptionUpdateBase
  */
-export interface SubscriptionUpdateBase {
+export interface SubscriptionUpdateBase<R extends References = NoConfig> {
   /**
    * Key-value object allowing you to store additional information.
 
@@ -24114,6 +24817,10 @@ You can store up to **50 key-value pairs**.
    * Update subscription to another product.
    */
   product_id?: string;
+  /**
+   * Update subscription to another product, referenced by its ID in your system. Resolves to the current version of the product. Can't be combined with `product_id`.
+   */
+  external_product_id?: CatalogReference<R, "products">;
   /**
    * Determine how to handle the proration billing. If not provided, will use the default organization setting.
    */
@@ -24570,6 +25277,98 @@ export interface TrialAlreadyRedeemed {
    * detail
    */
   detail: string;
+}
+
+/**
+ * Universal Commerce Protocol metadata.
+ */
+export interface UCP {
+  /**
+   * Version of the Universal Commerce Protocol.
+   */
+  version: string;
+  /**
+   * Payment handlers an agent can pay with, keyed by handler name.
+   */
+  payment_handlers: Record<string, UCPPaymentHandler[]>;
+}
+
+/**
+ * UCPCardInstrument
+ */
+export interface UCPCardInstrument {
+  /**
+   * type
+   */
+  type?: "card";
+}
+
+/**
+ * UCPLinkInstrument
+ */
+export interface UCPLinkInstrument {
+  /**
+   * type
+   */
+  type?: "link";
+  /**
+   * config
+   */
+  config: UCPStripeBusinessProfile;
+}
+
+/**
+ * A payment handler, as defined by the Universal Commerce Protocol.
+ */
+export interface UCPPaymentHandler {
+  /**
+   * id
+   */
+  id: string;
+  /**
+   * version
+   */
+  version: string;
+  /**
+   * spec
+   */
+  spec: string;
+  /**
+   * schema
+   */
+  schema: string;
+  /**
+   * available_instruments
+   */
+  available_instruments: (UCPCardInstrument | UCPLinkInstrument)[];
+  /**
+   * config
+   */
+  config: UCPStripePaymentHandlerConfig;
+}
+
+/**
+ * UCPStripeBusinessProfile
+ */
+export interface UCPStripeBusinessProfile {
+  /**
+   * ID of the Stripe business profile.
+   */
+  business_profile: string;
+}
+
+/**
+ * UCPStripePaymentHandlerConfig
+ */
+export interface UCPStripePaymentHandlerConfig {
+  /**
+   * ID of the Stripe business profile.
+   */
+  business_profile: string;
+  /**
+   * environment
+   */
+  environment: Environment;
 }
 
 /**
@@ -25119,11 +25918,15 @@ export type BenefitPublic =
 /**
  * CheckoutConfirm
  */
-export type CheckoutConfirm = CheckoutConfirmStripe | CheckoutConfirmSharedPaymentToken;
+export type CheckoutConfirm<R extends References = NoConfig> =
+  | CheckoutConfirmStripe<R>
+  | CheckoutConfirmSharedPaymentToken<R>;
 /**
  * CheckoutCreate
  */
-export type CheckoutCreate = CheckoutProductsCreate | CheckoutProductsExternalCreate;
+export type CheckoutCreate<R extends References = NoConfig> =
+  | CheckoutProductsCreate<R>
+  | CheckoutProductsExternalCreate<R>;
 /**
  * CheckoutForbiddenError
  */
@@ -25203,6 +26006,7 @@ export type CustomerCreate = CustomerIndividualCreate | CustomerTeamCreate;
 export type CustomerOrderPay =
   | CustomerOrderPayPaymentMethod
   | CustomerOrderPayConfirmationToken
+  | CustomerOrderPaySharedPaymentToken
   | CustomerOrderPayWithoutCredentials;
 /**
  * CustomerPaymentMethod
@@ -25228,7 +26032,6 @@ export type CustomerSubscriptionUpdate =
   | CustomerSubscriptionCancel
   | CustomerSubscriptionPause
   | CustomerSubscriptionResume
-  | CustomerSubscriptionReactivate
   | CustomerSubscriptionUpdateClear;
 /**
  * Discount
@@ -25297,8 +26100,8 @@ export type ProductPrice =
 /**
  * SubscriptionUpdate
  */
-export type SubscriptionUpdate =
-  | SubscriptionUpdateBase
+export type SubscriptionUpdate<R extends References = NoConfig> =
+  | SubscriptionUpdateBase<R>
   | SubscriptionUpdateSeats
   | SubscriptionUpdateUnits
   | SubscriptionUpdateBillingPeriod

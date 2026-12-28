@@ -9,16 +9,13 @@ import { schemas } from '@polar-sh/client'
 import { Pill, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { StatusIcon } from './StatusIcon'
 import { COMMON_REASON_LABELS, STEP_CONFIG } from './sections'
-import {
-  OPTIONAL_STEP_KEYS,
-  STEP_ACTION_LABELS,
-  STEP_DESCRIPTIONS,
-} from './sections/stepLabels'
+import { STEP_ACTION_LABELS, STEP_DESCRIPTIONS } from './sections/stepLabels'
 import { findWebsiteDomain, websiteHost } from './sections/websiteDomain'
 
 interface Props {
@@ -100,7 +97,7 @@ export const ChecklistRow = ({ step, isLoading }: Props) => {
   const label = isDomainUnverified
     ? 'Verify your product website'
     : (stepConfig?.label ?? step.key)
-  const isOptional = OPTIONAL_STEP_KEYS.has(step.key) || isDomainUnverified
+  const isOptional = isDomainUnverified
   const reasonItems = (step.reasons ?? [])
     .map(
       (reason) =>

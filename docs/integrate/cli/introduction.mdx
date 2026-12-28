@@ -1,13 +1,14 @@
 ---
 title: "Polar CLI"
 sidebarTitle: "Introduction"
-description: "Install the Polar CLI to manage 22 API resources from your terminal, test webhooks locally, create access tokens and set up coding agents."
+description: "Install the Polar CLI to manage 22 API resources from your terminal, test webhooks locally, manage your catalog as code, create access tokens and set up coding agents."
 ---
 
-The Polar CLI brings your Polar organization to your terminal. It does three jobs:
+The Polar CLI brings your Polar organization to your terminal. It does four jobs:
 
 - **Manage resources.** Commands for 22 API resources, from products and customers to meters and webhook endpoints. See [Resource commands](/integrate/cli/resources).
 - **Test webhooks.** Forward your organization's webhooks to your local server and trigger sample events. See [Webhooks](/integrate/cli/webhooks).
+- **Manage your catalog as code.** Declare meters, benefits and products in a file, then check, draft and publish changes with `polar config`. See [Billing config](/integrate/cli/config).
 - **Set up agents.** `polar agent setup` installs the Polar plugin, MCP servers and skills for Claude Code, Codex and Cursor. See [Skills and plugins](/agents/skills-and-plugins).
 
 <CardGroup cols={2}>
@@ -73,14 +74,21 @@ Run `polar` with no arguments to see the version, the environments you're signed
 
 ## Updating
 
-The CLI checks for new releases in the background and tells you when one is
-available. Install it with:
+The CLI checks for new releases in the background. When one is available it
+says so after a command finishes, at most once a day. Install the new version
+with:
 
 ```bash Terminal
 polar update
 ```
 
 `polar update` detects how the CLI was installed. Override it with `--method` (`binary`, `npm`, `pnpm`, `bun`, `yarn` or `vp`).
+
+Add `--plugins` to also update the Polar plugins and skills already set up in your coding agents:
+
+```bash Terminal
+polar update --plugins
+```
 
 ## Shell completions
 
@@ -99,8 +107,10 @@ every command under it at once.
 The CLI sends one anonymous event per command to help us improve it: the
 command name, the names of the flags used (never their values), whether it
 succeeded, the duration, the CLI version, your operating system, and whether it
-ran in CI or from an AI coding agent. Events are keyed by a random install id.
-Access tokens, organization IDs, URLs and webhook payloads are never sent.
+ran in CI or from an AI coding agent. Some commands add a short summary of the
+run, such as how it ended and the codes of any issues found. Events are keyed by
+a random install id. Access tokens, organization names and IDs, URLs and webhook
+payloads are never sent.
 
 To opt out, set either variable in your environment:
 
@@ -117,4 +127,5 @@ The standard `DO_NOT_TRACK=1` is honored as well.
 | [Authentication](/integrate/cli/authentication) | Sessions, organizations, `polar auth token` and CI |
 | [Resource commands](/integrate/cli/resources) | How resource commands take input and print output |
 | [Webhooks](/integrate/cli/webhooks) | `polar webhook listen` and `polar webhook trigger` |
+| [Billing config](/integrate/cli/config) | `polar config`: your catalog in a file |
 | [Build with agents](/agents/overview) | The CLI next to the MCP server and plugin |

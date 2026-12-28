@@ -11,7 +11,6 @@ import {
   createClient,
   unwrap,
 } from '@polar-sh/client'
-import { headers } from 'next/headers'
 import { notFound, redirect } from 'next/navigation'
 
 export default async function Page(props: {
@@ -26,10 +25,7 @@ export default async function Page(props: {
   const searchParams = await props.searchParams
 
   const { theme, locale: _locale, customer_session_token } = searchParams
-  // Payment redirects return here without `embed`, so also detect the iframe.
-  const embed =
-    searchParams.embed === 'true' ||
-    (await headers()).get('Sec-Fetch-Dest') === 'iframe'
+  const embed = searchParams.embed === 'true'
 
   const params = await props.params
 

@@ -1,8 +1,9 @@
+from datetime import datetime
 from typing import Any
 
 import stripe as stripe_lib
 
-from polar.kit.utils import generate_uuid
+from polar.kit.utils import generate_uuid, utc_now
 
 
 def construct_stripe_customer(
@@ -114,6 +115,7 @@ def build_stripe_refund(
     payment_intent: str | None = None,
     balance_transaction: str | None = None,
     metadata: dict[str, str] | None = None,
+    created: datetime | None = None,
 ) -> stripe_lib.Refund:
     if not id:
         id = str(generate_uuid()).replace("-", "")
@@ -137,6 +139,7 @@ def build_stripe_refund(
             "payment_intent": payment_intent,
             "failure_reason": None,
             "metadata": metadata or {},
+            "created": int((created or utc_now()).timestamp()),
         },
         None,
     )

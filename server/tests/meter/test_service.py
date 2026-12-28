@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 from unittest.mock import AsyncMock
@@ -40,12 +40,16 @@ from polar.models import (
 )
 from polar.models.reducer import ReducerKind
 from polar.postgres import AsyncSession
+from polar.redis import Redis
+from polar.reducer.service import REDUCER_BUCKET_SIZE
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     METER_TEST_EVENT,
     create_event,
     create_meter,
+    create_reducer,
+    create_reducer_bucket,
 )
 
 
@@ -1691,6 +1695,129 @@ class TestGetQuantity:
         )
 
         assert quantity == 0.0
+
+
+@pytest.mark.anyio
+class TestGetQuantitiesFromBuckets:
+    @pytest.mark.parametrize("use_external_customer_id", [False, True])
+    async def test_customer_filter_resolves_both_identifiers(
+        self,
+        use_external_customer_id: bool,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        customer_external_id: Customer,
+        customer_second: Customer,
+    ) -> None:
+        assert customer_external_id.external_id is not None
+        meter = await create_meter(
+            save_fixture,
+            organization=customer_external_id.organization,
+            aggregation=CountAggregation(),
+        )
+        reducer = await create_reducer(
+            save_fixture,
+            organization=customer_external_id.organization,
+            meters=[meter],
+        )
+
+        day1 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_external_id,
+            bucket_start=day1,
+            count=2,
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            external_customer_id=customer_external_id.external_id,
+            bucket_start=day1 + REDUCER_BUCKET_SIZE,
+            count=3,
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_external_id,
+            external_customer_id=customer_external_id.external_id,
+            bucket_start=day1 + 2 * REDUCER_BUCKET_SIZE,
+            count=4,
+        )
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer_second,
+            bucket_start=day1,
+            count=100,
+        )
+
+        result = await meter_service.get_quantities_from_buckets(
+            session,
+            redis,
+            meter,
+            start_timestamp=day1,
+            end_timestamp=day1,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_id=(
+                None if use_external_customer_id else [customer_external_id.id]
+            ),
+            external_customer_id=(
+                [customer_external_id.external_id] if use_external_customer_id else None
+            ),
+        )
+        assert [q.quantity for q in result.quantities] == [9.0]
+        assert result.total == 9.0
+
+    async def test_unresolved_external_and_missing_customer_filter(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        redis: Redis,
+        organization: Organization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, aggregation=CountAggregation()
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=organization, meters=[meter]
+        )
+
+        day1 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            external_customer_id="unresolved-ext",
+            bucket_start=day1,
+            count=5,
+        )
+
+        found = await meter_service.get_quantities_from_buckets(
+            session,
+            redis,
+            meter,
+            start_timestamp=day1,
+            end_timestamp=day1,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            external_customer_id=["unresolved-ext"],
+        )
+        assert [q.quantity for q in found.quantities] == [5.0]
+        assert found.total == 5.0
+
+        missing = await meter_service.get_quantities_from_buckets(
+            session,
+            redis,
+            meter,
+            start_timestamp=day1,
+            end_timestamp=day1,
+            interval=TimeInterval.day,
+            timezone=ZoneInfo("UTC"),
+            customer_id=[uuid.uuid4()],
+        )
+        assert [q.quantity for q in missing.quantities] == [0.0]
+        assert missing.total == 0.0
 
 
 @pytest.fixture

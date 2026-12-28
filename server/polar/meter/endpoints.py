@@ -17,6 +17,7 @@ from polar.postgres import (
     get_db_read_session,
     get_db_session,
 )
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
 from polar.version import V2027_01
 
@@ -147,26 +148,7 @@ async def get(
     return meter
 
 
-@router.get(
-    "/{id}/quantities",
-    summary="Get Meter Quantities",
-    response_model=MeterQuantities,
-    responses={404: MeterNotFound},
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
-)
-async def quantities(
-    filters: Annotated[MeterQuantitiesParams, Query()],
-    id: MeterID,
-    auth_subject: auth.MeterRead,
-    metadata: MetadataQuery,
-    session: AsyncReadSession = Depends(get_db_read_session),
-) -> MeterQuantities:
-    """Get quantities of a meter over a time period."""
-    meter = await meter_service.get(session, auth_subject, id)
-
-    if meter is None:
-        raise ResourceNotFound()
-
+def _validate_quantities_limits(filters: MeterQuantitiesParams) -> None:
     if not is_under_limits(
         filters.start_timestamp, filters.end_timestamp, filters.interval
     ):
@@ -188,6 +170,29 @@ async def quantities(
             ]
         )
 
+
+@router.get(
+    "/{id}/quantities",
+    summary="Get Meter Quantities",
+    response_model=MeterQuantities,
+    responses={404: MeterNotFound},
+    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+)
+async def quantities(
+    filters: Annotated[MeterQuantitiesParams, Query()],
+    id: MeterID,
+    auth_subject: auth.MeterRead,
+    metadata: MetadataQuery,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> MeterQuantities:
+    """Get quantities of a meter over a time period."""
+    meter = await meter_service.get(session, auth_subject, id)
+
+    if meter is None:
+        raise ResourceNotFound()
+
+    _validate_quantities_limits(filters)
+
     return await meter_service.get_quantities(
         session,
         meter,
@@ -198,6 +203,43 @@ async def quantities(
         customer_id=filters.customer_id,
         external_customer_id=filters.external_customer_id,
         metadata=metadata,
+        customer_aggregation_function=filters.customer_aggregation_function,
+    )
+
+
+@router.get(
+    "/{id}/quantities",
+    name="quantities",
+    summary="Get Meter Quantities",
+    response_model=MeterQuantities,
+    responses={404: MeterNotFound},
+)
+@version(starting_from=V2027_01)
+async def quantities_v2027_01(
+    filters: Annotated[MeterQuantitiesParams, Query()],
+    id: MeterID,
+    auth_subject: auth.MeterRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+    redis: Redis = Depends(get_redis),
+) -> MeterQuantities:
+    """Get quantities of a meter over a time period."""
+    meter = await meter_service.get(session, auth_subject, id)
+
+    if meter is None:
+        raise ResourceNotFound()
+
+    _validate_quantities_limits(filters)
+
+    return await meter_service.get_quantities_from_buckets(
+        session,
+        redis,
+        meter,
+        start_timestamp=filters.start_timestamp,
+        end_timestamp=filters.end_timestamp,
+        interval=filters.interval,
+        timezone=ZoneInfo(filters.timezone),
+        customer_id=filters.customer_id,
+        external_customer_id=filters.external_customer_id,
         customer_aggregation_function=filters.customer_aggregation_function,
     )
 

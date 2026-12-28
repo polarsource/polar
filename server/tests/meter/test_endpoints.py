@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from httpx2 import AsyncClient
@@ -12,6 +13,7 @@ from polar.meter.repository import MeterRepository
 from polar.models import (
     Catalog,
     CatalogMeter,
+    Customer,
     Meter,
     Organization,
     User,
@@ -19,9 +21,17 @@ from polar.models import (
 )
 from polar.models.catalog import CatalogStatus
 from polar.postgres import AsyncSession
+from polar.redis import Redis
+from polar.reducer import redis_store
+from polar.reducer.service import get_reducer_bucket_start
 from polar.version import V2026_04, V2026_10, V2027_01
 from tests.fixtures.database import SaveFixture
-from tests.fixtures.random_objects import create_event, create_meter
+from tests.fixtures.random_objects import (
+    create_event,
+    create_meter,
+    create_reducer,
+    create_reducer_bucket,
+)
 
 
 @pytest.fixture
@@ -454,6 +464,170 @@ class TestGetMeterQuantities:
         )
 
         assert response.status_code == 400
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
+    async def test_v2027_01_reads_reducer_buckets(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        redis: Redis,
+        user_organization: UserOrganization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[meter]
+        )
+        now = utc_now()
+        current_start = get_reducer_bucket_start(now)
+        cold_start = current_start - timedelta(days=1)
+
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=cold_start,
+            count=4,
+        )
+        await redis_store.add_to_buckets(
+            redis,
+            {
+                (reducer, current_start, customer.id, None): [
+                    (current_start, Decimal(1)),
+                    (current_start, Decimal(1)),
+                ]
+            },
+        )
+
+        response = await client.get(
+            f"/v1/meters/{meter.id}/quantities",
+            params={
+                "start_timestamp": cold_start.isoformat(),
+                "end_timestamp": current_start.isoformat(),
+                "interval": "day",
+                "customer_id": str(customer.id),
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["total"] == 6.0
+        assert [q["quantity"] for q in json["quantities"]] == [4.0, 2.0]
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2027_01)
+    async def test_v2027_01_reads_last_meter_buckets(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        redis: Redis,
+        user_organization: UserOrganization,
+        customer: Customer,
+    ) -> None:
+        last_meter = await create_meter(
+            save_fixture,
+            organization=customer.organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        reducer = await create_reducer(
+            save_fixture, organization=customer.organization, meters=[last_meter]
+        )
+        now = utc_now()
+        current_start = get_reducer_bucket_start(now)
+        cold_start = current_start - timedelta(days=1)
+
+        await create_reducer_bucket(
+            save_fixture,
+            reducer=reducer,
+            customer=customer,
+            bucket_start=cold_start,
+            count=2,
+            last=10,
+            last_at=cold_start + timedelta(minutes=1),
+        )
+        await redis_store.add_to_buckets(
+            redis,
+            {
+                (reducer, current_start, customer.id, None): [
+                    (current_start + timedelta(seconds=10), 25),
+                    (current_start + timedelta(seconds=20), 15),
+                ]
+            },
+        )
+
+        response = await client.get(
+            f"/v1/meters/{last_meter.id}/quantities",
+            params={
+                "start_timestamp": cold_start.isoformat(),
+                "end_timestamp": current_start.isoformat(),
+                "interval": "day",
+                "customer_id": str(customer.id),
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["total"] == 15.0
+        assert [q["quantity"] for q in json["quantities"]] == [10.0, 15.0]
+
+    @pytest.mark.auth
+    @pytest.mark.api_version(V2026_10)
+    async def test_pre_2027_01_reads_events_and_supports_metadata(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+        meter: Meter,
+    ) -> None:
+        day = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+        await create_event(
+            save_fixture,
+            timestamp=day,
+            organization=customer.organization,
+            customer=customer,
+            metadata={"model": "lite"},
+        )
+        await create_event(
+            save_fixture,
+            timestamp=day,
+            organization=customer.organization,
+            customer=customer,
+            metadata={"model": "pro"},
+        )
+
+        response = await client.get(
+            f"/v1/meters/{meter.id}/quantities",
+            params={
+                "start_timestamp": day.isoformat(),
+                "end_timestamp": day.isoformat(),
+                "interval": "day",
+                "metadata[model]": "lite",
+            },
+        )
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["total"] == 1.0
+
+    async def test_v2027_01_openapi_omits_metadata_parameter(
+        self, client: AsyncClient
+    ) -> None:
+        v2026 = (await client.get("/2026-10/openapi.json")).json()
+        v2027 = (await client.get("/2027-01/openapi.json")).json()
+
+        params_2026 = {
+            p["name"]
+            for p in v2026["paths"]["/v1/meters/{id}/quantities"]["get"]["parameters"]
+        }
+        params_2027 = {
+            p["name"]
+            for p in v2027["paths"]["/v1/meters/{id}/quantities"]["get"]["parameters"]
+        }
+
+        assert "metadata" in params_2026
+        assert "metadata" not in params_2027
 
 
 @pytest.mark.anyio

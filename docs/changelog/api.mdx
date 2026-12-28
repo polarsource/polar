@@ -22,6 +22,7 @@ as `2026-10`, and apply to API requests, responses, webhook payloads, and SDK ty
 - **Embed hosts.** Migrate from the organization's `embed_hosts` field to `/v1/organizations/{id}/embed-hosts`. Use `GET` to list hosts, `POST` to add hosts, and `DELETE` to remove one host. Adding hosts preserves existing entries.
 - **Product updates.** `recurring_interval` and `recurring_interval_count` have been removed from product update requests. Set the billing interval when creating a recurring product.
 - **Polar and external IDs.** Reference each customer, member, or meter by its Polar ID or its external ID, not both. Creating a Checkout Session, subscription, customer session, or meter credit returns a validation error when a request sets both, for example `customer_id` and `external_customer_id`. Earlier versions silently used one of them. Ingested events can't mix the two either: send `customer_id` with `member_id`, or `external_customer_id` with `external_member_id`. One invalid event rejects the whole request.
+- **Meter quantities.** `GET /v1/meters/{id}/quantities` no longer accepts the `metadata` query filter. Quantities are now served from pre-aggregated reducer buckets.
 
 ### Orders, subscriptions, and checkout
 

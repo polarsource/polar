@@ -384,6 +384,7 @@ export default {
       completeInPayingApp:
         'Complete authentication in the app you used to pay.',
       successDescription: 'You now have access to {product}.',
+      accessPurchase: 'Access your purchase',
       failedDescription: 'Please try again or contact support.',
     },
     loading: {

@@ -127,4 +127,40 @@ describe('CheckoutConfirmation', () => {
 
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1))
   })
+
+  it('links embedded buyers without a session to the portal in a new tab', () => {
+    const { api } = renderConfirmation({
+      embed: true,
+      customerSessionToken: null,
+      checkout: {
+        customer_email: 'jane@example.com',
+        product: { ...createCheckout().product, benefits: [customBenefit] },
+      },
+    })
+
+    expect(screen.getByText('Thank you for your order!')).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: 'Access your purchase' })
+    expect(link).toHaveAttribute(
+      'href',
+      '/polar-penguin/portal/request?email=jane%40example.com',
+    )
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(screen.queryByText('Granting benefits...')).not.toBeInTheDocument()
+    expect(api.requests).toHaveLength(0)
+  })
+
+  it('does not link to the portal when the organization has none', () => {
+    renderConfirmation({
+      embed: true,
+      customerSessionToken: null,
+      checkout: {
+        organization: {
+          ...createCheckout().organization,
+          has_hosted_portal: false,
+        },
+      },
+    })
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
 })

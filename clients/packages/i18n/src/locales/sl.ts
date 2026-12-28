@@ -264,6 +264,12 @@ export default {
         activationDeleted: 'Aktivacija licenčnega ključa izbrisana',
         activationDeletedDescription: 'Aktivacija je bila uspešno izbrisana',
         activationDeactivationFailed: 'Deaktivacija aktivacije ni uspela',
+        copyFailed: 'Kopiranje ni uspelo',
+      },
+      downloadables: {
+        sessionExpiredTitle: 'Vaša seja je potekla',
+        sessionExpiredDescription: 'Za prenos datotek se znova prijavite.',
+        signInAgain: 'Prijavite se znova',
       },
     },
     confirmation: {
@@ -274,6 +280,8 @@ export default {
       processingDescription: 'Počakajte, medtem ko potrjujemo vaše plačilo.',
       successDescription: 'Zdaj imate dostop do: {product}.',
       failedDescription: 'Poskusite znova ali se obrnite na podporo.',
+      completeInPayingApp:
+        'Dokončajte preverjanje v aplikaciji, ki ste jo uporabili za plačilo.',
     },
     loading: {
       processingOrder: 'Obdelujemo naročilo...',
@@ -284,6 +292,7 @@ export default {
       paymentNotCompleted: 'Plačilo ni bilo dokončano. Poskusite znova.',
       paymentFormNotLoaded:
         'Obrazca za plačilo ni bilo mogoče naložiti. Osvežite stran in poskusite znova.',
+      confirmFailed: 'Prišlo je do napake. Poskusite znova.',
     },
     cta: {
       startTrial: 'Začni preizkus',
@@ -331,14 +340,6 @@ export default {
     meter_credit: 'Krediti za merjenje',
     feature_flag: 'Zastavica funkcije',
     slack_shared_channel: 'Skupni kanal Slack',
-  },
-  ordinal: {
-    zero: '',
-    one: '.',
-    two: '.',
-    few: '.',
-    many: '',
-    other: '.',
   },
   embedPaymentMethod: {
     title: 'Dodaj način plačila',

@@ -252,6 +252,7 @@ export default {
       successDescription: 'Je hebt nu toegang tot {product}.',
       completeInPayingApp:
         'Voltooi de verificatie in de app die je voor de betaling hebt gebruikt.',
+      accessPurchase: 'Toegang tot je aankoop',
     },
     loading: {
       processingOrder: 'Bestelling verwerken...',

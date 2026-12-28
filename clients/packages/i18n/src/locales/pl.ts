@@ -260,6 +260,7 @@ export default {
         'Spróbuj ponownie lub skontaktuj się z pomocą techniczną.',
       completeInPayingApp:
         'Dokończ uwierzytelnianie w aplikacji, której użyto do płatności.',
+      accessPurchase: 'Uzyskaj dostęp do zakupu',
     },
     loading: {
       processingOrder: 'Przetwarzanie zamówienia...',

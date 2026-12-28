@@ -210,7 +210,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "fr": {
     "checkout.footer.poweredBy": "Powered by",
@@ -423,7 +424,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "sv": {
     "checkout.footer.poweredBy": "Powered by",
@@ -636,7 +638,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "es": {
     "checkout.footer.poweredBy": "Powered by",
@@ -849,7 +852,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "de": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1062,7 +1066,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "hu": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1267,7 +1272,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "it": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1472,7 +1478,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "ko": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1677,7 +1684,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "pt": {
     "checkout.footer.poweredBy": "Powered by",
@@ -1882,7 +1890,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "pt-PT": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2087,7 +2096,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "ja": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2292,7 +2302,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "tr": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2497,7 +2508,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "pl": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2702,7 +2714,8 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   },
   "zh-TW": {
     "checkout.footer.poweredBy": "Powered by",
@@ -2907,6 +2920,7 @@
     "checkout.benefits.downloadables.sessionExpiredTitle": "Your session has expired",
     "checkout.benefits.downloadables.sessionExpiredDescription": "Sign in again to download your files.",
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
-    "checkout.benefits.licenseKey.copyFailed": "Copy failed"
+    "checkout.benefits.licenseKey.copyFailed": "Copy failed",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   }
 }

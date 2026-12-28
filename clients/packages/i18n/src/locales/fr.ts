@@ -259,6 +259,7 @@ export default {
       successDescription: 'Vous avez désormais accès à {product}.',
       completeInPayingApp:
         "Terminez l'authentification dans l'application que vous avez utilisée pour le paiement.",
+      accessPurchase: 'Accéder à votre achat',
     },
     loading: {
       processingOrder: 'Traitement de la commande...',

@@ -249,6 +249,7 @@ export default {
       successDescription: 'Mostantól hozzáférése van ehhez: {product}.',
       completeInPayingApp:
         'Fejezze be a hitelesítést abban az alkalmazásban, amellyel fizetett.',
+      accessPurchase: 'Vásárlás elérése',
     },
     loading: {
       processingOrder: 'Rendelés feldolgozása...',

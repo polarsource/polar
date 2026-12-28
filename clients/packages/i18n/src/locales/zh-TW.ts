@@ -247,6 +247,7 @@ export default {
       successDescription: '你現在可以使用 {product}。',
       failedDescription: '請再試一次，或聯絡客服。',
       completeInPayingApp: '請在您用來付款的應用程式中完成驗證。',
+      accessPurchase: '存取您的購買項目',
     },
     loading: {
       processingOrder: '正在處理訂單...',

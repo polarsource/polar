@@ -253,6 +253,7 @@ export default {
       successTitle: 'ご注文ありがとうございます！',
       successDescription: 'これで{product}をご利用いただけます。',
       completeInPayingApp: 'お支払いに使用したアプリで認証を完了してください。',
+      accessPurchase: '購入内容にアクセス',
     },
     loading: {
       processingOrder: '注文を処理しています...',

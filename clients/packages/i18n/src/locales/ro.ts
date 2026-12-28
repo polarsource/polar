@@ -246,6 +246,13 @@ export default {
         activationDeleted: 'Activarea cheii de licență a fost ștearsă',
         activationDeletedDescription: 'Activarea a fost ștearsă cu succes',
         activationDeactivationFailed: 'Dezactivarea activării a eșuat',
+        copyFailed: 'Copierea a eșuat',
+      },
+      downloadables: {
+        sessionExpiredTitle: 'Sesiunea ta a expirat',
+        sessionExpiredDescription:
+          'Conectează-te din nou pentru a descărca fișierele.',
+        signInAgain: 'Conectează-te din nou',
       },
     },
     confirmation: {
@@ -257,6 +264,8 @@ export default {
       successDescription: 'Acum aveți acces la {product}.',
       failedDescription:
         'Vă rugăm încercați din nou sau contactați serviciul de asistență.',
+      completeInPayingApp:
+        'Finalizează autentificarea în aplicația folosită pentru plată.',
     },
     loading: {
       processingOrder: 'Se procesează comanda...',
@@ -268,6 +277,7 @@ export default {
         'Plata nu a fost finalizată. Vă rugăm încercați din nou.',
       paymentFormNotLoaded:
         'Formularul de plată nu s-a încărcat. Reîmprospătați pagina și încercați din nou.',
+      confirmFailed: 'A apărut o eroare, te rugăm să încerci din nou.',
     },
     cta: {
       startTrial: 'Începeți proba',
@@ -318,14 +328,6 @@ export default {
     meter_credit: 'Credite de consum',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Canal Slack partajat',
-  },
-  ordinal: {
-    zero: '',
-    one: '-lea',
-    two: '-lea',
-    few: '-lea',
-    many: '',
-    other: '-lea',
   },
   embedPaymentMethod: {
     title: 'Adăugați metoda de plată',

@@ -92,6 +92,7 @@ class OrganizationInvitationService:
             OrganizationInviteEmail(
                 props=OrganizationInviteProps(
                     email=email,
+                    organization_id=organization.id,
                     organization_name=organization.display_name,
                     inviter_email=inviter.email,
                     role=role,

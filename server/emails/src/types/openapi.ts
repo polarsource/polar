@@ -2624,6 +2624,11 @@ export interface components {
     OrganizationInviteProps: {
       /** Email */
       email: string
+      /**
+       * Organization Id
+       * Format: uuid
+       */
+      organization_id: string
       /** Organization Name */
       organization_name: string
       /** Inviter Email */

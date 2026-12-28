@@ -11,13 +11,19 @@ from sqlalchemy import select
 from polar.config import Environment, settings
 from polar.email.react import serialize_email_props
 from polar.email.repository import EmailLogRepository
-from polar.email.schemas import SeatInvitationEmail, SeatInvitationProps
+from polar.email.schemas import (
+    OrganizationInviteEmail,
+    OrganizationInviteProps,
+    SeatInvitationEmail,
+    SeatInvitationProps,
+)
 from polar.email.sender import ResendEmailSender, SendEmailError
 from polar.email.tasks import email_log_prune, email_send
 from polar.enums import EmailSender
 from polar.kit.utils import utc_now
 from polar.models import Organization
 from polar.models.email_log import EmailLog, EmailLogStatus
+from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_email_log
@@ -158,6 +164,43 @@ class TestEmailSend:
         assert log.email_template == "order_confirmation"
         assert str(log.organization_id) == org_id
         assert log.email_props["organization"]["name"] == "Test Org"
+
+    async def test_organization_invite_log_has_organization_id(
+        self,
+        session: AsyncSession,
+        mocker: MockerFixture,
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.email.tasks.email_sender.send", return_value=None)
+        mocker.patch(
+            "polar.email.tasks.render_from_json", return_value="<p>Rendered</p>"
+        )
+        email = OrganizationInviteEmail(
+            props=OrganizationInviteProps(
+                email="invitee@example.com",
+                organization_id=organization.id,
+                organization_name=organization.display_name,
+                inviter_email="admin@example.com",
+                role=OrganizationRole.member,
+                invite_url="https://polar.sh/invitations/token",
+            )
+        )
+
+        await email_send(
+            to_email_addr="invitee@example.com",
+            subject="You've been invited",
+            html_content=None,
+            from_name="Polar",
+            from_email_addr="noreply@polar.sh",
+            email_headers=None,
+            reply_to_name=None,
+            reply_to_email_addr=None,
+            template=email.template,
+            props_json=serialize_email_props(email),
+        )
+
+        log = (await session.execute(select(EmailLog))).scalar_one()
+        assert log.organization_id == organization.id
 
     async def test_seat_invitation_log_has_no_raw_token(
         self,

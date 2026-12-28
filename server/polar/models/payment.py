@@ -11,28 +11,30 @@ from polar.enums import PaymentProcessor
 from polar.kit.db.models import RecordModel
 from polar.kit.extensions.sqlalchemy.types import StringEnum
 
-# Stripe decline codes that indicate the payment method is permanently unusable
-# and should not be retried automatically via the dunning process.
+# Stripe decline codes and outcome reasons for which retrying the same payment
+# method is very unlikely to succeed, so dunning skips the intermediate retries.
+# `do_not_honor`, `restricted_card` and `invalid_pin` are left out on purpose:
+# they regularly succeed on a later attempt.
 # Checked against Payment.decline_reason.
 # See: https://docs.stripe.com/declines/codes
 UNRECOVERABLE_DECLINE_CODES: set[str] = {
     "card_not_supported",
-    "do_not_honor",
     "expired_card",
     "fraudulent",
+    "highest_risk_level",
     "incorrect_cvc",
     "incorrect_number",
     "invalid_account",
     "invalid_cvc",
     "invalid_expiry_year",
-    "invalid_pin",
+    "link_additional_verification_required",
     "live_mode_test_card",
     "lost_card",
     "merchant_blacklist",
     "not_permitted",
     "pickup_card",
     "previously_declined_do_not_retry",
-    "restricted_card",
+    "requested_block_on_incorrect_cvc",
     "revocation_of_all_authorizations",
     "revocation_of_authorization",
     "security_violation",

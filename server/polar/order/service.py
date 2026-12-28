@@ -3876,9 +3876,24 @@ class OrderService:
 
             return order
 
-        # Schedule next retry using the appropriate interval
-        next_interval = settings.DUNNING_RETRY_INTERVALS[failed_attempts - 1]
-        next_retry_date = now + next_interval
+        latest_payment = await payment_repository.get_latest_for_order(order.id)
+        if (
+            subscription is not None
+            and subscription.past_due_deadline is not None
+            and latest_payment is not None
+            and latest_payment.is_non_recoverable
+        ):
+            log.info(
+                "Non-recoverable decline code detected, "
+                "scheduling retry at past_due_deadline",
+                order_id=order.id,
+                decline_reason=latest_payment.decline_reason,
+            )
+            next_retry_date = subscription.past_due_deadline
+        else:
+            next_retry_date = (
+                now + settings.DUNNING_RETRY_INTERVALS[failed_attempts - 1]
+            )
 
         order = await repository.update(
             order, update_dict={"next_payment_attempt_at": next_retry_date}
@@ -3941,20 +3956,19 @@ class OrderService:
         ):
             return await self.void(session, order)
 
-        if order.next_payment_attempt_at is None:
-            latest_payment = await payment_repository.get_latest_for_order(order.id)
-            if latest_payment is not None and latest_payment.is_non_recoverable:
-                log.info(
-                    "Non-recoverable decline code detected, "
-                    "scheduling meter-cycle retry at dunning deadline",
-                    order_id=order.id,
-                    decline_reason=latest_payment.decline_reason,
-                )
-                # Same as _handle_first_dunning_attempt: skip the intermediate
-                # retries and let the attempt at the deadline void the order.
-                return await repository.update(
-                    order, update_dict={"next_payment_attempt_at": dunning_deadline}
-                )
+        latest_payment = await payment_repository.get_latest_for_order(order.id)
+        if latest_payment is not None and latest_payment.is_non_recoverable:
+            log.info(
+                "Non-recoverable decline code detected, "
+                "scheduling meter-cycle retry at dunning deadline",
+                order_id=order.id,
+                decline_reason=latest_payment.decline_reason,
+            )
+            # Same as _handle_first_dunning_attempt: skip the intermediate
+            # retries and let the attempt at the deadline void the order.
+            return await repository.update(
+                order, update_dict={"next_payment_attempt_at": dunning_deadline}
+            )
 
         next_interval = settings.DUNNING_RETRY_INTERVALS[max(failed_attempts - 1, 0)]
         return await repository.update(

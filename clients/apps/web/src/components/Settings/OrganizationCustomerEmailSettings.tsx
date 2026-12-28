@@ -58,7 +58,7 @@ const customerEmailGroups: { title: string; emails: CustomerEmail[] }[] = [
         key: 'subscription_renewal_reminder',
         title: 'Renewal reminder',
         description:
-          'Sent 7 days before a subscription with a long billing cycle renews',
+          'Sent 30 days before a subscription with a long billing cycle renews',
       },
       {
         key: 'subscription_cycled',

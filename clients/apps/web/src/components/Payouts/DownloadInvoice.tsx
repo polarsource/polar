@@ -7,7 +7,7 @@ import CountryStatePicker, {
   getStateLabel,
   hasFixedStateOptions,
 } from '@polar-sh/ui/components/atoms/CountryStatePicker'
-import { Input } from '@polar-sh/orbit'
+import { Input, TextArea } from '@polar-sh/orbit'
 import { DropdownMenuItem } from '@polar-sh/ui/components/ui/dropdown-menu'
 import {
   Form,
@@ -18,7 +18,6 @@ import {
   FormLabel,
   FormMessage,
 } from '@polar-sh/ui/components/ui/form'
-import { Textarea } from '@polar-sh/orbit/ui/textarea'
 import { useCallback } from 'react'
 import { usePayoutContext } from './PayoutContext'
 import { useInvoiceDownload } from './useInvoiceDownload'
@@ -216,7 +215,7 @@ export const InvoiceModal = ({
                 <FormItem>
                   <FormLabel>Additional billing information</FormLabel>
                   <FormControl>
-                    <Textarea {...field} value={field.value || ''} />
+                    <TextArea {...field} value={field.value || ''} />
                   </FormControl>
                   <FormDescription>
                     Displayed below your billing address
@@ -248,7 +247,7 @@ export const InvoiceModal = ({
                 <FormItem>
                   <FormLabel>Notes</FormLabel>
                   <FormControl>
-                    <Textarea {...field} value={field.value || ''} />
+                    <TextArea {...field} value={field.value || ''} />
                   </FormControl>
                   <FormDescription>
                     Displayed at the bottom of the invoice

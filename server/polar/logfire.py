@@ -3,14 +3,20 @@ from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 import httpx
+import httpx2
 import logfire
 from fastapi import FastAPI, Request, WebSocket
+from logfire._internal.http_transport import LogfireHTTPAdapter
 from logfire.sampling import SpanLevel
+from opentelemetry import baggage
+from opentelemetry.baggage.propagation import W3CBaggagePropagator
 from opentelemetry.instrumentation.httpx import (
     HTTPX2ClientInstrumentor,
     HTTPXClientInstrumentor,
 )
 from opentelemetry.instrumentation.redis import RedisInstrumentor
+from opentelemetry.propagate import set_global_textmap
+from opentelemetry.propagators.composite import CompositePropagator
 from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import (
@@ -20,6 +26,7 @@ from opentelemetry.sdk.trace.sampling import (
     Sampler,
     SamplingResult,
 )
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from starlette.routing import Host
 
 from polar.observability.http_telemetry import HttpURLSpanProcessor, server_request_hook
@@ -34,8 +41,12 @@ if TYPE_CHECKING:
 from polar.config import settings
 from polar.kit.aws import get_credentials
 from polar.kit.db.postgres import Engine
+from polar.kit.http import require_tls13
 from polar.observability.otel_prometheus import PrometheusMeterProvider
 from polar.redis import Redis
+
+# Logfire builds its export sessions itself and takes no TLS option.
+require_tls13(LogfireHTTPAdapter)
 
 Matcher = Callable[[str, "Attributes | None"], bool]
 
@@ -121,6 +132,8 @@ class LevelSampler(Sampler):
 
 def _scrubbing_callback(match: logfire.ScrubMatch) -> Any | None:
     if match.path in (
+        # The public OAuth client ID matches Logfire's "auth" pattern.
+        ("attributes", "oauth2_client_id"),
         # Task names are operational labels, even when they contain "email" or "auth".
         ("attributes", "actor"),
         ("attributes", "actor_name"),
@@ -136,6 +149,15 @@ def _scrubbing_callback(match: logfire.ScrubMatch) -> Any | None:
     ):
         return match.value
     return None
+
+
+class _BaggagePropagator(W3CBaggagePropagator):
+    # Logfire records incoming baggage on spans, and the browser Sentry SDK
+    # puts the page path (e.g. a checkout client secret) in this entry.
+    def extract(self, *args: Any, **kwargs: Any) -> "Context":
+        return baggage.remove_baggage(
+            "sentry-transaction", super().extract(*args, **kwargs)
+        )
 
 
 class PidSpanProcessor(SpanProcessor):
@@ -208,6 +230,9 @@ def configure_logfire(service_name: Literal["server", "worker"]) -> None:
             )
         )
 
+    set_global_textmap(
+        CompositePropagator([TraceContextTextMapPropagator(), _BaggagePropagator()])
+    )
     logfire.configure(
         send_to_logfire="if-token-present",
         token=settings.LOGFIRE_TOKEN,
@@ -253,8 +278,16 @@ def configure_logfire(service_name: Literal["server", "worker"]) -> None:
     )
 
 
-def instrument_httpx(client: httpx.AsyncClient | httpx.Client | None = None) -> None:
-    if client:
+def instrument_httpx(
+    client: httpx.AsyncClient
+    | httpx.Client
+    | httpx2.AsyncClient
+    | httpx2.Client
+    | None = None,
+) -> None:
+    if isinstance(client, httpx2.AsyncClient | httpx2.Client):
+        HTTPX2ClientInstrumentor().instrument_client(client)  # type: ignore[arg-type]
+    elif client:
         HTTPXClientInstrumentor().instrument_client(client)
     else:
         HTTPX2ClientInstrumentor().instrument()

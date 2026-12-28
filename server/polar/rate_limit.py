@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 
 from fastapi.requests import Request
@@ -10,6 +11,25 @@ from polar.config import Environment, settings
 from polar.enums import RateLimitGroup
 from polar.kit.http import get_ip_address
 from polar.redis import Redis
+
+
+class _ZoneRedisBackend(RedisBackend):
+    async def retry_after(self, path: str, user: str, rule: Rule) -> int:
+        # asgi-ratelimit passes the matched zone as path but normally blocks by user alone.
+        block_key = f"{path}:{user}"
+        if rule.block_time:
+            remaining = await self.is_blocking(block_key)
+            if remaining > 0:
+                return remaining
+
+        ruleset = rule.ruleset(path, user)
+        retry_after = int(
+            await self.lua_script(keys=list(ruleset), args=[json.dumps(ruleset)])
+        )
+        if retry_after and rule.block_time:
+            await self.set_block_time(block_key, rule.block_time)
+            return rule.block_time
+        return retry_after
 
 
 async def _authenticate_ip(scope: Scope) -> tuple[str, RateLimitGroup]:
@@ -44,7 +64,7 @@ _AUTHENTICATION_RULES: dict[str, Sequence[Rule]] = {
     "^/v1/auth/backup-codes": [
         Rule(minute=6, hour=12, block_time=900, zone="auth-backup-codes"),
     ],
-    "^/v1/customer-portal/customer-session/(start|email-otp)": [
+    "^/v1/customer-portal/customer-session/(start|email-otp|select)": [
         Rule(minute=6, hour=12, block_time=900, zone="customer-session-login"),
     ],
 }
@@ -88,7 +108,7 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         Rule(minute=6, hour=12, block_time=900, zone="customer-email-update"),
     ],
     "^/v1/customer-portal/license-keys/(validate|activate|deactivate)": [
-        Rule(second=3, block_time=60, zone="customer-license-key"),
+        Rule(second=20, minute=300, block_time=60, zone="customer-license-key"),
     ],
     "^/v1/customer-seats/claim/.+/stream": [
         Rule(minute=10, block_time=300, zone="seat-claim-stream"),
@@ -98,7 +118,6 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
     ],
     # Caps refund creation well below the catch-all. Elevated is omitted so it
     # falls through to `^/v1`. POST-only so GET listing is unaffected.
-    # No `block_time`: the library blocks the user on every path, not just this one.
     "^/v1/refunds": [
         Rule(method="POST", hour=10, zone="refunds"),
         Rule(group=RateLimitGroup.web, method="POST", hour=10, zone="refunds"),
@@ -127,7 +146,7 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
         ),
     ],
     "^/v1/feedbacks/": [
-        Rule(hour=5, block_time=3600, zone="feedback-submit"),
+        Rule(group=RateLimitGroup.web, hour=5, zone="feedback-submit"),
     ],
     # Product name check validation in the dashboard product creation flow
     "^/v1/products/name-check": [
@@ -201,14 +220,20 @@ def get_middleware(app: ASGIApp, redis: Redis) -> RateLimitMiddleware:
             rules = _SANDBOX_RULES
         case _:
             rules = {}
-    return RateLimitMiddleware(app, _authenticate, RedisBackend(redis), rules)
+    return RateLimitMiddleware(app, _authenticate, _ZoneRedisBackend(redis), rules)
 
 
 def get_ip_middleware(app: ASGIApp, redis: Redis) -> RateLimitMiddleware:
     rules: dict[str, Sequence[Rule]] = {}
     if settings.ENV in {Environment.production, Environment.sandbox}:
-        # Allow shared IPs ten times the highest per-identity rate.
-        rules = {"^/v1": [Rule(second=1000, zone="ip")]}
+        rules = {
+            # Each hit creates a checkout. No `block_time`: it would block every path.
+            "^/(polar_cl_[^/]+|v1/checkout-links/[^/]+/redirect)$": [
+                Rule(minute=30, hour=300, zone="checkout-link-redirect")
+            ],
+            # Allow shared IPs ten times the highest per-identity rate.
+            "^/v1": [Rule(second=1000, zone="ip")],
+        }
     return RateLimitMiddleware(app, _authenticate_ip, RedisBackend(redis), rules)
 
 

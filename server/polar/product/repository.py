@@ -2,7 +2,18 @@ from collections.abc import Collection, Sequence
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import Select, Uuid, and_, case, func, or_, select, union
+from polar_currency import PresentmentCurrency
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Uuid,
+    and_,
+    case,
+    func,
+    or_,
+    select,
+    union,
+)
 from sqlalchemy.orm import (
     aliased,
     contains_eager,
@@ -13,7 +24,6 @@ from sqlalchemy.orm import (
 )
 
 from polar.authz.types import AccessibleOrganizationID
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.locking import pg_advisory_xact_lock
 from polar.kit.metadata import get_metadata_clause
 from polar.kit.repository import (
@@ -30,6 +40,7 @@ from polar.models import (
     Catalog,
     CatalogProduct,
     CheckoutProduct,
+    CustomField,
     Meter,
     Product,
     ProductBenefit,
@@ -116,6 +127,38 @@ class ProductRepository(
             .options(undefer(Product.external_id))
         )
         return await self.get_all(statement)
+
+    @staticmethod
+    def get_metered_by_clause(meter_ids: Sequence[UUID]) -> ColumnElement[bool]:
+        price = with_polymorphic(
+            ProductPrice, [ProductPriceMeteredUnit, ProductPriceMeteredTiers]
+        )
+        return (
+            select(price.id)
+            .where(
+                price.product_id == Product.id,
+                price.is_metered,
+                ~price.is_archived,
+                ~price.is_deleted,
+                price.ProductPriceMeteredUnit.meter_id.in_(meter_ids),
+            )
+            .correlate(Product)
+            .exists()
+        )
+
+    @staticmethod
+    def get_custom_field_attached_clause(
+        custom_field_slugs: Sequence[str],
+    ) -> ColumnElement[bool]:
+        return (
+            select(ProductCustomField.product_id)
+            .join(CustomField, CustomField.id == ProductCustomField.custom_field_id)
+            .where(
+                ProductCustomField.product_id == Product.id,
+                CustomField.slug.in_(custom_field_slugs),
+            )
+            .exists()
+        )
 
     async def get_current_by_meters(
         self, organization_id: UUID, meter_ids: Sequence[UUID]
@@ -343,6 +386,26 @@ class ProductRepository(
         result = await self.session.execute(statement)
         return {cast(str, external_id): count for external_id, count in result.tuples()}
 
+    async def get_archived_ids_in_use(self, organization_id: UUID) -> set[UUID]:
+        """Current archived products that customers still subscribe to."""
+        statement = (
+            select(Product.id)
+            .join(Subscription, Subscription.product_id == Product.id)
+            .where(
+                Product.organization_id == organization_id,
+                Product.is_current,
+                Product.is_archived,
+                Subscription.billable,
+                ~Subscription.is_deleted,
+            )
+            .distinct()
+        )
+        return set(await self.session.scalars(statement))
+
+    async def get_external_id(self, id: UUID) -> str | None:
+        statement = select(Product.external_id).where(Product.id == id)
+        return await self.session.scalar(statement)
+
     async def get_external_ids(
         self, organization_id: UUID, *, current: bool = False
     ) -> set[str]:
@@ -471,12 +534,34 @@ class ProductRepository(
         )
         return await self.get_one_or_none(statement)
 
+    async def get_by_external_id_and_checkout(
+        self,
+        external_id: str,
+        checkout_id: UUID,
+        *,
+        options: Options = (),
+    ) -> Product | None:
+        statement = (
+            self.get_base_statement()
+            .join(CheckoutProduct, onclause=Product.id == CheckoutProduct.product_id)
+            .where(
+                Product.external_id == external_id,
+                CheckoutProduct.checkout_id == checkout_id,
+            )
+            .options(*options)
+        )
+        return await self.get_one_or_none(statement)
+
     def get_eager_options(self) -> Options:
         return (
             joinedload(Product.organization),
             selectinload(Product.product_medias),
             selectinload(Product.attached_custom_fields),
-            selectinload(Product.all_prices),
+            selectinload(
+                Product.all_prices.and_(
+                    ProductPrice.source == ProductPriceSource.catalog
+                )
+            ),
         )
 
     def apply_catalog_filter(

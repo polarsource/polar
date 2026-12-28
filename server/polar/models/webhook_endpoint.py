@@ -3,7 +3,16 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
-from sqlalchemy import TIMESTAMP, Boolean, ForeignKey, Index, String, Uuid, text
+from sqlalchemy import (
+    TIMESTAMP,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    String,
+    Uuid,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
@@ -17,6 +26,7 @@ WEBHOOK_ENDPOINT_SECRET_CONTEXT = {"table": "webhook_endpoints", "column": "secr
 
 if TYPE_CHECKING:
     from .organization import Organization
+    from .platform import Platform
 
 
 class WebhookEventType(StrEnum):
@@ -50,6 +60,8 @@ class WebhookEventType(StrEnum):
     subscription_migrated = "subscription.migrated"
     refund_created = "refund.created"
     refund_updated = "refund.updated"
+    dispute_created = "dispute.created"
+    dispute_updated = "dispute.updated"
     product_created = "product.created"
     product_updated = "product.updated"
     discount_created = "discount.created"
@@ -82,6 +94,19 @@ class WebhookFormat(StrEnum):
 class WebhookEndpoint(ExternalIDMixin, RecordModel):
     __tablename__ = "webhook_endpoints"
     __table_args__ = (
+        CheckConstraint(
+            "(organization_id IS NULL) <> (platform_id IS NULL)",
+            name="single_owner",
+        ),
+        Index(
+            "ix_webhook_endpoints_platform_id_external_id",
+            "platform_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text(
+                "deleted_at IS NULL AND external_id IS NOT NULL AND platform_id IS NOT NULL"
+            ),
+        ),
         Index(
             "ix_webhook_endpoints_organization_id_external_id",
             "organization_id",
@@ -102,9 +127,8 @@ class WebhookEndpoint(ExternalIDMixin, RecordModel):
     url: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
     format: Mapped[WebhookFormat] = mapped_column(String, nullable=False)
-    secret: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
-    secret_encrypted: Mapped[EncryptedString | None] = mapped_column(
-        EncryptedStringType(WEBHOOK_ENDPOINT_SECRET_CONTEXT), nullable=True
+    secret_encrypted: Mapped[EncryptedString] = mapped_column(
+        EncryptedStringType(WEBHOOK_ENDPOINT_SECRET_CONTEXT), nullable=False
     )
     secret_generated_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True, default=None
@@ -119,16 +143,24 @@ class WebhookEndpoint(ExternalIDMixin, RecordModel):
     expires_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True, default=None
     )
-    organization_id: Mapped[UUID] = mapped_column(
+    organization_id: Mapped[UUID | None] = mapped_column(
         Uuid,
         ForeignKey("organizations.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
 
     @declared_attr
-    def organization(cls) -> Mapped["Organization"]:
+    def organization(cls) -> Mapped["Organization | None"]:
         return relationship("Organization", lazy="raise")
+
+    platform_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("platforms.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    @declared_attr
+    def platform(cls) -> Mapped["Platform | None"]:
+        return relationship("Platform", lazy="raise")
 
     @classmethod
     async def encrypt_secret(cls, id: UUID, secret: str) -> EncryptedString:
@@ -137,7 +169,4 @@ class WebhookEndpoint(ExternalIDMixin, RecordModel):
         )
 
     async def get_secret(self) -> str:
-        if self.secret_encrypted is None:
-            assert self.secret is not None
-            return self.secret
         return await self.secret_encrypted.decrypt(id=str(self.id))

@@ -1,6 +1,6 @@
 'use client'
 
-import { m } from 'motion/react'
+import * as m from 'motion/react-m'
 import { useSelectedLayoutSegment } from 'next/navigation'
 import { twMerge } from 'tailwind-merge'
 
@@ -8,11 +8,14 @@ export const MasterDetailLayout = ({
   children,
   wrapperClassName,
   listView,
+  detailView,
   placement = 'left',
 }: {
   children?: React.ReactNode
   wrapperClassName?: string
   listView?: React.ReactNode
+  // A surface of its own beside the main card, on the far side from the list.
+  detailView?: React.ReactNode
   placement?: 'left' | 'right'
 }) => {
   const isIndexPage = !useSelectedLayoutSegment()
@@ -63,6 +66,7 @@ export const MasterDetailLayout = ({
           {children}
         </m.div>
       </div>
+      {detailView}
     </m.div>
   )
 }

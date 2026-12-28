@@ -5,7 +5,6 @@ export const STEP_LABELS: Record<
   string
 > = {
   'identity.email': 'Add a support email',
-  'identity.social_links': 'Add social links',
   'identity.stripe_identity_verification': 'Verify your identity',
   product_description: 'Describe what you sell',
   product_url: 'Add your product website',
@@ -19,7 +18,6 @@ export const STEP_DESCRIPTIONS: Record<
   string
 > = {
   'identity.email': 'An email address customers can reach you at',
-  'identity.social_links': 'A public profile can speed up review',
   'identity.stripe_identity_verification':
     'Unlocks payouts. Takes ~5 min with a photo ID',
   product_description: 'What you sell, who it’s for, and your pricing',
@@ -36,7 +34,6 @@ export const STEP_ACTION_LABELS: Partial<
   >
 > = {
   'identity.email': { pending: 'Add' },
-  'identity.social_links': { pending: 'Add' },
   'identity.stripe_identity_verification': {
     pending: 'Verify',
     passed: 'View',
@@ -47,14 +44,6 @@ export const STEP_ACTION_LABELS: Partial<
   product_configuration: { pending: 'Create', passed: 'View' },
   setup_readiness: { pending: 'Set up', passed: 'View' },
 }
-
-export const OPTIONAL_STEP_KEYS: ReadonlySet<
-  schemas['OrganizationReviewCheckKey']
-> = new Set(['identity.social_links'])
-
-export const isRequiredStep = (
-  step: schemas['OrganizationReviewCheck'],
-): boolean => !OPTIONAL_STEP_KEYS.has(step.key)
 
 export const isIncompleteStep = (
   step: schemas['OrganizationReviewCheck'],

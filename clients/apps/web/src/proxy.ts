@@ -33,10 +33,12 @@ const SANDBOX_ALLOWED_PATHS: (string | RegExp)[] = [
   '/checkout',
   '/embed',
   '/verify-email',
+  '/invitations',
   '/api',
   '/feedback',
   '/to',
   '/too-many-requests',
+  '/.well-known/ucp',
   /^\/favicon[\w-]*\.\w+$/, // /favicon.png, /favicon-dev.png, etc.
   /^\/[^/]+\/portal(\/|$)/, // /:organization/portal
 ]
@@ -63,6 +65,10 @@ const getOrCreateDistinctId = (
 }
 
 const isForwardedRoute = (request: NextRequest): boolean => {
+  if (request.nextUrl.pathname === '/.well-known/security.txt') {
+    return true
+  }
+
   if (request.nextUrl.pathname.startsWith('/docs/')) {
     return true
   }

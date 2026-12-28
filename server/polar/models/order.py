@@ -22,6 +22,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
+from polar.checkout.payment_methods import get_payment_method_types
 from polar.config import settings
 from polar.custom_field.data import CustomFieldDataMixin
 from polar.enums import TaxBehavior, TaxProcessor
@@ -32,6 +33,7 @@ from polar.kit.extensions.sqlalchemy.types import StringEnum
 from polar.kit.metadata import MetadataMixin
 from polar.kit.utils import utc_now
 from polar.models.order_item import OrderItem
+from polar.models.subscription import SubscriptionStatus
 from polar.product.guard import has_future_charges
 from polar.tax.calculation import TaxBreakdownItem
 from polar.tax.tax_id import TaxID, TaxIDType
@@ -372,6 +374,33 @@ class Order(
         )
 
     @property
+    def payment_method_types(self) -> list[str]:
+        # Recovered methods are charged off-session later, so only reusable ones fit
+        return get_payment_method_types(
+            mode="subscription" if self.is_payment_required else "setup",
+            country=self.billing_address.country if self.billing_address else None,
+            currency=self.currency,
+            amount=self.due_amount,
+        )
+
+    @property
+    def is_payable_by_customer(self) -> bool:
+        if self.status not in (OrderStatus.draft, OrderStatus.pending):
+            return False
+
+        # Drafts without a subscription come from the draft order API
+        if self.subscription_id is None:
+            return True
+
+        subscription = self.subscription
+        assert subscription is not None
+        if subscription.ended_at is not None:
+            return False
+        if self.status == OrderStatus.draft:
+            return subscription.status == SubscriptionStatus.trial_ended
+        return True
+
+    @property
     def taxed(self) -> int:
         return self.tax_amount > 0
 
@@ -456,6 +485,13 @@ class Order(
         ):
             return self.organization.statement_descriptor(" TRIAL OVER")
         return self.organization.statement_descriptor()
+
+    @property
+    def statement_descriptor(self) -> str:
+        return (
+            f"{settings.STRIPE_STATEMENT_DESCRIPTOR}* "
+            f"{self.statement_descriptor_suffix}"
+        )
 
     @property
     def description(self) -> str:

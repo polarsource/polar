@@ -72,7 +72,7 @@ export function BenefitsStep({
       ) : benefits.isError ? (
         <Alert
           variant="danger"
-          title="We couldn't read your Lemon Squeezy store"
+          title="We couldn't load your benefits"
           description="Please refresh the page and try again."
         />
       ) : showForm ? (

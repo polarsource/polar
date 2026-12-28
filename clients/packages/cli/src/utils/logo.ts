@@ -1,6 +1,6 @@
 import * as ui from '@/utils/ui'
 
-const LOGOMARK = [
+export const LOGOMARK = [
   '       ██',
   '  ██▄  ██   ▄█',
   '   ▀██▄██  ██▀',

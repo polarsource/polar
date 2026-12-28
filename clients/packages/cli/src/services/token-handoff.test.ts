@@ -4,12 +4,12 @@ import { expect, test } from 'vitest'
 import type { ActiveOrganization } from '@/schemas/Auth'
 import { parseHandoff, tokenPage } from '@/services/token-handoff'
 
-const acme: ActiveOrganization = {
+const acme = {
   id: 'org-1',
   name: 'Acme',
   slug: 'acme',
   environment: 'sandbox',
-}
+} satisfies ActiveOrganization
 
 const keys = () => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', {

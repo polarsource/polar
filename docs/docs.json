@@ -16,7 +16,7 @@
   },
   "background": {
     "color": {
-      "dark": "#131316"
+      "dark": "#090909"
     }
   },
   "favicon": "./logo/favicon.png",
@@ -94,6 +94,7 @@
                   "integrate/cli/introduction",
                   "integrate/cli/authentication",
                   "integrate/cli/webhooks",
+                  "integrate/cli/config",
                   "integrate/cli/resources",
                   "integrate/cli/reference",
                   {
@@ -101,6 +102,8 @@
                     "pages": [
                       "integrate/cli/reference/auth",
                       "integrate/cli/reference/agent",
+                      "integrate/cli/reference/config",
+                      "integrate/cli/reference/docs",
                       "integrate/cli/reference/webhook",
                       "integrate/cli/reference/update"
                     ]
@@ -117,6 +120,7 @@
                       "integrate/cli/reference/customer_seats",
                       "integrate/cli/reference/customers",
                       "integrate/cli/reference/discounts",
+                      "integrate/cli/reference/disputes",
                       "integrate/cli/reference/event_types",
                       "integrate/cli/reference/events",
                       "integrate/cli/reference/files",
@@ -124,6 +128,7 @@
                       "integrate/cli/reference/meters",
                       "integrate/cli/reference/metrics",
                       "integrate/cli/reference/orders",
+                      "integrate/cli/reference/organization_domains",
                       "integrate/cli/reference/organizations",
                       "integrate/cli/reference/payments",
                       "integrate/cli/reference/products",
@@ -139,17 +144,26 @@
           {
             "group": "Usage",
             "pages": [
-              "features/usage-based-billing/event-ingestion",
+              "features/usage-based-billing/introduction",
               "features/usage-based-billing/meters",
-              "features/usage-based-billing/credits",
-              "features/cost-insights/introduction",
               {
-                "group": "Ingestion strategies",
+                "group": "Track usage",
                 "pages": [
+                  "features/usage-based-billing/event-ingestion",
                   "features/usage-based-billing/ingestion-strategies/ingestion-strategy",
                   "features/usage-based-billing/ingestion-strategies/llm-strategy"
                 ]
-              }
+              },
+              {
+                "group": "Monitor usage",
+                "pages": [
+                  "features/usage-based-billing/monitor-dashboard",
+                  "features/usage-based-billing/monitor-application",
+                  "features/usage-based-billing/zero-latency-metering"
+                ]
+              },
+              "features/usage-based-billing/credits",
+              "features/cost-insights/introduction"
             ]
           },
           {
@@ -187,7 +201,15 @@
                   "features/benefits/discord-access"
                 ]
               },
-              "features/discounts"
+              "features/discounts",
+              {
+                "group": "Pricing as Code",
+                "tag": "Beta",
+                "pages": [
+                  "features/pricing-as-code/overview",
+                  "features/pricing-as-code/versioning"
+                ]
+              }
             ]
           },
           {
@@ -201,7 +223,14 @@
                   "features/custom-fields",
                   "features/checkout/payment-methods",
                   "features/checkout/localization",
-                  "features/checkout/agents"
+                  {
+                    "group": "AI agents",
+                    "pages": [
+                      "features/checkout/agents",
+                      "features/checkout/webmcp",
+                      "features/checkout/shared-payment-tokens"
+                    ]
+                  }
                 ]
               },
               {
@@ -246,7 +275,8 @@
                 ]
               },
               "features/refunds",
-              "features/disputes"
+              "features/disputes",
+              "features/respond-to-disputes"
             ]
           },
           {
@@ -311,6 +341,7 @@
                 "pages": [
                   "api-reference/2026-04/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-04/versioning"
@@ -736,6 +767,13 @@
                             ]
                           },
                           {
+                            "group": "Disputes",
+                            "pages": [
+                              "webhook dispute.created",
+                              "webhook dispute.updated"
+                            ]
+                          },
+                          {
                             "group": "Benefit Grants",
                             "pages": [
                               "webhook benefit_grant.created",
@@ -829,6 +867,7 @@
                 "pages": [
                   "api-reference/2026-10/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2026-10/versioning"
@@ -1254,6 +1293,13 @@
                             ]
                           },
                           {
+                            "group": "Disputes",
+                            "pages": [
+                              "webhook dispute.created",
+                              "webhook dispute.updated"
+                            ]
+                          },
+                          {
                             "group": "Benefit Grants",
                             "pages": [
                               "webhook benefit_grant.created",
@@ -1346,6 +1392,8 @@
                 "pages": [
                   "api-reference/2027-01/introduction",
                   "integrate/authentication",
+                  "integrate/workload-identity-federation",
+                  "integrate/platform/overview",
                   "integrate/oat",
                   "integrate/external-ids",
                   "api-reference/2027-01/versioning"
@@ -1490,6 +1538,7 @@
                     "group": "Products",
                     "pages": [
                       "GET /v1/products/{id}",
+                      "GET /v1/products/external/{external_id}",
                       "GET /v1/products/",
                       "POST /v1/products/",
                       "PATCH /v1/products/{id}",
@@ -1521,6 +1570,7 @@
                     "pages": [
                       "POST /v1/benefits/",
                       "GET /v1/benefits/{id}",
+                      "GET /v1/benefits/external/{external_id}",
                       "GET /v1/benefits/",
                       "GET /v1/benefits/{id}/grants",
                       "GET /v1/benefits/{id}/files",
@@ -1596,7 +1646,16 @@
                       "GET /v1/organizations/{id}",
                       "GET /v1/organizations/",
                       "POST /v1/organizations/",
-                      "PATCH /v1/organizations/{id}"
+                      "PATCH /v1/organizations/{id}",
+                      "GET /v1/organizations/external/{external_id}",
+                      "PATCH /v1/organizations/external/{external_id}",
+                      "GET /v1/organizations/{id}/embed-hosts",
+                      "POST /v1/organizations/{id}/embed-hosts",
+                      "DELETE /v1/organizations/{id}/embed-hosts",
+                      "GET /v1/organizations/{id}/domains/",
+                      "POST /v1/organizations/{id}/domains/",
+                      "POST /v1/organizations/{id}/domains/{domain_id}/verify",
+                      "DELETE /v1/organizations/{id}/domains/{domain_id}"
                     ]
                   },
                   {
@@ -1779,6 +1838,13 @@
                             ]
                           },
                           {
+                            "group": "Disputes",
+                            "pages": [
+                              "webhook dispute.created",
+                              "webhook dispute.updated"
+                            ]
+                          },
+                          {
                             "group": "Benefit Grants",
                             "pages": [
                               "webhook benefit_grant.created",
@@ -1835,6 +1901,19 @@
                       "PATCH /v1/webhooks/endpoints/{id}/secret",
                       "GET /v1/webhooks/deliveries",
                       "POST /v1/webhooks/events/{id}/redeliver"
+                    ]
+                  },
+                  {
+                    "group": "Platform Endpoints",
+                    "pages": [
+                      "POST /v1/platforms/webhooks/endpoints",
+                      "GET /v1/platforms/webhooks/endpoints/{id}",
+                      "GET /v1/platforms/webhooks/endpoints",
+                      "PATCH /v1/platforms/webhooks/endpoints/{id}",
+                      "DELETE /v1/platforms/webhooks/endpoints/{id}",
+                      "PATCH /v1/platforms/webhooks/endpoints/{id}/secret",
+                      "GET /v1/platforms/webhooks/deliveries",
+                      "POST /v1/platforms/webhooks/events/{id}/redeliver"
                     ]
                   }
                 ]
@@ -3507,10 +3586,6 @@
       "destination": "/integrate/cli/webhooks"
     },
     {
-      "source": "/features/usage-based-billing/introduction",
-      "destination": "/concepts/usage"
-    },
-    {
       "source": "/features/benefits/credits",
       "destination": "/features/usage-based-billing/credits"
     },
@@ -3528,7 +3603,7 @@
     },
     {
       "source": "/features/usage-based-billing/ingestion-strategies/delta-time-strategy",
-      "destination": "/features/usage-based-billing/ingestion-strategies/ingestion-strategy#delta-time"
+      "destination": "/features/usage-based-billing/ingestion-strategies/ingestion-strategy"
     },
     {
       "source": "/features/cost-insights/cost-events",
@@ -3573,6 +3648,166 @@
     {
       "source": "/api-reference",
       "destination": "/api-reference/2026-10/introduction"
+    },
+    {
+      "source": "/merchant-of-record/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/features/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/features/license-keys",
+      "destination": "/features/benefits/license-keys"
+    },
+    {
+      "source": "/features/checkout-links",
+      "destination": "/features/checkout/links"
+    },
+    {
+      "source": "/features/webhooks",
+      "destination": "/integrate/webhooks/endpoints"
+    },
+    {
+      "source": "/webhooks",
+      "destination": "/integrate/webhooks/endpoints"
+    },
+    {
+      "source": "/finance/payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/merchant-of-record/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/merchant-of-record/overview",
+      "destination": "/merchant-of-record/introduction"
+    },
+    {
+      "source": "/features/benefits/license-keys/integrate",
+      "destination": "/features/benefits/validate-license-keys"
+    },
+    {
+      "source": "/guides/allow-multiple-subscriptions-per-customer",
+      "destination": "/features/subscriptions/introduction#multiple-subscriptions-per-customer"
+    },
+    {
+      "source": "/docs/introduction",
+      "destination": "/introduction"
+    },
+    {
+      "source": "/docs/changelog/recent",
+      "destination": "/changelog/recent"
+    },
+    {
+      "source": "/merchant-of-record/account-reviews/checklist",
+      "destination": "/merchant-of-record/review-checklist"
+    },
+    {
+      "source": "/merchant-of-record/account-review",
+      "destination": "/merchant-of-record/account-reviews"
+    },
+    {
+      "source": "/features/finance/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/finance/payout-accounts",
+      "destination": "/features/finance/accounts"
+    },
+    {
+      "source": "/features/finance/fees",
+      "destination": "/merchant-of-record/fees"
+    },
+    {
+      "source": "/merchant-of-record/balance-and-payouts",
+      "destination": "/features/finance/payouts"
+    },
+    {
+      "source": "/merchant-of-record/acceptable-use-policy",
+      "destination": "/merchant-of-record/acceptable-use/introduction"
+    },
+    {
+      "source": "/merchant-of-record/taxes",
+      "destination": "/merchant-of-record/introduction"
+    },
+    {
+      "source": "/merchant-of-record/money-flow",
+      "destination": "/concepts/money-flow"
+    },
+    {
+      "source": "/supported-countries",
+      "destination": "/merchant-of-record/supported-countries"
+    },
+    {
+      "source": "/api-reference/customer-sessions/create-customer-session",
+      "destination": "/api-reference/current/customer-sessions/create-customer-session"
+    },
+    {
+      "source": "/api-reference/customer-sessions/create",
+      "destination": "/api-reference/current/customer-sessions/create-customer-session"
+    },
+    {
+      "source": "/api-reference/2026-10/checkouts/create-session",
+      "destination": "/api-reference/2026-10/checkouts/create-checkout-session"
+    },
+    {
+      "source": "/api-reference/operations/checkouts_create",
+      "destination": "/api-reference/2026-10/checkouts/create-checkout-session"
+    },
+    {
+      "source": "/api-reference/operations/orders_list",
+      "destination": "/api-reference/2026-10/orders/list-orders"
+    },
+    {
+      "source": "/api-reference/operations/products_list",
+      "destination": "/api-reference/2026-10/products/list-products"
+    },
+    {
+      "source": "/api-reference/customer_portal/validate-license-key",
+      "destination": "/api-reference/2026-10/customer_portal/validate-license-key"
+    },
+    {
+      "source": "/api-reference/customer_portal/update-order",
+      "destination": "/api-reference/2026-10/customer_portal/update-order"
+    },
+    {
+      "source": "/guides/grant-meter-credits-after-purchase",
+      "destination": "/features/usage-based-billing/credits"
+    },
+    {
+      "source": "/migrate/lemon-squeezy",
+      "destination": "/migrate-lemon-squeezy"
+    },
+    {
+      "source": "/finance/fees",
+      "destination": "/merchant-of-record/fees"
+    },
+    {
+      "source": "/merchant-of-record/checklist",
+      "destination": "/merchant-of-record/review-checklist"
+    },
+    {
+      "source": "/features/merchant-of-record",
+      "destination": "/merchant-of-record/introduction"
+    },
+    {
+      "source": "/compliance/supported-countries",
+      "destination": "/merchant-of-record/supported-countries"
+    },
+    {
+      "source": "/merchant-of-record/payment-methods",
+      "destination": "/features/checkout/payment-methods"
+    },
+    {
+      "source": "/features/usage-based-billing/events",
+      "destination": "/features/usage-based-billing/event-ingestion"
     }
   ]
 }

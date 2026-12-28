@@ -47,7 +47,7 @@ export const catalogs =
         ),
       )
       if (response.status !== 200) {
-        return yield* unexpected(response, organization, ['products:read'])
+        return yield* unexpected(response, organization)
       }
       const { items } =
         yield* HttpClientResponse.schemaBodyJson(CatalogList)(response)
@@ -59,7 +59,8 @@ export const catalogs =
     }).pipe(Effect.scoped, Effect.catchTags(requestErrors))
 
 export const publish =
-  (clients: Clients) => (organization: ActiveOrganization, draft: Catalog) =>
+  (clients: Clients) =>
+  (organization: ActiveOrganization, draft: Catalog, name?: string) =>
     Effect.gen(function* () {
       const url = yield* apiUrl(
         organization.environment,
@@ -68,7 +69,9 @@ export const publish =
       const response = yield* execute(
         clients,
         organization,
-        HttpClientRequest.post(url),
+        yield* HttpClientRequest.post(url).pipe(
+          HttpClientRequest.bodyJson({ name }),
+        ),
       )
       if (response.status === 200) {
         return yield* HttpClientResponse.schemaBodyJson(Catalog)(response)
@@ -101,12 +104,28 @@ export const publish =
           hint: 'Publishing needs permission to manage products in this organization.',
         })
       }
-      // Benefit, meter and settings changes need their own scope: the API names the missing one
-      const scope =
-        response.headers['www-authenticate']?.match(/scope="([^"]+)"/)?.[1]
-      return yield* unexpected(
-        response,
-        organization,
-        scope?.split(' ') ?? ['products:write'],
-      )
-    }).pipe(Effect.scoped, Effect.catchTags(requestErrors))
+      if (
+        response.status === 403 &&
+        (yield* errorName(response)) === 'NotPermitted'
+      ) {
+        const detail = yield* HttpClientResponse.schemaBodyJson(Refusal)(
+          response,
+        ).pipe(
+          Effect.map(({ detail }) => detail),
+          Effect.orElseSucceed(() => ''),
+        )
+        return yield* new BillingConfigError({
+          message:
+            detail ||
+            `You don't have permission to publish the catalog of ${organization.name}`,
+          hint: 'Publishing needs the owner or admin role, or an organization access token with the catalogs:write scope.',
+        })
+      }
+      return yield* unexpected(response, organization)
+    }).pipe(
+      Effect.scoped,
+      Effect.catchTags({
+        ...requestErrors,
+        HttpBodyError: transportErrors.HttpBodyError,
+      }),
+    )

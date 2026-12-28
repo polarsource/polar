@@ -58,7 +58,7 @@ export const command = Command.make(
   ({% if method.path_params or input_type or needs_confirmation or selectable or takes_org or not method.requires_authentication %}config{% endif %}) => Effect.gen(function* () {
     const api = yield* ApiRuntime
 {% if input_type %}
-    const {% if has_organization and input_type == 'Body' %}{ organization_id: organizationId, ...{{ input_type | lower }} }{% else %}{{ input_type | lower }}{% endif %} = mergeInput<{{ input_type }}>(config.data, {
+    const {% if has_organization and input_type == 'Body' %}{ organization_id: organizationId, ...{{ input_type | lower }} }{% else %}{{ input_type | lower }}{% endif %} = mergeInput<{{ merge_type }}>(config.data, {
 {% for field in fields %}
       {{ field.name }}: config.input.{{ field.name }},
 {% endfor %}

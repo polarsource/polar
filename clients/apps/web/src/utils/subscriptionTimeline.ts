@@ -161,9 +161,13 @@ export const getSubscriptionTimeline = (
     !subscription.pause_at_period_end &&
     endedAt === null &&
     endsAt === null
+  // A trial that ran out without a payment method is not charged while it
+  // waits to be reactivated or revoked.
+  const hasLapsed = subscription.status === 'trial_ended'
   const cyclesEnd =
     endedAt ??
     pausedAt ??
+    (hasLapsed ? billingStart : null) ??
     endsAt ??
     (renews ? Math.max(horizon, periodEnd) : periodEnd)
 

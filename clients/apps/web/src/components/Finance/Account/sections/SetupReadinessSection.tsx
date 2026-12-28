@@ -231,19 +231,12 @@ export const SetupReadinessSection = ({ organization, step }: Props) => {
         }
       />
 
-      <InlineModal
+      <NewWebhookModal
+        key={organization.id}
+        organization={organization}
         isShown={webhookModal.isShown}
         hide={webhookModal.hide}
-        modalContent={
-          <NewWebhookModal
-            organization={organization}
-            hide={webhookModal.hide}
-            onSuccess={() => {
-              webhookModal.hide()
-              invalidateReviewState()
-            }}
-          />
-        }
+        onSuccess={invalidateReviewState}
       />
 
       <Modal

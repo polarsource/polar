@@ -107,6 +107,14 @@ class SubscriptionUpdate(RecordModel):
     def discount(cls) -> Mapped["Discount | None"]:
         return relationship("Discount", lazy="raise")
 
+    catalog_migration_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("catalog_migrations.id", ondelete="set null"),
+        nullable=True,
+        index=True,
+    )
+    """ID of the `CatalogMigration` that scheduled the product change, if any."""
+
     def is_interval_changed(self) -> bool:
         """Return True if the subscription update includes a change of billing interval."""
         if self.product is None:
@@ -115,6 +123,12 @@ class SubscriptionUpdate(RecordModel):
             self.product.recurring_interval != self.subscription.recurring_interval
             or self.product.recurring_interval_count
             != self.subscription.recurring_interval_count
+        )
+
+    def resets_cycle(self) -> bool:
+        return (
+            self.proration_behavior == SubscriptionProrationBehavior.reset
+            or self.is_interval_changed()
         )
 
     def get_effective_proration_behavior(self) -> SubscriptionProrationBehavior:
@@ -137,12 +151,16 @@ class SubscriptionUpdate(RecordModel):
             # Resolve new product prices before updating the subscription to
             # avoid inconsistent states if PriceSet.from_product raises, e.g.
             # NoPricesForCurrencies.
+            new_prices = PriceSet.from_product(self.product, subscription.currency)
             subscription_product_prices = [
                 SubscriptionProductPrice.from_price(
                     price, seats=subscription.seats, units=subscription.units
                 )
-                for price in PriceSet.from_product(self.product, subscription.currency)
+                for price in new_prices
             ]
+            if new_prices.get_unit_price() is None:
+                subscription.units = None
+                self.units = None
             subscription.product = self.product
             subscription.subscription_product_prices = subscription_product_prices
             subscription.recurring_interval = self.product.recurring_interval

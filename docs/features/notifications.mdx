@@ -21,7 +21,7 @@ The **Emails** section has one toggle per notification:
 | **New Trials** | A customer starts a trial | On |
 | **Subscription Renewals** | A renewal payment is collected | Off |
 | **Subscription Cancellations** | A customer cancels a subscription | Off |
-| **Exclude Free Products** | Skips subscription, trial, renewal and cancellation notifications for free products | Off |
+| **Exclude Free Products** | Skips one-time purchase, subscription, trial, renewal and cancellation notifications for free products. You're still notified when a discount or a pay-what-you-want price brings the total to $0. | Off |
 | **Prevented Chargebacks** | Polar refunds an order to prevent a chargeback. Admins and the Owner only. | On |
 
 The **Devices** section lists the devices registered to receive these notifications as push notifications.
@@ -38,7 +38,7 @@ Open [**Settings → Customer Notifications**](https://polar.sh/to/dashboard/set
 | Purchases | **Subscription confirmation** | A customer starts a new subscription | `subscription_confirmation` |
 | Trials | **Trial conversion reminder** | Before a trial ends and converts to a paid subscription | `subscription_trial_conversion_reminder` |
 | Trials | **Trial converted** | A trial ends and the subscription becomes paid | `subscription_cycled_after_trial` |
-| Renewals | **Renewal reminder** | 7 days before a subscription with a long billing cycle renews | `subscription_renewal_reminder` |
+| Renewals | **Renewal reminder** | 30 days before a subscription with a long billing cycle renews | `subscription_renewal_reminder` |
 | Renewals | **Subscription cycled** | A subscription renews or is invoiced for usage | `subscription_cycled` |
 | Renewals | **Card expiring** | Before a card backing an active subscription expires | `payment_method_expiration_reminder` |
 | Renewals | **Subscription past due** | A subscription payment fails and becomes overdue | `subscription_past_due` |

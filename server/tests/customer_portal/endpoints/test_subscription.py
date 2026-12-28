@@ -3,9 +3,9 @@ from datetime import timedelta
 
 import pytest
 from httpx2 import AsyncClient
+from polar_currency import PresentmentCurrency
 
 from polar.enums import SubscriptionProrationBehavior, SubscriptionRecurringInterval
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.utils import utc_now
 from polar.kit.visibility import Visibility
 from polar.models import Customer, Member, Organization, Product, Subscription
@@ -14,7 +14,6 @@ from polar.models.product_price import ProductPriceSeatUnit
 from polar.models.subscription import SubscriptionStatus
 from polar.models.subscription_meter import SubscriptionMeter
 from polar.postgres import AsyncSession
-from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import (
     CUSTOMER_AUTH_SUBJECT,
     MEMBER_AUTH_SUBJECT,
@@ -30,7 +29,6 @@ from tests.fixtures.random_objects import (
     create_order,
     create_payment_method,
     create_product,
-    create_subscription,
     create_subscription_with_seats,
     set_product_benefits,
 )
@@ -180,88 +178,6 @@ class TestGetCancelPreview:
 
 
 @pytest.mark.anyio
-class TestCustomerSubscriptionReactivate:
-    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
-    @pytest.mark.api_version(V2026_10)
-    async def test_not_available_before_2027_01(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        subscription = await create_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            status=SubscriptionStatus.trial_ended,
-        )
-
-        response = await client.patch(
-            f"/v1/customer-portal/subscriptions/{subscription.id}",
-            json={"reactivate": True},
-        )
-
-        assert response.status_code == 422
-
-    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
-    @pytest.mark.api_version(V2027_01)
-    async def test_missing_billing_details(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        product: Product,
-        customer: Customer,
-    ) -> None:
-        subscription = await create_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            status=SubscriptionStatus.trial_ended,
-            ends_at=utc_now() + timedelta(days=7),
-        )
-
-        response = await client.patch(
-            f"/v1/customer-portal/subscriptions/{subscription.id}",
-            json={"reactivate": True},
-        )
-
-        assert response.status_code == 409
-        assert response.json()["error"] == "MissingBillingDetails"
-
-    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
-    @pytest.mark.api_version(V2027_01)
-    async def test_renewals_disabled(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        product: Product,
-        customer: Customer,
-        organization: Organization,
-    ) -> None:
-        organization.capabilities = {
-            **organization.capabilities,
-            "subscription_renewals": False,
-        }
-        await save_fixture(organization)
-        subscription = await create_subscription(
-            save_fixture,
-            product=product,
-            customer=customer,
-            status=SubscriptionStatus.trial_ended,
-            ends_at=utc_now() + timedelta(days=7),
-        )
-
-        response = await client.patch(
-            f"/v1/customer-portal/subscriptions/{subscription.id}",
-            json={"reactivate": True},
-        )
-
-        assert response.status_code == 403
-        assert response.json()["error"] == "PaymentNotReady"
-
-
-@pytest.mark.anyio
 class TestCustomerSubscriptionProductUpdate:
     async def test_anonymous(
         self, client: AsyncClient, session: AsyncSession, subscription: Subscription
@@ -348,6 +264,7 @@ class TestCustomerSubscriptionProductUpdate:
         product: Product,
         product_second: Product,
     ) -> None:
+        await create_payment_method(save_fixture, customer)
         subscription = await create_active_subscription(
             save_fixture,
             product=product,
@@ -361,6 +278,27 @@ class TestCustomerSubscriptionProductUpdate:
         assert response.status_code == 200
         updated_subscription = response.json()
         assert updated_subscription["product"]["id"] == str(product_second.id)
+
+    @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
+    async def test_paid_product_without_payment_method(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product_recurring_free_price: Product,
+        product_second: Product,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product_recurring_free_price, customer=customer
+        )
+
+        response = await client.patch(
+            f"/v1/customer-portal/subscriptions/{subscription.id}",
+            json={"product_id": str(product_second.id)},
+        )
+
+        assert response.status_code == 409
+        assert response.json()["error"] == "PaymentMethodRequired"
 
     @pytest.mark.auth(CUSTOMER_AUTH_SUBJECT)
     async def test_update_plan_not_allowed(
@@ -427,6 +365,7 @@ class TestCustomerSubscriptionProductUpdate:
         new_seat_product.prices.append(new_seat_price)
         await save_fixture(new_seat_product)
 
+        await create_payment_method(save_fixture, customer)
         subscription = await create_subscription_with_seats(
             save_fixture, product=old_seat_product, customer=customer, seats=3
         )

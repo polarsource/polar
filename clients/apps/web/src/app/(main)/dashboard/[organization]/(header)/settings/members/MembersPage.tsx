@@ -13,7 +13,7 @@ import {
   useListOrganizationMembers,
   useRemoveOrganizationMember,
 } from '@/hooks/queries/org'
-import { Add, MoreVert } from '@polar-sh/orbit/icons'
+import { MoreVert, Plus } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
 import { Avatar } from '@polar-sh/orbit'
 import { Button } from '@polar-sh/orbit'
@@ -37,6 +37,7 @@ import { useCallback, useState } from 'react'
 
 import { ChangeRoleModal } from './ChangeRoleModal'
 import { InviteMemberModal } from './InviteMemberModal'
+import { PendingInvitations } from './PendingInvitations'
 import { ROLE_LABELS } from './constants'
 
 export default function ClientPage({
@@ -129,7 +130,7 @@ export default function ClientPage({
       }
       toast({
         title: 'Left organization',
-        description: `You have left ${organization.name}.`,
+        description: `You have left ${organization.display_name}.`,
       })
       router.push('/dashboard')
     } catch {
@@ -138,7 +139,7 @@ export default function ClientPage({
         description: 'Please try again.',
       })
     }
-  }, [leaveOrganization, organization.name, router, toast])
+  }, [leaveOrganization, organization.display_name, router, toast])
 
   const columns: DataTableColumnDef<schemas['OrganizationMember']>[] = [
     {
@@ -240,7 +241,7 @@ export default function ClientPage({
       header={
         canManageMembers ? (
           <Button onClick={openInviteMemberModal} variant="default">
-            <Add className="mr-2" fontSize="small" />
+            <Plus className="mr-2" size={20} />
             <span>Invite</span>
           </Button>
         ) : undefined
@@ -257,6 +258,11 @@ export default function ClientPage({
           isLoading={isLoading}
         />
       )}
+
+      <PendingInvitations
+        organizationId={organization.id}
+        canManageMembers={canManageMembers}
+      />
 
       <Modal
         title="Invite Member"
@@ -286,7 +292,7 @@ export default function ClientPage({
         hide={hideLeaveModal}
         onConfirm={onConfirmLeave}
         title="Leave Organization"
-        description={`Are you sure you want to leave ${organization.name}? You will lose access to this organization.`}
+        description={`Are you sure you want to leave ${organization.display_name}? You will lose access to this organization.`}
         destructive
         destructiveText="Leave"
       />

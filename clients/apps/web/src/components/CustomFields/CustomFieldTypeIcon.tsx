@@ -1,28 +1,31 @@
-import {
-  CalendarMonth,
-  CheckBox,
-  List,
-  Numbers,
-  TextSnippet,
-} from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
+import {
+  CalendarDays,
+  ChevronsUpDown,
+  Hash,
+  type LucideIcon,
+  SquareCheck,
+  Type,
+} from '@polar-sh/orbit/icons'
 
-const iconMap: Record<schemas['CustomFieldType'], typeof TextSnippet> = {
-  text: TextSnippet,
-  number: Numbers,
-  date: CalendarMonth,
-  checkbox: CheckBox,
-  select: List,
+const iconMap: Record<schemas['CustomFieldType'], LucideIcon> = {
+  text: Type,
+  number: Hash,
+  date: CalendarDays,
+  checkbox: SquareCheck,
+  select: ChevronsUpDown,
 }
 
 const CustomFieldTypeIcon = ({
   type,
+  size = '1em',
 }: {
   type: schemas['CustomFieldType']
+  size?: number | string
 }) => {
   const Icon = iconMap[type]
 
-  return <Icon fontSize="inherit" />
+  return <Icon size={size} aria-hidden />
 }
 
 export default CustomFieldTypeIcon

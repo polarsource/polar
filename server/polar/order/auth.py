@@ -10,7 +10,7 @@ from polar.auth.permission import OrganizationPermission
 from polar.auth.scope import Scope
 from polar.authz.service import assert_resource_permission
 from polar.exceptions import ResourceNotFound
-from polar.models import Order
+from polar.models import Order, Platform
 from polar.postgres import AsyncSession, get_db_session
 
 from .repository import OrderRepository
@@ -18,17 +18,21 @@ from .schemas import OrderID
 
 _OrdersRead = Authenticator(
     required_scopes={Scope.orders_read},
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
-OrdersRead = Annotated[AuthSubject[User | Organization], Depends(_OrdersRead)]
+OrdersRead = Annotated[
+    AuthSubject[Platform | User | Organization], Depends(_OrdersRead)
+]
 
 _OrdersWrite = Authenticator(
     required_scopes={
         Scope.orders_write,
     },
-    allowed_subjects={User, Organization},
+    allowed_subjects={Platform, User, Organization},
 )
-OrdersWrite = Annotated[AuthSubject[User | Organization], Depends(_OrdersWrite)]
+OrdersWrite = Annotated[
+    AuthSubject[Platform | User | Organization], Depends(_OrdersWrite)
+]
 
 
 @dataclass(frozen=True)
@@ -37,7 +41,7 @@ class AuthorizedOrder:
     authenticated subject."""
 
     order: Order
-    auth_subject: AuthSubject[User | Organization]
+    auth_subject: AuthSubject[Platform | User | Organization]
 
 
 def OrderPolicyGuard(permission: OrganizationPermission) -> Any:

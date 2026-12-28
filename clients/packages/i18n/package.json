@@ -27,10 +27,6 @@
     "./formatters/date": {
       "types": "./dist/formatters/date.d.ts",
       "default": "./dist/formatters/date.js"
-    },
-    "./formatters/ordinal": {
-      "types": "./dist/formatters/ordinal.d.ts",
-      "default": "./dist/formatters/ordinal.js"
     }
   },
   "types": "./dist/index.d.ts",
@@ -40,12 +36,12 @@
   "devDependencies": {
     "@anthropic-ai/sdk": "catalog:",
     "@polar-sh/typescript-config": "workspace:*",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@typescript/native": "catalog:",
-    "dotenv": "^16.6.1",
-    "react": "^19.3.0",
+    "dotenv": "^18.0.10",
+    "react": "^19.3.1",
     "tsdown": "catalog:",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

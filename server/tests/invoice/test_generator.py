@@ -330,6 +330,54 @@ def test_standard_rated_has_no_reverse_charge_notice(invoice: Invoice) -> None:
     ]
 
 
+def _standard_rated_item(display_name: str, amount: float) -> dict[str, Any]:
+    return {
+        "rate": 0.2,
+        "amount": amount,
+        "country": "FR",
+        "state": None,
+        "subdivision": None,
+        "rate_type": "percentage",
+        "display_name": display_name,
+        "taxability_reason": TaxabilityReason.standard_rated,
+    }
+
+
+def test_fractional_tax_breakdown_matches_tax_amount(invoice: Invoice) -> None:
+    invoice = invoice.model_copy(
+        update={
+            "net_amount": 5_63,
+            "tax_amount": 1_13,
+            "tax_breakdown": [_standard_rated_item("VAT", 112.5)],
+        }
+    )
+
+    totals = {item.label: item.amount for item in invoice.totals_items}
+    assert totals["VAT — France (20%)"] == 1_13
+    vat_inclusive_total = totals["Total excluding tax"] + totals["VAT — France (20%)"]
+    assert vat_inclusive_total == totals["Total"]
+
+
+def test_multiple_fractional_tax_breakdown_sums_to_tax_amount(
+    invoice: Invoice,
+) -> None:
+    invoice = invoice.model_copy(
+        update={
+            "tax_amount": 3_00,
+            "tax_breakdown": [
+                _standard_rated_item("State Tax", 100.4),
+                _standard_rated_item("County Tax", 100.3),
+                _standard_rated_item("City Tax", 99.3),
+            ],
+        }
+    )
+
+    tax_items = invoice.tax_items
+    assert [item.amount for item in tax_items[:-1]] == [101, 100, 99]
+    assert tax_items[-1].label == "Total tax"
+    assert sum(item.amount for item in tax_items[:-1]) == tax_items[-1].amount
+
+
 def test_generator_handles_unsupported_bidi_text(invoice: Invoice) -> None:
     """Customer-supplied text the bidi/text-shaping pipeline can't handle must
     not crash invoice generation."""

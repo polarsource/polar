@@ -8,8 +8,8 @@ from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarTaskError
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
-    AsyncSessionMaker,
     RedisMiddleware,
+    SQLAlchemyMiddleware,
     TaskPriority,
     actor,
     get_message_timestamp,
@@ -46,24 +46,24 @@ def _update_customer_debounce_key(customer_id: uuid.UUID) -> str:
     ),
 )
 async def update_customer(customer_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = CustomerRepository.from_session(session)
-        customer = await repository.get_by_id(customer_id, include_deleted=True)
-        if customer is None:
+    session = SQLAlchemyMiddleware.get()
+    repository = CustomerRepository.from_session(session)
+    customer = await repository.get_by_id(customer_id, include_deleted=True)
+    if customer is None:
+        raise CustomerDoesNotExist(customer_id)
+
+    if customer.is_deleted:
+        assert customer.deleted_at is not None
+        # If the message was enqueued after the customer was deleted, it's a bug
+        if get_message_timestamp() > customer.deleted_at:
             raise CustomerDoesNotExist(customer_id)
+        # Otherwise, just discard.
+        # It can happen under normal circumstances with race conditions or retries
+        return
 
-        if customer.is_deleted:
-            assert customer.deleted_at is not None
-            # If the message was enqueued after the customer was deleted, it's a bug
-            if get_message_timestamp() > customer.deleted_at:
-                raise CustomerDoesNotExist(customer_id)
-            # Otherwise, just discard.
-            # It can happen under normal circumstances with race conditions or retries
-            return
+    span = trace.get_current_span()
+    span.set_attribute("organization_id", str(customer.organization_id))
 
-        span = trace.get_current_span()
-        span.set_attribute("organization_id", str(customer.organization_id))
-
-        await customer_meter_service.update_customer(
-            session, RedisMiddleware.get(), customer
-        )
+    await customer_meter_service.update_customer(
+        session, RedisMiddleware.get(), customer
+    )

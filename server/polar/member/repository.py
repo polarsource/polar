@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import Select, func, select, update
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.authz.types import AccessibleOrganizationID
 from polar.kit.repository import (
@@ -177,12 +177,15 @@ class MemberRepository(
         """
         statement = (
             select(Member)
+            .join(Member.customer)
             .where(
+                Customer.can_authenticate,
+                Customer.organization_id == organization_id,
                 func.lower(Member.email) == email.lower(),
                 Member.organization_id == organization_id,
                 ~Member.is_deleted,
             )
-            .options(joinedload(Member.customer))
+            .options(contains_eager(Member.customer))
         )
         return await self.get_all(statement)
 

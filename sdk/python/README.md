@@ -2,6 +2,16 @@
 
 The official Python client for the [Polar API](https://polar.sh/docs/api-reference).
 
+## Building with a coding agent
+
+Polar has skills for coding agents that cover setup, checkout, webhooks, billing config, testing and migrations. Install them with the [Polar CLI](https://polar.sh/docs/integrate/cli/introduction):
+
+```bash
+polar agent setup
+```
+
+Or read them at [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit).
+
 ## Installation
 
 The SDK requires Python 3.11 or later.
@@ -50,6 +60,53 @@ async def main() -> None:
 
 asyncio.run(main())
 ```
+
+## Workload Identity Federation (WIF)
+
+Use your workload's OpenID Connect (OIDC) identity to call Polar without storing a long-lived
+Polar access token. On the first request, the SDK exchanges an ID token for a short-lived
+Polar access token. Clients that reuse the same `WorkloadIdentity` share its in-memory
+token for each API base URL. The SDK refreshes it on demand one minute before expiry.
+
+Create a federation policy in Polar for your workload and grant it the scopes it needs.
+
+The audience (`aud`) defaults to the Polar API base URL, `https://api.polar.sh` in production
+or `https://sandbox-api.polar.sh` in the sandbox. If you set a custom `audience` in the
+policy, pass the same value to the SDK.
+
+For example, to list products from GitHub Actions, grant the workflow job `id-token: write`
+and allow `products:read` in the federation policy.
+
+```python
+from polar.auth import WorkloadIdentity
+from polar.auth.providers import GitHubActions
+from polar.v2026_10 import Polar
+
+identity = WorkloadIdentity(
+    organization_id="your_organization_id",
+    provider=GitHubActions(),
+)
+
+with Polar(identity) as polar:
+    print(polar.products.list().items)
+```
+
+You can pass the same identity to `PolarAsync`. Import built-in providers from
+`polar.auth.providers`.
+
+| Provider | Callable | Installation |
+| --- | --- | --- |
+| Polar CLI | `PolarCLI()` | [Install the Polar CLI](https://polar.sh/docs/integrate/cli/introduction) |
+| GitHub Actions | `GitHubActions()` | Included in `polar-sdk` |
+| AWS | `AWS()` | `uv add 'polar-sdk[aws]'` |
+| Google Cloud | `GCP()` | `uv add 'polar-sdk[gcp]'` |
+| Vercel | `Vercel()` | `uv add 'polar-sdk[vercel]'` |
+
+For a custom provider, pass a callable that takes the audience and returns a fresh OIDC
+ID token with a unique `jti` claim. `PolarAsync` also accepts async callables.
+
+To authenticate as a platform, replace `organization_id` with `platform_id`. To authenticate
+as one of its organizations by external ID, pass both `platform_id` and `organization_external_id`.
 
 ## Context Managers
 
@@ -135,6 +192,23 @@ customers = acme.customers.list()
 
 Organization access tokens already act on their own organization and don't need it.
 
+With a platform token, pass either `organization_id` or `organization_external_id`
+to `Polar` or `PolarAsync`. Pass the raw external ID. For example, `"acme"` sends
+`Polar-Organization: external/acme`.
+
+```python
+identity = WorkloadIdentity(platform_id="your_platform_id", provider=GitHubActions())
+with (
+    Polar(identity, organization_external_id="acme") as acme,
+    Polar(identity, organization_id="other_organization_id") as other,
+):
+    acme_products = acme.products.list()
+    other_products = other.products.list()
+```
+
+These clients share a platform token. Setting `organization_external_id` on
+`WorkloadIdentity` itself requests a token scoped to that organization.
+
 ## Deserializing Data
 
 Use `deserialize` to convert arbitrary data into a generated SDK model or union type:
@@ -146,11 +220,11 @@ from polar.v2026_10.outputs import Customer
 customer = deserialize(data, Customer)
 ```
 
-## Metering
+## Actors and event delivery
 
-The metering helper adds buffering, batching, and optional local reduction to the Polar Event Ingestion API.
-
-### Basic usage
+Use an actor to bind a customer and optional member. `PolarAsync` buffers events in
+memory by default. The client opens the queue on entry and drains it on exit.
+Pass `event_queue` to customize delivery or `event_queue=None` to disable it.
 
 ```python
 from polar.v2026_10 import PolarAsync
@@ -158,73 +232,102 @@ from polar.v2026_10 import PolarAsync
 
 async def record_usage() -> None:
     async with PolarAsync("polar_oat_xxx") as polar:
-        async with polar.metering() as metering:
-            await metering.track(
-                name="api_request",
-                external_customer_id="customer_123",
-                metadata={"tokens": 42},
-            )
+        actor = polar.actor(external_customer_id="customer_123")
+        await actor.track(name="api_request", metadata={"tokens": 42})
+        usage = await actor.meter(meter_id="meter_uuid")
 ```
 
-An event without a `timestamp` is dated when you call `track()`, not when its batch reaches Polar.
-
-### Actor context
-
-It's common to have several events for the same customer in the same session. You can create an actor context, so you don't have to pass the customer identifier for each event:
-
-```python
-async with polar.metering() as metering:
-    actor = await metering.actor(external_customer_id="customer_123")
-    await actor.track(name="api_request", metadata={"tokens": 42})
-    await actor.track(name="api_request", metadata={"tokens": 17})
-```
+Use `polar.track(...)` or `polar.meter(...)` to pass the customer ID on each call.
+Meter reads are customer-wide and work without a queue. `track()` requires a queue
+and an open client context. It assigns a timestamp and external ID when omitted.
 
 ### Read meters
 
-The metering helper can read meters. Under the hood, it can leverage Outpost to have low-latency reads.
+`meter()` returns the customer's consumed units, credited units and balance, or `None`. From API
+version 2027-01, name the meter by `meter_id` or `external_meter_id`:
 
 ```python
-meter = await metering.meter("meter_uuid", external_customer_id="customer_123")
-if meter is not None:
-    print(meter.consumed_units, meter.credited_units, meter.balance)
+from polar.v2027_01 import PolarAsync
+
+async with PolarAsync("polar_oat_xxx") as polar:
+    actor = polar.actor(external_customer_id="customer_123")
+    if meter := await actor.meter(external_meter_id="ai_tokens"):
+        print(meter.consumed_units, meter.credited_units, meter.balance)
 ```
 
-With an actor context:
+### Check benefits
+
+`benefit()` returns the benefit a customer holds, with its metadata, or `None`. Name the benefit
+by `benefit_id` or `external_benefit_id`:
 
 ```python
-actor = await metering.actor(external_customer_id="customer_123")
-meter = await actor.meter("meter_uuid")
-if meter is not None:
-    print(meter.consumed_units, meter.credited_units, meter.balance)
+from polar.v2027_01 import PolarAsync
+
+async with PolarAsync("polar_oat_xxx") as polar:
+    actor = polar.actor(external_customer_id="customer_123")
+    if benefit := await actor.benefit(external_benefit_id="reduced_fees"):
+        print(benefit.id, benefit.external_id, benefit.metadata)
 ```
 
-### Local reduction with Outpost
+With `member_id` or `external_member_id`, a grant to that member or to the whole customer
+counts. Without one, any grant of the benefit counts.
 
-Outpost is our local reduction engine. It can reduce events locally and share a state across all your clients via Redis. Pass `outpost=True` to `polar.metering()` to enable it; it then uses the Redis at the `REDIS_URL` environment variable.
+### Local reads with Outpost
 
-In high throughput scenarios, Outpost can return you accurate meter reads only milliseconds after the event is ingested.
+Pass `outpost={"redis": redis_url}` to `PolarAsync` to enable local meter reads and benefit checks.
+Outpost applies events locally after enqueue succeeds. If it cannot answer a
+meter read or a benefit check, the client queries the Polar API. Install the `outpost` extra with
+`uv add "polar-sdk[outpost]"`.
+With `RedisEventQueue`, `track()` raises the Redis error when Redis fails, after one retry on
+a new connection. Redis may still hold the event: track it again with the same `external_id`,
+and Polar keeps one. Stop taking new events until Redis is back.
 
-Outpost needs an `external_id` on every event; `track()` rejects an event without one.
+The access token needs the `events:write`, `customer_meters:read` and `benefits:read` scopes.
 
-A first read of a customer waits up to `snapshot_timeout` for Polar's snapshot. If it does not arrive in time, the read raises `NotReadyError` from `polar.outpost`; the next read asks again.
+Outpost and `RedisEventQueue` need one Redis primary, version 6.2 or later. Redis Cluster isn't
+supported. Turn on AOF persistence and set `maxmemory-policy` to `noeviction`, so that a restart
+or a full Redis does not drop events Polar hasn't received.
 
-An event counts locally until Polar confirms it stored it, or refuses it, so a meter read never loses an event Polar is still ingesting.
+After a failover, the SDK reconnects at the same address. Redis replicates asynchronously: an event
+tracked just before the primary fails can be lost if the replica had not copied it and Polar had not
+received it.
 
-Outpost delivers the events itself, instead of the buffer: it queues them in Redis and sends them to Polar in batches of up to 1,000 events, shared by every client, on `flush()` and every second on a long-running server. Pass `buffered` or `outpost`, not both.
+Call `await actor.warmup()` inside the client context to warm the customer's state
+across all configured Outpost reducers before reading a meter.
 
-Pass a dictionary instead of `True` to configure it.
+```python
+async with PolarAsync(token, outpost={"redis": "redis://localhost:6379"}) as polar:
+    actor = polar.actor(external_customer_id="customer_123")
+    await actor.track(name="api_request")
+    usage = await actor.meter(meter_id="meter_uuid")
+```
+
+Check webhook requests with `polar.validate_webhook()`. A `customer.state_changed` then
+updates the customer's benefits and meter credits in Outpost at once, rather than at the
+next pull, up to 30 seconds later. The webhook endpoint and the `polar` client must use API
+version 2027-01 or later. While Redis is out of reach, the pull catches up.
+
+```python
+event = await polar.validate_webhook(body, headers, webhook_secret)
+```
+
+Pass a `RedisEventQueue` as `event_queue` with Outpost: an event Outpost counted must
+survive until Polar has it, which the in-memory queue does not guarantee. Use a different
+queue stream for each Polar environment and organization. When Outpost and the
+queue use the same Redis URL, they share a Redis client. If you pass your own
+asynchronous Redis client, close it after `PolarAsync` exits.
 
 ### Delivery
 
-The metering helper queues events in memory and sends them in batches of up to `batch_size`
+The in-memory queue queues events in memory and sends them in batches of up to `batch_size`
 events, or every `batch_interval` seconds. `track()` never waits for the HTTP request.
 
-On a long-running server, keep one metering context open for the application's lifetime
+On a long-running server, keep one `PolarAsync` context open for the application's lifetime
 and let background batching deliver events. Share it between requests on the same event loop.
 Leaving the context drains the queue within `shutdown_timeout` (30 seconds by default) and
 raises if any earlier, unacknowledged events could not be confirmed.
 
-In serverless environments such as Vercel or AWS Lambda, await `flush(timeout=30)` before
+In serverless environments such as Vercel or AWS Lambda, await `polar.flush(timeout=30)` before
 returning from each request, so the function does not freeze with events in the queue. It
 waits for events queued before the call without closing the shared helper. A newer flush
 releases older ones whose deadline is no later than its own and waits for their events too,
@@ -233,24 +336,28 @@ HTTP batches.
 
 ```python
 async def handle_request() -> dict[str, bool]:
-    await metering.track(name="api_request", external_customer_id="customer_123")
-    await metering.flush(timeout=30)
+    await polar.track(name="api_request", external_customer_id="customer_123")
+    await polar.flush(timeout=30)
     return {"ok": True}
 ```
 
 For a handler that owns its own helper, context exit drains automatically:
 
 ```python
+from polar.metering.queue.memory import MemoryEventQueue
+
+
 async def handle_request() -> dict[str, bool]:
-    async with polar.metering(buffered={"shutdown_timeout": 30}) as metering:
-        await metering.track(name="api_request", external_customer_id="customer_123")
+    queue = MemoryEventQueue(shutdown_timeout=30)
+    async with PolarAsync(token, event_queue=queue) as polar:
+        await polar.track(name="api_request", external_customer_id="customer_123")
     return {"ok": True}
 ```
 
 A `flush()` confirms delivery unless a newer flush released it. Failed delivery raises
-`MeteringDeliveryError`, importable from `polar.metering`. Its `events` contains the unconfirmed events; each item in
+`MeteringDeliveryError`, importable from `polar.metering.errors`. Its `events` contains the unconfirmed events; each item in
 `failures` includes `events`, a `reason`, and the original `cause`. Drops are still logged
-and passed to `on_dropped`. A completed flush acknowledges the reported failures, so a later
+and permanent rejections are passed to the queue session's rejection hook. A completed flush acknowledges the reported failures, so a later
 flush reports only subsequent outcomes. The newest overlapping flush reports the failures of
 the ones it released.
 Periodically flush long-running helpers to observe failures and release their retained records.
@@ -270,32 +377,113 @@ The buffer is in memory: forced process termination can still lose events. Choos
 that fit within the function's execution limit; use durable storage when delivery must survive
 termination. A timeout means delivery is unconfirmed, so blindly retrying may duplicate events.
 
+### Delivery callbacks
+
+Pass async `on_event_ack(events)` and `on_event_rejected(events, reason)` callbacks to `PolarAsync`
+to observe delivery.
+
 ### Options
 
-#### Buffered
+#### Memory
 
-The metering helper buffers events in memory and sends them in batches to Polar. It retries network errors and server errors with exponential backoff and jitter. On a rate limit it waits out `Retry-After`, for up to five minutes per batch. Other Polar API errors drop the batch without retrying.
+The in-memory queue sends events in batches to Polar. It retries network errors, server errors, and HTTP 401, 403 and 408 responses with exponential backoff and jitter. On a rate limit it waits out `Retry-After`, for up to five minutes per batch. Other Polar API errors drop the batch.
 
 | Option             | Default | Meaning                                                    |
 | ------------------ | ------- | ---------------------------------------------------------- |
 | `batch_size`       | `100`   | Maximum events per HTTP request.                           |
 | `batch_interval`   | `1.0`   | Seconds to collect a batch, starting with its first event. |
-| `shutdown_timeout` | `30.0`   | Seconds allowed to drain on context exit.                  |
+| `shutdown_timeout` | `30.0`  | Seconds allowed to drain on context exit.                  |
 | `max_attempts`     | `3`     | Total attempts per batch, including the first.             |
-| `on_delivered`     | `None`  | Async callback receiving the events Polar accepted.        |
-| `on_dropped`       | `None`  | Async callback receiving the dropped events and reason.    |
 
 #### Outpost
 
-| Option         | Default                          | Meaning                                                  |
-| -------------- | -------------------------------- | -------------------------------------------------------- |
-| `redis_url`    | `REDIS_URL` environment variable | Redis instance used by Outpost.                          |
-| `telemetry`    | `True`                           | Send Outpost metrics and traces to Polar.                |
-| `snapshot_timeout` | `5`                          | Seconds a cold read waits for its initial snapshot.      |
-| `on_delivered` | `None`                           | Async callback receiving the events Polar accepted.      |
-| `on_dropped`   | `None`                           | Async callback receiving the refused events and reason.  |
+| Option             | Default                          | Meaning                                              |
+| ------------------ | -------------------------------- | ---------------------------------------------------- |
+| `redis`            | Required                         | Redis URL or caller-owned asynchronous Redis client. |
+| `snapshot_timeout` | `5`                              | Seconds a cold read waits for its initial snapshot.  |
 
-Telemetry can also be disabled with the `POLAR_OUTPOST_TELEMETRY=0` environment variable.
+Outpost sends its metrics and traces to Polar. Set `POLAR_OUTPOST_TELEMETRY=0` to turn this off.
+
+## FastAPI
+
+Install the `fastapi` extra and set `POLAR_ACCESS_TOKEN` to your organization access token.
+
+```bash
+uv add "polar-sdk[fastapi]"
+```
+
+`PolarMiddleware` opens the client at startup and closes it at shutdown. Use
+`PolarDependency[PolarAsync]` to inject the shared client into your endpoints. Use the same
+`PolarAsync` version for the middleware and the dependency.
+
+The example uses your app's authenticated-user dependency, `User`. The user's ID must match
+the external ID of their Polar customer.
+
+```python
+import os
+
+from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+
+from my_app.auth import User
+from polar.integrations.fastapi import PolarDependency, PolarMiddleware
+from polar.v2026_10 import PolarAsync
+
+app = FastAPI()
+app.add_middleware(
+    PolarMiddleware,
+    client_class=PolarAsync,
+    access_token=os.environ["POLAR_ACCESS_TOKEN"],
+)
+
+PolarClient = PolarDependency[PolarAsync]
+
+
+@app.get("/customer-portal")
+async def customer_portal(user: User, polar: PolarClient) -> RedirectResponse:
+    session = await polar.customer_sessions.create(external_customer_id=str(user.id))
+    return RedirectResponse(session.customer_portal_url)
+```
+
+### Track events
+
+Use the same injected client to track events. The client drains its configured
+queue before closing its HTTP transport at shutdown.
+
+```python
+@app.post("/track")
+async def track_usage(user: User, polar: PolarClient) -> dict[str, bool]:
+    await polar.track(name="api_request", external_customer_id=str(user.id))
+    return {"ok": True}
+```
+
+On Vercel, install the `vercel` Python SDK to let the middleware flush events with
+`wait_until` after each HTTP request. Without the Vercel SDK, the middleware awaits
+the flush before handing control back to the runtime.
+
+#### Redis queue and Outpost
+
+Install both extras and set `REDIS_URL`.
+
+```bash
+uv add "polar-sdk[fastapi,outpost]"
+```
+
+Pass the queue and Outpost options to the same `PolarMiddleware` registration.
+The queue and Outpost share a Redis client when their URLs match.
+
+```python
+from polar.metering.queue.redis import RedisEventQueue
+
+redis_url = os.environ["REDIS_URL"]
+app.add_middleware(
+    PolarMiddleware,
+    client_class=PolarAsync,
+    access_token=os.environ["POLAR_ACCESS_TOKEN"],
+    event_queue=RedisEventQueue(redis_url, stream="my-app:production:org:events"),
+    outpost={"redis": redis_url},
+)
+```
 
 ## Webhooks
 

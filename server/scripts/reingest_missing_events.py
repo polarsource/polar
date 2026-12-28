@@ -15,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from polar import tasks  # noqa: F401
-from polar.event.service import event as event_service
 from polar.integrations.tinybird.client import TinybirdClient, client
 from polar.kit.db.postgres import AsyncSession, create_async_sessionmaker
 from polar.kit.utils import utc_now
@@ -193,8 +192,6 @@ async def reingest(
         )
         inserted_events.extend(events_result.scalars().all())
 
-    await event_service._create_meter_events(session, inserted_events)
-
     customer_ids = {
         event.customer_id for event in inserted_events if event.customer_id is not None
     }
@@ -234,6 +231,7 @@ async def reingest_missing_events(
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
     redis = create_redis("script")
+    broker = dramatiq.get_broker()
 
     try:
         async with sessionmaker() as session:
@@ -242,15 +240,16 @@ async def reingest_missing_events(
             if dry_run or not missing:
                 return
 
-            inserted_events, customer_ids = await reingest(
-                session, missing, organization_id
-            )
-            await session.commit()
-            typer.echo(f"Inserted {len(inserted_events)} events")
-
-            async with JobQueueManager.open(dramatiq.get_broker(), redis) as manager:
+            async with JobQueueManager.open(broker, redis, session) as manager:
+                inserted_events, customer_ids = await reingest(
+                    session, missing, organization_id
+                )
                 for customer_id in customer_ids:
                     manager.enqueue_job("customer_meter.update_customer", customer_id)
+                await manager.flush_to_database(broker, session)
+                await session.commit()
+                typer.echo(f"Inserted {len(inserted_events)} events")
+
             typer.echo(
                 f"Enqueued customer_meter.update_customer for {len(customer_ids)} customers"
             )

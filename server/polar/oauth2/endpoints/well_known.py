@@ -1,7 +1,8 @@
-import asyncio
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, Request
+from fastapi.responses import FileResponse
 
 from polar.kit.signer import get_published_signers
 from polar.routing import APIRouter
@@ -11,13 +12,17 @@ from ..dependencies import get_authorization_server
 from ..metadata import get_protected_resource_metadata, get_server_metadata
 
 router = APIRouter(prefix="/.well-known", tags=["well_known"], include_in_schema=False)
+SECURITY_TXT_PATH = Path(__file__).resolve().parents[4] / "security.txt"
+
+
+@router.get("/security.txt", name="well_known.security_txt")
+async def well_known_security_txt() -> FileResponse:
+    return FileResponse(SECURITY_TXT_PATH, media_type="text/plain")
 
 
 @router.get("/jwks.json", name="well_known.jwks")
 async def well_known_jwks() -> dict[str, Any]:
-    signers = get_published_signers()
-    keys = await asyncio.to_thread(lambda: [signer.public_jwk() for signer in signers])
-    return {"keys": keys}
+    return {"keys": [signer.public_jwk() for signer in get_published_signers()]}
 
 
 @router.get("/oauth-authorization-server", name="well_known.oauth_authorization_server")

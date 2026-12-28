@@ -7,6 +7,7 @@ import { LoadingBox } from '@/components/Shared/LoadingBox'
 import { toast } from '@/components/Toast/use-toast'
 import { usePostHog } from '@/hooks/posthog'
 import {
+  PLAN_CHANGE_STATUSES,
   useCancelSubscription,
   useChangeSubscriptionPlan,
   useOrganizationPlans,
@@ -15,6 +16,7 @@ import {
 } from '@/hooks/queries/billing'
 import { useBillingPlanTelemetry } from '@/hooks/useBillingPlanTelemetry'
 import { extractApiErrorMessage } from '@/utils/api/errors'
+import { isEarlyMember } from '@/utils/planSavings'
 import {
   PLAN_INTERVAL_LABELS,
   PlanInterval,
@@ -28,7 +30,7 @@ import {
 } from '@/utils/planIntervals'
 import { ArrowBackOutlined } from '@polar-sh/orbit/icons'
 import { schemas } from '@polar-sh/client'
-import { SegmentedControl, Text } from '@polar-sh/orbit'
+import { Alert, SegmentedControl, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import { Button } from '@polar-sh/orbit'
 import Link from 'next/link'
@@ -37,16 +39,10 @@ import { useMemo, useState } from 'react'
 import { PlanCard } from './PlanCard'
 
 const FREE_PLAN_KEY = '__free__'
+const EARLY_MEMBER_UPGRADE_WARNING =
+  'Upgrading permanently ends your Early Member rate. You can switch between paid plans afterwards, but downgrading moves you to the free plan at 5% + $0.50.'
 const planKey = (plan: schemas['OrganizationPlan']) =>
   plan.product_id ?? FREE_PLAN_KEY
-
-// Statuses for which plan changes are available: active orgs and orgs still
-// pending approval (under review or snoozed).
-const PLAN_CHANGE_STATUSES: schemas['OrganizationStatus'][] = [
-  'active',
-  'review',
-  'snoozed',
-]
 
 // Offboarding orgs are past review, so the account-review notice doesn't
 // apply to them.
@@ -92,6 +88,7 @@ export default function ChangePlanPage({
   const billingHref = `/dashboard/${organization.slug}/settings/billing?checkout_success=true`
   const subscription = subscriptionQuery.data
   const isCurrentPlanCustom = subscription?.plan.custom === true
+  const isOnEarlyMember = subscription != null && isEarlyMember(subscription)
   const plans = useMemo(() => {
     const data = plansQuery.data ?? []
     if (!subscription) return data
@@ -147,6 +144,7 @@ export default function ChangePlanPage({
   }, [visiblePlans, selectedPlanId])
 
   const isSelectedPlanFree = (selectedPlan?.price?.amount ?? 0) === 0
+  const isLeavingEarlyMember = isOnEarlyMember && !isSelectedPlanFree
 
   const changeKind: 'upgrade' | 'downgrade' | 'switch' | null = useMemo(() => {
     if (!selectedPlan || !subscription) return null
@@ -203,6 +201,9 @@ export default function ChangePlanPage({
     ) {
       base += ` Your current ${subscription.discount.name} discount will be removed.`
     }
+    if (isLeavingEarlyMember) {
+      base += ` ${EARLY_MEMBER_UPGRADE_WARNING}`
+    }
     return base
   }, [
     selectedPlan,
@@ -212,6 +213,7 @@ export default function ChangePlanPage({
     switchIntervalLabel,
     requiresCheckout,
     isSelectedPlanFree,
+    isLeavingEarlyMember,
   ])
 
   const performPlanChange = async () => {
@@ -307,7 +309,7 @@ export default function ChangePlanPage({
   }
 
   const maybeShowConfirm = () => {
-    if (requiresCheckout) {
+    if (requiresCheckout && !isLeavingEarlyMember) {
       void performPlanChange()
       return
     }
@@ -352,7 +354,9 @@ export default function ChangePlanPage({
                 <Text color="muted">
                   {isCurrentPlanCustom
                     ? 'You are on a custom plan. Send an email to support to change plan or discuss terms.'
-                    : 'Pick a new plan for your Polar subscription. You can change again at any time.'}
+                    : isOnEarlyMember
+                      ? 'Pick a new plan for your Polar subscription.'
+                      : 'Pick a new plan for your Polar subscription. You can change again at any time.'}
                 </Text>
               </Box>
 
@@ -373,6 +377,10 @@ export default function ChangePlanPage({
             </Box>
           </Box>
         </Box>
+
+        {isOnEarlyMember && (
+          <Alert variant="warning" title={EARLY_MEMBER_UPGRADE_WARNING} />
+        )}
 
         {plansQuery.isLoading || subscriptionQuery.isLoading ? (
           <LoadingBox height={320} borderRadius="m" />

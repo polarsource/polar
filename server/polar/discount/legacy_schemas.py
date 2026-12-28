@@ -1,8 +1,8 @@
 from typing import Annotated, Self
 
+from polar_currency import PresentmentCurrency
 from pydantic import MISSING, Discriminator, Field, model_validator
 
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.versioning import Omissible
 
 from . import schemas

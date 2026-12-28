@@ -211,6 +211,10 @@ export interface VisualProps {
   visibility?: ResponsiveValue<'visible' | 'hidden'>
   userSelect?: ResponsiveValue<'none' | 'text' | 'all' | 'auto'>
   textAlign?: ResponsiveValue<'left' | 'center' | 'right' | 'justify'>
+  whiteSpace?: ResponsiveValue<
+    'normal' | 'nowrap' | 'pre' | 'pre-wrap' | 'pre-line'
+  >
+  overflowWrap?: ResponsiveValue<'normal' | 'break-word' | 'anywhere'>
 }
 
 export type BoxStyleProps = SpacingProps &

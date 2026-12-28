@@ -3,6 +3,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi.openapi.constants import REF_TEMPLATE
 from pydantic import (
+    MISSING,
     UUID4,
     AfterValidator,
     AnyUrl,
@@ -15,12 +16,16 @@ from pydantic import (
 )
 
 from polar.auth.scope import (
-    SCOPES_SUPPORTED,
+    DEFAULT_CLIENT_SCOPES,
     SCOPES_SUPPORTED_DISPLAY_NAMES,
     Scope,
     scope_to_list,
 )
 from polar.kit.schemas import Schema, TimestampedSchema
+from polar.kit.signer import ES256, RS256
+from polar.kit.versioning import Omissible, Version
+from polar.organization.schemas import OrganizationIdentifier
+from polar.version import V2027_01
 
 from .sub_type import SubType
 
@@ -52,7 +57,12 @@ class OAuth2ClientConfiguration(Schema):
         "refresh_token",
     ]
     response_types: list[Literal["code"]] = ["code"]
-    scope: str = " ".join(SCOPES_SUPPORTED)
+    id_token_signed_response_alg: str = Field(
+        default_factory=lambda: RS256,
+        description="Signing algorithm for ID tokens. Defaults to RS256.",
+        json_schema_extra={"enum": [RS256, ES256]},
+    )
+    scope: str = " ".join(DEFAULT_CLIENT_SCOPES)
     client_name: str
     client_uri: str | None = None
     logo_uri: HttpUrl | None = None
@@ -69,6 +79,9 @@ class OAuth2Client(TimestampedSchema, OAuth2ClientConfiguration):
     client_id: str
     client_id_issued_at: int
     client_secret_expires_at: int
+    id_token_signed_response_alg: Literal["RS256", "ES256"] = Field(
+        description="Signing algorithm for ID tokens."
+    )
 
 
 class OAuth2ClientPublic(TimestampedSchema):
@@ -87,9 +100,12 @@ class AuthorizeUser(Schema):
 
 
 class AuthorizeOrganization(Schema):
+    display_name: Annotated[str, Version(starting_from=V2027_01)] = Field(
+        description="Organization name for display, falling back to the slug and then the ID."
+    )
     id: UUID4
-    slug: str
-    name: str
+    slug: OrganizationIdentifier
+    name: OrganizationIdentifier
     avatar_url: str | None
 
 
@@ -165,8 +181,8 @@ class TokenResponse(Schema):
 class RevokeTokenRequest(Schema):
     token: str
     token_type_hint: Literal["access_token", "refresh_token"] | None = None
-    client_id: str
-    client_secret: str
+    client_id: Omissible[str] = MISSING
+    client_secret: Omissible[str] = MISSING
 
 
 class RevokeTokenResponse(Schema): ...

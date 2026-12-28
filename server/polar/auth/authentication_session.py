@@ -1,32 +1,41 @@
 import typing
-import uuid
 from datetime import UTC, datetime
+from uuid import UUID
 
 from fastapi import Depends, Request, Response
+from fastapi.responses import RedirectResponse
 from reauth.authentication_session import (
     AuthenticationSession as AuthenticationSessionDataclass,
 )
 from reauth.authentication_session import (
-    AuthenticationSessionService as AuthenticationSessionServiceBase,
+    AuthenticationSessionException as ReauthSessionException,
 )
 from reauth.authentication_session import (
     ExpiredSessionException,
     InvalidSessionTokenException,
 )
 from reauth.factors import FactorBase
-from sqlalchemy import delete, select, update
+from reauth.integrations.sqlalchemy.authentication_session import (
+    SQLAlchemyAuthenticationSessionService,
+)
 
+from polar.auth.repository import auth_table
 from polar.config import settings
 from polar.exceptions import PolarError
-from polar.kit.crypto import get_legacy_secret
+from polar.kit.auth_tokens import get_token_provider
 from polar.kit.http import is_localhost
 from polar.models import AuthenticationSession
 from polar.postgres import AsyncSession, get_db_session
+from polar.user.repository import UserRepository
+from polar.user_organization.repository import UserOrganizationRepository
 
-from .factors import get_factors, get_org_factors
+from .exceptions import PolarAuthRedirectionError
+from .factors import AuthenticationPolicy
 from .schemas import AuthenticationSession as AuthenticationSessionSchema
+from .schemas import LoginMethod
+from .service import auth as auth_service
 
-TOKEN_PREFIX = "polar_auth_session_"
+TOKEN_PREFIX = "polar_auth_session_v3_"
 
 
 class AuthenticationSessionException(PolarError): ...
@@ -37,73 +46,8 @@ class InvalidAuthenticationSession(AuthenticationSessionException):
         super().__init__("Invalid or missing authentication session token.", 401)
 
 
-class AuthenticationSessionService(AuthenticationSessionServiceBase):
-    def __init__(
-        self, session: AsyncSession, factors: set[FactorBase[typing.Any]]
-    ) -> None:
-        self.session = session
-        super().__init__(
-            hash_secret=get_legacy_secret(),
-            factors=factors,
-            token_prefix=TOKEN_PREFIX,
-            lifetime=settings.AUTHENTICATION_SESSION_TTL,
-        )
-
-    async def insert(
-        self, authentication_session: AuthenticationSessionDataclass
-    ) -> uuid.UUID:
-        authentication_session_orm = AuthenticationSession(
-            token_hash=authentication_session.token_hash,
-            expires_at=authentication_session.expires_at,
-            step=authentication_session.step,
-            authentication_method_references=authentication_session.amr,
-            used_factors=authentication_session.used_factors,
-            context=authentication_session.context,
-            identity_id=authentication_session.identity_id,
-        )
-        self.session.add(authentication_session_orm)
-        await self.session.flush()
-        return authentication_session_orm.id
-
-    async def get_by_token_hash(
-        self, token_hash: str
-    ) -> AuthenticationSessionDataclass | None:
-        statement = select(AuthenticationSession).where(
-            AuthenticationSession.token_hash == token_hash
-        )
-        result = await self.session.execute(statement)
-        authentication_session = result.scalar_one_or_none()
-        if authentication_session is None:
-            return None
-        return authentication_session.to_dataclass()
-
-    async def update(
-        self, authentication_session: AuthenticationSessionDataclass
-    ) -> None:
-        statement = (
-            update(AuthenticationSession)
-            .where(AuthenticationSession.id == authentication_session.id)
-            .values(
-                token_hash=authentication_session.token_hash,
-                expires_at=authentication_session.expires_at,
-                step=authentication_session.step,
-                authentication_method_references=authentication_session.amr,
-                used_factors=authentication_session.used_factors,
-                context=authentication_session.context,
-                identity_id=authentication_session.identity_id,
-            )
-        )
-        await self.session.execute(statement)
-        await self.session.flush()
-
-    async def delete(
-        self, authentication_session: AuthenticationSessionDataclass
-    ) -> None:
-        statement = delete(AuthenticationSession).where(
-            AuthenticationSession.id == authentication_session.id
-        )
-        await self.session.execute(statement)
-        await self.session.flush()
+class AuthenticationSessionService(SQLAlchemyAuthenticationSessionService):
+    policy: AuthenticationPolicy
 
     async def set_cookie(
         self, request: Request, response: Response, value: str, expires_at: int
@@ -120,27 +64,92 @@ class AuthenticationSessionService(AuthenticationSessionServiceBase):
             expires=expires_datetime,
         )
 
-    async def to_schema(
+    async def advance_and_get_schema(
+        self, request: Request, identity_id: typing.Any, factor: FactorBase[typing.Any]
+    ) -> AuthenticationSessionSchema:
+        try:
+            session = await self.advance(
+                request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY],
+                identity_id,
+                factor,
+            )
+        except ReauthSessionException as e:
+            raise InvalidAuthenticationSession() from e
+        return self.to_schema(session)
+
+    async def complete_login(
+        self,
+        request: Request,
+        session: AsyncSession,
+        authentication_session: AuthenticationSessionDataclass,
+    ) -> RedirectResponse:
+        try:
+            identity_id, verified_factors = await self.complete(
+                request.cookies[settings.AUTHENTICATION_SESSION_COOKIE_KEY]
+            )
+        except ReauthSessionException as e:
+            raise PolarAuthRedirectionError(
+                "Authentication session cannot be completed"
+            ) from e
+
+        user_repository = UserRepository.from_session(session)
+        user = await user_repository.get_by_id(identity_id)
+        if user is None:
+            raise PolarAuthRedirectionError("User not found for authenticated identity")
+
+        context = authentication_session.context
+
+        organization_ids: frozenset[UUID] | None = None
+        factor: LoginMethod
+        if verified_factors[0] in self.policy.sso_factors:
+            organization_id = UUID(context["organization_id"])
+            user_organization_repository = UserOrganizationRepository.from_session(
+                session
+            )
+            membership = (
+                await user_organization_repository.get_by_user_and_organization(
+                    user.id, organization_id
+                )
+            )
+            if membership is None:
+                raise PolarAuthRedirectionError(
+                    "You are not a member of this organization"
+                )
+            organization_ids = frozenset({organization_id})
+            factor = "sso"
+        else:
+            factor = typing.cast(LoginMethod, verified_factors[0])
+
+        response = await auth_service.get_login_response(
+            session,
+            request,
+            user,
+            return_to=context.get("return_to"),
+            factor=factor,
+            organization_ids=organization_ids,
+        )
+        await self.set_cookie(request, response, "", 0)
+        return response
+
+    def to_schema(
         self, authentication_session: AuthenticationSessionDataclass
     ) -> AuthenticationSessionSchema:
-        factors = await self.get_available_factors(authentication_session)
         return AuthenticationSessionSchema.from_session_and_factors(
-            authentication_session, factors
+            authentication_session, self.policy.sso_factors
         )
 
 
 async def get_authentication_session_service(
     session: AsyncSession = Depends(get_db_session),
-    factors: set[FactorBase[typing.Any]] = Depends(get_factors),
+    policy: AuthenticationPolicy = Depends(),
 ) -> AuthenticationSessionService:
-    return AuthenticationSessionService(session, factors)
-
-
-async def get_org_authentication_session_service(
-    session: AsyncSession = Depends(get_db_session),
-    factors: set[FactorBase[typing.Any]] = Depends(get_org_factors),
-) -> AuthenticationSessionService:
-    return AuthenticationSessionService(session, factors)
+    return AuthenticationSessionService(
+        await session.connection(),
+        auth_table(AuthenticationSession),
+        token_provider=get_token_provider(TOKEN_PREFIX),
+        policy=policy,
+        lifetime=settings.AUTHENTICATION_SESSION_TTL,
+    )
 
 
 async def get_optional_authentication_session(

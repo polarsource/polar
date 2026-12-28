@@ -7,6 +7,9 @@ from datetime import datetime
 import sentry_sdk
 import stripe as stripe_lib
 import structlog
+from polar_currency import (
+    get_presentment_currency,
+)
 from pydantic import MISSING, UUID4
 from pydantic import ValidationError as PydanticValidationError
 from sqlalchemy import func, select
@@ -55,13 +58,16 @@ from polar.exceptions import (
     ResourceNotFound,
     ValidationError,
 )
+from polar.integrations.stripe.service import (
+    STRIPE_METADATA_SHARED_PAYMENT_TOKEN,
+)
 from polar.integrations.stripe.service import stripe as stripe_service
-from polar.integrations.stripe.utils import get_fingerprint
+from polar.integrations.stripe.utils import (
+    get_fingerprint,
+    get_next_action_type,
+)
 from polar.kit.address import STATE_REQUIRED_COUNTRIES, AddressInput
 from polar.kit.crypto import generate_token
-from polar.kit.currency import (
-    get_presentment_currency,
-)
 from polar.kit.db.locking import is_lock_not_available_error
 from polar.kit.email import EmailNotValidError, validate_email_syntax
 from polar.kit.operator import attrgetter
@@ -80,6 +86,7 @@ from polar.models import (
     Organization,
     Payment,
     PaymentMethod,
+    Platform,
     Product,
     ProductPrice,
     Subscription,
@@ -92,6 +99,7 @@ from polar.models.checkout import (
 from polar.models.checkout_product import CheckoutProduct
 from polar.models.customer import CustomerType
 from polar.models.order import OrderBillingReasonInternal
+from polar.models.organization import OrganizationStatus
 from polar.models.product_price import ProductPriceSource
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.observability.checkout_metrics import (
@@ -100,6 +108,7 @@ from polar.observability.checkout_metrics import (
 )
 from polar.order.service import order as order_service
 from polar.organization.embed_hosts import match_origin, parse_origin
+from polar.payment_method.service import payment_method as payment_method_service
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.posthog import posthog
 from polar.product.custom_price import validate_custom_price_amount
@@ -121,18 +130,16 @@ from polar.product.repository import ProductPriceRepository, ProductRepository
 from polar.product.schemas import ProductPriceCreateList
 from polar.product.service import product as product_service
 from polar.product.unit_price import validate_unit_limits
+from polar.shared_payment_token.service import SharedPaymentTokenGrantError
+from polar.shared_payment_token.service import (
+    shared_payment_token as shared_payment_token_service,
+)
 from polar.subscription.repository import SubscriptionRepository
 from polar.subscription.service import subscription as subscription_service
 from polar.tax.calculation import TaxCode
 from polar.tax.calculation import tax_calculation as tax_calculation_service
 from polar.tax.calculation.base import InvalidTaxIDError, TaxCalculationLogicalError
-from polar.tax.tax_id import (
-    IncompatibleTaxIDFormat,
-    InvalidTaxID,
-    TaxID,
-    to_stripe_tax_id,
-    validate_tax_id,
-)
+from polar.tax.tax_id import InvalidTaxID, TaxID, validate_tax_id
 from polar.trial_redemption.service import trial_redemption as trial_redemption_service
 from polar.webhook.service import webhook as webhook_service
 from polar.worker import enqueue_job
@@ -144,10 +151,7 @@ from .repository import CheckoutRepository
 from .sorting import CheckoutSortProperty
 
 if typing.TYPE_CHECKING:
-    from stripe.params._customer_create_params import (
-        CustomerCreateParams,
-        CustomerCreateParamsTaxIdDatum,
-    )
+    from stripe.params._customer_create_params import CustomerCreateParams
     from stripe.params._customer_modify_params import CustomerModifyParams
     from stripe.params._payment_intent_create_params import (
         PaymentIntentCreateParams,
@@ -298,7 +302,7 @@ class CheckoutService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         *,
         organization_id: Sequence[uuid.UUID] | None = None,
         product_id: Sequence[uuid.UUID] | None = None,
@@ -362,7 +366,7 @@ class CheckoutService:
     async def get_by_id(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         id: uuid.UUID,
         *,
         for_update: bool = False,
@@ -398,7 +402,7 @@ class CheckoutService:
         self,
         session: AsyncSession,
         checkout_create: CheckoutCreate | CheckoutProductCreate | CheckoutPriceCreate,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         ip_geolocation_client: ip_geolocation.IPGeolocationClient | None = None,
     ) -> Checkout:
         ip_country = self._get_ip_country(
@@ -439,14 +443,23 @@ class CheckoutService:
                 session, checkout_create, products[0].organization_id
             )
             if (
-                customer is not None
-                and subscription is None
+                subscription is None
                 and not checkout_create.prices
-                and products[0].organization.is_config_as_code_enabled
+                and products[0].organization.is_catalog_versioning_enabled
             ):
-                products = await self._resolve_meter_versions(
-                    session, products, customer, products_field
-                )
+                customer_id = customer.id if customer is not None else None
+                if customer_id is None and checkout_create.customer_email is not None:
+                    customer_id = (
+                        await self._get_customer_id_on_previous_meter_versions(
+                            session,
+                            products[0].organization_id,
+                            checkout_create.customer_email,
+                        )
+                    )
+                if customer_id is not None:
+                    products = await self._resolve_meter_versions(
+                        session, products, customer_id, products_field
+                    )
             product = products[0]
             if checkout_create.prices:
                 ad_hoc_prices = await self._get_validated_prices(
@@ -668,6 +681,7 @@ class CheckoutService:
         )
 
         if checkout.customer is not None:
+            checkout.authorized_customer = checkout.customer
             prefill_attributes: tuple[str, ...] = (
                 "email",
                 "billing_name",
@@ -1139,7 +1153,13 @@ class CheckoutService:
     ) -> Checkout:
         errors: list[ValidationError] = []
         try:
-            checkout = await self._update_checkout_tax(session, checkout)
+            checkout = await self._update_checkout_tax(
+                session,
+                checkout,
+                is_shared_payment_token=isinstance(
+                    checkout_confirm, CheckoutConfirmSharedPaymentToken
+                ),
+            )
         except TaxCalculationLogicalError as e:
             billing_address = checkout.customer_billing_address
             log.warning(
@@ -1178,6 +1198,9 @@ class CheckoutService:
                     "input": checkout.product_price_id,
                 }
             )
+
+        if checkout.organization.status == OrganizationStatus.DENIED:
+            raise PaymentNotReady()
 
         if not checkout.organization.can_accept_payments:
             if checkout.is_payment_required:
@@ -1262,7 +1285,7 @@ class CheckoutService:
                     checkout.customer_name = wallet_name
                     session.add(checkout)
 
-        required_fields = self._get_required_confirm_fields(checkout)
+        required_fields = self._get_required_confirm_fields(checkout, checkout_confirm)
         for required_field in required_fields:
             if attrgetter(checkout, required_field) is None and attrgetter(
                 checkout_confirm, required_field
@@ -1306,17 +1329,17 @@ class CheckoutService:
         if len(errors) > 0:
             raise PolarRequestValidationError(errors)
 
-        if (
-            checkout.payment_processor == PaymentProcessor.stripe
-            and checkout.is_payment_form_required
-            and isinstance(checkout_confirm, CheckoutConfirmSharedPaymentToken)
+        if checkout.payment_processor == PaymentProcessor.stripe and isinstance(
+            checkout_confirm, CheckoutConfirmSharedPaymentToken
         ):
-            self._validate_shared_payment_token(checkout)
+            await self._validate_shared_payment_token(
+                checkout, checkout_confirm.shared_payment_token_id
+            )
 
         if checkout.payment_processor == PaymentProcessor.stripe:
             async with self._create_or_update_customer(
                 session, auth_subject, checkout
-            ) as (customer, generate_customer_session):
+            ) as customer:
                 checkout.customer = customer
                 stripe_customer_id = customer.stripe_customer_id
                 assert stripe_customer_id is not None
@@ -1329,17 +1352,11 @@ class CheckoutService:
                 # prevention *before* creating any payment intent, so we never charge
                 # or set up a customer we're about to reject. The card fingerprint is
                 # read from the confirmation token's payment method preview.
-                payment_method_fingerprint: str | None = None
-                if (
-                    confirmation_token is not None
-                    and confirmation_token.payment_method_preview is not None
-                ):
-                    payment_method_fingerprint = get_fingerprint(
-                        typing.cast(
-                            stripe_lib.PaymentMethod,
-                            confirmation_token.payment_method_preview,
-                        )
-                    )
+                payment_method_fingerprint = (
+                    get_fingerprint(confirmation_token.payment_method_preview)
+                    if confirmation_token is not None
+                    else None
+                )
 
                 if (
                     checkout.discount is not None
@@ -1373,7 +1390,24 @@ class CheckoutService:
                     raise TrialAlreadyRedeemed(checkout)
 
                 intent: stripe_lib.PaymentIntent | stripe_lib.SetupIntent | None = None
-                if checkout.is_payment_form_required:
+                payment_method: PaymentMethod | None = None
+                if (
+                    isinstance(checkout_confirm, CheckoutConfirmSharedPaymentToken)
+                    and not checkout.is_payment_required
+                ):
+                    # Nothing is due yet: the token is charged when the trial ends.
+                    payment_method = (
+                        await payment_method_service.upsert_from_shared_payment_token(
+                            session,
+                            customer,
+                            checkout_confirm.shared_payment_token_id,
+                        )
+                    )
+                    checkout.analytics_metadata = {
+                        **(checkout.analytics_metadata or {}),
+                        "agent_channel": "shared_payment_token",
+                    }
+                elif checkout.is_payment_form_required:
                     assert checkout.customer_billing_address is not None
                     intent_metadata: dict[str, str] = {
                         "organization_id": str(checkout.organization_id),
@@ -1406,11 +1440,6 @@ class CheckoutService:
                                 ),
                                 "expand": ["payment_method"],
                             }
-                            if checkout.should_save_payment_method:
-                                payment_intent_params["setup_future_usage"] = (
-                                    "off_session"
-                                )
-
                             payment_method_options: PaymentIntentCreateParamsPaymentMethodOptions = {}
                             if three_d_secure:
                                 payment_method_options["card"] = {
@@ -1429,6 +1458,13 @@ class CheckoutService:
                                 payment_intent_params["automatic_payment_methods"] = {
                                     "enabled": True
                                 }
+                                # Stripe rejects setup_future_usage on SPTs: renewals
+                                # charge the token itself, not a saved PaymentMethod.
+                                if checkout.should_save_payment_method:
+                                    payment_intent_params["metadata"] = {
+                                        **intent_metadata,
+                                        STRIPE_METADATA_SHARED_PAYMENT_TOKEN: checkout_confirm.shared_payment_token_id,
+                                    }
                                 intent = await stripe_service.create_payment_intent_from_shared_payment_token(
                                     checkout_confirm.shared_payment_token_id,
                                     **payment_intent_params,
@@ -1442,9 +1478,13 @@ class CheckoutService:
                                     checkout_confirm.confirmation_token_id
                                     is not MISSING
                                 )
-                                payment_intent_params["payment_method_types"] = (
-                                    checkout.payment_method_types
-                                )
+                                payment_intent_params[
+                                    "allowed_payment_method_types"
+                                ] = checkout.payment_method_types
+                                if checkout.should_save_payment_method:
+                                    payment_intent_params["setup_future_usage"] = (
+                                        "off_session"
+                                    )
                                 payment_intent_params["confirmation_token"] = (
                                     checkout_confirm.confirmation_token_id
                                 )
@@ -1455,7 +1495,7 @@ class CheckoutService:
                             assert isinstance(checkout_confirm, CheckoutConfirmStripe)
                             assert checkout_confirm.confirmation_token_id is not MISSING
                             setup_intent_params: SetupIntentCreateParams = {
-                                "payment_method_types": checkout.payment_method_types,
+                                "allowed_payment_method_types": checkout.payment_method_types,
                                 "confirm": True,
                                 "confirmation_token": checkout_confirm.confirmation_token_id,
                                 "customer": stripe_customer_id,
@@ -1481,26 +1521,40 @@ class CheckoutService:
                         error_message = error.message if error is not None else None
                         raise PaymentError(checkout, error_type, error_message) from e
                     else:
-                        checkout.payment_processor_metadata = {
+                        processor_metadata = {
                             **checkout.payment_processor_metadata,
                             "intent_id": intent.id,
                             "intent_client_secret": intent.client_secret,
                             "intent_status": intent.status,
                         }
+                        next_action_type = get_next_action_type(intent)
+                        if next_action_type is not None:
+                            processor_metadata["intent_next_action_type"] = (
+                                next_action_type
+                            )
+                        checkout.payment_processor_metadata = processor_metadata
 
         else:
             raise NotImplementedError()
 
-        if not checkout.is_payment_form_required:
+        if payment_method is not None:
+            enqueue_job(
+                "checkout.success",
+                checkout_id=checkout.id,
+                payment_method_id=payment_method.id,
+            )
+        elif not checkout.is_payment_form_required:
             enqueue_job("checkout.handle_free_success", checkout_id=checkout.id)
 
         checkout.status = CheckoutStatus.confirmed
         session.add(checkout)
+        await session.flush()
 
         await self._after_checkout_updated(session, checkout)
 
         assert checkout.customer is not None
-        if generate_customer_session:
+        # An email match persists across retries but never authorizes portal access.
+        if checkout.is_customer_authorized:
             (
                 customer_session_token,
                 _,
@@ -1513,12 +1567,40 @@ class CheckoutService:
 
         return checkout
 
-    def _validate_shared_payment_token(self, checkout: Checkout) -> None:
-        if not checkout.is_payment_required or checkout.should_save_payment_method:
+    async def _validate_shared_payment_token(
+        self, checkout: Checkout, shared_payment_token_id: str
+    ) -> None:
+        is_trial = checkout.has_trial_charge
+        if not checkout.is_payment_required and not is_trial:
             raise SharedPaymentTokenError(
                 checkout,
-                "Shared payment tokens are only supported for one-time payments.",
+                "Shared payment tokens are not supported for free checkouts.",
             )
+        if not checkout.should_save_payment_method:
+            return
+
+        try:
+            granted_token = await stripe_service.get_shared_payment_granted_token(
+                shared_payment_token_id
+            )
+        except stripe_lib.InvalidRequestError as e:
+            raise SharedPaymentTokenError(
+                checkout, "Shared payment token is invalid."
+            ) from e
+
+        assert checkout.product is not None
+        assert checkout.product.recurring_interval is not None
+        try:
+            await shared_payment_token_service.validate_recurring_grant(
+                granted_token,
+                currency=checkout.currency,
+                recurring_interval=checkout.product.recurring_interval,
+                recurring_interval_count=checkout.product.recurring_interval_count or 1,
+                first_charge_at=checkout.trial_end if is_trial else None,
+                first_charge_amount=checkout.total_amount if is_trial else None,
+            )
+        except SharedPaymentTokenGrantError as e:
+            raise SharedPaymentTokenError(checkout, e.message) from e
 
     async def handle_success(
         self,
@@ -1585,7 +1667,11 @@ class CheckoutService:
             update_dict={
                 "status": CheckoutStatus.succeeded,
                 "payment_processor_metadata": {
-                    **checkout.payment_processor_metadata,
+                    **{
+                        key: value
+                        for key, value in checkout.payment_processor_metadata.items()
+                        if key != "intent_next_action_type"
+                    },
                     "intent_status": "succeeded",
                 },
             },
@@ -1713,7 +1799,12 @@ class CheckoutService:
         checkout.payment_processor_metadata = {
             k: v
             for k, v in checkout.payment_processor_metadata.items()
-            if k not in {"intent_status", "intent_client_secret"}
+            if k
+            not in {
+                "intent_status",
+                "intent_client_secret",
+                "intent_next_action_type",
+            }
         }
         session.add(checkout)
 
@@ -1784,6 +1875,18 @@ class CheckoutService:
             checkout = await repository.get_by_client_secret(
                 client_secret, options=repository.get_eager_options()
             )
+        return self._check_client_access(checkout)
+
+    async def get_public_by_client_secret(
+        self, session: AsyncReadSession, client_secret: str
+    ) -> Checkout:
+        repository = CheckoutRepository.from_session(session)
+        checkout = await repository.get_by_client_secret(
+            client_secret, options=repository.get_public_eager_options()
+        )
+        return self._check_client_access(checkout)
+
+    def _check_client_access(self, checkout: Checkout | None) -> Checkout:
         if checkout is None:
             raise ResourceNotFound()
 
@@ -1863,7 +1966,7 @@ class CheckoutService:
     async def _get_validated_price(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         product_price_id: uuid.UUID,
     ) -> tuple[Sequence[Product], Product, PriceSet, str]:
         product_price_repository = ProductPriceRepository.from_session(session)
@@ -1967,7 +2070,7 @@ class CheckoutService:
     async def _get_validated_product(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         product_id: uuid.UUID,
         currency: str | None,
         ip_country: str | None,
@@ -2046,7 +2149,7 @@ class CheckoutService:
     async def _get_validated_products(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         product_ids: Sequence[uuid.UUID],
     ) -> Sequence[Product]:
         products = [
@@ -2058,7 +2161,7 @@ class CheckoutService:
     async def _get_validated_external_products(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         external_product_ids: Sequence[str],
     ) -> Sequence[Product]:
         products_by_external_id: dict[str | None, list[Product]] = {}
@@ -2096,7 +2199,7 @@ class CheckoutService:
         self,
         session: AsyncSession,
         products: Sequence[Product],
-        customer: Customer,
+        customer_id: uuid.UUID,
         field: str,
     ) -> Sequence[Product]:
         """Swap each product for its version on the same meter versions as the
@@ -2109,7 +2212,7 @@ class CheckoutService:
             version = await product_service.resolve_meter_versions(
                 session,
                 product,
-                customer.id,
+                customer_id,
                 options=(undefer(Product.external_id), *repository.get_eager_options()),
             )
             if version is None:
@@ -2209,7 +2312,7 @@ class CheckoutService:
     async def _get_validated_prices(
         self,
         session: AsyncSession,
-        auth_subject: AuthSubject[User | Organization | Agent],
+        auth_subject: AuthSubject[Platform | User | Organization | Agent],
         organization: Organization,
         products: Sequence[Product],
         prices: Mapping[uuid.UUID, ProductPriceCreateList]
@@ -2442,8 +2545,18 @@ class CheckoutService:
             else MISSING
         )
 
+        updated_external_product_id = (
+            checkout_update.external_product_id
+            if isinstance(checkout_update, CheckoutUpdate)
+            else MISSING
+        )
+        updates_product = (
+            checkout_update.product_id is not MISSING
+            or updated_external_product_id is not MISSING
+        )
+
         # Currency is updated, but not the product, make sure the product supports it
-        if updated_currency is not MISSING and checkout_update.product_id is MISSING:
+        if updated_currency is not MISSING and not updates_product:
             assert checkout.product is not None
             checkout.currency = updated_currency
             try:
@@ -2465,22 +2578,35 @@ class CheckoutService:
                 checkout, checkout_update, currency_prices
             )
         # Product is updated
-        elif checkout_update.product_id is not MISSING:
+        elif updates_product:
             product_repository = ProductRepository.from_session(session)
-            product = await product_repository.get_by_id_and_checkout(
-                checkout_update.product_id,
-                checkout.id,
-                options=product_repository.get_eager_options(),
-            )
+            product_loc: str
+            product_input: uuid.UUID | str
+            if updated_external_product_id is not MISSING:
+                product_loc = "external_product_id"
+                product_input = updated_external_product_id
+                product = await product_repository.get_by_external_id_and_checkout(
+                    updated_external_product_id,
+                    checkout.id,
+                    options=product_repository.get_eager_options(),
+                )
+            else:
+                assert checkout_update.product_id is not MISSING
+                product_loc, product_input = "product_id", checkout_update.product_id
+                product = await product_repository.get_by_id_and_checkout(
+                    checkout_update.product_id,
+                    checkout.id,
+                    options=product_repository.get_eager_options(),
+                )
 
             if product is None:
                 raise PolarRequestValidationError(
                     [
                         {
                             "type": "value_error",
-                            "loc": ("body", "product_id"),
+                            "loc": ("body", product_loc),
                             "msg": "Product is not available in this checkout.",
-                            "input": checkout_update.product_id,
+                            "input": product_input,
                         }
                     ]
                 )
@@ -2490,9 +2616,9 @@ class CheckoutService:
                     [
                         {
                             "type": "value_error",
-                            "loc": ("body", "product_id"),
+                            "loc": ("body", product_loc),
                             "msg": "Product is archived.",
-                            "input": checkout_update.product_id,
+                            "input": product_input,
                         }
                     ]
                 )
@@ -2895,7 +3021,11 @@ class CheckoutService:
         )
 
     async def _update_checkout_tax(
-        self, session: AsyncSession, checkout: Checkout
+        self,
+        session: AsyncSession,
+        checkout: Checkout,
+        *,
+        is_shared_payment_token: bool = False,
     ) -> Checkout:
         is_tax_applicable = True
         tax_code = TaxCode.general_electronically_supplied_services
@@ -2908,7 +3038,10 @@ class CheckoutService:
 
         checkout.net_amount = checkout.amount - checkout.discount_amount
 
-        if not (checkout.is_payment_form_required and is_tax_applicable):
+        is_tax_required = checkout.is_payment_form_required or (
+            is_shared_payment_token and checkout.has_trial_charge
+        )
+        if not (is_tax_required and is_tax_applicable):
             checkout.tax_amount = 0
             checkout.tax_processor_id = None
             return checkout
@@ -3100,6 +3233,20 @@ class CheckoutService:
         if len(existing_subscriptions) > 0:
             raise AlreadyActiveSubscriptionError()
 
+    async def _get_customer_id_on_previous_meter_versions(
+        self, session: AsyncSession, organization_id: uuid.UUID, email: str
+    ) -> uuid.UUID | None:
+        """`None` unless that customer has a customer meter on a meter that
+        isn't current."""
+        if not await CustomerMeterRepository.from_session(
+            session
+        ).has_previous_meter_versions(email=email, organization_id=organization_id):
+            return None
+        customer = await CustomerRepository.from_session(
+            session
+        ).get_by_email_and_organization(email, organization_id)
+        return customer.id if customer is not None else None
+
     async def _resolve_meter_versions_on_update(
         self,
         session: AsyncSession,
@@ -3108,11 +3255,11 @@ class CheckoutService:
     ) -> Checkout:
         """Swap the checkout's product for its version on the meter versions of
         the customer, once we know who the customer is."""
-        # Only config as code creates meter versions. Upgrading a subscription
+        # Only versioned catalogs have meter versions. Upgrading a subscription
         # moves it to the current version, like a product change.
         if (
             not has_product_checkout(checkout)
-            or not checkout.organization.is_config_as_code_enabled
+            or not checkout.organization.is_catalog_versioning_enabled
             or checkout.subscription is not None
         ):
             return checkout
@@ -3134,22 +3281,10 @@ class CheckoutService:
                 requested = versions[0]
 
         customer_id = checkout.customer_id
-        if (
-            customer_id is None
-            and checkout.customer_email is not None
-            and await CustomerMeterRepository.from_session(
-                session
-            ).has_previous_meter_versions(
-                email=checkout.customer_email,
-                organization_id=checkout.organization.id,
+        if customer_id is None and checkout.customer_email is not None:
+            customer_id = await self._get_customer_id_on_previous_meter_versions(
+                session, checkout.organization.id, checkout.customer_email
             )
-        ):
-            customer = await CustomerRepository.from_session(
-                session
-            ).get_by_email_and_organization(
-                checkout.customer_email, checkout.organization.id
-            )
-            customer_id = customer.id if customer is not None else None
         version: Product | None = requested
         if customer_id is not None:
             version = await product_service.resolve_meter_versions(
@@ -3398,12 +3533,18 @@ class CheckoutService:
                 ]
             )
 
-    def _get_required_confirm_fields(self, checkout: Checkout) -> set[tuple[str, ...]]:
+    def _get_required_confirm_fields(
+        self, checkout: Checkout, checkout_confirm: CheckoutConfirm
+    ) -> set[tuple[str, ...]]:
         fields: set[tuple[str, ...]] = set()
         # Email is not required when the customer is already identified
         if checkout.customer_id is None:
             fields.add(("customer_email",))
-        if checkout.is_payment_form_required:
+        # A trial only converts for a customer with a complete billing address
+        if checkout.is_payment_form_required or (
+            checkout.trial_end is not None
+            and isinstance(checkout_confirm, CheckoutConfirmSharedPaymentToken)
+        ):
             fields.update({("customer_billing_address",)})
             for (
                 address_field,
@@ -3421,12 +3562,11 @@ class CheckoutService:
         session: AsyncSession,
         auth_subject: AuthSubject[User | Anonymous],
         checkout: Checkout,
-    ) -> AsyncGenerator[tuple[Customer, bool]]:
+    ) -> AsyncGenerator[Customer]:
         repository = CustomerRepository.from_session(session)
 
         created = False
         customer = checkout.customer
-        generate_customer_session = True
 
         if customer is not None and customer.is_deleted:
             raise CheckoutCustomerDeleted(checkout)
@@ -3453,10 +3593,6 @@ class CheckoutService:
                     user_metadata={},
                 )
                 created = True
-            else:
-                # Don't automatically create a session for customer associated by email.
-                # Could be a malicious user trying to take over an existing customer's account by using their email
-                generate_customer_session = False
 
         stripe_customer_id = customer.stripe_customer_id
         customer_name = checkout.customer_billing_name or checkout.customer_name
@@ -3466,15 +3602,6 @@ class CheckoutService:
                 create_params["email"] = customer.email
             if customer_name is not None:
                 create_params["name"] = customer_name
-            if checkout.customer_billing_address is not None:
-                create_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
-            if checkout.customer_tax_id is not None:
-                try:
-                    create_params["tax_id_data"] = [
-                        to_stripe_tax_id(checkout.customer_tax_id)
-                    ]
-                except IncompatibleTaxIDFormat:
-                    pass
             stripe_customer = await stripe_service.create_customer(**create_params)
             stripe_customer_id = stripe_customer.id
         else:
@@ -3483,17 +3610,7 @@ class CheckoutService:
                 update_params["email"] = customer.email
             if customer_name is not None:
                 update_params["name"] = customer_name
-            if checkout.customer_billing_address is not None:
-                update_params["address"] = checkout.customer_billing_address.to_dict()  # type: ignore
-            tax_id: CustomerCreateParamsTaxIdDatum | None = None
-            if checkout.customer_tax_id is not None:
-                try:
-                    tax_id = to_stripe_tax_id(checkout.customer_tax_id)
-                except IncompatibleTaxIDFormat:
-                    pass
-            await stripe_service.update_customer(
-                stripe_customer_id, tax_id=tax_id, **update_params
-            )
+            await stripe_service.update_customer(stripe_customer_id, **update_params)
 
         # Populate customer.name when it's not already set, even for existing
         # customers (linked via customer_id or matched by email). We only avoid
@@ -3526,12 +3643,13 @@ class CheckoutService:
                 await member_service.create_owner_member(
                     session, customer, checkout.organization
                 )
-                yield customer, generate_customer_session
+                checkout.authorized_customer = customer
+                yield customer
         else:
             customer = await repository.update(customer, flush=True)
             if name_populated:
                 await member_service.sync_owner(session, customer)
-            yield customer, generate_customer_session
+            yield customer
 
     async def _after_checkout_created(
         self, session: AsyncSession, checkout: Checkout
@@ -3565,8 +3683,9 @@ class CheckoutService:
         events = await webhook_service.send(
             session, checkout.organization, WebhookEventType.checkout_updated, checkout
         )
-        # No webhook to send, publish the webhook_event immediately
-        if len(events) == 0:
+        if not any(
+            event.webhook_endpoint.organization_id is not None for event in events
+        ):
             await publish_checkout_event(
                 checkout.client_secret,
                 CheckoutEvent.webhook_event_delivered,

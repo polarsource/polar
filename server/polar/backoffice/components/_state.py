@@ -20,14 +20,14 @@ def empty_state(
     Args:
         title: The main heading for the empty state.
         description: Optional description text.
-        icon: Optional emoji or icon to display above title.
+        icon: Optional Lucide icon name to display above title.
         **kwargs: Additional HTML attributes.
 
     Yields:
         None: Context manager yields control for action buttons or additional content.
 
     Example:
-        >>> with empty_state("No Organizations", "Create your first organization", icon="📁"):
+        >>> with empty_state("No Organizations", "Create your first organization", icon="folder"):
         ...     with button(variant="primary"):
         ...         text("Create Organization")
     """
@@ -36,8 +36,8 @@ def empty_state(
         **kwargs,
     ):
         if icon:
-            with tag.div(classes="text-6xl mb-4 opacity-50"):
-                text(icon)
+            with tag.div(classes=f"icon-{icon} text-4xl mb-4 opacity-50"):
+                pass
 
         with tag.h3(classes="text-xl font-bold mb-2"):
             text(title)
@@ -167,4 +167,14 @@ def lazy_card(*, title: str, url: str) -> None:
             text("Failed to load. Refresh the page to retry.")
 
 
-__all__ = ["card", "empty_state", "lazy_card", "loading_state"]
+@contextlib.contextmanager
+def section(title: str) -> Generator[None]:
+    with tag.section(classes="flex flex-col gap-3 min-w-0"):
+        with tag.h2(
+            classes="border-b border-base-200 pb-2 text-base font-semibold",
+        ):
+            text(title)
+        yield
+
+
+__all__ = ["card", "empty_state", "lazy_card", "loading_state", "section"]

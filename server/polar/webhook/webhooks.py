@@ -34,6 +34,7 @@ from polar.customer.schemas.customer import CustomerResponse as CustomerSchema
 from polar.customer.schemas.state import CustomerState as CustomerStateSchema
 from polar.customer_seat.schemas import CustomerSeat as CustomerSeatSchema
 from polar.discount.schemas import Discount as DiscountSchema
+from polar.dispute.schemas import Dispute as DisputeSchema
 from polar.exceptions import PolarError
 from polar.integrations.discord.webhook import (
     DiscordEmbedField,
@@ -57,6 +58,7 @@ from polar.models import (
     Customer,
     CustomerSeat,
     Discount,
+    Dispute,
     Member,
     Order,
     Organization,
@@ -104,6 +106,8 @@ WebhookTypeObject = (
     | tuple[Literal[WebhookEventType.subscription_migrated], Subscription]
     | tuple[Literal[WebhookEventType.refund_created], Refund]
     | tuple[Literal[WebhookEventType.refund_updated], Refund]
+    | tuple[Literal[WebhookEventType.dispute_created], Dispute]
+    | tuple[Literal[WebhookEventType.dispute_updated], Dispute]
     | tuple[Literal[WebhookEventType.product_created], Product]
     | tuple[Literal[WebhookEventType.product_updated], Product]
     | tuple[Literal[WebhookEventType.discount_created], Discount]
@@ -164,6 +168,17 @@ class BaseWebhookPayload(Schema):
     )
     type: WebhookEventType
     timestamp: datetime
+    organization_id: Annotated[UUID, Version(starting_from=V2027_01)] = Field(
+        description="The ID of the organization that triggered the event."
+    )
+    external_organization_id: Annotated[str | None, Version(starting_from=V2027_01)] = (
+        Field(
+            description=(
+                "The external ID the platform set when it created the organization. "
+                "It cannot be changed. If the platform omitted it, this field is null."
+            )
+        )
+    )
     api_version: APIVersion
     data: IDSchema
 
@@ -205,7 +220,7 @@ class BaseWebhookPayload(Schema):
         if isinstance(target, User):
             fields.append({"name": "User", "value": target.email})
         elif isinstance(target, Organization):
-            fields.append({"name": "Organization", "value": target.name})
+            fields.append({"name": "Organization", "value": target.display_name})
 
         payload: DiscordPayload = {
             "content": self.type,
@@ -230,7 +245,9 @@ class BaseWebhookPayload(Schema):
         if isinstance(target, User):
             fields.append({"type": "mrkdwn", "text": f"*User*\n{target.email}"})
         elif isinstance(target, Organization):
-            fields.append({"type": "mrkdwn", "text": f"*Organization*\n{target.name}"})
+            fields.append(
+                {"type": "mrkdwn", "text": f"*Organization*\n{target.display_name}"}
+            )
 
         payload: SlackPayload = get_branded_slack_payload(
             {
@@ -472,7 +489,7 @@ class WebhookOrderPayloadBase(BaseWebhookPayload):
                 get_branded_discord_embed(
                     {
                         "title": "New Order",
-                        "description": f"New order has been made to {target.name}.",
+                        "description": f"New order has been made to {target.display_name}.",
                         "fields": fields,
                     }
                 )
@@ -503,7 +520,7 @@ class WebhookOrderPayloadBase(BaseWebhookPayload):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"New order has been made to {target.name}.",
+                            "text": f"New order has been made to {target.display_name}.",
                         },
                         "fields": fields,
                     }
@@ -594,7 +611,7 @@ class WebhookOrderRefundedPayload(BaseWebhookPayload):
                 get_branded_discord_embed(
                     {
                         "title": "Order Refunded",
-                        "description": f"Order refunded for {target.name}.",
+                        "description": f"Order refunded for {target.display_name}.",
                         "fields": fields,
                     }
                 )
@@ -628,7 +645,7 @@ class WebhookOrderRefundedPayload(BaseWebhookPayload):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"Order refunded for {target.name}.",
+                            "text": f"Order refunded for {target.display_name}.",
                         },
                         "fields": fields,
                     }
@@ -668,7 +685,7 @@ class WebhookSubscriptionCreatedPayload(BaseWebhookPayload):
                 get_branded_discord_embed(
                     {
                         "title": "New Subscription",
-                        "description": f"New subscription has been made to {target.name}.",
+                        "description": f"New subscription has been made to {target.display_name}.",
                         "fields": fields,
                     }
                 )
@@ -696,7 +713,7 @@ class WebhookSubscriptionCreatedPayload(BaseWebhookPayload):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"New subscription has been made to {target.name}.",
+                            "text": f"New subscription has been made to {target.display_name}.",
                         },
                         "fields": fields,
                     }
@@ -1524,7 +1541,7 @@ class WebhookRefundCreatedPayload(WebhookRefundBase):
                 get_branded_discord_embed(
                     {
                         "title": "Refund Created",
-                        "description": f"Refund has been created for {target.name}.",
+                        "description": f"Refund has been created for {target.display_name}.",
                         "fields": self._get_discord_fields(target),
                     }
                 )
@@ -1544,7 +1561,7 @@ class WebhookRefundCreatedPayload(WebhookRefundBase):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"Refund has been created for {target.name}.",
+                            "text": f"Refund has been created for {target.display_name}.",
                         },
                         "fields": self._get_slack_fields(target),
                     }
@@ -1574,7 +1591,7 @@ class WebhookRefundUpdatedPayload(WebhookRefundBase):
                 get_branded_discord_embed(
                     {
                         "title": "Refund Updated",
-                        "description": f"Refund has been updated for {target.name}.",
+                        "description": f"Refund has been updated for {target.display_name}.",
                         "fields": self._get_discord_fields(target),
                     }
                 )
@@ -1594,7 +1611,7 @@ class WebhookRefundUpdatedPayload(WebhookRefundBase):
                         "type": "section",
                         "text": {
                             "type": "mrkdwn",
-                            "text": f"Refund has been updated for {target.name}.",
+                            "text": f"Refund has been updated for {target.display_name}.",
                         },
                         "fields": self._get_slack_fields(target),
                     }
@@ -1602,6 +1619,28 @@ class WebhookRefundUpdatedPayload(WebhookRefundBase):
             }
         )
         return json.dumps(payload)
+
+
+class WebhookDisputeCreatedPayload(BaseWebhookPayload):
+    """
+    Sent when a dispute is opened on a payment.
+
+    **Discord & Slack support:** Basic
+    """
+
+    type: Literal[WebhookEventType.dispute_created]
+    data: DisputeSchema
+
+
+class WebhookDisputeUpdatedPayload(BaseWebhookPayload):
+    """
+    Sent when the status of a dispute changes.
+
+    **Discord & Slack support:** Basic
+    """
+
+    type: Literal[WebhookEventType.dispute_updated]
+    data: DisputeSchema
 
 
 class WebhookProductCreatedPayload(BaseWebhookPayload):
@@ -1768,6 +1807,8 @@ WebhookPayload = Annotated[
     | WebhookSubscriptionMigratedPayload
     | WebhookRefundCreatedPayload
     | WebhookRefundUpdatedPayload
+    | WebhookDisputeCreatedPayload
+    | WebhookDisputeUpdatedPayload
     | WebhookProductCreatedPayload
     | WebhookProductUpdatedPayload
     | WebhookDiscountCreatedPayload

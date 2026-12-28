@@ -1,11 +1,19 @@
 ---
 name: polar-typescript-sdk
-description: Integrate Polar billing in server-side TypeScript applications using the versioned createPolar and createPolarCore clients. Use when implementing Polar customers and external IDs, checkout or customer portal sessions, customer-state entitlement checks, webhook validation and processing, API error handling, tree-shakable SDK calls, usage-event ingestion and metered billing, or migrating an application from the old Polar TypeScript SDK.
+description: Call the Polar API from server-side TypeScript with the versioned createPolar and createPolarCore clients of @polar-sh/sdk. Use when writing or reviewing SDK calls: client configuration, argument and response conventions, pagination, tree-shakable calls, API error handling, webhook signature validation, usage-event ingestion, or migrating an application from the old Polar TypeScript SDK. Setting up Polar and building checkout, portal or entitlement flows is covered by the Polar skills this one points to.
 ---
 
 # Polar TypeScript SDK
 
 Use the generated, versioned Polar SDK without inventing methods or parameters.
+
+## What this skill covers
+
+This skill covers the SDK itself: configuring the client and calling it correctly. It does not cover setting up Polar or designing a billing integration.
+
+For everything else, use the Polar skills in [polarsource/agent-toolkit](https://github.com/polarsource/agent-toolkit). Install them with the Polar CLI (`npm install -g @polar-sh/cli`, then `polar agent setup`), or read them in that repository. They cover getting an organization and an access token, checkout, the Customer Portal, webhooks, granting access, testing and migrations.
+
+An agent can create the organization and get an access token without a human, who claims the organization afterwards. `setup-polar` explains how, so do not tell the user these can only be made in the dashboard.
 
 ## Inspect the application first
 
@@ -71,77 +79,9 @@ for await (const customer of polar.customers.iterList({
 }
 ```
 
-## Correlate customers with stable external IDs
+## Validate webhooks
 
-Use the application's immutable user or organization identifier as the Polar customer `external_id`. It is unique within a Polar organization. It may be assigned later when initially unset, but it cannot be changed or removed once set.
-
-```typescript
-const customer = await polar.customers.create({
-  external_id: "usr_123",
-  email: "user@example.com",
-});
-const customerState = await polar.customers.getStateExternal("usr_123");
-```
-
-Handle concurrent creation safely. A preflight lookup followed by creation is not atomic; if creation reports an existing email or external ID, fetch and reconcile the existing customer rather than creating a second mapping.
-
-## Create checkout and customer portal sessions
-
-Create checkout sessions on the server and send only the returned URL to the browser. Prefer `external_customer_id` so a completed checkout is reconciled with the application's customer.
-
-```typescript
-const productId = process.env.POLAR_PRODUCT_ID;
-if (!productId) {
-  throw new Error("POLAR_PRODUCT_ID is required");
-}
-
-const checkout = await polar.checkouts.create({
-  products: [productId],
-  external_customer_id: "usr_123",
-  success_url: "https://example.com/billing/success?checkout_id={CHECKOUT_ID}",
-  return_url: "https://example.com/settings/billing",
-});
-redirect(checkout.url);
-```
-
-Do not treat the success redirect as proof of payment or entitlement. Confirm access through customer state or a verified webhook.
-
-Create short-lived customer portal sessions only for an authenticated customer:
-
-```typescript
-const session = await polar.customerSessions.create({
-  external_customer_id: "usr_123",
-  return_url: "https://example.com/settings/billing",
-});
-redirect(session.customer_portal_url);
-```
-
-Validate return URLs and never let an untrusted caller choose another customer's external ID.
-
-## Reconcile feature access from customer state
-
-Prefer a `feature_flag` benefit attached to the relevant products over inferring access from subscription statuses. Reconcile both access grants and access revocations.
-
-```typescript
-const benefitId = process.env.POLAR_BENEFIT_ID;
-if (!benefitId) {
-  throw new Error("POLAR_BENEFIT_ID is required");
-}
-
-const customerState = await polar.customers.getStateExternal("usr_123");
-const enabled = customerState.granted_benefits.some(
-  (grant) => grant.benefit_id === benefitId,
-);
-
-await setFeatureAccess({
-  customerExternalId: "usr_123",
-  enabled,
-});
-```
-
-Make `setFeatureAccess` an idempotent application write. A missing benefit must disable access, not merely skip a grant operation.
-
-For webhook-driven synchronization, use benefit-grant events for an incremental local grant ledger or `customer.state_changed` for complete snapshot reconciliation. Read [Webhook processing](references/webhooks.md) before implementing or modifying a receiver.
+Validate every delivery with the versioned `webhooks.validateEvent` before parsing or acting on it. Read [Webhook validation](references/webhooks.md) before implementing or modifying a receiver. Which events to subscribe to and how to turn them into access is covered by `polar-integration`.
 
 ## Ingest metered usage events
 

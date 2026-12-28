@@ -1,5 +1,7 @@
 'use client'
 
+import { getCustomerPortalPath } from '@/utils/customerPortalPath'
+import { useCustomerPortalContext } from './CustomerPortalProvider'
 import { toast } from '@/components/Toast/use-toast'
 import {
   useCustomerCancelSubscription,
@@ -12,17 +14,23 @@ import {
 import { useRequirePaymentMethod } from '@/hooks/useRequirePaymentMethod'
 import { extractApiErrorMessage } from '@/utils/api/errors'
 import { hasBillingPermission } from '@/utils/customerPortal'
+import {
+  canRetryOrderPayment,
+  LISTABLE_CUSTOMER_ORDER_STATUSES,
+} from '@/utils/order'
 import { getUnitLabels, isUnitBasedPrice } from '@/utils/product'
 import { getPauseAction } from '@/utils/subscription'
 import { Client, schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Button } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useState } from 'react'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { useModal } from '../Modal/useModal'
 import { DownloadInvoicePortal } from '../Orders/DownloadInvoice'
+import { OrderStatus } from '../Orders/OrderStatus'
 import CustomerCancellationModal from './CustomerCancellationModal'
 import CustomerPauseSubscriptionModal from './CustomerPauseSubscriptionModal'
 import { CustomerPortalGrants } from './CustomerPortalGrants'
@@ -39,6 +47,7 @@ import {
 } from './PortalPrimitives'
 import { PendingUpdateRows, SubscriptionDateRows } from './SubscriptionDateRows'
 import { SeatManagementTable } from './SeatManagementTable'
+import { MigrationChangeDetails } from './ScheduledMigrationChange'
 import { TrialEndedSubscriptionActions } from './TrialSubscriptionActions'
 
 const CustomerPortalSubscription = ({
@@ -64,6 +73,7 @@ const CustomerPortalSubscription = ({
     isShown: pauseModalIsShown,
   } = useModal()
 
+  const { organizationSlug } = useCustomerPortalContext()
   const [showClearPendingUpdateModal, setShowClearPendingUpdateModal] =
     useState(false)
 
@@ -84,9 +94,11 @@ const CustomerPortalSubscription = ({
     subscription_id: subscription.id,
     limit: 100,
     sorting: ['-created_at'],
+    status: LISTABLE_CUSTOMER_ORDER_STATUSES,
   })
 
   const router = useRouter()
+  const searchParams = useSearchParams()
 
   const cancelSubscription = useCustomerCancelSubscription(api)
   const clearPendingUpdate = useCustomerClearPendingSubscriptionUpdate(api)
@@ -114,9 +126,9 @@ const CustomerPortalSubscription = ({
   // Check customer portal settings for seat management visibility
   const portalSettings =
     subscription.product.organization.customer_portal_settings
-  const showSeatManagement = portalSettings.subscription.update_seats === true
-  const showUnitManagement = portalSettings.subscription.update_units === true
-  const showPauseResume = portalSettings.subscription.pause === true
+  const showSeatManagement = portalSettings.subscription.update_seats
+  const showUnitManagement = portalSettings.subscription.update_units ?? false
+  const showPauseResume = portalSettings.subscription.pause ?? false
 
   const pauseAction = getPauseAction(subscription)
 
@@ -192,7 +204,9 @@ const CustomerPortalSubscription = ({
             )}
             {showCancelAction && (
               <Button variant="secondary" onClick={showCancelModal}>
-                Cancel subscription
+                {subscription.status === 'trialing'
+                  ? 'Cancel trial'
+                  : 'Cancel subscription'}
               </Button>
             )}
             {showPauseAction &&
@@ -229,24 +243,37 @@ const CustomerPortalSubscription = ({
         <PortalSection
           title="Scheduled change"
           actions={
-            canManageBilling && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowClearPendingUpdateModal(true)}
-                loading={clearPendingUpdate.isPending}
-              >
-                Cancel change
-              </Button>
+            pendingUpdate.catalog_migration_id ? (
+              <PortalText tone="tertiary" className="text-sm whitespace-nowrap">
+                Set by {subscription.product.organization.name}
+              </PortalText>
+            ) : (
+              canManageBilling && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowClearPendingUpdateModal(true)}
+                  loading={clearPendingUpdate.isPending}
+                >
+                  Cancel change
+                </Button>
+              )
             )
           }
         >
-          <PortalRows>
-            <PendingUpdateRows
+          {pendingUpdate.catalog_migration_id ? (
+            <MigrationChangeDetails
               subscription={subscription}
               products={products}
             />
-          </PortalRows>
+          ) : (
+            <PortalRows>
+              <PendingUpdateRows
+                subscription={subscription}
+                products={products}
+              />
+            </PortalRows>
+          )}
         </PortalSection>
       )}
 
@@ -254,7 +281,7 @@ const CustomerPortalSubscription = ({
         <SeatManagementTable
           api={api}
           identifier={{ subscriptionId: subscription.id }}
-          organizationSlug={subscription.product.organization.slug}
+          organizationSlug={organizationSlug}
           prorationBehavior={quantityProrationBehavior}
         />
       )}
@@ -286,20 +313,34 @@ const CustomerPortalSubscription = ({
                 }
                 subtitle={order.invoice_number}
                 meta={
-                  <PortalText tone="primary" className="tabular-nums">
-                    {formatCurrency('compact')(
-                      order.total_amount,
-                      order.currency,
-                    )}
-                  </PortalText>
+                  <>
+                    <OrderStatus status={order.status} />
+                    <PortalText
+                      tone="primary"
+                      className="min-w-[72px] text-right tabular-nums"
+                    >
+                      {formatCurrency('compact')(
+                        order.total_amount,
+                        order.currency,
+                      )}
+                    </PortalText>
+                  </>
                 }
                 actions={
-                  <DownloadInvoicePortal
-                    customerSessionToken={customerSessionToken}
-                    order={order}
-                    onInvoiceGenerated={refetchOrders}
-                    dropdown
-                  />
+                  canManageBilling && canRetryOrderPayment(order) ? (
+                    <Link
+                      href={`${getCustomerPortalPath(organizationSlug)}/orders/${order.id}/pay?${searchParams.toString()}`}
+                    >
+                      <Button>Pay now</Button>
+                    </Link>
+                  ) : (
+                    <DownloadInvoicePortal
+                      customerSessionToken={customerSessionToken}
+                      order={order}
+                      onInvoiceGenerated={refetchOrders}
+                      dropdown
+                    />
+                  )
                 }
               />
             ))}

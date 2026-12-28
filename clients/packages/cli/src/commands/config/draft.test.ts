@@ -173,6 +173,10 @@ const run = async (
                 )
               : Effect.succeed({ live: null, draft: drafted?.catalog ?? null }),
           publish: () => Effect.die('unused'),
+          reviewMigration: () => Effect.die('unused'),
+          outdated: () => Effect.die('unused'),
+          migrate: () => Effect.die('unused'),
+          migrations: () => Effect.die('unused'),
         }),
       ),
       Effect.provideService(Auth, fakeAuth().auth),
@@ -188,7 +192,7 @@ const run = async (
   return {
     output: stripAnsi(cli.output()),
     terminal: stripAnsi(cli.terminal()),
-    failed: exit._tag === 'Failure',
+    failed: Exit.isFailure(exit),
     applied: applied.mock.calls.length,
     names: [...planned.mock.calls, ...applied.mock.calls].map(
       ([, , options]) => options?.name,
@@ -213,7 +217,7 @@ describe('polar config draft', () => {
     expect(failed).toBe(false)
     expect(applied).toBe(1)
     expect(output).toMatch(
-      /╯\n\n {2}Summary\n {2}╭─+╮\n *│ {2}Organization {2}Acme *│\n *│ {2}Environment {3}sandbox *│\n *│ {2}File {10}polar\.json *│\n *│ {2}Changes {7}0 to change, 1 to add, 1 unchanged *│\n *│ {2}Issues {8}none *│\n {2}╰─+╯\n\n {2}Draft\n/,
+      /╯\n\n {2}03 \/ Summary\n {2}╭─+╮\n *│ {2}Organization {2}Acme *│\n *│ {2}Environment {3}sandbox *│\n *│ {2}File {10}polar\.json *│\n *│ {2}Changes {7}0 to change, 1 to add, 1 unchanged *│\n *│ {2}Issues {8}none *│\n {2}╰─+╯\n\n {2}04 \/ Draft\n/,
     )
     expect(output).toMatch(
       /│ {2}\+ tool-calls *│\n *│ {6}events {7}all events *│\n *│ {6}aggregation {2}count *│/,
@@ -222,7 +226,7 @@ describe('polar config draft', () => {
       'polar.json saved to Acme (sandbox): 2 entries (1 created, 0 updated, 1 unchanged)',
     )
     expect(output).toMatch(
-      /╯\n\n {2}Draft\n {2}╭─+╮\n {2}│ {2}Saving 1 change \(\d+ms\) *│\n {2}╰─+╯\n {2}polar\.json saved to Acme/,
+      /╯\n\n {2}04 \/ Draft\n {2}╭─+╮\n {2}│ {2}Saving 1 change \(\d+ms\) *│\n {2}╰─+╯\n {2}polar\.json saved to Acme/,
     )
   })
 
@@ -433,6 +437,7 @@ describe('polar config draft', () => {
     expect(applied).toBe(0)
     expect(JSON.parse(output)).toEqual({
       file: 'polar.json',
+      organization: acme,
       status: 'conflict',
       conflicts: [
         {

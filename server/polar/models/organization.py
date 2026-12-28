@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import IntEnum, StrEnum
 from typing import (
     TYPE_CHECKING,
@@ -15,6 +15,7 @@ from typing import (
 from urllib.parse import urlparse
 from uuid import UUID
 
+from polar_currency import PresentmentCurrency
 from pydantic import Field
 from pydantic.json_schema import WithJsonSchema
 from sqlalchemy import (
@@ -28,7 +29,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
     Uuid,
     and_,
     or_,
@@ -43,11 +43,11 @@ from polar.enums import (
     AutoProrationBehavior,
     InvoiceNumbering,
     ProrationBehaviorSetting,
+    RateLimitGroup,
     SubscriptionProrationBehavior,
     TaxBehaviorOption,
 )
 from polar.exceptions import PolarError
-from polar.kit.currency import PresentmentCurrency
 from polar.kit.db.models import RateLimitGroupMixin, RecordModel
 from polar.kit.extensions.sqlalchemy import StringEnum
 from polar.kit.versioning import Version
@@ -62,6 +62,7 @@ if TYPE_CHECKING:
     from .organization_review import OrganizationReview
     from .organization_review_feedback import OrganizationReviewFeedback
     from .payout_account import PayoutAccount
+    from .platform import Platform
     from .product import Product
 
 
@@ -70,6 +71,11 @@ class PayoutAccountNotReady(PolarError):
         self.organization = organization
         message = "Your payout account is not ready yet. Complete the setup to receive payouts."
         super().__init__(message, 403)
+
+
+class HostedPortalUnavailable(PolarError):
+    def __init__(self) -> None:
+        super().__init__("This organization has no hosted customer portal.", 403)
 
 
 class OrganizationSocials(TypedDict):
@@ -110,7 +116,9 @@ class OrganizationSubscriptionSettings(TypedDict):
     )
     benefit_revocation_grace_period: int
     trial_ended_reactivation_period: Annotated[
-        NotRequired[int], Field(ge=0), Version(starting_from=V2027_01)
+        NotRequired[int],
+        Field(ge=0),
+        Version(starting_from=V2027_01, required_in_response=True),
     ]
     prevent_trial_abuse: bool
     # Legacy - to be removed separately
@@ -244,6 +252,25 @@ def _default_dispute_settings() -> OrganizationDisputeSettings:
     }
 
 
+def build_hosted_portal_url(slug: str) -> str:
+    return f"{settings.FRONTEND_BASE_URL.rstrip('/')}/{slug}/portal"
+
+
+def build_email_sender_name(name: str) -> str:
+    return f"{name} (via {settings.EMAIL_FROM_NAME})"
+
+
+def build_sender_email_address(slug: str) -> str:
+    return f"{slug}@{settings.EMAIL_FROM_DOMAIN}"
+
+
+def build_statement_descriptor(slug: str, suffix: str = "") -> str:
+    max_length = settings.stripe_descriptor_suffix_max_length
+    if suffix:
+        return slug[: max_length - len(suffix)] + suffix
+    return slug[:max_length]
+
+
 class OrganizationIndividualLegalEntity(TypedDict):
     type: Literal["individual"]
 
@@ -283,6 +310,12 @@ class OrganizationStatus(StrEnum):
     @classmethod
     def review_statuses(cls) -> set[Self]:
         return {cls.REVIEW, cls.SNOOZED}  # pyright: ignore
+
+
+class OrganizationPaymentUnavailableReason(StrEnum):
+    TEST_MODE = "test_mode"
+    DENIED = "denied"
+    UNAVAILABLE = "unavailable"
 
 
 class SnoozeType(StrEnum):
@@ -553,11 +586,30 @@ ALLOWED_STATUS_TRANSITIONS: dict[OrganizationStatus, frozenset[OrganizationStatu
 # (alongside `initially_reviewed_at IS NULL` — either condition is enough).
 FIRST_REVIEW_THRESHOLD_CENTS = 1000
 
+# How long a deleted organization keeps the slugs it reserved.
+SLUG_RESERVATION_AFTER_DELETION = timedelta(days=120)
+SLUG_CHANGE_INTERVAL = timedelta(days=180)
+
 
 class Organization(RateLimitGroupMixin, RecordModel):
     __tablename__ = "organizations"
     __table_args__ = (
-        UniqueConstraint("slug"),
+        Index(
+            "ix_organizations_platform_id_slug",
+            "platform_id",
+            "slug",
+            unique=True,
+            postgresql_where=text("slug IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "ix_organizations_platform_id_external_id",
+            "platform_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text("external_id IS NOT NULL"),
+            postgresql_nulls_not_distinct=True,
+        ),
         CheckConstraint(
             "next_review_threshold >= 0", name="next_review_threshold_positive"
         ),
@@ -593,13 +645,28 @@ class Organization(RateLimitGroupMixin, RecordModel):
             postgresql_using="gin",
             postgresql_ops={"email": "gin_trgm_ops"},
         ),
+        Index(
+            "ix_organizations_slug_history",
+            "slug_history",
+            postgresql_using="gin",
+            postgresql_ops={"slug_history": "jsonb_path_ops"},
+        ),
     )
 
-    name: Mapped[str] = mapped_column(String, nullable=False, index=True)
-    slug: Mapped[str] = mapped_column(CITEXT, nullable=False, unique=True)
+    name: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    slug: Mapped[str | None] = mapped_column(CITEXT, nullable=True)
     slug_history: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, default=list, server_default="[]"
     )
+    platform_id: Mapped[UUID | None] = mapped_column(
+        Uuid, ForeignKey("platforms.id"), nullable=True
+    )
+    external_id: Mapped[str | None] = mapped_column(String, nullable=True)
+
+    @declared_attr
+    def platform(cls) -> Mapped["Platform | None"]:
+        return relationship("Platform", lazy="raise")
+
     _avatar_url: Mapped[str | None] = mapped_column(
         String, name="avatar_url", nullable=True
     )
@@ -769,19 +836,25 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def is_dispute_auto_accept_enabled(self) -> bool:
-        """Auto-accept is useless without the dispute dashboard: the merchant
-        would have no thread to read and no way to respond to stop it."""
-        return self.feature_settings.get("disputes_enabled", False) and (
-            self.feature_settings.get("dispute_auto_accept_enabled", False)
-        )
+        return self.feature_settings.get("dispute_auto_accept_enabled", False)
 
     @property
     def is_config_as_code_enabled(self) -> bool:
         return self.feature_settings.get("config_as_code_enabled", False)
 
     @property
-    def is_reducer_billing_enabled(self) -> bool:
-        return self.feature_settings.get("reducer_billing_enabled", False)
+    def is_catalog_versioning_enabled(self) -> bool:
+        return self.is_config_as_code_enabled or self.feature_settings.get(
+            "catalog_versioning_enabled", False
+        )
+
+    @property
+    def usage_routing_metadata_key(self) -> str | None:
+        return self.feature_settings.get("usage_routing_metadata_key")
+
+    @property
+    def is_reducer_unique_meters_enabled(self) -> bool:
+        return self.feature_settings.get("reducer_unique_meters_enabled", False)
 
     products_limit: Mapped[int] = mapped_column(
         Integer,
@@ -854,12 +927,28 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @hybrid_property
     def can_accept_payments(self) -> bool:
-        return self._capability("checkout_payments")
+        return bool(self.slug) and self._capability("checkout_payments")
 
     @can_accept_payments.inplace.expression
     @classmethod
     def _can_accept_payments_expression(cls) -> ColumnElement[bool]:
-        return cls.capabilities["checkout_payments"].as_boolean()
+        return and_(
+            cls.slug.is_not(None),
+            cls.slug != "",
+            cls.capabilities["checkout_payments"].as_boolean(),
+        )
+
+    @property
+    def payment_unavailable_reason(
+        self,
+    ) -> OrganizationPaymentUnavailableReason | None:
+        if self.status == OrganizationStatus.DENIED:
+            return OrganizationPaymentUnavailableReason.DENIED
+        if self.can_accept_payments:
+            return None
+        if self.status == OrganizationStatus.CREATED:
+            return OrganizationPaymentUnavailableReason.TEST_MODE
+        return OrganizationPaymentUnavailableReason.UNAVAILABLE
 
     @hybrid_property
     def can_renew_subscriptions(self) -> bool:
@@ -900,6 +989,8 @@ class Organization(RateLimitGroupMixin, RecordModel):
         self.capabilities = transition_capabilities(
             self.capabilities, previous_status, status
         )
+        if status == OrganizationStatus.DENIED:
+            self.rate_limit_group = RateLimitGroup.restricted
 
     @hybrid_property
     def is_under_review(self) -> bool:
@@ -929,12 +1020,36 @@ class Organization(RateLimitGroupMixin, RecordModel):
         )
 
     @property
-    def polar_site_url(self) -> str:
-        return f"{settings.FRONTEND_BASE_URL}/{self.slug}"
+    def display_name(self) -> str:
+        return self.name or self.slug or str(self.id)
+
+    @property
+    def dashboard_slug(self) -> str | None:
+        return self.slug if self.platform_id is None else None
+
+    def dashboard_path(self, path: str = "") -> str:
+        if not self.dashboard_slug:
+            return "/dashboard"
+        return f"/dashboard/{self.dashboard_slug}{path}"
+
+    @property
+    def dashboard_url(self) -> str:
+        return settings.generate_frontend_url(self.dashboard_path())
+
+    @property
+    def has_hosted_portal(self) -> bool:
+        return self.platform_id is None and bool(self.slug)
+
+    @property
+    def hosted_portal_url(self) -> str:
+        if not self.has_hosted_portal:
+            raise HostedPortalUnavailable()
+        assert self.slug is not None
+        return build_hosted_portal_url(self.slug)
 
     @property
     def account_url(self) -> str:
-        return f"{settings.FRONTEND_BASE_URL}/dashboard/{self.slug}/finance/account"
+        return settings.generate_frontend_url(self.dashboard_path("/finance/account"))
 
     @property
     def allow_multiple_subscriptions(self) -> bool:
@@ -953,9 +1068,7 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def trial_ended_reactivation_period(self) -> int:
-        return self.subscription_settings.get(
-            "trial_ended_reactivation_period", DEFAULT_TRIAL_ENDED_REACTIVATION_PERIOD
-        )
+        return self.subscription_settings["trial_ended_reactivation_period"]
 
     @property
     def prevent_trial_abuse(self) -> bool:
@@ -988,12 +1101,28 @@ class Organization(RateLimitGroupMixin, RecordModel):
         return self.customer_portal_settings.get("subscription", {}).get("pause", False)
 
     @property
+    def customer_portal_usage_show(self) -> bool:
+        return self.customer_portal_settings.get("usage", {}).get("show", True)
+
+    @property
+    def customer_portal_customer_allow_email_change(self) -> bool:
+        return self.customer_portal_settings.get("customer", {}).get(
+            "allow_email_change", False
+        )
+
+    @property
     def checkout_require_3ds(self) -> bool:
         return self.checkout_settings.get("require_3ds", False)
 
     @property
     def dispute_auto_accept_below_amount(self) -> int | None:
         return self.dispute_settings["auto_accept_below_amount"]
+
+    @property
+    def prevention_refund_threshold(self) -> int | None:
+        return cast(Mapping[str, Any], self.dispute_settings).get(
+            "prevention_refund_threshold"
+        )
 
     @declared_attr
     def all_products(cls) -> Mapped[list["Product"]]:
@@ -1057,12 +1186,37 @@ class Organization(RateLimitGroupMixin, RecordModel):
             or self.status in OrganizationStatus.review_statuses()
         )
 
+    def reserves_slug(self, slug: str) -> bool:
+        if (
+            self.deleted_at is not None
+            and datetime.now(UTC) - self.deleted_at > SLUG_RESERVATION_AFTER_DELETION
+        ):
+            return False
+        return any(
+            entry["slug"] == slug
+            and "changed_at" in entry
+            and "released_at" not in entry
+            for entry in self.slug_history
+        )
+
+    @property
+    def has_recently_reserved_a_slug(self) -> bool:
+        # A change without orders releases the old slug
+        # any other change reserved it
+        cutoff = datetime.now(UTC) - SLUG_CHANGE_INTERVAL
+        return any(
+            "changed_at" in entry
+            and entry.get("released_at") != entry["changed_at"]
+            and datetime.fromisoformat(entry["changed_at"]) > cutoff
+            for entry in self.slug_history
+        )
+
     def statement_descriptor(self, suffix: str = "") -> str:
-        max_length = settings.stripe_descriptor_suffix_max_length
-        if suffix:
-            space_for_slug = max_length - len(suffix)
-            return self.slug[:space_for_slug] + suffix
-        return self.slug[:max_length]
+        if not self.slug:
+            raise ValueError(
+                "A card statement descriptor requires an organization slug."
+            )
+        return build_statement_descriptor(self.slug, suffix)
 
     @property
     def statement_descriptor_prefixed(self) -> str:
@@ -1071,10 +1225,13 @@ class Organization(RateLimitGroupMixin, RecordModel):
 
     @property
     def email_from_reply(self) -> "EmailFromReply":
+        if not self.slug:
+            raise ValueError("A sender email address requires an organization slug.")
+        name = self.name or self.slug
         return {
-            "from_name": f"{self.name} (via {settings.EMAIL_FROM_NAME})",
-            "from_email_addr": f"{self.slug}@{settings.EMAIL_FROM_DOMAIN}",
-            "reply_to_name": self.name,
+            "from_name": build_email_sender_name(name),
+            "from_email_addr": build_sender_email_address(self.slug),
+            "reply_to_name": name,
             "reply_to_email_addr": self.email
             or settings.EMAIL_DEFAULT_REPLY_TO_EMAIL_ADDRESS,
         }

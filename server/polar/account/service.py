@@ -7,7 +7,7 @@ from polar.auth.models import AuthSubject
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import get_accessible_org_ids
 from polar.config import settings
-from polar.models import Account, Organization, User
+from polar.models import Account, Organization, Platform, User
 from polar.postgres import AsyncReadSession, AsyncSession
 
 from .schemas import AccountUpdate
@@ -17,7 +17,7 @@ class AccountService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: uuid.UUID,
         *,
         permission: OrganizationPermission | None = None,

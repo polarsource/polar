@@ -46,7 +46,7 @@ jobs:
           mkdir -p package
           uv pip install \
             --target package \
-            --python-platform x86_64-manylinux2014 \
+            --python-platform x86_64-manylinux_2_28 \
             --only-binary=:all: \
             --python-version 3.13 \
             'pillow>=13.0.0' 'certifi>=2026.10.19'

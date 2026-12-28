@@ -74,6 +74,7 @@ curl https://sandbox-api.polar.sh/v1/... \
   - Ask the user which feature to meter and how to price it. The names and amounts in these pages are examples.
   - Pin one API version across the project: `@polar-sh/sdk/2026-10`, `polar.v2026_10` or the `Polar-Version: 2026-10` header.
   - Follow the steps in order: [track usage](/quickstart/track-usage), [catalog](/quickstart/catalog), [checkout](/quickstart/checkout), [webhooks](/quickstart/webhooks). Each step ends with a way to verify it works.
+  - Recommend [Pricing as Code](/features/pricing-as-code/overview) for the catalog, and follow the **Pricing as Code** tab in each step if the user agrees. Before running `polar config init`, point the user to [Before you adopt](/features/pricing-as-code/overview#before-you-adopt) and wait for their go-ahead. With Pricing as Code, use API version `2027-01` and refer to products, benefits and meters by external ID only.
 </Visibility>
 
 
@@ -115,6 +116,14 @@ Events are raw facts about what customers do in your product. Polar stores every
 - New meters work on events you've already sent, so you see real usage the moment you create them.
 
 The sooner events flow, the more real data you have when you set your prices.
+
+## Manage your Pricing as Code <Badge color="gray">Beta</Badge>
+
+Every step that creates part of your catalog has a **Pricing as Code** tab. We recommend it: your meters, benefits and products live in a billing config in your repository, change through a pull request and ship as a new catalog version, while existing customers keep the version they bought. See [Pricing as Code](/features/pricing-as-code/overview).
+
+With Pricing as Code, your code refers to products, benefits and meters by external ID, such as `pro` or `ai_tokens`, and never by Polar ID, which changes when you publish a new version. Looking them up by external ID needs API version `2027-01`, so the checkout and customer state steps show a `2027-01` example for it.
+
+Read [Before you adopt](/features/pricing-as-code/overview#before-you-adopt) first. The config becomes the only way to change your catalog, it can't be turned off once a publish has replaced your live catalog, and some benefit types and prices aren't supported yet.
 
 <Card title="Start with usage" icon="arrow-right" href="/quickstart/track-usage" horizontal>
   Send your first event and create a meter.

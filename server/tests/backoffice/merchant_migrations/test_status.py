@@ -131,7 +131,8 @@ class TestAttention:
 
         assert result.level == AttentionLevel.ops_followup
         assert result.label == "No ETA"
-        assert result.needs_ops
+        assert result.headline == "No ETA yet — worth chasing"
+        assert not result.needs_ops
 
     def test_annotated_third_party_wait_stops_asking_for_an_eta(self) -> None:
         steps = pan_transfer.annotate(
@@ -227,8 +228,7 @@ class TestStaleness:
 
         assert result.stale_days == 10
 
-    def test_an_overdue_step_lands_in_the_ops_queue(self) -> None:
-        """Even a merchant-owned step: someone has to nudge them."""
+    def test_an_overdue_merchant_step_stays_out_of_the_ops_queue(self) -> None:
         steps = _advance_to("start_copy")
         steps[1].started_at = utc_now() - timedelta(days=10)
         migration = _migration(step=MerchantMigrationStep.copy_cards, steps=steps)
@@ -236,6 +236,28 @@ class TestStaleness:
         result = attention(migration, NO_FAILURES)
 
         assert result.level == AttentionLevel.waiting_merchant
+        assert result.stale_days == 10
+        assert not result.needs_ops
+
+    def test_an_overdue_stripe_wait_stays_out_of_the_ops_queue(self) -> None:
+        steps = _advance_to("stripe_copy")
+        steps[3].started_at = utc_now() - timedelta(days=10)
+        migration = _migration(step=MerchantMigrationStep.copy_cards, steps=steps)
+
+        result = attention(migration, NO_FAILURES)
+
+        assert result.level == AttentionLevel.ops_followup
+        assert result.stale_days == 10
+        assert not result.needs_ops
+
+    def test_an_overdue_ops_step_needs_ops(self) -> None:
+        steps = _advance_to("authorize_copy")
+        steps[2].started_at = utc_now() - timedelta(days=10)
+        migration = _migration(step=MerchantMigrationStep.copy_cards, steps=steps)
+
+        result = attention(migration, NO_FAILURES)
+
+        assert result.stale_days == 10
         assert result.needs_ops
 
     def test_a_fresh_step_is_not_flagged(self) -> None:
@@ -314,6 +336,26 @@ class TestProgress:
         assert result.imported == 4
         assert result.pending == 2
         assert result.failed == 1
+
+    def test_leaves_benefits_out(self) -> None:
+        migration_id = MerchantMigration.generate_id()
+        counts = {
+            (
+                migration_id,
+                MerchantMigrationRecordType.product,
+                MerchantMigrationRecordStatus.imported,
+            ): 1,
+            (
+                migration_id,
+                MerchantMigrationRecordType.benefit,
+                MerchantMigrationRecordStatus.pending,
+            ): 3,
+        }
+
+        result = progress(counts, migration_id)
+
+        assert result.total == 1
+        assert result.pending == 0
 
 
 class TestStepInputs:

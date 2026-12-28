@@ -64,8 +64,10 @@ export function MetricsHeader({
   const onProductSelect = (value: string[]) => {
     const selected = value.length > 0 ? value : null
     if (filterByExternalId) {
+      setProductId(null)
       setExternalProductId(selected)
     } else {
+      setExternalProductId(null)
       setProductId(selected)
     }
   }

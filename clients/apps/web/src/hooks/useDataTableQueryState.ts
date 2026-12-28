@@ -18,6 +18,8 @@ import { useCallback, useMemo } from 'react'
 interface UseDataTableQueryStateProps {
   defaultSorting?: DataTableSortingState
   defaultPageSize?: number
+  /** Namespaces the URL params (`{prefix}_page`, …) when several tables share a URL. */
+  urlKeyPrefix?: string
 }
 
 interface DataTableQueryState {
@@ -37,6 +39,7 @@ interface DataTableQueryState {
 export const useDataTableQueryState = ({
   defaultSorting = [],
   defaultPageSize = 20,
+  urlKeyPrefix,
 }: UseDataTableQueryStateProps = {}): DataTableQueryState => {
   const defaultSortingParam = sortingStateToQueryParam(defaultSorting).join(',')
 
@@ -52,7 +55,15 @@ export const useDataTableQueryState = ({
   )
 
   const [{ page, limit, sorting: sortingParam }, setQueryState] =
-    useQueryStates(parsers)
+    useQueryStates(parsers, {
+      urlKeys: urlKeyPrefix
+        ? {
+            page: `${urlKeyPrefix}_page`,
+            limit: `${urlKeyPrefix}_limit`,
+            sorting: `${urlKeyPrefix}_sorting`,
+          }
+        : undefined,
+    })
 
   const pagination = useMemo(
     () => ({ pageIndex: page - 1, pageSize: limit }),

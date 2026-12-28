@@ -37,7 +37,7 @@ uv run python <your_command_here>
 
 ## Generated SDKs
 
-`sdk/python/` and `sdk/typescript/` are output only. `just release` runs the generator with `--clear`, which deletes each output directory and rebuilds it, so a change made there is lost on the next release.
+`sdk/python/`, `sdk/typescript/`, and `server/packages/sdk/` are output only. `just release` runs the generator with `--clear`, which deletes each output directory and rebuilds it, so a change made there is lost on the next release.
 
 To change SDK code, including hand-written modules like `metering/` and `outpost/`, and their tests:
 

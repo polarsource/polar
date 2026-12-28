@@ -12,9 +12,9 @@ import {
 
 export {
   COUNTRIES_WITH_FIXED_STATE_OPTIONS,
-  FIXED_STATE_OPTIONS,
   getStateLabel,
   hasFixedStateOptions,
+  isValidFixedState,
 } from '../../lib/states'
 
 const CountryStatePicker = ({

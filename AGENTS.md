@@ -51,8 +51,7 @@ polar/
 ├── sdk/                    # SDKs and generators
 │   ├── generator/              # Internal SDK code generator
 │   ├── python/                 # Generated Python SDK
-│   ├── typescript/             # Generated TypeScript SDK
-│   └── overlays/               # OpenAPI Overlay tweaks for Speakeasy-generated SDKs
+│   └── typescript/             # Generated TypeScript SDK
 ├── .agents/                # Agent Skills (Cursor, Claude, Codex)
 └── .claude/                # Claude Code config (settings, hooks). skills/ → ../.agents/skills
 ```
@@ -60,8 +59,7 @@ polar/
 The TypeScript API client is generated from the backend's OpenAPI schema. After changing the
 API, run `pnpm run generate` in `clients/packages/client`.
 
-**Never edit `sdk/python/` or `sdk/typescript/` directly.** Every file in them is generated, and
-the SDK release deletes both directories and regenerates them. A direct edit, even to a
+**Never edit `sdk/python/`, `sdk/typescript/`, or `server/packages/sdk/` directly.** The SDK release regenerates all three directories. A direct edit, even to a
 hand-written-looking file like `src/metering/buffered.ts` or a new test, is silently reverted on
 the next release. Change the template in `sdk/generator/{python,typescript}/template/` (or the
 emitter), then regenerate. See `sdk/generator/AGENTS.md`.
@@ -74,19 +72,22 @@ emitter), then regenerate. See `sdk/generator/AGENTS.md`.
 ./dev/setup-environment --setup-github-app --backend-external-url https://yourdomain.ngrok.dev
 ```
 
-**Backend** (http://127.0.0.1:8000) — from `server/`:
+**Backend** (http://127.0.0.1:8000) — start from the workspace root:
 ```bash
-../dev/setup-environment      # generates server/.env — must run BEFORE docker compose
-docker compose up -d          # PostgreSQL, Redis, Minio
+./dev/setup-environment       # generates the root .env, server/.env, and web .env.local
+docker compose up -d          # PostgreSQL, Redis, MinIO, Tinybird
+cd server
 uv sync                       # install deps
 uv run task api               # API server
 uv run task worker            # background worker (separate terminal)
 ```
 
-`docker-compose.yml` interpolates the Postgres credentials and MinIO bucket names from
-`server/.env`. Without that file they expand to empty strings and the `db` and `minio-setup`
-containers exit 1 — **while `docker compose up -d` still exits 0**. Verify with `docker ps -a`,
-not the exit code. (`dev up` gets this order right; only the manual sequence above used to not.)
+Run Compose from the workspace root so it reads the root `.env`. If you already have
+a `server/.env`, run `./dev/setup-environment` to move its service values into the
+root file. The project defaults to `polar`.
+The root Compose file includes `docker/compose.infra.yml` and requires Docker
+Compose 2.20.3 or later. `dev docker up` uses that infrastructure and starts
+per-worktree app containers from `docker/compose.app.yml`.
 
 **Frontend** (http://127.0.0.1:3000) — from `clients/`:
 ```bash
@@ -102,7 +103,7 @@ pnpm install && pnpm dev
 **Fresh worktrees** (`.claude/worktrees/`) don't carry `.env` or built artifacts. Before running
 tests in a new worktree, from the repo root:
 ```bash
-./dev/setup-environment       # generates server/.env and clients/apps/web/.env.local
+./dev/setup-environment       # generates the root .env, server/.env, and web .env.local
 uv run --directory server task emails   # builds server/emails/bin/react-email-pkg
 ```
 Without the email renderer, pytest fails at config load with an
@@ -122,14 +123,14 @@ project dependencies, environment variables, and virtualenv context.
 
 ```bash
 cd server
-uv run task test_fast                                     # backend tests, parallel, no coverage
-uv run task lint && uv run task lint_types                # lint + type-check
+just test                                                 # backend tests, parallel, no coverage
+just lint-fix && just typecheck                           # lint + type-check
 uv run alembic revision --autogenerate -m "description"   # generate a migration from model changes
 uv run alembic upgrade head                               # apply migrations
 ```
 
-`uv run task test` adds coverage and runs serially. Use `task test_fast` (`-n auto`, no coverage)
-interactively, or scope to a path: `POLAR_ENV=testing uv run python -m pytest tests/<module>`.
+`just test-coverage` adds coverage and runs serially. Use `just test` (`-n auto`, no coverage)
+interactively, or scope to a path: `just test tests/<module>`.
 
 Set `POLAR_TEST_DATABASE_TEMPLATE=polar_test` (with `polar_test` created and migrated) and each
 xdist worker clones that database instead of replaying the whole migration history into its own
@@ -156,7 +157,8 @@ Detailed, review-enforced patterns live next to the code — read the relevant f
   `lazy="raise"` relationships, status-coded `PolarError`, endpoints return ORM models,
   authentication (`AuthSubject` + scopes).
 - **Frontend** → `clients/AGENTS.md`: Orbit `<Box />` design system (raw Tailwind is **deprecated**
-  for layout/spacing/color/etc.), TanStack Query for data, Zustand for state, 250-line `max-lines` limit,
+  for layout/spacing/color/etc.; load the `orbit-ui` skill before writing UI), TanStack Query
+  for data, Zustand for state, 250-line `max-lines` limit,
   React Compiler is on for web/orbit (no manual memoization there; react-hook-form via `useWatch`/`useFormState`).
 - **Backoffice** → `server/polar/backoffice/AGENTS.md`: HTMX + DaisyUI patterns.
 
@@ -198,7 +200,7 @@ Reusable workflows live in `.agents/skills/`. `.claude/skills` is a symlink to t
 directory. Invoke as `/name` in Cursor and Claude Code, or `$name` in Codex.
 
 - `polar-code-review` — Polar-specific review of the branch diff. Bugs, security, and simplification are `/code-review`, `/security-review`, and `/simplify`.
-- `open-pr` — draft PR after lint, type-check, `test_fast`, `polar-code-review`, and cubic CLI (`CUBIC_API_KEY`). Do not mark ready unless asked.
+- `open-pr` — draft PR after lint, type-check, `just test`, `polar-code-review`, and cubic CLI (`CUBIC_API_KEY`). Do not mark ready unless asked.
 
 ## Documentation
 
@@ -233,10 +235,13 @@ Add new operations and webhooks to the matching groups in `docs/docs.json`; that
 
 ## Driving the local UI
 
-**Login.** Enter the email on the login page, then run `dev otp` to print a code for that
-sign-in (`dev otp <email>` when several are waiting). It issues a new code, so the one in the
-API log (`LOGIN CODE: …`) stops working. `admin@polar.sh` is the conventional test account.
-The `local-login` skill has the full steps.
+**Login.** Enter the email on the login page (`/auth`; `/login` is a 404), then run `dev otp` to
+print a code for that sign-in (`dev otp <email>` when several are waiting). It issues a new code,
+so the one in the API log (`LOGIN CODE: …`) stops working. `admin@polar.sh` is the conventional
+test account. The `local-login` skill has the full steps.
+
+**Errors.** When something fails against the local API or worker, run `dev logs --errors --since 10m`
+before asking anyone to paste a traceback. The `local-logs` skill has the details.
 
 **Onboarding gotcha.** The org-creation wizard's "Launch Dashboard" button only submits once the
 Product step's required fields are filled (description ≥30 chars, ≥1 selling category, ≥1 pricing
@@ -253,9 +258,9 @@ On or after **2026-12-10**, recheck the [upstream disclosure](https://emudhra.we
 and the certificate stores shipped by our actual base images and runtimes.
 If upstream fixes cover every affected path, remove the manual mitigations consistently:
 the `sed` root exclusions and `trust extract` blocklists in Dockerfiles under `server/`,
-`dev/docker/` and `infra/`, the EC2 host mitigations in `terraform/modules/`
+`docker/` and `infra/`, the EC2 host mitigations in `terraform/modules/`
 (e.g. `ec2_tailscale/tailscale-init.sh.tftpl` and `planetscale_migration/user-data.sh`).
-Keep patched dependency versions and security minimums, including Stripe Python 14.4.2
+Keep patched dependency versions and security minimums, including Stripe Python 17.1.0
 or later for the SDK's bundled roots.
 
 Before removing a mitigation, verify the replacement without that workaround rejects all

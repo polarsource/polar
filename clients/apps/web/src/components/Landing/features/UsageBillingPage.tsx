@@ -5,6 +5,7 @@ import { ReactNode } from 'react'
 import { Defined, Printed, Read } from '../usage/plates'
 import { Aggregations } from '../usage/Aggregations'
 import { MeteringFilm } from '../usage/film/metering-film'
+import { ZeroLatency } from '../usage/ZeroLatency'
 import { FieldGuide } from '../chapters/FieldGuide'
 import { FeatureCTA, FeaturePageLayout } from './FeaturePageLayout'
 
@@ -276,6 +277,11 @@ export const UsageBillingPage = () => {
             <Read />
           </div>
         </div>
+      </Section>
+
+      {/* 06: the same balance, answered from the customer's own Redis */}
+      <Section id="zero-latency">
+        <ZeroLatency />
       </Section>
 
       {/* what comes next: the new engine, in early access */}

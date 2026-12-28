@@ -57,10 +57,10 @@ class _FakeRedis:
     async def __aexit__(self, *args: object) -> None: ...
 
 
-def test_execute_flushes_enqueued_jobs_after_commit() -> None:
+def test_execute_persists_jobs_before_commit_and_publishes_after() -> None:
     """The script runs outside the API and worker, so it must open its own
     JobQueueManager: the reset enqueues ``payout.cancel_held_payouts``, which
-    raises without one. The flush must happen after the commit."""
+    raises without one. Task records commit before the jobs are published."""
     events: list[str] = []
     session = _FakeSession(events)
     organization = MagicMock()
@@ -70,7 +70,16 @@ def test_execute_flushes_enqueued_jobs_after_commit() -> None:
         enqueue_job("payout.cancel_held_payouts", account_id=None)
         return organization
 
-    async def flush(self: JobQueueManager, broker: Any, redis: Any) -> None:
+    async def flush_to_database(
+        self: JobQueueManager, broker: Any, db_session: Any
+    ) -> None:
+        assert db_session is session
+        events.append("flush_to_database")
+
+    async def flush(
+        self: JobQueueManager, broker: Any, redis: Any, db_session: Any | None
+    ) -> None:
+        assert db_session is session
         events.append("flush")
         flushed_actors.extend(actor for actor, _, _, _ in self._enqueued_jobs)
         self.reset()
@@ -94,11 +103,12 @@ def test_execute_flushes_enqueued_jobs_after_commit() -> None:
             "reset_onboarding_for_review",
             reset_onboarding_for_review,
         ),
+        patch.object(JobQueueManager, "flush_to_database", flush_to_database),
         patch.object(JobQueueManager, "flush", flush),
     ):
         script.reset_organizations_for_review(
             organization_ids=[uuid4()], execute=True, reset_by="test"
         )
 
-    assert events == ["commit", "flush"]
+    assert events == ["flush_to_database", "commit", "flush"]
     assert flushed_actors == ["payout.cancel_held_payouts"]

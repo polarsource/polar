@@ -47,6 +47,7 @@ from polar.product.guard import (
 )
 from polar.tax.calculation import TaxBreakdownItem
 from polar.tax.tax_id import TaxID, TaxIDType
+from polar.ucp.schemas import UCP, UCP_VERSION, get_payment_handlers
 
 from .customer import Customer
 from .discount import Discount
@@ -297,6 +298,16 @@ class Checkout(
     def customer(cls) -> Mapped[Customer | None]:
         return relationship(Customer, lazy="raise")
 
+    authorized_customer_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
+
+    @declared_attr
+    def authorized_customer(cls) -> Mapped[Customer | None]:
+        return relationship(
+            Customer,
+            lazy="raise",
+            primaryjoin="foreign(Checkout.authorized_customer_id) == Customer.id",
+        )
+
     is_business_customer: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
@@ -426,6 +437,10 @@ class Checkout(
         )
 
     @property
+    def has_trial_charge(self) -> bool:
+        return self.trial_end is not None and self.has_future_charges
+
+    @property
     def is_payment_setup_required(self) -> bool:
         if self.product is None or not self.has_future_charges:
             return False
@@ -438,6 +453,15 @@ class Checkout(
     @property
     def should_save_payment_method(self) -> bool:
         return self.product is not None and self.product.is_recurring
+
+    @property
+    def ucp(self) -> UCP:
+        return UCP(
+            version=UCP_VERSION,
+            payment_handlers=get_payment_handlers()
+            if self.is_payment_required or self.has_trial_charge
+            else {},
+        )
 
     @property
     def is_payment_form_required(self) -> bool:
@@ -460,6 +484,13 @@ class Checkout(
     @property
     def url(self) -> str:
         return settings.generate_frontend_url(f"/checkout/{self.client_secret}")
+
+    @property
+    def is_customer_authorized(self) -> bool:
+        return (
+            self.customer_id is not None
+            and self.authorized_customer_id == self.customer_id
+        )
 
     @property
     def customer_session_token(self) -> str | None:
@@ -574,7 +605,7 @@ class Checkout(
     @property
     def description(self) -> str:
         if self.product is not None:
-            return f"{self.organization.name} — {self.product.name}"
+            return f"{self.organization.display_name} — {self.product.name}"
         raise NotImplementedError()
 
     @property

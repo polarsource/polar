@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 from .repository import OrganizationAccessTokenRepository
 
@@ -25,8 +25,8 @@ async def record_usage(
     organization_access_token_id: Annotated[uuid.UUID, LoggableField],
     last_used_at: Annotated[float, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        repository = OrganizationAccessTokenRepository.from_session(session)
-        await repository.record_usage(
-            organization_access_token_id, datetime.fromtimestamp(last_used_at, tz=UTC)
-        )
+    session = SQLAlchemyMiddleware.get()
+    repository = OrganizationAccessTokenRepository.from_session(session)
+    await repository.record_usage(
+        organization_access_token_id, datetime.fromtimestamp(last_used_at, tz=UTC)
+    )

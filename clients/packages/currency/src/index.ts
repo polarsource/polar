@@ -80,7 +80,7 @@ const formatCurrencyCompact = (
   const currencyNumberFormat = new Intl.NumberFormat(locales, {
     style: 'currency',
     currency,
-    currencyDisplay: 'narrowSymbol',
+    currencyDisplay: 'symbol',
     minimumFractionDigits: isDecimalCurrency(currency) ? 2 : 0,
   })
 
@@ -173,7 +173,7 @@ const formatCurrencySubcent = (
   const currencyNumberFormat = new Intl.NumberFormat(locales, {
     style: 'currency',
     currency,
-    currencyDisplay: 'narrowSymbol',
+    currencyDisplay: 'symbol',
     minimumFractionDigits: 2,
     maximumFractionDigits: 6,
   })
@@ -188,7 +188,7 @@ const formatCurrencySubcent = (
  * and returns a formatted string. The formatting behavior depends on the mode parameter.
  *
  * @param mode - The formatting mode to use:
- *   - 'compact': User-facing display with narrow currency symbol, hides unnecessary decimals
+ *   - 'compact': User-facing display with disambiguated currency symbol, hides unnecessary decimals
  *   - 'standard': Standard display with disambiguated currency symbols, hides unnecessary decimals
  *   - 'accounting': Formal display with disambiguated currency symbol, always shows decimals for decimal currencies
  *   - 'statistics': Compact display for charts/graphs, uses abbreviations (K, M, B)
@@ -199,11 +199,11 @@ const formatCurrencySubcent = (
  * @returns A function that takes cents and currency and returns the formatted string
  *
  * @example
- * // Compact mode - user-friendly display, with narrow currency symbols and hidden decimals
+ * // Compact mode - user-friendly display, with disambiguated currency symbols and hidden decimals
  * const formatCompact = formatCurrency('compact')
  * formatCompact(12345, 'usd') // Returns: "$123.45"
  * formatCompact(12300, 'usd') // Returns: "$123" (hides .00)
- * formatCompact(12300, 'cad') // Returns: "$123" (ambiguous symbol for CAD)
+ * formatCompact(12300, 'cad') // Returns: "CA$123" (disambiguated for CAD)
  * formatCompact(12300, 'jpy') // Returns: "¥12,300"
  *
  * @example

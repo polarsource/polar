@@ -115,11 +115,11 @@ class OrganizationEmailService:
                     email=organization.email,
                     code=code,
                     code_lifetime_minutes=int(lifetime.total_seconds() // 60),
-                    organization_name=organization.name,
+                    organization_name=organization.display_name,
                 )
             ),
             to_email_addr=organization.email,
-            subject=f"Your code to verify the support email of {organization.name}",
+            subject=f"Your code to verify the support email of {organization.display_name}",
             unsuppress=True,
         )
         return current

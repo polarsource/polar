@@ -15,10 +15,16 @@ from polar.kit.metadata import (
     MetadataInputMixin,
     MetadataOutputMixin,
 )
-from polar.kit.schemas import IDSchema, MultipleQueryFilter, Schema, TimestampedSchema
+from polar.kit.schemas import (
+    IDSchema,
+    MultipleQueryFilter,
+    Schema,
+    SetSchemaReference,
+    TimestampedSchema,
+)
 from polar.kit.time_queries import MIN_DATETIME, TimeInterval
 from polar.kit.versioning import Omissible, QuerySchema, Version
-from polar.meter.aggregation import Aggregation, AggregationFunction
+from polar.meter.aggregation import Aggregation, SQLAggregationFunction
 from polar.meter.filter import Filter
 from polar.meter.unit import MeterUnit
 from polar.models.catalog import CatalogStatus
@@ -199,6 +205,28 @@ class MeterListParams(QuerySchema):
     is_archived: bool | None = Field(None, description="Filter on archived meters.")
 
 
+class MeterActivity(Schema):
+    meter_id: UUID4 = Field(description="The ID of the meter.")
+    last_event_id: UUID4 | None = Field(
+        description="The last matching event the meter received."
+    )
+    last_event_at: datetime | None = Field(
+        description="When the meter last received a matching event."
+    )
+
+
+class MeterActivityParams(QuerySchema):
+    id: MultipleQueryFilter[UUID4] = Field(
+        title="MeterID Filter", description="The meters to get the activity of."
+    )
+
+
+CustomerAggregationFunction = Annotated[
+    SQLAggregationFunction,
+    SetSchemaReference("AggregationFunction"),
+]
+
+
 class MeterQuantitiesParams(QuerySchema):
     start_timestamp: AwareDatetime = Field(
         ...,
@@ -219,7 +247,7 @@ class MeterQuantitiesParams(QuerySchema):
         title="ExternalCustomerID Filter",
         description="Filter by external customer ID.",
     )
-    customer_aggregation_function: AggregationFunction | None = Field(
+    customer_aggregation_function: CustomerAggregationFunction | None = Field(
         None,
         description=(
             "If set, will first compute the quantities per customer before aggregating "

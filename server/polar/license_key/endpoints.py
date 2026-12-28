@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import Depends, Query
-from pydantic import UUID4
+from pydantic import MISSING, UUID4
 
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import (
@@ -249,11 +249,16 @@ async def validate(
         validate.key,
         validate.organization_id,
         org_ids,
-        options=repository.get_eager_options(),
+        options=repository.get_validation_options(),
     )
 
     if license_key is None:
         raise ResourceNotFound()
+
+    if validate.increment_usage is not MISSING and validate.increment_usage > 0:
+        await assert_resource_permission(
+            session, auth_subject, license_key, OrganizationPermission.products_manage
+        )
 
     return await license_key_service.validate(
         session, license_key=license_key, validate=validate
@@ -287,6 +292,10 @@ async def activate(
     if license_key is None:
         raise ResourceNotFound()
 
+    await assert_resource_permission(
+        session, auth_subject, license_key, OrganizationPermission.products_manage
+    )
+
     return await license_key_service.activate(
         session, license_key=license_key, activate=activate
     )
@@ -318,6 +327,10 @@ async def deactivate(
 
     if license_key is None:
         raise ResourceNotFound()
+
+    await assert_resource_permission(
+        session, auth_subject, license_key, OrganizationPermission.products_manage
+    )
 
     await license_key_service.deactivate(
         session, license_key=license_key, deactivate=deactivate

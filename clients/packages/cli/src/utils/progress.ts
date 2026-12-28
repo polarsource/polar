@@ -1,13 +1,15 @@
 import { Cause, Console, Duration, Effect, Exit, Stdio } from 'effect'
 import yoctoSpinner from 'yocto-spinner'
 import { isJson } from '@/utils/output'
+import { sectionOpen } from '@/utils/sections'
 import * as ui from '@/utils/ui'
 
 export interface Progress {
   readonly open: (title: string) => Effect.Effect<void>
-  readonly start: (text: string) => Effect.Effect<void>
+  readonly start: (text: string, hint?: string) => Effect.Effect<void>
   readonly finish: (detail?: string) => Effect.Effect<void>
   readonly fail: (detail?: string) => Effect.Effect<void>
+  readonly clear: Effect.Effect<void>
   readonly close: Effect.Effect<void>
 }
 
@@ -92,10 +94,10 @@ const make = (interactive: boolean, layout: Layout) => {
       yield* close
       if (layout !== 'columns') return
       opened = true
-      yield* Console.log([ui.blank, ui.heading(title), ui.boxTop()].join('\n'))
+      yield* Console.log(sectionOpen(title).join('\n'))
     })
 
-  const begin = (text: string) =>
+  const begin = (text: string, hint?: string) =>
     Effect.sync(() => {
       current = text
       if (!interactive) return
@@ -104,9 +106,10 @@ const make = (interactive: boolean, layout: Layout) => {
         const time = ui.dim(
           formatDuration(Duration.millis(Date.now() - startedAt)),
         )
+        const waited = hint ? `${time} ${ui.dim(hint)}` : time
         return layout === 'columns'
-          ? boxedSpinnerText(text, time)
-          : `${text} ${time}`
+          ? boxedSpinnerText(text, waited)
+          : `${text} ${waited}`
       }
       const running = spinnerFor(text)
       spinner = running
@@ -118,9 +121,10 @@ const make = (interactive: boolean, layout: Layout) => {
 
   const progress: Progress = {
     open,
-    start: (text) => Effect.andThen(settle(false), begin(text)),
+    start: (text, hint) => Effect.andThen(settle(false), begin(text, hint)),
     finish: (detail) => settle(false, detail),
     fail: (detail) => settle(true, detail),
+    clear: stop,
     close,
   }
   return {
@@ -134,6 +138,7 @@ const silent: Progress = {
   start: () => Effect.void,
   finish: () => Effect.void,
   fail: () => Effect.void,
+  clear: Effect.void,
   close: Effect.void,
 }
 

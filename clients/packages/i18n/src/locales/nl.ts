@@ -211,6 +211,7 @@ export default {
         activationDeleted: 'Licentiesleutelactivatie verwijderd',
         activationDeletedDescription: 'Activatie succesvol verwijderd',
         activationDeactivationFailed: 'Deactiveren mislukt',
+        copyFailed: 'Kopiëren mislukt',
       },
       slackSharedChannel: {
         connected: 'Verbonden met je Slack-werkruimte.',
@@ -232,6 +233,12 @@ export default {
         tryAgain: 'Opnieuw proberen',
         requestInvite: 'Slack-uitnodiging aanvragen',
       },
+      downloadables: {
+        sessionExpiredTitle: 'Je sessie is verlopen',
+        sessionExpiredDescription:
+          'Log opnieuw in om je bestanden te downloaden.',
+        signInAgain: 'Opnieuw inloggen',
+      },
     },
     confirmation: {
       confirmPayment: 'Betaling bevestigen',
@@ -243,6 +250,8 @@ export default {
       failedDescription: 'Probeer het opnieuw of neem contact op met support.',
       successTitle: 'Bedankt voor je bestelling!',
       successDescription: 'Je hebt nu toegang tot {product}.',
+      completeInPayingApp:
+        'Voltooi de verificatie in de app die je voor de betaling hebt gebruikt.',
     },
     loading: {
       processingOrder: 'Bestelling verwerken...',
@@ -253,6 +262,7 @@ export default {
       paymentNotCompleted: 'De betaling is niet voltooid. Probeer het opnieuw.',
       paymentFormNotLoaded:
         'Het betaalformulier kon niet worden geladen. Vernieuw de pagina en probeer het opnieuw.',
+      confirmFailed: 'Er is iets misgegaan. Probeer het opnieuw.',
     },
     cta: {
       startTrial: 'Proefperiode starten',
@@ -304,14 +314,6 @@ export default {
     meter_credit: 'Verbruikstegoed',
     feature_flag: 'Feature flag',
     slack_shared_channel: 'Gedeeld Slack-kanaal',
-  },
-  ordinal: {
-    zero: 'de',
-    one: 'e',
-    two: 'e',
-    few: 'e',
-    many: 'e',
-    other: 'e',
   },
   embedPaymentMethod: {
     title: 'Betaalmethode toevoegen',

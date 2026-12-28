@@ -28,6 +28,10 @@ from tests.fixtures.random_objects import (
 )
 
 
+def test_checkout_without_customer_is_not_authorized() -> None:
+    assert not Checkout().is_customer_authorized
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize(
     ("initial_status", "expected_status"),

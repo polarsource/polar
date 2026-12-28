@@ -37,19 +37,19 @@ class TestCreateSetupIntent:
             ],
         )
 
-    async def test_keeps_explicit_payment_method_types(
+    async def test_keeps_explicit_allowed_payment_method_types(
         self, mocker: MockerFixture
     ) -> None:
         create = mocker.patch("stripe.SetupIntent.create_async")
 
         await stripe_service.create_setup_intent(
-            payment_method_types=["card"],
+            allowed_payment_method_types=["card"],
             confirmation_token="ctoken_test",
             confirm=True,
         )
 
         create.assert_awaited_once_with(
-            payment_method_types=["card"],
+            allowed_payment_method_types=["card"],
             confirmation_token="ctoken_test",
             confirm=True,
         )
@@ -88,7 +88,7 @@ class TestCreatePaymentIntent:
                 "sofort",
             ]
 
-    async def test_keeps_explicit_payment_method_types(
+    async def test_keeps_explicit_allowed_payment_method_types(
         self, mocker: MockerFixture
     ) -> None:
         create = mocker.patch("stripe.PaymentIntent.create_async")
@@ -96,12 +96,12 @@ class TestCreatePaymentIntent:
         await stripe_service.create_payment_intent(
             amount=1000,
             currency="eur",
-            payment_method_types=["card"],
+            allowed_payment_method_types=["card"],
             setup_future_usage="off_session",
         )
 
         create.assert_awaited_once()
-        assert create.call_args.kwargs["payment_method_types"] == ["card"]
+        assert create.call_args.kwargs["allowed_payment_method_types"] == ["card"]
         assert "excluded_payment_method_types" not in create.call_args.kwargs
 
 
@@ -125,6 +125,42 @@ class TestCreatePaymentIntentFromSharedPaymentToken:
             confirm=True,
             automatic_payment_methods={"enabled": True, "allow_redirects": "never"},
             payment_method_data={"shared_payment_granted_token": "spt_123"},
+            stripe_version=SHARED_PAYMENT_TOKENS_API_VERSION,
+        )
+
+    async def test_off_session(self, mocker: MockerFixture) -> None:
+        create = mocker.patch("stripe.PaymentIntent.create_async")
+
+        await stripe_service.create_payment_intent_from_shared_payment_token(
+            "spt_123", amount=1000, currency="usd", confirm=True, off_session=True
+        )
+
+        create.assert_awaited_once_with(
+            amount=1000,
+            currency="usd",
+            confirm=True,
+            off_session=True,
+            automatic_payment_methods={"enabled": True, "allow_redirects": "never"},
+            payment_method_data={"shared_payment_granted_token": "spt_123"},
+            stripe_version=SHARED_PAYMENT_TOKENS_API_VERSION,
+        )
+
+
+@pytest.mark.anyio
+class TestGetSharedPaymentGrantedToken:
+    async def test_valid(self, mocker: MockerFixture) -> None:
+        fetch = mocker.patch(
+            "polar.integrations.stripe.service.stripe_risk_client.raw_request_async",
+            new_callable=AsyncMock,
+            return_value=MagicMock(body=json.dumps({"id": "spt_123"})),
+        )
+
+        granted_token = await stripe_service.get_shared_payment_granted_token("spt_123")
+
+        assert granted_token == {"id": "spt_123"}
+        fetch.assert_awaited_once_with(
+            "get",
+            "/v1/shared_payment/granted_tokens/spt_123",
             stripe_version=SHARED_PAYMENT_TOKENS_API_VERSION,
         )
 

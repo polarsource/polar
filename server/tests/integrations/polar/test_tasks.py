@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from dramatiq import Retry
-from polar.v2026_04.errors import ResourceNotFound
-from polar.v2026_04.outputs import ResourceNotFound as ResourceNotFoundData
+from polar_sdk.v2026_04.errors import ResourceNotFound
+from polar_sdk.v2026_04.outputs import ResourceNotFound as ResourceNotFoundData
 from pytest_mock import MockerFixture
 
 from polar.config import settings
@@ -554,7 +554,7 @@ def webhook_order_created_context(mocker: MockerFixture) -> None:
     session_ctx = AsyncMock()
     session_ctx.__aenter__.return_value = MagicMock()
     mocker.patch(
-        "polar.integrations.polar.tasks.AsyncSessionMaker",
+        "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
         return_value=session_ctx,
     )
 

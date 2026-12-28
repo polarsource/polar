@@ -1,9 +1,10 @@
-from polar.exceptions import PolarRequestValidationError
-from polar.kit.currency import (
+from polar_currency import (
     format_currency,
     get_maximum_currency_amount,
     get_minimum_currency_amount,
 )
+
+from polar.exceptions import PolarRequestValidationError
 
 from .guard import CustomPrice
 

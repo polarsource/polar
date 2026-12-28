@@ -2,11 +2,12 @@ import OrganizationPermissionGuard from '@/components/Auth/OrganizationPermissio
 import { BenefitListSidebar } from '@/components/Benefit/BenefitListSidebar'
 import { MasterDetailLayout } from '@/components/Layout/MasterDetailLayout'
 import { getOrganizationBySlugOrNotFound } from '@/utils/organization'
-import { PropsWithChildren } from 'react'
+import { PropsWithChildren, ReactNode } from 'react'
 
 export default async function Layout(
   props: PropsWithChildren<{
     params: Promise<{ organization: string }>
+    properties: ReactNode
   }>,
 ) {
   const params = await props.params
@@ -22,6 +23,7 @@ export default async function Layout(
     >
       <MasterDetailLayout
         listView={<BenefitListSidebar organization={organization} />}
+        detailView={props.properties}
       >
         {props.children}
       </MasterDetailLayout>

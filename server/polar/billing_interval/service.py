@@ -7,28 +7,43 @@ from decimal import Decimal
 from itertools import pairwise
 from uuid import UUID
 
-import structlog
-
 from polar.event.repository import EventRepository
 from polar.exceptions import PolarError
-from polar.logging import Logger
+from polar.kit.utils import utc_now
 from polar.meter.aggregation import AggregationFunction
 from polar.models import BillingInterval, Customer, Subscription
 from polar.models.billing_interval import UsagePolicy
+from polar.models.reducer import ReducerKind
 from polar.models.subscription import SubscriptionStatus
-from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.product.guard import is_metered_price
 from polar.redis import Redis
-from polar.reducer.service import finalize_quantity, merge_summaries
+from polar.reducer.bucket_repository import ReducerBucketRepository
+from polar.reducer.credit_service import credit_reducer as credit_reducer_service
+from polar.reducer.helpers import finalize_quantity, get_customer_identities
+from polar.reducer.repository import ReducerRepository
+from polar.reducer.service import merge_summaries
 from polar.reducer.service import reducer as reducer_service
-from polar.reducer.types import MeterUsage, UsageWindow, WindowUsage
+from polar.reducer.types import (
+    BucketTotals,
+    CustomerIdentity,
+    MeterUsage,
+    UsageWindow,
+    WindowUsage,
+)
 from polar.subscription.repository import SubscriptionRepository
 
 from .repository import BillingIntervalRepository
-from .types import IntervalChangePlan, MeterCharge, SubscriptionMeterBillingState
-
-log: Logger = structlog.get_logger()
+from .types import (
+    BillingIntervalGenerationStatus,
+    IntervalChangePlan,
+    IntervalGeneration,
+    IntervalUsage,
+    IntervalUsageGroup,
+    MeterCharge,
+    MeterChargeLine,
+    SubscriptionMeterBillingState,
+)
 
 BILL_USAGE_LOCK_TIMEOUT = "2s"
 
@@ -66,29 +81,15 @@ class BillingIntervalService:
         *,
         effective_at: datetime,
     ) -> None:
-        """Reconcile terms in the caller's transaction. Failures are logged, not
-        raised, unless the organization bills from the reducers: its orders charge
-        what the intervals say."""
-        try:
-            async with session.begin_nested():
-                repository = BillingIntervalRepository.from_session(session)
-                intervals = await repository.get_by_subscription(subscription.id)
-                changes = plan_interval_changes(
-                    intervals,
-                    derive_meter_billing_states(subscription),
-                    effective_at=effective_at,
-                )
-                await repository.apply_changes(subscription, changes)
-        except Exception:
-            if await OrganizationRepository.from_session(session).get_ids_with_feature(
-                {subscription.organization_id}, "reducer_billing_enabled"
-            ):
-                raise
-            log.exception(
-                "Failed to record billing intervals",
-                subscription_id=subscription.id,
-                effective_at=effective_at.isoformat(),
-            )
+        """Reconcile terms in the caller's transaction."""
+        repository = BillingIntervalRepository.from_session(session)
+        intervals = await repository.get_by_subscription(subscription.id)
+        changes = plan_interval_changes(
+            intervals,
+            derive_meter_billing_states(subscription),
+            effective_at=effective_at,
+        )
+        await repository.apply_changes(subscription, changes)
 
     async def get_boundaries(
         self,
@@ -107,11 +108,12 @@ class BillingIntervalService:
 
     async def get_usage_windows(
         self,
-        session: AsyncSession,
+        session: AsyncReadSession,
         customer: Customer,
         meter_id: UUID,
         *,
         cutoff: datetime,
+        charged_only: bool = True,
     ) -> tuple[UsageWindow, ...]:
         """The customer's chargeable usage windows on the meter before `cutoff`."""
         repository = BillingIntervalRepository.from_session(session)
@@ -125,7 +127,164 @@ class BillingIntervalService:
         ).get_started_at_by_ids(
             list({interval.subscription_id for interval in intervals})
         )
-        return resolve_ownership(intervals, subscription_starts, cutoff=cutoff)
+        return resolve_ownership(
+            intervals, subscription_starts, cutoff=cutoff, charged_only=charged_only
+        )
+
+    async def list_usage(
+        self, session: AsyncReadSession, subscription: Subscription
+    ) -> list[IntervalUsage]:
+        intervals_by_meter: dict[UUID, list[BillingInterval]] = defaultdict(list)
+        for interval in await BillingIntervalRepository.from_session(
+            session
+        ).get_by_subscription_with_prices(subscription.id):
+            intervals_by_meter[interval.meter_id].append(interval)
+        return [
+            usage
+            for meter_id, intervals in intervals_by_meter.items()
+            for usage in await self._get_meter_usage(
+                session, subscription, meter_id, intervals
+            )
+        ]
+
+    async def _get_meter_usage(
+        self,
+        session: AsyncReadSession,
+        subscription: Subscription,
+        meter_id: UUID,
+        intervals: Sequence[BillingInterval],
+    ) -> list[IntervalUsage]:
+        customer = subscription.customer
+        interval_ids = {interval.id for interval in intervals}
+        windows = [
+            window
+            for window in await self.get_usage_windows(
+                session, customer, meter_id, cutoff=utc_now(), charged_only=False
+            )
+            if window.interval_id in interval_ids
+        ]
+
+        identities = get_customer_identities(customer)
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.usage
+        )
+        if reducer is None or not windows:
+            return [IntervalUsage(interval, ()) for interval in intervals]
+        function = reducer.aggregation.func
+        usage_totals = await ReducerBucketRepository.from_session(
+            session
+        ).get_window_totals(
+            reducer, identities, [(window.start, window.end) for window in windows]
+        )
+
+        type GroupKey = tuple[UUID | None, bool]
+        usage_by_interval: dict[
+            UUID, dict[GroupKey, dict[tuple[int, UUID | None], list[BucketTotals]]]
+        ] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+        for (
+            index,
+            root_order_id,
+            root_open,
+            generation,
+            order_id,
+        ), totals in usage_totals.items():
+            interval_id = windows[index].interval_id
+            usage_by_interval[interval_id][(root_order_id, root_open)][
+                (generation, order_id)
+            ].append(totals)
+
+        groups_by_interval: dict[
+            UUID, list[tuple[GroupKey, BucketTotals, list[IntervalGeneration]]]
+        ] = defaultdict(list)
+        for interval in intervals:
+            for key, rows in usage_by_interval[interval.id].items():
+                generations = [
+                    get_interval_generation(
+                        interval,
+                        generation,
+                        order_id,
+                        merge_totals(rows[(generation, order_id)]),
+                        function,
+                    )
+                    for generation, order_id in sorted(
+                        rows, key=lambda key: (key[0], key[1] is None, str(key[1]))
+                    )
+                ]
+                group_totals = merge_totals(
+                    [total for totals in rows.values() for total in totals]
+                )
+                groups_by_interval[interval.id].append((key, group_totals, generations))
+
+        credits = await self._get_group_credits(
+            session,
+            customer,
+            meter_id,
+            identities,
+            [
+                (key, totals.start)
+                for interval in intervals
+                if interval.usage_policy == UsagePolicy.charge
+                for key, totals, _ in groups_by_interval[interval.id]
+            ],
+        )
+
+        usages: list[IntervalUsage] = []
+        for interval in intervals:
+            groups: list[IntervalUsageGroup] = []
+            for key, group_totals, generations in groups_by_interval[interval.id]:
+                units = finalize_quantity(group_totals.summary, function)
+                groups.append(
+                    IntervalUsageGroup(
+                        group_totals.start,
+                        group_totals.end,
+                        units,
+                        credits.get((key, group_totals.start), Decimal(0)),
+                        get_amount(interval, units),
+                        tuple(generations),
+                    )
+                )
+            groups.sort(key=lambda group: group.period_start, reverse=True)
+            usages.append(IntervalUsage(interval, tuple(groups)))
+        return usages
+
+    async def _get_group_credits(
+        self,
+        session: AsyncReadSession,
+        customer: Customer,
+        meter_id: UUID,
+        identities: Sequence[CustomerIdentity],
+        groups: Sequence[tuple[tuple[UUID | None, bool], datetime]],
+    ) -> dict[tuple[tuple[UUID | None, bool], datetime], Decimal]:
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter_id, ReducerKind.credit
+        )
+        if reducer is None or not groups:
+            return {}
+        by_order = await ReducerBucketRepository.from_session(
+            session
+        ).get_totals_by_order(
+            reducer,
+            identities,
+            [order_id for (order_id, _), _ in groups if order_id is not None],
+        )
+        credits: dict[tuple[tuple[UUID | None, bool], datetime], Decimal] = {}
+        for group in sorted(groups, key=lambda group: group[1]):
+            (order_id, _), _ = group
+            if order_id in by_order:
+                credits[group] = max(
+                    Decimal(0),
+                    finalize_quantity(by_order.pop(order_id), reducer.aggregation.func),
+                )
+        unbilled = [group for group in groups if group[0][0] is None]
+        if unbilled:
+            key = (reducer.id, customer.id)
+            pending = await credit_reducer_service.get_totals(
+                session, reducer.organization_id, [key]
+            )
+            credits[max(unbilled, key=lambda group: group[1])] = max(
+                pending[key].total, Decimal(0)
+            )
+        return credits
 
     async def get_meter_ids(
         self, session: AsyncReadSession, subscription: Subscription
@@ -137,43 +296,6 @@ class BillingIntervalService:
         ).get_by_subscription(subscription.id)
         return {interval.meter_id for interval in intervals}
 
-    async def bill_usage(
-        self,
-        session: AsyncSession,
-        subscription: Subscription,
-        meter_ids: Iterable[UUID],
-        *,
-        order_id: UUID,
-        cutoff: datetime,
-    ) -> dict[UUID, tuple[Decimal, Decimal]]:
-        """Marks the reducer usage the subscription owns on the meters, and its
-        credits, as billed by the order, and returns their quantities per meter.
-        Failures, including waiting on a bucket lock for longer than
-        BILL_USAGE_LOCK_TIMEOUT, are rolled back and logged, so they never affect
-        the order."""
-        meter_ids = sorted(meter_ids)
-        try:
-            async with self._settlement_windows(
-                session, subscription, meter_ids, cutoff=cutoff
-            ) as windows:
-                quantities = await reducer_service.bill(
-                    session,
-                    subscription.customer,
-                    meter_ids,
-                    order_id=order_id,
-                    windows=windows,
-                    cutoff=cutoff,
-                )
-        except Exception:
-            log.exception(
-                "Failed to bill reducer usage",
-                subscription_id=subscription.id,
-                order_id=order_id,
-                cutoff=cutoff.isoformat(),
-            )
-            quantities = {}
-        return quantities
-
     async def seal_usage(
         self,
         session: AsyncSession,
@@ -182,16 +304,16 @@ class BillingIntervalService:
         *,
         period_start: datetime | None,
         cutoff: datetime,
-    ) -> tuple[dict[UUID, MeterCharge], list[UUID]]:
+    ) -> tuple[dict[UUID, MeterCharge], dict[UUID, list[UUID]]]:
         """Seals the usage an order billing the period from `period_start` to
         `cutoff` charges, at the price of the interval it falls in, and returns it
-        with the ids of its buckets, for `reducer.mark_as_billed` once the order
-        exists. Failures raise, and so does a meter without usage."""
+        with the ids of its buckets per meter, for `reducer.mark_as_billed` once
+        the order exists. Failures raise, and so does a meter without usage."""
         meter_ids = sorted(meter_ids)
         async with self._settlement_windows(
             session, subscription, meter_ids, cutoff=cutoff
         ) as windows:
-            period_starts = await self._get_usage_period_starts(
+            period_starts, last_resets = await self._get_usage_period_starts(
                 session,
                 subscription.customer,
                 meter_ids,
@@ -209,7 +331,12 @@ class BillingIntervalService:
         if usage.keys() != set(meter_ids):
             raise ReducerUsageUnavailable(subscription, set(meter_ids) - usage.keys())
         charges = await self._get_meter_charges(
-            session, subscription, usage, period_starts=period_starts, cutoff=cutoff
+            session,
+            subscription,
+            usage,
+            period_starts=period_starts,
+            last_resets=last_resets,
+            cutoff=cutoff,
         )
         return charges, bucket_ids
 
@@ -229,7 +356,7 @@ class BillingIntervalService:
         windows = await self._get_settlement_windows(
             session, subscription, meter_ids, cutoff=cutoff
         )
-        period_starts = await self._get_usage_period_starts(
+        period_starts, last_resets = await self._get_usage_period_starts(
             session,
             subscription.customer,
             meter_ids,
@@ -245,7 +372,12 @@ class BillingIntervalService:
             windows=split_windows(windows, at=period_starts),
         )
         return await self._get_meter_charges(
-            session, subscription, usage, period_starts=period_starts, cutoff=cutoff
+            session,
+            subscription,
+            usage,
+            period_starts=period_starts,
+            last_resets=last_resets,
+            cutoff=cutoff,
         )
 
     async def _get_meter_charges(
@@ -255,6 +387,7 @@ class BillingIntervalService:
         usage: Mapping[UUID, MeterUsage],
         *,
         period_starts: Mapping[UUID, datetime | None],
+        last_resets: Mapping[UUID, datetime | None],
         cutoff: datetime,
     ) -> dict[UUID, MeterCharge]:
         intervals = await BillingIntervalRepository.from_session(
@@ -266,6 +399,7 @@ class BillingIntervalService:
                 meter_usage,
                 price_ids,
                 period_start=period_starts[meter_id],
+                last_reset_at=last_resets[meter_id],
                 cutoff=cutoff,
             )
             for meter_id, meter_usage in usage.items()
@@ -299,21 +433,23 @@ class BillingIntervalService:
         *,
         period_start: datetime | None,
         cutoff: datetime,
-    ) -> dict[UUID, datetime | None]:
+    ) -> tuple[dict[UUID, datetime | None], dict[UUID, datetime | None]]:
         """The start of the usage an order billing from `period_start` to `cutoff`
-        settles on each meter."""
+        settles on each meter, and each meter's latest reset before `cutoff`."""
         repository = EventRepository.from_session(session)
         period_starts: dict[UUID, datetime | None] = {}
+        last_resets: dict[UUID, datetime | None] = {}
         for meter_id in meter_ids:
             reset = await repository.get_latest_meter_reset(
                 customer, meter_id, cutoff=cutoff
             )
+            last_resets[meter_id] = None if reset is None else reset.timestamp
             period_starts[meter_id] = get_usage_period_start(
                 period_start,
-                None if reset is None else reset.timestamp,
+                last_resets[meter_id],
                 [window for window in windows if window.meter_id == meter_id],
             )
-        return period_starts
+        return period_starts, last_resets
 
     @contextlib.asynccontextmanager
     async def _settlement_windows(
@@ -376,53 +512,122 @@ def get_meter_charge(
     price_ids: Mapping[UUID, UUID],
     *,
     period_start: datetime | None,
+    last_reset_at: datetime | None = None,
     cutoff: datetime,
 ) -> MeterCharge:
     """The meter's usage by the price of the interval each window is in, for an
     order billing the period from `period_start` to `cutoff`.
     `price_ids` are the price ids by interval id.
 
+    A sum or count is one line per price. Any other function is one line per run
+    of consecutive windows at a price, so a price the subscription returns to is
+    charged its value of each run.
+
     A max, min or average only counts the usage of the billed period. Usage
     arriving late for an earlier period is left out: that period's value is
-    already billed, and a late reading can't be added to it like a sum can."""
-    windows_by_price: dict[UUID, list[WindowUsage]] = defaultdict(list)
+    already billed, and a late reading can't be added to it like a sum can.
+
+    A run without usage of its own is charged the max, min or avg of the
+    period's earlier windows that end after `last_reset_at`: the value standing
+    when the price took over. A unique count always includes the values of those
+    windows: usage at a price doesn't mean the earlier values are gone."""
+    summable = usage.function in SUMMABLE_FUNCTIONS
+    runs: list[tuple[UUID, list[WindowUsage]]] = []
     for window_usage in sorted(usage.windows, key=lambda usage: usage.window.start):
         if (
-            usage.function not in SUMMABLE_FUNCTIONS
+            not summable
             and period_start is not None
             and window_usage.window.end <= period_start
         ):
             continue
         price_id = price_ids[window_usage.window.interval_id]
-        windows_by_price[price_id].append(window_usage)
+        for run_price_id, windows in runs if summable else runs[-1:]:
+            if run_price_id == price_id:
+                windows.append(window_usage)
+                break
+        else:
+            runs.append((price_id, [window_usage]))
+    lines: list[MeterChargeLine] = []
+    for index, (price_id, windows) in enumerate(runs):
+        summary = merge_summaries([window_usage.summary for window_usage in windows])
+        if not summable and (
+            usage.function == AggregationFunction.unique or not summary.count
+        ):
+            summary = merge_summaries(
+                [
+                    summary,
+                    *(
+                        earlier.summary
+                        for _, earlier_windows in runs[:index]
+                        for earlier in earlier_windows
+                        if last_reset_at is None or earlier.window.end > last_reset_at
+                    ),
+                ]
+            )
+        lines.append(
+            MeterChargeLine(
+                price_id,
+                finalize_quantity(summary, usage.function),
+                get_period_share(
+                    usage.function,
+                    [window_usage.window for window_usage in windows],
+                    period_start=period_start,
+                    cutoff=cutoff,
+                ),
+            )
+        )
     return MeterCharge(
         units=finalize_quantity(
             merge_summaries(
                 [
                     window_usage.summary
-                    for windows in windows_by_price.values()
+                    for _, windows in runs
                     for window_usage in windows
                 ]
             ),
             usage.function,
         ),
-        units_by_price={
-            price_id: finalize_quantity(
-                merge_summaries([window_usage.summary for window_usage in windows]),
-                usage.function,
-            )
-            for price_id, windows in windows_by_price.items()
-        },
-        period_shares={
-            price_id: get_period_share(
-                usage.function,
-                [window_usage.window for window_usage in windows],
-                period_start=period_start,
-                cutoff=cutoff,
-            )
-            for price_id, windows in windows_by_price.items()
-        },
+        lines=tuple(lines),
         credited_units=usage.credits,
+    )
+
+
+def merge_totals(totals: Sequence[BucketTotals]) -> BucketTotals:
+    return BucketTotals(
+        merge_summaries([total.summary for total in totals]),
+        min(total.start for total in totals),
+        max(total.end for total in totals),
+        any(total.has_open for total in totals),
+        any(total.has_unbilled for total in totals),
+    )
+
+
+def get_amount(interval: BillingInterval, units: Decimal) -> int:
+    price = interval.product_price
+    if interval.usage_policy != UsagePolicy.charge or not is_metered_price(price):
+        return 0
+    amount, _ = price.get_amount_and_label(float(units))
+    return amount
+
+
+def get_interval_generation(
+    interval: BillingInterval,
+    generation: int,
+    order_id: UUID | None,
+    totals: BucketTotals,
+    function: AggregationFunction,
+) -> IntervalGeneration:
+    units = finalize_quantity(totals.summary, function)
+    if interval.usage_policy != UsagePolicy.charge:
+        status = BillingIntervalGenerationStatus.not_charged
+    elif totals.has_open:
+        status = BillingIntervalGenerationStatus.open
+    elif totals.has_unbilled:
+        status = BillingIntervalGenerationStatus.unbilled
+    else:
+        status = BillingIntervalGenerationStatus.billed
+    return IntervalGeneration(
+        generation, order_id, units, get_amount(interval, units), status
     )
 
 
@@ -599,10 +804,12 @@ def resolve_ownership(
     subscription_starts: Mapping[UUID, datetime | None],
     *,
     cutoff: datetime,
+    charged_only: bool = True,
 ) -> tuple[UsageWindow, ...]:
     """Chargeable windows before `cutoff`, each owned by the covering interval of
     the earliest started subscription. Usage won by a trial or paused interval is
-    excluded, not passed to the next subscription."""
+    excluded, not passed to the next subscription, unless `charged_only` is
+    False."""
 
     def rank(interval: BillingInterval) -> tuple[bool, datetime, UUID]:
         started_at = subscription_starts[interval.subscription_id]
@@ -639,7 +846,7 @@ def resolve_ownership(
             if not covering:
                 continue
             owner = min(covering, key=rank)
-            if owner.usage_policy != UsagePolicy.charge:
+            if charged_only and owner.usage_policy != UsagePolicy.charge:
                 continue
             previous = windows[-1] if windows else None
             if (

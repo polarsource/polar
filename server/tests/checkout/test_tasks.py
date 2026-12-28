@@ -66,7 +66,7 @@ class TestAnonymizeExpired:
         product: Product,
     ) -> None:
         mocker.patch(
-            "polar.checkout.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
         old = await _create_checkout(
@@ -95,7 +95,7 @@ class TestAnonymizeExpired:
         self, mocker: MockerFixture, session: AsyncSession
     ) -> None:
         mocker.patch(
-            "polar.checkout.tasks.AsyncSessionMaker",
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.transaction",
             side_effect=lambda: _session_maker(session),
         )
         anonymize_expired_mock = mocker.patch.object(

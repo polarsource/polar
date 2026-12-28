@@ -17,7 +17,6 @@ const codeOnly = (source: string) =>
 
 const QUOTED = String.raw`(['"\`])((?:\\[\s\S]|(?!\1)[^\\])*)\1`
 const KEY = new RegExp(String.raw`^(?:${QUOTED}|([A-Za-z_$][\w$]*))\s*:`)
-const TUPLE_KEY = new RegExp(String.raw`^\[\s*${QUOTED}\s*,`)
 
 // The generator writes keys with JSON.stringify; other escapes fall back to raw text and get reported as missing
 const decode = (text: string) => {
@@ -58,7 +57,6 @@ const trim = (code: string, { start, end }: Range): Range => {
 }
 
 // Entries a section returns, as an object literal like `meters: ({ meter }) => ({ apples: … })`
-// or as `[external_id, definition]` tuples when the generator can't keep the key order
 const sectionEntries = (source: string, section: string) => {
   const code = codeOnly(source)
   const range = sectionRange(source, section)
@@ -72,12 +70,12 @@ const sectionEntries = (source: string, section: string) => {
       : returned.index + returned[0].length - 1
   if (offset === -1) return new Map<string, Range>()
   const open = range.start + offset
-  const pattern = code.charAt(open) === '[' ? TUPLE_KEY : KEY
+  if (code.charAt(open) !== '{') return new Map<string, Range>()
   return new Map(
     entryRanges(code, open)
       .map((entry) => trim(code, entry))
       .flatMap((entry) => {
-        const match = pattern.exec(source.slice(entry.start, entry.end))
+        const match = KEY.exec(source.slice(entry.start, entry.end))
         const key = match?.[2] === undefined ? match?.[3] : decode(match[2])
         return key === undefined ? [] : [[key, entry] as const]
       }),

@@ -42,14 +42,15 @@ async def write(
 ) -> None:
     engine = create_async_engine("script")
     sessionmaker = create_async_sessionmaker(engine)
+    broker = dramatiq.get_broker()
     redis = create_redis("app")
 
     user_metadata = json.loads(metadata)
     parsed_timestamp = datetime.fromisoformat(timestamp)
 
     async with (
-        JobQueueManager.open(dramatiq.get_broker(), redis),
         sessionmaker() as session,
+        JobQueueManager.open(broker, redis, session) as manager,
     ):
         organization = await session.get(Organization, organization_id)
         if organization is None:
@@ -80,7 +81,7 @@ async def write(
                 )
                 raise typer.Exit(0)
 
-        typer.echo(f"Organization: {organization.slug} ({organization.id})")
+        typer.echo(f"Organization: {organization.display_name} ({organization.id})")
         typer.echo(f"Customer:     {customer.id}")
         typer.echo(f"Timestamp:    {parsed_timestamp.isoformat()}")
         typer.echo(f"Metadata:     {json.dumps(user_metadata, indent=2)}")
@@ -97,6 +98,7 @@ async def write(
         )
         event.timestamp = parsed_timestamp
         await event_service.create_event(session, event)
+        await manager.flush_to_database(broker, session)
         await session.commit()
         typer.echo(f"\nCreated balance.credit_order event {event.id}")
 

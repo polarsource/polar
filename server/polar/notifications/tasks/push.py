@@ -1,6 +1,7 @@
 from typing import Annotated, TypedDict
 from uuid import UUID
 
+import requests
 import structlog
 from exponent_server_sdk import (
     DeviceNotRegisteredError,
@@ -8,13 +9,15 @@ from exponent_server_sdk import (
     PushMessage,
     PushServerError,
 )
+from requests.adapters import HTTPAdapter
 
+from polar.kit.http import require_tls13
 from polar.notification_recipient.service import (
     notification_recipient as notification_recipient_service,
 )
 from polar.notifications.service import notifications
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 log = structlog.get_logger()
 
@@ -23,7 +26,27 @@ class PushMessageExtra(TypedDict, total=False):
     notification_id: str
 
 
-_push_client = PushClient()
+class _TLS13Adapter(HTTPAdapter): ...
+
+
+require_tls13(_TLS13Adapter)
+
+
+def _create_push_session() -> requests.Session:
+    session = requests.Session()
+    session.mount("https://", _TLS13Adapter())
+    # PushClient only sets its default headers on a session it creates itself.
+    session.headers.update(
+        {
+            "accept": "application/json",
+            "accept-encoding": "gzip, deflate",
+            "content-type": "application/json",
+        }
+    )
+    return session
+
+
+_push_client = PushClient(session=_create_push_session())
 
 
 def send_push_message(
@@ -74,36 +97,36 @@ def send_push_message(
     priority=TaskPriority.LOW,
 )
 async def notifications_push(notification_id: Annotated[UUID, LoggableField]) -> None:
-    async with AsyncSessionMaker() as session:
-        notif = await notifications.get(session, notification_id)
-        if not notif:
-            log.warning("notifications.push.not_found")
-            return
+    session = SQLAlchemyMiddleware.get()
+    notif = await notifications.get(session, notification_id)
+    if not notif:
+        log.warning("notifications.push.not_found")
+        return
 
-        notification_recipients = await notification_recipient_service.list_by_user(
-            session=session,
-            user_id=notif.user_id,
-            expo_push_token=None,
-            platform=None,
-        )
+    notification_recipients = await notification_recipient_service.list_by_user(
+        session=session,
+        user_id=notif.user_id,
+        expo_push_token=None,
+        platform=None,
+    )
 
-        if not notification_recipients:
-            log.warning("notifications.push.devices_not_found", user_id=notif.user_id)
-            return
+    if not notification_recipients:
+        log.warning("notifications.push.devices_not_found", user_id=notif.user_id)
+        return
 
-        for notification_recipient in notification_recipients:
-            if not notification_recipient.expo_push_token:
-                log.warning(
-                    "notifications.push.no_push_token",
-                    user_id=notification_recipient.user_id,
-                )
-                continue
-
-            notification_type = notifications.parse_payload(notif)
-            subject = notification_type.subject()
-
-            send_push_message(
-                token=notification_recipient.expo_push_token,
-                message=subject,
-                extra={"notification_id": str(notification_id)},
+    for notification_recipient in notification_recipients:
+        if not notification_recipient.expo_push_token:
+            log.warning(
+                "notifications.push.no_push_token",
+                user_id=notification_recipient.user_id,
             )
+            continue
+
+        notification_type = notifications.parse_payload(notif)
+        subject = notification_type.subject()
+
+        send_push_message(
+            token=notification_recipient.expo_push_token,
+            message=subject,
+            extra={"notification_id": str(notification_id)},
+        )

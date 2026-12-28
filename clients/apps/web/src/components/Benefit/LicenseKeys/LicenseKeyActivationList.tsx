@@ -8,6 +8,7 @@ import { Box } from '@polar-sh/orbit/Box'
 import { CloseOutlined } from '@polar-sh/orbit/icons'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import { useState } from 'react'
+import { LicenseKeyActivationLimit } from './LicenseKeyActivationLimit'
 
 export const LicenseKeyActivationList = ({
   licenseKey,
@@ -51,10 +52,10 @@ export const LicenseKeyActivationList = ({
       <Box alignItems="center" justifyContent="between" minHeight={32}>
         <Text as="h2">Activations</Text>
         {licenseKey.limit_activations && (
-          <Text color="muted" tabularNums>
-            {licenseKey.activations.length} of {licenseKey.limit_activations}{' '}
-            used
-          </Text>
+          <LicenseKeyActivationLimit
+            licenseKey={licenseKey}
+            limit={licenseKey.limit_activations}
+          />
         )}
       </Box>
       {licenseKey.activations.length > 0 ? (

@@ -1,11 +1,13 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import UUID4, AliasChoices, AliasPath, ConfigDict, Field, model_validator
+from pydantic import UUID4, AfterValidator, AliasChoices, AliasPath, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from polar.enums import PaymentProcessor
+from polar.kit.http import get_safe_return_url
 from polar.kit.schemas import MultipleQueryFilter, Schema, SetSchemaReference
 from polar.kit.versioning import QuerySchema, Version
+from polar.models.order import Order, OrderStatus
 from polar.models.product import ProductBillingType
 from polar.order.schemas import OrderBase, OrderItemSchema, OrderUpdateBase
 from polar.product.schemas import (
@@ -17,7 +19,6 @@ from polar.product.schemas import (
     ProductPriceList,
 )
 from polar.subscription.schemas import SubscriptionBase, SubscriptionID
-from polar.tax.tax_id import TaxID
 from polar.version import V2026_10, V2027_01
 
 from .organization import CustomerOrganization
@@ -34,7 +35,6 @@ class CustomerOrderSubscription(SubscriptionBase): ...
 
 
 class CustomerOrder(OrderBase):
-    tax_id: Annotated[TaxID | None, Version(starting_from=V2027_01)]
     user_id: Annotated[SkipJsonSchema[UUID4], Version(up_to=V2026_10)] = Field(
         validation_alias=AliasChoices(
             # Validate from stored webhook payload
@@ -73,6 +73,35 @@ class CustomerOrder(OrderBase):
     payment_processor_metadata: Annotated[
         dict[str, str], Version(starting_from=V2027_01)
     ]
+    payment_method_types: Annotated[
+        list[str],
+        Version(starting_from=V2027_01),
+        Field(description="Payment method types to offer in the payment form."),
+    ]
+
+
+class PaymentRecoveryOrder(Schema):
+    """Unpaid order details available with a payment recovery token."""
+
+    type: Literal["payment_recovery_order"]
+    due_amount: int
+    currency: str
+    status: OrderStatus
+    payment_processor_metadata: dict[str, str]
+
+    @classmethod
+    def from_order(cls, order: Order) -> "PaymentRecoveryOrder":
+        return cls(
+            type="payment_recovery_order",
+            due_amount=order.due_amount,
+            currency=order.currency,
+            status=order.status,
+            payment_processor_metadata={
+                key: value
+                for key, value in order.payment_processor_metadata.items()
+                if key in {"intent_status", "intent_next_action_type"}
+            },
+        )
 
 
 class CustomerOrderInvoice(Schema):
@@ -97,10 +126,23 @@ class CustomerOrderUpdate(OrderUpdateBase):
     """Schema to update an order."""
 
 
+ReturnURL = Annotated[
+    Annotated[str, AfterValidator(get_safe_return_url)] | None,
+    Field(
+        description=(
+            "Where to send the customer back after authorizing the payment "
+            "with their bank. Defaults to the order's payment confirmation "
+            "page in the customer portal."
+        )
+    ),
+]
+
+
 class CustomerOrderPayPaymentMethod(CustomerOrderUpdate):
     model_config = ConfigDict(extra="forbid")
 
     payment_method_id: UUID4
+    return_url: ReturnURL = None
 
 
 class CustomerOrderPayConfirmationToken(CustomerOrderUpdate):
@@ -108,6 +150,18 @@ class CustomerOrderPayConfirmationToken(CustomerOrderUpdate):
 
     payment_processor: PaymentProcessor
     confirmation_token_id: str
+    return_url: ReturnURL = None
+
+
+class CustomerOrderPaySharedPaymentToken(CustomerOrderUpdate):
+    """Pay an order with a Stripe shared payment token granted by an agent."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    shared_payment_token_id: str = Field(
+        pattern=r"^spt_[A-Za-z0-9_]+$",
+        description="ID of the Stripe shared payment token (`spt_...`).",
+    )
 
 
 class CustomerOrderPayWithoutCredentials(CustomerOrderUpdate):
@@ -119,56 +173,10 @@ class CustomerOrderPayWithoutCredentials(CustomerOrderUpdate):
 CustomerOrderPay = Annotated[
     CustomerOrderPayPaymentMethod
     | CustomerOrderPayConfirmationToken
+    | CustomerOrderPaySharedPaymentToken
     | CustomerOrderPayWithoutCredentials,
     SetSchemaReference("CustomerOrderPay"),
 ]
-
-
-class CustomerOrderPaymentStatus(Schema):
-    """Payment status for an order."""
-
-    status: str = Field(..., description="Current payment status.")
-    error: str | None = Field(None, description="Error message if payment failed.")
-
-
-class CustomerOrderConfirmPayment(Schema):
-    """Schema to confirm a retry payment using either a saved payment method or a new confirmation token."""
-
-    confirmation_token_id: str | None = Field(
-        None, description="ID of the Stripe confirmation token for new payment methods."
-    )
-    payment_method_id: UUID4 | None = Field(
-        None, description="ID of an existing saved payment method."
-    )
-    payment_processor: PaymentProcessor = Field(
-        PaymentProcessor.stripe, description="Payment processor used."
-    )
-
-    @model_validator(mode="after")
-    def validate_payment_method(self) -> "CustomerOrderConfirmPayment":
-        """Ensure exactly one of confirmation_token_id or payment_method_id is provided."""
-        if self.confirmation_token_id is None and self.payment_method_id is None:
-            raise ValueError(
-                "Either confirmation_token_id or payment_method_id must be provided"
-            )
-        if (
-            self.confirmation_token_id is not None
-            and self.payment_method_id is not None
-        ):
-            raise ValueError(
-                "Only one of confirmation_token_id or payment_method_id can be provided"
-            )
-        return self
-
-
-class CustomerOrderPaymentConfirmation(Schema):
-    """Response after confirming a retry payment."""
-
-    status: str = Field(..., description="Payment status after confirmation.")
-    client_secret: str | None = Field(
-        None, description="Client secret for handling additional actions."
-    )
-    error: str | None = Field(None, description="Error message if confirmation failed.")
 
 
 class CustomerPortalOrderListParams(QuerySchema):
@@ -191,3 +199,6 @@ class CustomerPortalOrderListParams(QuerySchema):
     query: str | None = Field(
         None, description="Search by product or organization name."
     )
+    status: Annotated[
+        MultipleQueryFilter[OrderStatus] | None, Version(starting_from=V2027_01)
+    ] = Field(None, title="Status Filter", description="Filter by order status.")

@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
 
-from polar.auth.models import AuthSubject, Organization, User
+from polar.auth.models import AuthSubject, Organization, Platform, User
 from polar.auth.permission import OrganizationPermission
 from polar.authz.service import get_accessible_org_ids
 from polar.kit.pagination import PaginationParams, paginate
@@ -18,7 +18,7 @@ class TaxService:
     async def list_jurisdictions(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None = None,
         start_date: date | None = None,
@@ -54,7 +54,7 @@ class TaxService:
     async def get_summary(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         organization_id: Sequence[UUID] | None = None,
         start_date: date | None = None,
@@ -83,7 +83,7 @@ class TaxService:
     async def _resolve_organization_ids(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         organization_id: Sequence[UUID] | None,
     ) -> list[UUID]:
         accessible_org_ids = await get_accessible_org_ids(

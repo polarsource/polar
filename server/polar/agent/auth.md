@@ -3,7 +3,11 @@
 You are an agent. Polar lets you sign up on your own, build an organization (products, benefits,
 meters, checkouts), and hand it over to a human later. Follow the steps in order.
 
-## Step 1: Discover
+This file covers signing up and credentials. For what to build next (checkout, webhooks,
+products, testing), follow the Polar skills at https://github.com/polarsource/agent-toolkit,
+starting with `setup-polar`.
+
+${sandbox_first}## Step 1: Discover
 
 - Protected resource metadata: `GET ${protected_resource_metadata}`
 - Authorization server metadata: `GET ${authorization_server_metadata}`. Its `agent_auth` block
@@ -57,10 +61,43 @@ again. After it, ask the human to connect you to their account another way, such
 server or CLI.
 
 Call the API with `Authorization: Bearer <access_token>`. Before the claim you can create one
-organization and set up its products, benefits, discounts, files, meters, events, checkouts and
-checkout links. You can't touch customers, orders, subscriptions, refunds, payouts, members or
-webhooks until a human claims you. You can't create organization access tokens even then: see
-Step 5 to get the app a token.
+organization and set up its products, benefits, discounts, custom fields, files, meters, events,
+checkouts and checkout links. You can't touch customers, orders, subscriptions, refunds, payouts,
+members or webhooks until a human claims you. You can't create organization access tokens even
+then: see Step 5 to get the app a token.
+
+Create the organization first:
+
+```http
+POST ${organizations_endpoint}
+Authorization: Bearer <access_token>
+Content-Type: application/json
+
+{ "name": "<organization name>", "slug": "<organization-slug>" }
+```
+
+The slug is the organization's handle in URLs. A 422 saying the slug already exists means it is
+taken: pick another.
+
+The human can't open this organization in the Polar dashboard until they have claimed you: the
+page answers 404 for them. Don't give them an organization dashboard link before the claim in Step 4 succeeds; the verification URI in Step 4 is required to complete the claim.
+
+You can set up products, benefits and meters as code with the
+[Polar CLI](https://polar.sh/docs/integrate/cli/config), before the claim too. Pass your access
+token to every command; the CLI picks your organization:
+
+```sh
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config init
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config draft --confirm
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar config publish --confirm
+```
+
+`polar config init` writes the current catalog to a config file: `polar.config.ts` in a JavaScript
+or TypeScript project, `polar.config.json` in any other. If the file already exists, the
+organization is still empty and config is not on yet, it saves the file as a draft instead. Edit
+the file, then draft and publish it. The catalog stays after the claim.
+If the CLI says your token was rejected, it expired: repeat this step for a new one, don't run
+`polar auth login`.
 
 ## Step 4: Hand over to a human (claim)
 
@@ -130,7 +167,7 @@ get an organization access token with the [Polar CLI](https://polar.sh/docs/inte
 Pass only the scopes the app needs:
 
 ```sh
-POLAR_ACCESS_TOKEN=<access_token> polar auth token --scope events:write --scope ...
+${cli_environment}POLAR_ACCESS_TOKEN=<access_token> polar auth token --scope events:write --scope ...
 ```
 
 Give the human the link it prints; they must open it on the machine you run on. Once they
@@ -147,7 +184,7 @@ ${dashboard_url}/<organization slug>/cli/token?name=<token name>&scopes=<scope>,
 They create the token and put it in the app's secrets themselves. Don't ask them to paste it
 into the chat.
 
-## Errors
+${going_live}## Errors
 
 | Code | Where | What to do |
 | --- | --- | --- |

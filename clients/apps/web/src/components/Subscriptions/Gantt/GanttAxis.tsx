@@ -9,12 +9,13 @@ import {
   DATE_LABEL_HEIGHT,
   DATE_LABEL_TOP,
   HEADER_HEIGHT,
+  isMonthLabelUnderToday,
+  MONTH_LABEL_WIDTH,
   SURFACE_CLASS,
+  TODAY_WIDTH,
   type GanttScale,
 } from './scale'
 
-const MIN_LABEL_WIDTH = 48
-const TODAY_WIDTH = 52
 const YEAR_WIDTH = 36
 // Sits on today while it is in view, then sticks to whichever edge it left by:
 // just right of the label column, or just left of the year. It is placed with
@@ -27,8 +28,8 @@ const ARROW_RIGHT_CLASS = 'hidden size-3 group-data-[stuck=right]:block'
 const AVERAGE_MONTH_DAYS = 30.44
 
 const getLabelInterval = (monthWidth: number): number => {
-  if (monthWidth >= MIN_LABEL_WIDTH) return 1
-  if (monthWidth * 3 >= MIN_LABEL_WIDTH) return 3
+  if (monthWidth >= MONTH_LABEL_WIDTH) return 1
+  if (monthWidth * 3 >= MONTH_LABEL_WIDTH) return 3
   return 12
 }
 
@@ -84,7 +85,15 @@ export const GanttAxis = ({
           borderColor="border-primary"
         >
           {months
-            .filter((month) => month.getMonth() % labelInterval === 0)
+            .filter(
+              (month) =>
+                month.getMonth() % labelInterval === 0 &&
+                !isMonthLabelUnderToday(
+                  month.getTime(),
+                  now,
+                  scale.pixelsPerDay,
+                ),
+            )
             .map((month) => {
               const isYearStart = month.getMonth() === 0
               return (
@@ -153,7 +162,7 @@ export const GanttAxis = ({
           </button>
           <div
             className={twMerge(
-              'sticky right-0 ml-auto flex items-center pr-4 pl-2',
+              'sticky right-0 ml-auto flex items-center pr-4 pl-2 has-data-[labelled=true]:invisible',
               SURFACE_CLASS,
             )}
           >

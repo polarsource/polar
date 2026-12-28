@@ -71,9 +71,12 @@ class AgentClaimStarted(Schema):
 
 
 class AgentClaimOrganization(Schema):
+    display_name: str = Field(
+        description="Organization name for display, falling back to the slug and then the ID."
+    )
     id: UUID4
-    name: str
-    slug: str
+    name: str | None
+    slug: str | None
     avatar_url: str | None
 
 

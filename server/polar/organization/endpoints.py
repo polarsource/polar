@@ -1,8 +1,8 @@
 from collections.abc import Sequence
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import Depends, Query, Request, Response, status
+from fastapi import Depends, Query, Request, status
 from sqlalchemy.orm import joinedload
 
 from polar.account.schemas import Account as AccountSchema
@@ -20,17 +20,21 @@ from polar.authz.dependencies import (
     AuthorizeOrgManageUser,
     AuthorizeOrgManageUserRead,
 )
+from polar.authz.service import AmbiguousExternalOrganizationID
 from polar.config import settings
-from polar.email.schemas import OrganizationInviteEmail, OrganizationInviteProps
-from polar.email.sender import enqueue_email_template
 from polar.exceptions import (
     NotPermitted,
     PolarRequestValidationError,
     ResourceNotFound,
 )
 from polar.integrations.polar.exceptions import (
+    PolarSelfCustomerNotFound,
+    PolarSelfNoActiveSubscription,
+    PolarSelfNotApproved,
+    PolarSelfNotConfigured,
     PolarSelfPaidSubscriptionAlreadyExists,
     PolarSelfPaymentMethodInUse,
+    PolarSelfUncancelConflict,
 )
 from polar.integrations.polar.schemas import (
     OrganizationBenefitGrant,
@@ -55,7 +59,13 @@ from polar.kit.concurrency import create_task_group
 from polar.kit.http import check_url_reachable, get_ip_address
 from polar.kit.pagination import ListResource, Pagination, PaginationParamsQuery
 from polar.kit.versioning import version
-from polar.models import Account, Organization, UserOrganization, UserSession
+from polar.models import (
+    Account,
+    Organization,
+    OrganizationInvitation,
+    UserOrganization,
+    UserSession,
+)
 from polar.models.support_case import (
     SupportCase,
 )
@@ -66,6 +76,13 @@ from polar.organization.repository import (
 )
 from polar.organization_domain.service import (
     organization_domain as organization_domain_service,
+)
+from polar.organization_invitation.schemas import (
+    OrganizationInvitation as OrganizationInvitationSchema,
+)
+from polar.organization_invitation.service import AlreadyMember
+from polar.organization_invitation.service import (
+    organization_invitation as organization_invitation_service,
 )
 from polar.organization_review.appeal_case import (
     AppealNotRejectedError,
@@ -97,8 +114,6 @@ from polar.support_case.schemas import (
 from polar.support_case.schemas import (
     SupportCase as SupportCaseSchema,
 )
-from polar.user.service import UserCannotAuthenticate
-from polar.user.service import user as user_service
 from polar.user_organization.schemas import (
     OrganizationMember,
     OrganizationMemberInvite,
@@ -124,6 +139,8 @@ from .schemas import (
     OrganizationAppealResponse,
     OrganizationCreate,
     OrganizationDeletionResponse,
+    OrganizationEmbedHosts,
+    OrganizationEmbedHostsAdd,
     OrganizationEmbedStatus,
     OrganizationID,
     OrganizationKYC,
@@ -135,6 +152,8 @@ from .schemas import (
     OrganizationRoleDefinition,
     OrganizationSlugAvailability,
     OrganizationSlugCheck,
+    OrganizationSlugState,
+    OrganizationSlugUpdate,
     OrganizationUpdate,
     OrganizationValidateWebsiteRequest,
     OrganizationValidateWebsiteResponse,
@@ -143,6 +162,7 @@ from .service import (
     CannotCreateOrganizationError,
     DisputeAutoAcceptNotEnabled,
     PayoutAccountAlreadyLinked,
+    SlugChangeLimitReached,
     SSOEnforcementRequiresConnection,
 )
 from .service import organization as organization_service
@@ -174,6 +194,7 @@ async def list_organizations(
         session,
         auth_subject,
         slug=filters.slug,
+        external_id=filters.external_id,
         pagination=pagination,
         sorting=sorting,
     )
@@ -197,6 +218,72 @@ async def get(
 ) -> Organization:
     """Get an organization by ID."""
     return authz.organization
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Organization by External ID",
+    response_model=OrganizationSchema,
+    responses={
+        404: OrganizationNotFound,
+        409: {
+            "description": "Several accessible organizations share this external ID.",
+            "model": AmbiguousExternalOrganizationID.schema(),
+        },
+    },
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def get_external(authz: auth.OrganizationsAccessExternal) -> Organization:
+    """Get an organization by external ID."""
+    return authz.organization
+
+
+OrganizationUpdateResponses: dict[int | str, dict[str, Any]] = {
+    200: {"description": "Organization updated."},
+    403: {
+        "description": (
+            "You don't have the permission to update this organization, or "
+            "dispute auto-accept isn't enabled for it."
+        ),
+        "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
+    },
+    404: OrganizationNotFound,
+    409: {
+        "description": (
+            "Cannot enforce SSO without an enabled connection and a verified domain."
+        ),
+        "model": SSOEnforcementRequiresConnection.schema()
+        | SSORequiresVerifiedDomain.schema(),
+    },
+}
+
+
+@router.patch(
+    "/external/{external_id}",
+    summary="Update Organization by External ID",
+    response_model=OrganizationSchema,
+    responses={
+        **OrganizationUpdateResponses,
+        409: {
+            "description": (
+                "Several accessible organizations share this external ID, or "
+                "SSO cannot be enforced without an enabled connection and a verified domain."
+            ),
+            "model": OrganizationUpdateResponses[409]["model"]
+            | AmbiguousExternalOrganizationID.schema(),
+        },
+    },
+    tags=[APITag.public],
+)
+@version(starting_from=V2027_01)
+async def update_external(
+    authz: auth.OrganizationsManageExternal,
+    organization_update: OrganizationUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Update an organization by external ID."""
+    return await _update(authz, organization_update, session)
 
 
 @router.get(
@@ -271,6 +358,45 @@ async def set_payout_account(
 
 
 @router.get(
+    "/{id}/slug",
+    summary="Get Organization Slug State",
+    response_model=OrganizationSlugState,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.private],
+)
+async def get_slug_state(
+    authz: AuthorizeOrgManageUserRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> OrganizationSlugState:
+    """Get an organization's slug, its previous slugs and whether it can change it."""
+    return await organization_service.get_slug_state(session, authz.organization)
+
+
+@router.patch(
+    "/{id}/slug",
+    summary="Update Organization Slug",
+    response_model=OrganizationSchema,
+    responses={
+        403: {
+            "description": "The organization changed its slug in the last 180 days.",
+            "model": SlugChangeLimitReached.schema(),
+        },
+        404: OrganizationNotFound,
+    },
+    tags=[APITag.private],
+)
+async def update_slug(
+    authz: AuthorizeOrgManageUser,
+    body: OrganizationSlugUpdate,
+    session: AsyncSession = Depends(get_db_session),
+) -> Organization:
+    """Change an organization's slug."""
+    return await organization_service.update_slug(
+        session, authz.organization, body.slug, user=authz.auth_subject.subject
+    )
+
+
+@router.get(
     "/{id}/kyc",
     summary="Get Organization KYC Details",
     response_model=OrganizationKYC,
@@ -328,6 +454,71 @@ async def get_embed_status(
     )
 
 
+@router.get(
+    "/{id}/embed-hosts",
+    summary="List Organization Embed Hosts",
+    response_model=OrganizationEmbedHosts,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.public, APITag.mcp, APITag.cli],
+)
+@version(starting_from=V2027_01)
+async def list_embed_hosts(
+    authz: auth.OrganizationsAccess,
+) -> OrganizationEmbedHosts:
+    """List the hosts allowed to embed an organization's checkout."""
+    return OrganizationEmbedHosts(hosts=authz.organization.embed_hosts)
+
+
+@router.post(
+    "/{id}/embed-hosts",
+    summary="Add Organization Embed Hosts",
+    response_model=OrganizationEmbedHosts,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.public, APITag.mcp, APITag.cli],
+)
+@version(starting_from=V2027_01)
+async def add_embed_hosts(
+    authz: auth.OrganizationsManage,
+    embed_hosts_add: OrganizationEmbedHostsAdd,
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationEmbedHosts:
+    """
+    Allow hosts to embed an organization's checkout.
+
+    Hosts already on the list are left as they are.
+    """
+    organization = await organization_service.add_embed_hosts(
+        session, authz.organization, embed_hosts_add.hosts
+    )
+    return OrganizationEmbedHosts(hosts=organization.embed_hosts)
+
+
+@router.delete(
+    "/{id}/embed-hosts",
+    summary="Remove Organization Embed Host",
+    response_model=OrganizationEmbedHosts,
+    responses={404: OrganizationNotFound},
+    tags=[APITag.public, APITag.mcp, APITag.cli],
+)
+@version(starting_from=V2027_01)
+async def remove_embed_host(
+    authz: auth.OrganizationsManage,
+    host: Annotated[
+        str, Query(description="The host to remove, as written on the list.")
+    ],
+    session: AsyncSession = Depends(get_db_session),
+) -> OrganizationEmbedHosts:
+    """
+    Stop a host from embedding an organization's checkout.
+
+    Embeds on that host stop working at once.
+    """
+    organization = await organization_service.remove_embed_host(
+        session, authz.organization, host
+    )
+    return OrganizationEmbedHosts(hosts=organization.embed_hosts)
+
+
 @router.post(
     "/",
     response_model=OrganizationSchema,
@@ -363,7 +554,7 @@ async def create(
 @version(starting_from=V2027_01)
 async def create_v2027_01(
     organization_create: OrganizationCreate,
-    auth_subject: auth.OrganizationsCreate,
+    auth_subject: auth.PlatformOrganizationsCreate,
     session: AsyncSession = Depends(get_db_session),
 ) -> Organization:
     """Create an organization."""
@@ -382,7 +573,9 @@ async def check_slug(
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> OrganizationSlugAvailability:
     """Check whether a slug is valid and available for a new organization."""
-    return await organization_service.check_slug_availability(session, body.slug)
+    return await organization_service.check_slug_availability(
+        session, body.slug, body.name
+    )
 
 
 @router.patch(
@@ -420,25 +613,7 @@ async def update(
     name="update",
     response_model=OrganizationSchema,
     summary="Update Organization",
-    responses={
-        200: {"description": "Organization updated."},
-        403: {
-            "description": (
-                "You don't have the permission to update this organization, or "
-                "dispute auto-accept isn't enabled for it."
-            ),
-            "model": NotPermitted.schema() | DisputeAutoAcceptNotEnabled.schema(),
-        },
-        404: OrganizationNotFound,
-        409: {
-            "description": (
-                "Cannot enforce SSO without an enabled connection and a verified "
-                "domain."
-            ),
-            "model": SSOEnforcementRequiresConnection.schema()
-            | SSORequiresVerifiedDomain.schema(),
-        },
-    },
+    responses=OrganizationUpdateResponses,
     tags=[APITag.public],
 )
 @version(starting_from=V2027_01)
@@ -644,62 +819,24 @@ async def roles(authz: AuthorizeOrgAccess) -> list[OrganizationRoleDefinition]:
 
 @router.post(
     "/{id}/members/invite",
-    response_model=OrganizationMember,
-    responses={403: {"model": UserCannotAuthenticate.schema()}},
+    response_model=OrganizationInvitationSchema,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"model": AlreadyMember.schema()}},
     tags=[APITag.private],
 )
 async def invite_member(
     authz: AuthorizeMembersManage,
     invite_body: OrganizationMemberInvite,
-    response: Response,
     session: AsyncSession = Depends(get_db_session),
-) -> OrganizationMember:
+) -> OrganizationInvitation:
     """Invite a user to join an organization."""
-    organization = authz.organization
-
-    # Get or create user by email
-    user, _ = await user_service.get_by_email_or_create(session, invite_body.email)
-
-    # Check if user is already member of organization
-    user_org = await user_organization_service.get_by_user_and_org(
-        session, user.id, organization.id
+    return await organization_invitation_service.invite(
+        session,
+        authz.organization,
+        invite_body.email,
+        invite_body.role,
+        authz.auth_subject.subject,
     )
-    if user_org is not None:
-        response.status_code = status.HTTP_200_OK
-        return OrganizationMember.model_validate(user_org)
-
-    # Add user to organization
-    await organization_service.add_user(session, organization, user)
-
-    inviter_email = authz.auth_subject.subject.email
-
-    # Send invitation email
-    email = invite_body.email
-    enqueue_email_template(
-        OrganizationInviteEmail(
-            props=OrganizationInviteProps(
-                email=email,
-                organization_name=organization.name,
-                inviter_email=inviter_email or "",
-                invite_url=settings.generate_frontend_url(
-                    f"/dashboard/{organization.slug}"
-                ),
-            )
-        ),
-        to_email_addr=email,
-        subject=f"You've been invited to {organization.name} on Polar",
-    )
-
-    # Get the user organization relationship to return
-    user_org = await user_organization_service.get_by_user_and_org(
-        session, user.id, organization.id
-    )
-
-    if user_org is None:
-        raise ResourceNotFound()
-
-    response.status_code = status.HTTP_201_CREATED
-    return OrganizationMember.model_validate(user_org)
 
 
 @router.delete(
@@ -1188,6 +1325,33 @@ async def cancel_subscription_endpoint(
     return await _enrich_subscription(
         OrganizationSubscription.from_sdk(subscription),
         organization_id=authz.organization.id,
+    )
+
+
+@router.post(
+    "/{id}/subscription/uncancel",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Uncancel Organization Subscription",
+    responses={
+        403: {"model": PolarSelfNotApproved.schema()},
+        404: {
+            "model": ResourceNotFound.schema()
+            | PolarSelfCustomerNotFound.schema()
+            | PolarSelfNoActiveSubscription.schema()
+            | PolarSelfNotConfigured.schema()
+        },
+        409: {"model": PolarSelfUncancelConflict.schema()},
+    },
+    tags=[APITag.private],
+)
+async def uncancel_subscription_endpoint(
+    authz: AuthorizeOrgManageUser,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> None:
+    await polar_self_service.uncancel_subscription(
+        session=session,
+        organization_id=authz.organization.id,
+        external_member_id=str(authz.auth_subject.subject.id),
     )
 
 

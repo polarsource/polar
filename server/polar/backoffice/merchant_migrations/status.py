@@ -121,6 +121,7 @@ RECORD_TYPE_LABELS: dict[MerchantMigrationRecordType, str] = {
     MerchantMigrationRecordType.subscription: "Subscriptions",
     MerchantMigrationRecordType.order: "Orders",
     MerchantMigrationRecordType.discount: "Discounts",
+    MerchantMigrationRecordType.benefit: "Benefits",
 }
 
 
@@ -135,8 +136,14 @@ class AttentionLevel(StrEnum):
     done = "done"
 
 
-# Ops sorts and filters on this: everything above `waiting_merchant` is on us.
-OPS_LEVELS = frozenset({AttentionLevel.ops_action, AttentionLevel.ops_followup})
+ATTENTION_LEVEL_LABELS: dict[AttentionLevel, str] = {
+    AttentionLevel.ops_action: "Ops action",
+    AttentionLevel.ops_followup: "No ETA",
+    AttentionLevel.waiting_third_party: "With Stripe or provider",
+    AttentionLevel.waiting_merchant: "With merchant",
+    AttentionLevel.waiting_polar_app: "Polar job",
+    AttentionLevel.done: "Done or closed",
+}
 
 
 @dataclass(frozen=True)
@@ -150,20 +157,20 @@ class Attention:
     @property
     def headline(self) -> str:
         """One line saying why this migration is (or isn't) in the queue."""
-        if self.level in OPS_LEVELS:
+        if self.needs_ops:
             return "Ops action needed"
         if self.stale_days is not None:
             return "Overdue — worth chasing"
+        if self.level == AttentionLevel.ops_followup:
+            return "No ETA yet — worth chasing"
         return "Nothing to do here"
 
     @property
     def needs_ops(self) -> bool:
-        """Whether this migration belongs in the operator's queue.
-
-        An overdue step counts even when nobody at Polar owns it: something we
-        were promised hasn't landed, and chasing it is ours.
-        """
-        return self.level in OPS_LEVELS or self.stale_days is not None
+        """Whether this migration belongs in the operator's queue: only when
+        Polar Ops owns the next move. A merchant, provider or Stripe wait stays
+        out, overdue or not; its badge already says it is worth chasing."""
+        return self.level == AttentionLevel.ops_action
 
 
 @dataclass(frozen=True)
@@ -182,6 +189,8 @@ def progress(counts: RecordCounts, migration_id: UUID) -> RecordProgress:
         return sum(
             counts.get((migration_id, type, status), 0)
             for type in MerchantMigrationRecordType
+            # Benefits are set up in their own step, not imported.
+            if type != MerchantMigrationRecordType.benefit
         )
 
     imported = total(MerchantMigrationRecordStatus.imported)

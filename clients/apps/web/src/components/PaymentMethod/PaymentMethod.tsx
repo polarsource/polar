@@ -1,9 +1,6 @@
 import { isCardPayment, isKrCardPayment } from '@/utils/payment'
 import { schemas } from '@polar-sh/client'
-import { Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
-import CreditCardBrandIcon from '../CreditCardBrandIcon'
-import { getPaymentMethodTypeLabel } from '../PaymentMethodDisplay'
+import { PaymentMethodDisplay } from '../PaymentMethodDisplay'
 
 const PaymentMethod = ({ payment }: { payment: schemas['Payment'] }) => {
   const metadata =
@@ -13,16 +10,21 @@ const PaymentMethod = ({ payment }: { payment: schemas['Payment'] }) => {
 
   if (metadata?.last4) {
     return (
-      <Box alignItems="center" columnGap="xs">
-        <CreditCardBrandIcon
-          height="1.5em"
-          brand={metadata.brand ?? 'unknown'}
-        />
-        <Text>{`•••• ${metadata.last4}`}</Text>
-      </Box>
+      <PaymentMethodDisplay
+        type={payment.method}
+        compact
+        card={{
+          brand: metadata.brand,
+          last4: metadata.last4,
+          wallet: isCardPayment(payment)
+            ? payment.method_metadata.wallet
+            : null,
+        }}
+      />
     )
   }
-  return <Text>{getPaymentMethodTypeLabel(payment.method)}</Text>
+
+  return <PaymentMethodDisplay type={payment.method} compact />
 }
 
 export default PaymentMethod

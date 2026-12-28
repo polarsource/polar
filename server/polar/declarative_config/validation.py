@@ -7,7 +7,13 @@ from dataclasses import field as dataclass_field
 from decimal import Decimal
 from typing import Any, cast
 
+from polar_currency import PresentmentCurrency
+
 from polar.benefit.repository import BenefitRepository
+from polar.benefit.strategies.custom.schemas import BenefitCustomProperties
+from polar.benefit.strategies.license_keys.properties import (
+    BenefitLicenseKeysProperties,
+)
 from polar.benefit.strategies.meter_credit.properties import (
     BenefitMeterCreditProperties,
 )
@@ -24,7 +30,6 @@ from polar.custom_field.repository import CustomFieldRepository
 from polar.enums import SubscriptionProrationBehavior
 from polar.event.system import SystemEvent
 from polar.event_type.repository import EventTypeRepository
-from polar.kit.currency import PresentmentCurrency
 from polar.meter.filter import Filter, FilterOperator
 from polar.meter.repository import MeterRepository
 from polar.meter.schemas import MeterCreateBase
@@ -120,17 +125,38 @@ SETTINGS_FIELDS = {
     "subscriptions.allow_multiple_subscriptions": "allow_multiple_subscriptions",
     "subscriptions.proration_behavior": "proration_behavior",
     "subscriptions.benefit_revocation_grace_period": "benefit_revocation_grace_period",
+    "subscriptions.trial_ended_reactivation_period": "trial_ended_reactivation_period",
     "subscriptions.prevent_trial_abuse": "prevent_trial_abuse",
+    "customer_portal.allow_plan_changes": "customer_portal_subscription_update_plan",
+    "customer_portal.allow_unit_changes": "customer_portal_subscription_update_units",
+    "customer_portal.allow_seat_management": (
+        "customer_portal_subscription_update_seats"
+    ),
+    "customer_portal.allow_pausing": "customer_portal_subscription_pause",
+    "customer_portal.allow_email_changes": (
+        "customer_portal_customer_allow_email_change"
+    ),
+    "customer_portal.show_metered_usage": "customer_portal_usage_show",
+    "customer_notifications.send_order_confirmation": "customer_email_order_confirmation",
+    "customer_notifications.send_subscription_confirmation": "customer_email_subscription_confirmation",
+    "customer_notifications.send_trial_conversion_reminder": "customer_email_subscription_trial_conversion_reminder",
+    "customer_notifications.send_trial_converted": "customer_email_subscription_cycled_after_trial",
+    "customer_notifications.send_renewal_reminder": "customer_email_subscription_renewal_reminder",
+    "customer_notifications.send_subscription_cycled": "customer_email_subscription_cycled",
+    "customer_notifications.send_card_expiring": "customer_email_payment_method_expiration_reminder",
+    "customer_notifications.send_subscription_past_due": "customer_email_subscription_past_due",
+    "customer_notifications.send_subscription_updated": "customer_email_subscription_updated",
+    "customer_notifications.send_subscription_paused": "customer_email_subscription_paused",
+    "customer_notifications.send_subscription_resumed": "customer_email_subscription_resumed",
+    "customer_notifications.send_subscription_canceled": "customer_email_subscription_cancellation",
+    "customer_notifications.send_subscription_uncanceled": "customer_email_subscription_uncanceled",
+    "customer_notifications.send_subscription_revoked": "customer_email_subscription_revoked",
 }
 
 
 def _setting(settings: ConfigSettings, field: str) -> Any:
-    value: Any = settings
-    for part in field.split("."):
-        value = getattr(value, part)
-        if value is None:
-            return None
-    return value
+    group, key = field.split(".")
+    return getattr(getattr(settings, group), key)
 
 
 @dataclass
@@ -171,7 +197,7 @@ def diff_settings(
     update_dict = {
         field: value
         for field in SETTINGS_FIELDS
-        if (value := _setting(settings, field)) is not None and before[field] != value
+        if before[field] != (value := _setting(settings, field))
     }
     return SettingsChange(update_dict, before)
 
@@ -492,18 +518,43 @@ def reset_proration_not_enabled(
     ]
 
 
+def multiple_subscriptions_not_supported(
+    current: Mapping[str, Any], settings: ConfigSettings | None
+) -> list[ConfigIssue]:
+    field = "subscriptions.allow_multiple_subscriptions"
+    allowed = (
+        current[SETTINGS_FIELDS[field]]
+        if settings is None
+        else _setting(settings, field)
+    )
+    if not allowed:
+        return []
+    return [
+        ConfigIssue(
+            severity=ConfigIssueSeverity.error,
+            type=ConfigIssueType.not_supported,
+            loc=_settings_loc(field),
+            msg="Config as code doesn't support multiple subscriptions per customer.",
+            input=True,
+        )
+    ]
+
+
 def _changed_interval(
-    change: ProductChange, product: Product, label: str, names: tuple[str, str]
+    change: ProductChange,
+    product: Product,
+    label: str,
+    names: tuple[str, str],
+    stored: tuple[Any, Any],
 ) -> ConfigIssue | None:
-    for name in names:
-        value = getattr(change.config, name)
+    for name, value in zip(names, stored):
         if getattr(product, name) != value:
             return ConfigIssue(
                 severity=ConfigIssueSeverity.error,
                 type=ConfigIssueType.interval_changed,
                 loc=_loc(ConfigResource.product, change.index, name),
                 msg=f"The {label} of an existing product can't be changed.",
-                input=value,
+                input=getattr(change.config, name),
             )
     return None
 
@@ -514,15 +565,28 @@ def changed_intervals(changes: Sequence[ProductChange]) -> list[ConfigIssue]:
         product = change.existing or change.previous
         if product is None:
             continue
-        intervals = [
-            ("billing interval", ("recurring_interval", "recurring_interval_count"))
-        ]
-        if change.config.meter_interval is not None:
-            intervals.append(
-                ("meter cycle", ("meter_interval", "meter_interval_count"))
+        config = change.config
+        billing_cycle = (config.recurring_interval, config.recurring_interval_count)
+        intervals: list[tuple[str, tuple[str, str], tuple[Any, Any]]] = [
+            (
+                "billing interval",
+                ("recurring_interval", "recurring_interval_count"),
+                billing_cycle,
             )
-        for label, names in intervals:
-            issue = _changed_interval(change, product, label, names)
+        ]
+        if config.meter_interval is not None:
+            meter_cycle: tuple[Any, Any] = (
+                config.meter_interval,
+                config.meter_interval_count,
+            )
+            # The product stores a meter cycle equal to the billing cycle as none.
+            if meter_cycle == billing_cycle:
+                meter_cycle = (None, None)
+            intervals.append(
+                ("meter cycle", ("meter_interval", "meter_interval_count"), meter_cycle)
+            )
+        for label, names, stored in intervals:
+            issue = _changed_interval(change, product, label, names, stored)
             if issue is not None:
                 issues.append(issue)
     return issues
@@ -681,9 +745,7 @@ def _get_meter_update_dict(
         value = getattr(meter_config, field)
         if getattr(meter, field, None) != value:
             update_dict[field] = value
-    if "metadata" in meter_config.model_fields_set and (
-        getattr(meter, "user_metadata", None) != meter_config.metadata
-    ):
+    if getattr(meter, "user_metadata", {}) != meter_config.metadata:
         update_dict["user_metadata"] = meter_config.metadata
     return update_dict
 
@@ -758,6 +820,18 @@ def benefit_properties(
         return BenefitSlackSharedChannelProperties.model_validate(
             benefit.properties
         ).model_dump(mode="json")
+    if benefit.type == BenefitType.custom:
+        return BenefitCustomProperties.model_validate(benefit.properties).model_dump(
+            mode="json"
+        )
+    if benefit.type == BenefitType.license_keys:
+        license_keys = cast(BenefitLicenseKeysProperties, benefit.properties)
+        return {
+            "prefix": license_keys.get("prefix"),
+            "expires": license_keys.get("expires"),
+            "activations": license_keys.get("activations"),
+            "limit_usage": license_keys.get("limit_usage"),
+        }
     if benefit.type != BenefitType.meter_credit:
         return {}
     properties = cast(BenefitMeterCreditProperties, benefit.properties)
@@ -766,6 +840,7 @@ def benefit_properties(
         "meter": meter_external_ids.get(meter_id, meter_id),
         "units": properties["units"],
         "rollover": properties["rollover"],
+        "prorate": properties.get("prorate", False),
     }
 
 
@@ -786,10 +861,7 @@ def _get_benefit_update_dict(
     config_properties = _config_benefit_properties(benefit_config)
     if properties != config_properties:
         update_dict["properties"] = config_properties
-    if (
-        "metadata" in benefit_config.model_fields_set
-        and benefit.user_metadata != benefit_config.metadata
-    ):
+    if benefit.user_metadata != benefit_config.metadata:
         update_dict["user_metadata"] = benefit_config.metadata
     return update_dict
 
@@ -881,8 +953,9 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
                     loc=_loc(ConfigResource.benefit, change.index, "type"),
                     msg=(
                         f"This is a {existing.type.get_display_name()} benefit. "
-                        "Only feature flag, meter credit and Slack shared channel "
-                        "benefits can be managed in the config."
+                        "Only feature flag, meter credit, Slack shared channel, "
+                        "custom and license key benefits can be managed in the "
+                        "config."
                     ),
                     input=change.config.type,
                 )
@@ -900,25 +973,36 @@ def benefit_type_changes(changes: Sequence[BenefitChange]) -> list[ConfigIssue]:
     return issues
 
 
-def changed_slack_shared_channels(
+def changed_slack_integrations(
     changes: Sequence[BenefitChange],
 ) -> list[ConfigIssue]:
-    """A changed benefit gets a new row and grants don't follow it, so a customer
-    moved to the new row would have their channel archived."""
+    """A customer moved to a new row keeps their channel, which only the original
+    Slack integration can manage. A draft's own row is updated in place."""
     return [
         ConfigIssue(
             severity=ConfigIssueSeverity.error,
             type=ConfigIssueType.not_supported,
-            loc=_loc(ConfigResource.benefit, change.index),
-            msg="A Slack shared channel benefit can't be changed from the config yet.",
+            loc=_loc(
+                ConfigResource.benefit,
+                change.index,
+                "properties",
+                "slack_integration_id",
+            ),
+            msg=(
+                "The Slack integration of a Slack shared channel benefit "
+                "can't be changed from the config yet."
+            ),
             input=change.config.external_id,
         )
         for change in changes
         if change.existing is not None
+        and change.existing.is_current
         and change.existing.type
         == change.config.type
         == BenefitType.slack_shared_channel
-        and change.update_dict
+        and "properties" in change.update_dict
+        and change.update_dict["properties"]["slack_integration_id"]
+        != change.before["properties"]["slack_integration_id"]
     ]
 
 
@@ -1046,10 +1130,7 @@ def _get_product_update_dict(
     ]
     if custom_fields is not None and custom_fields != config_custom_fields:
         update_dict["custom_fields"] = config_custom_fields
-    if (
-        "metadata" in product_config.model_fields_set
-        and product.user_metadata != product_config.metadata
-    ):
+    if product.user_metadata != product_config.metadata:
         update_dict["user_metadata"] = product_config.metadata
     return update_dict
 
@@ -1180,9 +1261,7 @@ def custom_field_update_dict(
         value = getattr(custom_field_config, name)
         if getattr(custom_field, name, None) != value:
             update_dict[name] = value
-    if "metadata" in custom_field_config.model_fields_set and (
-        getattr(custom_field, "user_metadata", None) != custom_field_config.metadata
-    ):
+    if getattr(custom_field, "user_metadata", {}) != custom_field_config.metadata:
         update_dict["user_metadata"] = custom_field_config.metadata
     return update_dict
 
@@ -1347,7 +1426,7 @@ async def check(
         *custom_field_type_changes(custom_fields),
         *await unknown_events(session, organization, meters),
         *benefit_type_changes(benefits),
-        *changed_slack_shared_channels(benefits),
+        *changed_slack_integrations(benefits),
         *unsupported_prices(products),
         *invalid_prices(products, meters),
         *changed_intervals(products),
@@ -1360,6 +1439,9 @@ async def check(
     )
     settings = diff_settings(current_settings, config.settings)
     issues.extend(reset_proration_not_enabled(organization, settings))
+    issues.extend(
+        multiple_subscriptions_not_supported(current_settings, config.settings)
+    )
     new_currency = (
         None if settings is None else settings.update_dict.get("payments.currency")
     )

@@ -1,8 +1,15 @@
+import { extractApiErrorMessage } from '@/utils/api/errors'
 import { getQueryClient } from '@/utils/api/query'
 import { api } from '@/utils/client'
 import { schemas, unwrap } from '@polar-sh/client'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { defaultRetry } from './retry'
+
+export const PLAN_CHANGE_STATUSES: schemas['OrganizationStatus'][] = [
+  'active',
+  'review',
+  'snoozed',
+]
 
 export type OrganizationPaymentMethodCard =
   schemas['OrganizationPaymentMethodCard']
@@ -121,6 +128,23 @@ export const useCancelSubscription = (organizationId: string) =>
         queryKey: ['organization-billing', organizationId, 'subscription'],
       })
     },
+  })
+
+export const useUncancelOrganizationSubscription = (organizationId: string) =>
+  useMutation({
+    mutationFn: async () => {
+      const { error } = await api.POST(
+        '/v1/organizations/{id}/subscription/uncancel',
+        {
+          params: { path: { id: organizationId } },
+        },
+      )
+      if (error) throw new Error(extractApiErrorMessage(error))
+    },
+    onSuccess: () =>
+      getQueryClient().invalidateQueries({
+        queryKey: ['organization-billing', organizationId, 'subscription'],
+      }),
   })
 
 export const useOrganizationCustomerSession = (organizationId: string) =>

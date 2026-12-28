@@ -4,6 +4,7 @@ import httpx2
 import logfire
 import pytest
 from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
 from logfire.testing import CaptureLogfire, TestExporter
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.trace import SpanKind
@@ -12,10 +13,7 @@ from polar.logfire import instrument_fastapi, instrument_httpx
 from polar.observability.http_telemetry import HttpURLSpanProcessor
 
 
-@pytest.mark.anyio
-async def test_instrument_fastapi(
-    capfire: CaptureLogfire,
-) -> None:
+def test_instrument_fastapi(capfire: CaptureLogfire) -> None:
     leaf = APIRouter()
 
     @leaf.get("/ping")
@@ -27,16 +25,11 @@ async def test_instrument_fastapi(
     app = FastAPI()
     app.include_router(mid, prefix="/v1")
 
-    instrument_fastapi(app)  # same call as polar/app.py:264
+    instrument_fastapi(app)
 
-    transport = httpx2.ASGITransport(app=app)
-    async with httpx2.AsyncClient(
-        transport=transport, base_url="http://test"
-    ) as client:
-        full_match = await client.get("/v1/leaf/ping")
-        """The wrong-method request exercises partial route matching,
-        the only path that catches instrumentation breaking against FastAPI internals."""
-        partial_match = await client.post("/v1/leaf/ping")
+    with TestClient(app) as client:
+        full_match = client.get("/v1/leaf/ping")
+        partial_match = client.post("/v1/leaf/ping")
 
     assert full_match.status_code == 200
     assert partial_match.status_code == 405

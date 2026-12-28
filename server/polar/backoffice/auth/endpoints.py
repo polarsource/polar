@@ -28,8 +28,8 @@ from .repository import (
 )
 from .service import (
     AUTHENTICATION_TOKEN_PREFIX,
-    BackofficeAuthenticationSessionService,
     create_user_session,
+    get_authentication_service,
     get_return_url,
     get_user_session,
     get_user_session_token,
@@ -65,23 +65,28 @@ async def index(
         return await _sign_in(request, session, user, return_to)
 
     async with google_factor(state_service) as factor:
-        authentication = BackofficeAuthenticationSessionService(
-            BackofficeAuthenticationSessionRepository.from_session(session), factor
-        )
+        authentication = await get_authentication_service(session, factor)
         token, auth_session = await authentication.start()
         try:
-            url, _, _ = await factor.start(
+            url, state, _ = await factor.start(
                 redirect_uri=settings.generate_backoffice_url("/auth/callback"),
                 scope=["openid", "email"],
                 nonce=secrets.token_urlsafe(32),
                 code_challenge_method="S256",
-                authentication_session_token_hash=auth_session.token_hash,
+                authentication_session_id=str(auth_session.id),
                 return_to=return_to,
             )
         except (ReauthException, httpx.HTTPError) as e:
             raise HTTPException(502, "Google sign-in is unavailable") from e
 
     response = RedirectResponse(url, status_code=303)
+    set_cookie(
+        request,
+        response,
+        settings.BACKOFFICE_OAUTH2_STATE_COOKIE_KEY,
+        state,
+        int(settings.OAUTH2_SESSION_STATE_TTL.total_seconds()),
+    )
     set_cookie(
         request,
         response,
@@ -99,9 +104,6 @@ async def callback(
     code: str | None = None,
     error: str | None = None,
     session: AsyncSession = Depends(get_db_session),
-    state_service: BackofficeOAuth2StateService = Depends(
-        get_backoffice_oauth2_state_service
-    ),
     factor: BackofficeGoogleFactor = Depends(get_google_factor),
 ) -> RedirectResponse:
     token = request.cookies.get(
@@ -110,25 +112,31 @@ async def callback(
     if not token.startswith(AUTHENTICATION_TOKEN_PREFIX) or not token.isascii():
         raise HTTPException(401, "Invalid backoffice authentication session")
 
-    authentication = BackofficeAuthenticationSessionService(
-        BackofficeAuthenticationSessionRepository.from_session(session), factor
-    )
+    authentication = await get_authentication_service(session, factor)
     try:
         auth_session = await authentication.validate(token)
     except AuthenticationSessionException as e:
         raise HTTPException(401, "Invalid backoffice authentication session") from e
 
-    oauth_state = await state_service.get_by_token(state)
-    if (
-        oauth_state is None
-        or oauth_state.provider != factor.identifier
-        or (oauth_state.context or {}).get("authentication_session_token_hash")
-        != auth_session.token_hash
+    assert auth_session.id is not None
+    if await BackofficeAuthenticationSessionRepository.from_session(session).is_deleted(
+        auth_session.id
     ):
-        raise HTTPException(401, "Invalid backoffice OAuth state")
+        raise HTTPException(401, "Invalid backoffice authentication session")
 
     try:
-        _, account, _ = await factor.callback(code=code, state=state, error=error)
+        _, account, oauth_state = await factor.callback(
+            code=code,
+            state=state,
+            expected_state=request.cookies.get(
+                settings.BACKOFFICE_OAUTH2_STATE_COOKIE_KEY
+            ),
+            error=error,
+        )
+        if (oauth_state.context or {}).get("authentication_session_id") != str(
+            auth_session.id
+        ):
+            raise HTTPException(401, "Invalid backoffice OAuth state")
         if account is None or account.id_token is None:
             raise HTTPException(401, "Google sign-in failed")
         claims = await factor.get_id_token_claims(account.id_token)
@@ -150,8 +158,11 @@ async def callback(
     if user is None:
         raise HTTPException(403, "Backoffice account is disabled")
 
-    await authentication.advance(auth_session, user.id, factor)
-    await authentication.complete(auth_session)
+    try:
+        await authentication.advance(token, user.id, factor)
+        await authentication.complete(token)
+    except AuthenticationSessionException as e:
+        raise HTTPException(401, "Invalid backoffice authentication session") from e
     return await _sign_in(
         request, session, user, (oauth_state.context or {}).get("return_to")
     )
@@ -169,6 +180,7 @@ async def _sign_in(
     user_token = await create_user_session(session, user)
 
     response = RedirectResponse(get_return_url(return_to), status_code=303)
+    set_cookie(request, response, settings.BACKOFFICE_OAUTH2_STATE_COOKIE_KEY, "", 0)
     set_cookie(
         request, response, settings.BACKOFFICE_AUTHENTICATION_SESSION_COOKIE_KEY, "", 0
     )

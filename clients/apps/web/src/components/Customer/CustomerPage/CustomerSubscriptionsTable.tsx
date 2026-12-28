@@ -1,13 +1,24 @@
 'use client'
 
 import { CatalogVersionLabel } from '@/components/Products/CatalogVersionLabel'
+import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import AmountLabel from '@/components/Shared/AmountLabel'
+import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
+import {
+  AMOUNT,
+  DATE,
+  LIMIT,
+  SectionTable,
+  STATUS,
+} from '@/components/Shared/SectionTable'
 import { SubscriptionStatusLabel } from '@/components/Subscriptions/utils'
 import { useSubscriptions } from '@/hooks/queries'
 import { schemas } from '@polar-sh/client'
-import { Button, DataTable, Text, Truncated } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
-import Link from 'next/link'
+import { Text } from '@polar-sh/orbit'
+import { RefreshCw } from '@polar-sh/orbit/icons'
+import { useRouter } from 'next/navigation'
+import { useState } from 'react'
+import { NextRenewalCell } from './NextRenewalCell'
 
 interface CustomerSubscriptionsTableProps {
   organization: schemas['Organization']
@@ -18,82 +29,105 @@ export const CustomerSubscriptionsTable = ({
   organization,
   customer,
 }: CustomerSubscriptionsTableProps) => {
-  const { data: subscriptions, isLoading } = useSubscriptions(
+  const router = useRouter()
+  const [page, setPage] = useState(1)
+  const { data, isLoading, isError } = useSubscriptions(
     customer.organization_id,
     {
       customer_id: customer.id,
-      limit: 999,
+      page,
+      limit: LIMIT,
       sorting: ['-started_at'],
     },
   )
 
   return (
-    <Box flexDirection="column" rowGap="l">
-      <Text variant="heading-xxs" as="h3">
-        Subscriptions
-      </Text>
-      <DataTable
-        data={subscriptions?.items ?? []}
-        columns={[
-          {
-            header: 'Product Name',
-            accessorKey: 'product.name',
-            cell: ({ row: { original } }) => (
-              <Box alignItems="center" columnGap="s" minWidth={0}>
-                <Truncated>
-                  <Text as="span">{original.product.name}</Text>
-                </Truncated>
-                <CatalogVersionLabel
-                  organization={organization}
-                  version={original.product}
-                />
-              </Box>
-            ),
-          },
-          {
-            header: 'Status',
-            accessorKey: 'status',
-            cell: ({ row: { original } }) => (
-              <SubscriptionStatusLabel
-                className="text-xs"
-                subscription={original}
+    <SectionTable
+      title="Subscriptions"
+      rows={data?.items ?? []}
+      getRowId={(subscription) => subscription.id}
+      isLoading={isLoading}
+      onSelect={(id) =>
+        router.push(`/dashboard/${organization.slug}/sales/subscriptions/${id}`)
+      }
+      pagination={{
+        page,
+        totalPages: data?.pagination.max_page ?? page,
+        onPageChange: setPage,
+      }}
+      empty={
+        isError ? (
+          <CondensedTableEmpty
+            icon={RefreshCw}
+            title="Subscriptions failed to load"
+          />
+        ) : (
+          <CondensedTableEmpty
+            icon={RefreshCw}
+            title="No subscriptions yet"
+            description="They show up once this customer subscribes to a product."
+          />
+        )
+      }
+      columns={[
+        {
+          id: 'product',
+          header: 'Product',
+          meta: { grow: 1, minWidth: 130, skeleton: [120, 90] },
+          cell: ({ row: { original } }) => (
+            <>
+              <ProductEntityLink
+                organization={organization}
+                product={original.product}
               />
-            ),
-          },
-          {
-            header: 'Amount',
-            accessorKey: 'amount',
-            cell: ({ row: { original } }) =>
-              original.amount && original.currency ? (
+              <CatalogVersionLabel
+                organization={organization}
+                version={original.product}
+              />
+            </>
+          ),
+        },
+        {
+          id: 'status',
+          header: 'Status',
+          meta: { ...STATUS, width: 156, skeleton: [64, 56] },
+          cell: ({ row }) => (
+            <SubscriptionStatusLabel
+              className="text-sm"
+              subscription={row.original}
+            />
+          ),
+        },
+        {
+          id: 'renewal',
+          header: 'Next renewal',
+          meta: { ...DATE, skeleton: [88] },
+          cell: ({ row }) => (
+            <NextRenewalCell
+              organization={organization}
+              subscription={row.original}
+            />
+          ),
+        },
+        {
+          id: 'amount',
+          header: 'Amount',
+          meta: { ...AMOUNT, skeleton: [56] },
+          cell: ({ row: { original } }) =>
+            original.amount && original.currency ? (
+              <Text as="div" tabularNums>
                 <AmountLabel
                   amount={original.amount}
                   currency={original.currency}
                   interval={original.recurring_interval}
                   intervalCount={original.recurring_interval_count}
                 />
-              ) : (
-                <span>—</span>
-              ),
-          },
-          {
-            header: '',
-            accessorKey: 'action',
-            cell: ({ row: { original } }) => (
-              <Box justifyContent="end">
-                <Link
-                  href={`/dashboard/${organization.slug}/sales/subscriptions/${original.id}`}
-                >
-                  <Button variant="secondary" size="sm">
-                    View
-                  </Button>
-                </Link>
-              </Box>
+              </Text>
+            ) : (
+              <Text color="muted">—</Text>
             ),
-          },
-        ]}
-        isLoading={isLoading}
-        className="text-sm"
-      />
-    </Box>
+        },
+      ]}
+    />
   )
 }

@@ -213,6 +213,7 @@ export default {
         activationDeletedDescription: 'アクティベーションを正常に削除しました',
         activationDeactivationFailed:
           'アクティベーションの無効化に失敗しました',
+        copyFailed: 'コピーに失敗しました',
       },
       slackSharedChannel: {
         connected: 'Slackワークスペースに接続済みです。',
@@ -234,6 +235,12 @@ export default {
         tryAgain: '再試行',
         requestInvite: 'Slack招待をリクエスト',
       },
+      downloadables: {
+        sessionExpiredTitle: 'セッションの有効期限が切れました',
+        sessionExpiredDescription:
+          'ファイルをダウンロードするには、再度サインインしてください。',
+        signInAgain: '再度サインイン',
+      },
     },
     confirmation: {
       confirmPayment: '支払いを確認',
@@ -245,6 +252,7 @@ export default {
         'もう一度お試しいただくか、サポートまでお問い合わせください。',
       successTitle: 'ご注文ありがとうございます！',
       successDescription: 'これで{product}をご利用いただけます。',
+      completeInPayingApp: 'お支払いに使用したアプリで認証を完了してください。',
     },
     loading: {
       processingOrder: '注文を処理しています...',
@@ -256,6 +264,7 @@ export default {
         'お支払いが完了しませんでした。もう一度お試しください。',
       paymentFormNotLoaded:
         'お支払いフォームの読み込みに失敗しました。ページを再読み込みして、もう一度お試しください。',
+      confirmFailed: '問題が発生しました。もう一度お試しください。',
     },
     cta: {
       startTrial: 'トライアルを開始',
@@ -304,14 +313,6 @@ export default {
     meter_credit: 'メータークレジット',
     feature_flag: '機能フラグ',
     slack_shared_channel: 'Slack共有チャンネル',
-  },
-  ordinal: {
-    one: '番目',
-    two: '番目',
-    few: '番目',
-    other: '番目',
-    zero: '番目',
-    many: '番目',
   },
   embedPaymentMethod: {
     title: '支払い方法を追加',

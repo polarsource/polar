@@ -1,4 +1,5 @@
 import type { ClientBase, RequestOptions } from "../../base";
+import type { CatalogReference, NoConfig, References } from "../../references";
 import type {
   MetricsLimits,
   MetricsResponse,
@@ -9,7 +10,7 @@ import type {
 
 import { HTTPValidationError } from "../errors";
 
-export const getMetrics = (client: ClientBase) => {
+export const getMetrics = <R extends References = NoConfig>(client: ClientBase) => {
   /**
    * Get metrics about your orders and subscriptions.
    *
@@ -33,7 +34,10 @@ export const getMetrics = (client: ClientBase) => {
       interval: TimeInterval;
       organization_id?: string | string[] | null;
       product_id?: string | string[] | null;
-      external_product_id?: string | string[] | null;
+      external_product_id?:
+        | CatalogReference<R, "products">
+        | CatalogReference<R, "products">[]
+        | null;
       billing_type?: ProductBillingType | ProductBillingType[] | null;
       customer_id?: string | string[] | null;
       metrics?: string[] | null;
@@ -87,11 +91,11 @@ export const limitsMetrics = (client: ClientBase) => {
   };
 };
 
-export function createMetricsService(client: ClientBase) {
+export function createMetricsService<R extends References = NoConfig>(client: ClientBase) {
   return {
-    get: getMetrics(client),
+    get: getMetrics<R>(client),
     limits: limitsMetrics(client),
   };
 }
 
-export type Metrics = ReturnType<typeof createMetricsService>;
+export type Metrics<R extends References = NoConfig> = ReturnType<typeof createMetricsService<R>>;

@@ -1,6 +1,9 @@
 import socket
+import ssl
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
 from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -11,6 +14,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from polar.kit.http import (
+    TLS13_CONTEXT,
     SSRFBlockedError,
     SSRFSafeTransport,
     SuccessUrl,
@@ -18,7 +22,14 @@ from polar.kit.http import (
     get_content_disposition,
     get_safe_return_url,
     resolve_and_validate_ip,
+    retry_after_seconds,
 )
+
+
+def test_tls13_context_rejects_older_protocols() -> None:
+    assert TLS13_CONTEXT.minimum_version == ssl.TLSVersion.TLSv1_3
+    assert TLS13_CONTEXT.verify_mode == ssl.CERT_REQUIRED
+    assert TLS13_CONTEXT.check_hostname
 
 
 @pytest.mark.anyio
@@ -322,14 +333,20 @@ class TestSSRFSafeTransport:
         assert backend.connected_hosts == []
 
     @pytest.mark.anyio
-    async def test_falls_back_to_next_ip_on_connect_error(self) -> None:
+    @pytest.mark.parametrize(
+        "connect_exception",
+        [httpcore2.ConnectError("refused"), httpcore2.ConnectTimeout("timed out")],
+    )
+    async def test_falls_back_to_next_ip_on_connect_failure(
+        self, connect_exception: Exception
+    ) -> None:
         backend = _RecordingBackend(_response(200))
         original_connect_tcp = backend.connect_tcp
 
         async def connect_tcp(host: str, port: int, **kwargs: Any) -> Any:
             stream = await original_connect_tcp(host, port, **kwargs)
             if host == "93.184.216.34":
-                raise httpcore2.ConnectError("refused")
+                raise connect_exception
             return stream
 
         with patch(
@@ -465,3 +482,39 @@ class TestSuccessUrl:
         # The merchant encoded %2541 so the success page receives the literal %41.
         assert query["data"] == ["%41"]
         assert query["checkoutId"] == ["chk_123"]
+
+
+class TestRetryAfterSeconds:
+    def test_missing(self) -> None:
+        assert retry_after_seconds(httpx2.Response(429)) is None
+
+    def test_seconds(self) -> None:
+        response = httpx2.Response(429, headers={"Retry-After": "7"})
+        assert retry_after_seconds(response) == 7.0
+
+    def test_http_date(self) -> None:
+        retry_at = datetime.now(UTC) + timedelta(seconds=30)
+        response = httpx2.Response(
+            429, headers={"Retry-After": format_datetime(retry_at, usegmt=True)}
+        )
+
+        seconds = retry_after_seconds(response)
+
+        assert seconds is not None
+        assert 25 < seconds <= 30
+
+    def test_past_http_date(self) -> None:
+        retry_at = datetime.now(UTC) - timedelta(seconds=30)
+        response = httpx2.Response(
+            429, headers={"Retry-After": format_datetime(retry_at, usegmt=True)}
+        )
+        assert retry_after_seconds(response) == 0.0
+
+    def test_malformed(self) -> None:
+        response = httpx2.Response(429, headers={"Retry-After": "soon"})
+        assert retry_after_seconds(response) is None
+
+    @pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+    def test_non_finite(self, value: str) -> None:
+        response = httpx2.Response(429, headers={"Retry-After": value})
+        assert retry_after_seconds(response) is None

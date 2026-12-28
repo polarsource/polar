@@ -1,6 +1,3 @@
-import contextlib
-from collections.abc import AsyncIterator
-
 import pytest
 from pytest_mock import MockerFixture
 
@@ -19,11 +16,6 @@ from tests.fixtures.database import SaveFixture
 _identity_verification_session_verified = (
     identity_verification_session_verified.__wrapped__  # type: ignore[attr-defined]
 )
-
-
-@contextlib.asynccontextmanager
-async def _session_maker(session: AsyncSession) -> AsyncIterator[AsyncSession]:
-    yield session
 
 
 @pytest.mark.anyio
@@ -76,8 +68,8 @@ class TestIdentityVerificationSessionVerifiedTask:
 
         # Run the actor against the test session so the event and user are visible.
         mocker.patch(
-            "polar.integrations.stripe.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         # Must not raise.
@@ -121,8 +113,8 @@ class TestIdentityVerificationSessionVerifiedTask:
         await save_fixture(event)
 
         mocker.patch(
-            "polar.integrations.stripe.tasks.AsyncSessionMaker",
-            side_effect=lambda: _session_maker(session),
+            "polar.worker._sqlalchemy.SQLAlchemyMiddleware.get",
+            return_value=session,
         )
 
         with pytest.raises(IdentityVerificationForUnknownUser):

@@ -30,7 +30,7 @@ async def main() -> None:
         httpx2.AsyncClient(
             base_url=base_url, headers={"Authorization": "Bearer harness-token"}
         ) as client,
-        Outpost(redis_url, client=client, telemetry=False) as outpost,
+        Outpost(redis_url, client=client) as outpost,
     ):
         print(json.dumps({"result": None}), flush=True)
         async for line in read_lines(sys.stdin.fileno()):
@@ -44,6 +44,11 @@ async def main() -> None:
                     for event in command["arguments"]["events"]:
                         await outpost.track(event)
                     print(json.dumps({"result": None}), flush=True)
+                    continue
+                if operation == "benefit":
+                    held = await outpost.benefit(**command["arguments"])
+                    result = dataclasses.asdict(held) if held is not None else None
+                    print(json.dumps({"result": result}), flush=True)
                     continue
                 methods = {
                     "read": outpost.meter,

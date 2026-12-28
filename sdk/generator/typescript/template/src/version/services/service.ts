@@ -1,4 +1,8 @@
 import type { ClientBase{% if service.methods %}, RequestOptions{% endif %} } from "{{ base_import }}";
+{% set service_generic = scope.service_is_generic(service) %}
+{% if service_generic %}
+import type { {% for helper in scope.reference_helpers(service) %}{{ helper }}, {% endfor %}NoConfig, References } from "{{ base_import[:-4] }}references";
+{% endif %}
 {% if imports.models %}
 import type { {% for name in imports.models %}{{ name }}{% if not loop.last %}, {% endif %}{% endfor %} } from "{{ models_import }}";
 {% endif %}
@@ -10,7 +14,9 @@ import { create{{ sub_service.name }}Service } from "./{{ sub_service.name | sna
 {% endfor %}
 
 {% for method in service.methods %}
-export const {{ method.name | exported_operation_name(service.name) }} = (
+{% set generic = scope.method_is_generic(method) %}
+{% set method_scope = scope if generic else none %}
+export const {{ method.name | exported_operation_name(service.name) }} = {% if generic %}<R extends References = NoConfig>{% endif %}(
   client: ClientBase,
 ) => {
 /**
@@ -49,11 +55,11 @@ export const {{ method.name | exported_operation_name(service.name) }} = (
     {% if method.query_params %}
     query{{ "?" if not method.query_params | selectattr("required", "eq", true) | list else "" }}: {
       {% for param in method.query_params %}
-      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type }};{% endfor %}
+      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type(method_scope) }};{% endfor %}
     },
     {% endif %}
     {% if method.body %}
-    body: {{ method.body | ts_type }},
+    body: {{ method.body | ts_type(method_scope) }},
     {% endif %}
     requestOptions?: RequestOptions,
   ): Promise<{{ method.response | ts_type if method.response_type == 'json' else 'string' if method.response_type == 'text' else 'void' }}> => {
@@ -106,7 +112,7 @@ export const {{ method.name | exported_operation_name(service.name) }} = (
 * @throws {{'{'}}{{ error.name }}{{'}'}} {{ error.description or 'Error with status code ' + error.status_code }}
 {% endfor %}
 */
-export const {{ method.name | exported_paginator_name(service.name) }} = (
+export const {{ method.name | exported_paginator_name(service.name) }} = {% if generic %}<R extends References = NoConfig>{% endif %}(
   client: ClientBase,
 ) => {
   return async function* (
@@ -116,11 +122,11 @@ export const {{ method.name | exported_paginator_name(service.name) }} = (
     {% if method.query_params %}
     query{{ "?" if not method.query_params | selectattr("required", "eq", true) | list else "" }}: {
       {% for param in method.query_params %}
-      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type }};{% endfor %}
+      {{ param.name }}{% if not param.required %}?{% endif %}: {{ param.type | ts_type(method_scope) }};{% endfor %}
     },
     {% endif %}
     {% if method.body %}
-    body: {{ method.body | ts_type }},
+    body: {{ method.body | ts_type(method_scope) }},
     {% endif %}
     requestOptions?: RequestOptions,
   ): AsyncGenerator<{{ method.pagination.item_schema | ts_type }}> {
@@ -144,7 +150,7 @@ export const {{ method.name | exported_paginator_name(service.name) }} = (
     {% endif %}
 
     while (true) {
-      const response = await {{ method.name | exported_operation_name(service.name) }}(client)(
+      const response = await {{ method.name | exported_operation_name(service.name) }}{% if generic %}<R>{% endif %}(client)(
         {% for param in method.path_params %}
         {{ param.parameter_name }},
         {% endfor %}
@@ -171,17 +177,17 @@ export const {{ method.name | exported_paginator_name(service.name) }} = (
 {% endif %}
 {% endfor %}
 
-export function create{{ service.name }}Service(client: ClientBase) {
+export function create{{ service.name }}Service{% if service_generic %}<R extends References = NoConfig>{% endif %}(client: ClientBase) {
   return {
     {% for method in service.methods %}
-    {{ method.name | operation_name }}: {{ method.name | exported_operation_name(service.name) }}(client),{% endfor %}
+    {{ method.name | operation_name }}: {{ method.name | exported_operation_name(service.name) }}{% if scope.method_is_generic(method) %}<R>{% endif %}(client),{% endfor %}
     {% for method in service.methods %}
     {% if method.pagination %}
-    {{ method.name | paginator_name }}: {{ method.name | exported_paginator_name(service.name) }}(client),{% endif %}
+    {{ method.name | paginator_name }}: {{ method.name | exported_paginator_name(service.name) }}{% if scope.method_is_generic(method) %}<R>{% endif %}(client),{% endif %}
     {% endfor %}
     {% for sub_service in service.services %}
-    {{ sub_service.name | service_name }}: create{{ sub_service.name }}Service(client),{% endfor %}
+    {{ sub_service.name | service_name }}: create{{ sub_service.name }}Service{% if scope.service_is_generic(sub_service) %}<R>{% endif %}(client),{% endfor %}
   };
 }
 
-export type {{ service.name }} = ReturnType<typeof create{{ service.name }}Service >;
+export type {{ service.name }}{% if service_generic %}<R extends References = NoConfig>{% endif %} = ReturnType<typeof create{{ service.name }}Service{% if service_generic %}<R>{% endif %}>;

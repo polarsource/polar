@@ -8,7 +8,7 @@ import {
 } from '@/app/(main)/dashboard/[organization]/(header)/analytics/costs/utils'
 import { fromISODate, toISODate, parseAsISODateString } from '@/utils/metrics'
 import { schemas } from '@polar-sh/client'
-import { endOfDay, subMonths } from 'date-fns'
+import { endOfDay } from 'date-fns'
 import {
   parseAsArrayOf,
   parseAsString,
@@ -43,16 +43,13 @@ export default function CostsSidebarFilters({
     parseAsISODateString.withDefault(getDefaultEndDate()),
   )
 
-  const [startDate, endDate] = useMemo(() => {
-    const today = new Date()
-    const startDate = startDateISOString
-      ? fromISODate(startDateISOString)
-      : subMonths(today, 1)
-    const endDate = endDateISOString
-      ? endOfDay(fromISODate(endDateISOString))
-      : today
-    return [startDate, endDate]
-  }, [startDateISOString, endDateISOString])
+  const [startDate, endDate] = useMemo(
+    () => [
+      fromISODate(startDateISOString),
+      endOfDay(fromISODate(endDateISOString)),
+    ],
+    [startDateISOString, endDateISOString],
+  )
 
   const [interval, setInterval] = useQueryState(
     'interval',

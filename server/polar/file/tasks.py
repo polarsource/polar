@@ -5,7 +5,7 @@ from typing_extensions import TypedDict
 
 from polar.config import settings
 from polar.observability.task_logging import LoggableField
-from polar.worker import AsyncSessionMaker, TaskPriority, actor
+from polar.worker import SQLAlchemyMiddleware, TaskPriority, actor
 
 from .repository import FileRepository
 from .service import file as file_service
@@ -51,19 +51,19 @@ async def guardduty_scan_result(scan_result: GuardDutyScanResult) -> None:
         )
         return
 
-    async with AsyncSessionMaker() as session:
-        repository = FileRepository.from_session(session)
-        file = await repository.get_by_path(object_key)
-        if file is None:
-            log.warning(
-                "file.guardduty_scan_result.file_not_found",
-                bucket_name=bucket_name,
-                object_key=object_key,
-            )
-            return
-
-        await file_service.flag_malicious(
-            session,
-            file=file,
-            scan_result_details=cast(dict[str, Any], scan_result["scanResultDetails"]),
+    session = SQLAlchemyMiddleware.get()
+    repository = FileRepository.from_session(session)
+    file = await repository.get_by_path(object_key)
+    if file is None:
+        log.warning(
+            "file.guardduty_scan_result.file_not_found",
+            bucket_name=bucket_name,
+            object_key=object_key,
         )
+        return
+
+    await file_service.flag_malicious(
+        session,
+        file=file,
+        scan_result_details=cast(dict[str, Any], scan_result["scanResultDetails"]),
+    )

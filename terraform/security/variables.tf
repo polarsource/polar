@@ -23,3 +23,17 @@ variable "inspector_alert_slack_channel" {
   type        = string
   nullable    = false
 }
+
+variable "tailscale_log_streaming_account" {
+  description = "AWS account ID Tailscale log streaming assumes the role from."
+  type        = string
+  sensitive   = true
+  nullable    = false
+}
+
+variable "tailscale_log_streaming_external_id" {
+  description = "External ID Tailscale log streaming presents when assuming the role."
+  type        = string
+  sensitive   = true
+  nullable    = false
+}

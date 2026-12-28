@@ -1,5 +1,9 @@
 import { getServerSideAPI } from '@/utils/client/serverside'
-import { getOrganizationOrNotFound } from '@/utils/customerPortal'
+import { LISTABLE_CUSTOMER_ORDER_STATUSES } from '@/utils/order'
+import {
+  getOrganizationOrNotFound,
+  getPortalSignInURL,
+} from '@/utils/customerPortal'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { CustomerPortalPage } from '../CustomerPortalPage'
@@ -23,10 +27,10 @@ export async function generateMetadata(props: {
   )
 
   return {
-    title: `Customer portal | ${organization.name}`, // " | Polar is added by the template"
+    title: `Customer portal | ${organization.display_name}`, // " | Polar is added by the template"
     openGraph: {
-      title: `Customer portal | ${organization.name} on Polar`,
-      description: `Customer portal | ${organization.name} on Polar`,
+      title: `Customer portal | ${organization.display_name} on Polar`,
+      description: `Customer portal | ${organization.display_name} on Polar`,
       siteName: 'Polar',
       type: 'website',
       images: [
@@ -43,12 +47,12 @@ export async function generateMetadata(props: {
           url: `https://polar.sh/og?org=${organization.slug}`,
           width: 1200,
           height: 630,
-          alt: `${organization.name} on Polar`,
+          alt: `${organization.display_name} on Polar`,
         },
       ],
       card: 'summary_large_image',
-      title: `Customer portal | ${organization.name} on Polar`,
-      description: `Customer portal | ${organization.name} on Polar`,
+      title: `Customer portal | ${organization.display_name} on Polar`,
+      description: `Customer portal | ${organization.display_name} on Polar`,
     },
   }
 }
@@ -108,6 +112,7 @@ export default async function Page(props: {
       params: {
         query: {
           limit: 100,
+          status: LISTABLE_CUSTOMER_ORDER_STATUSES,
         },
       },
       ...cacheConfig,
@@ -118,9 +123,7 @@ export default async function Page(props: {
     subscriptionsResponse.status === 401 ||
     claimedSubscriptionsResponse.status === 401
   ) {
-    redirect(
-      `/${organization.slug}/portal/request?${new URLSearchParams(searchParams)}`,
-    )
+    redirect(getPortalSignInURL(organization.slug, 'overview', searchParams))
   }
 
   if (subscriptionsError) {

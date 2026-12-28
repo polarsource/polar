@@ -8,6 +8,7 @@ import { toISODate } from '@/utils/metrics'
 import { useState } from 'react'
 import { MonthlyBars } from './MonthlyBars'
 import { WidgetContainer } from './WidgetContainer'
+import { WidgetError } from './WidgetError'
 import { WidgetLink } from './WidgetLink'
 import { WidgetGuard } from './WidgetGuard'
 
@@ -46,7 +47,7 @@ const RevenueWidgetContent = ({ className }: RevenueWidgetProps) => {
   const organization = useDashboardOrganization()
   const [today] = useState(() => new Date())
 
-  const { data, isLoading } = useMetrics({
+  const { data, isLoading, isError, refetch } = useMetrics({
     startDate: startOfMonth(subMonths(today, MONTHS - 1)),
     endDate: endOfMonth(today),
     organization_id: organization.id,
@@ -56,7 +57,6 @@ const RevenueWidgetContent = ({ className }: RevenueWidgetProps) => {
 
   const periods = data?.periods ?? []
   const currentMonth = periods.at(-1)
-  const current = currentMonth?.revenue ?? 0
 
   return (
     <WidgetContainer
@@ -64,7 +64,9 @@ const RevenueWidgetContent = ({ className }: RevenueWidgetProps) => {
       headline={
         <Box alignItems="baseline" columnGap="m">
           <Text variant="heading-m" weight="book">
-            {formatCurrency('statistics')(current, 'usd')}
+            {data && !isError
+              ? formatCurrency('statistics')(currentMonth?.revenue ?? 0, 'usd')
+              : '–'}
           </Text>
           {currentMonth && (
             <Text color="muted">{format(currentMonth.timestamp, 'MMMM')}</Text>
@@ -78,25 +80,31 @@ const RevenueWidgetContent = ({ className }: RevenueWidgetProps) => {
       }
       className={className}
     >
-      <Box flexDirection="column" paddingBottom="m">
-        <MonthlyBars
-          loading={isLoading}
-          bars={periods.map((period, index) => ({
-            key: period.timestamp,
-            label: format(period.timestamp, 'MMM'),
-            value: period.revenue ?? 0,
-            formatted: formatBarValue(period.revenue ?? 0),
-            highlighted: index === periods.length - 1,
-            href: `/dashboard/${organization.slug}/analytics/metrics?${new URLSearchParams(
-              {
-                start_date: toISODate(startOfMonth(period.timestamp)),
-                end_date: toISODate(min([endOfMonth(period.timestamp), today])),
-                interval: 'day',
-              },
-            )}`,
-          }))}
-        />
-      </Box>
+      {isError ? (
+        <WidgetError title="Couldn't load revenue" onRetry={() => refetch()} />
+      ) : (
+        <Box flexDirection="column" paddingBottom="m">
+          <MonthlyBars
+            loading={isLoading}
+            bars={periods.map((period, index) => ({
+              key: period.timestamp,
+              label: format(period.timestamp, 'MMM'),
+              value: period.revenue ?? 0,
+              formatted: formatBarValue(period.revenue ?? 0),
+              highlighted: index === periods.length - 1,
+              href: `/dashboard/${organization.slug}/analytics/metrics?${new URLSearchParams(
+                {
+                  start_date: toISODate(startOfMonth(period.timestamp)),
+                  end_date: toISODate(
+                    min([endOfMonth(period.timestamp), today]),
+                  ),
+                  interval: 'day',
+                },
+              )}`,
+            }))}
+          />
+        </Box>
+      )}
     </WidgetContainer>
   )
 }

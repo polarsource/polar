@@ -4,7 +4,7 @@ import { useOrganizationReviewStatus } from '@/hooks/queries/org'
 import { schemas } from '@polar-sh/client'
 import {
   CircleAlert as CircleAlertIcon,
-  CircleCheckBig as CheckCircleIcon,
+  CircleCheck as CheckCircleIcon,
   LoaderCircle as Loader2Icon,
 } from '@polar-sh/orbit/icons'
 import React, { useEffect, useState } from 'react'

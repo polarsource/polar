@@ -27,6 +27,7 @@ from prometheus_client import CollectorRegistry, Metric, multiprocess
 from prometheus_client.samples import Sample
 
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 from polar.redis import Redis, create_redis
 from polar.worker._queue_metrics import collect_queue_metrics
 
@@ -233,7 +234,9 @@ def _run_push_loop(
         redis = create_redis("worker")
 
     try:
-        with httpx2.Client(timeout=httpx2.Timeout(30.0, connect=5.0)) as client:
+        with httpx2.Client(
+            verify=TLS13_CONTEXT, timeout=httpx2.Timeout(30.0, connect=5.0)
+        ) as client:
             while not shutdown_event.is_set():
                 start_time = time.monotonic()
                 try:

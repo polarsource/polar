@@ -24,6 +24,13 @@ from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_customer
 from tests.fixtures.stripe import build_stripe_payment_method
+from tests.merchant_migration._helpers import (
+    MAPPING_CSV_HEADER,
+    build_connected_migration,
+)
+from tests.merchant_migration._helpers import (
+    imported_customer as stage_imported_customer,
+)
 
 
 def _stripe_payment_method(
@@ -40,16 +47,14 @@ def _card(last4: str) -> dict[str, Any]:
     return {"last4": last4, "brand": "visa", "exp_month": 4, "exp_year": 2030}
 
 
-MAPPING_CSV_HEADER = b"customer_id_old,source_id_old,customer_id_new,source_id_new\n"
-
-
 class TestParsePaymentMethodMappingCSV:
     def test_valid(self) -> None:
-        mappings = parse_payment_method_mapping_csv(
+        mapping_file = parse_payment_method_mapping_csv(
             MAPPING_CSV_HEADER + b"cus_1,pm_old,cus_1,pm_new\n"
         )
 
-        assert mappings == [
+        assert mapping_file.customer_ids == {"cus_1"}
+        assert mapping_file.mappings == [
             PaymentMethodMapping(
                 customer_id="cus_1",
                 source_payment_method_id="pm_old",
@@ -58,31 +63,32 @@ class TestParsePaymentMethodMappingCSV:
         ]
 
     def test_accepts_header_only(self) -> None:
-        assert parse_payment_method_mapping_csv(MAPPING_CSV_HEADER) == []
+        mapping_file = parse_payment_method_mapping_csv(MAPPING_CSV_HEADER)
 
-    def test_skips_customers_without_payment_method(self) -> None:
-        assert (
-            parse_payment_method_mapping_csv(
-                MAPPING_CSV_HEADER + b"cus_1,,cus_1,\ncus_2, ,cus_2, \n"
-            )
-            == []
+        assert mapping_file.customer_ids == frozenset()
+        assert mapping_file.mappings == []
+
+    def test_keeps_customers_without_payment_method(self) -> None:
+        mapping_file = parse_payment_method_mapping_csv(
+            MAPPING_CSV_HEADER + b"cus_1,,cus_1,\ncus_2, ,cus_2, \n"
         )
+
+        assert mapping_file.customer_ids == {"cus_1", "cus_2"}
+        assert mapping_file.mappings == []
 
     def test_skips_source_without_copy(self) -> None:
-        assert (
-            parse_payment_method_mapping_csv(
-                MAPPING_CSV_HEADER + b"cus_1,pm_old,cus_1,\n"
-            )
-            == []
+        mapping_file = parse_payment_method_mapping_csv(
+            MAPPING_CSV_HEADER + b"cus_1,pm_old,cus_1,\n"
         )
 
+        assert mapping_file.mappings == []
+
     def test_skips_copy_without_source(self) -> None:
-        assert (
-            parse_payment_method_mapping_csv(
-                MAPPING_CSV_HEADER + b"cus_1,,cus_1,pm_new\n"
-            )
-            == []
+        mapping_file = parse_payment_method_mapping_csv(
+            MAPPING_CSV_HEADER + b"cus_1,,cus_1,pm_new\n"
         )
+
+        assert mapping_file.mappings == []
 
     def test_rejects_empty_customer_id(self) -> None:
         with pytest.raises(PaymentMethodMappingCSVError):
@@ -399,6 +405,48 @@ class TestLinkPaymentMethod:
         assert len(await _payment_methods(session, imported_customer)) == 1
 
 
+@pytest.fixture
+async def unbound_customer(
+    save_fixture: SaveFixture, organization: Organization
+) -> Customer:
+    migration = await build_connected_migration(save_fixture, organization)
+    return await stage_imported_customer(
+        save_fixture,
+        migration,
+        organization,
+        source_id="ls_customer_1",
+        own_stripe_customer_id=None,
+        copied_stripe_customer_id="cus_ls_1",
+    )
+
+
+@pytest.mark.anyio
+class TestLinkPaymentMethodBindsTheCopiedCustomer:
+    async def test_binds_once_cards_are_found(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        unbound_customer: Customer,
+    ) -> None:
+        _listing(mocker, [_stripe_payment_method("pm_copied")])
+
+        payment_method = await link_payment_method(session, unbound_customer)
+
+        assert payment_method is not None
+        assert unbound_customer.stripe_customer_id == "cus_ls_1"
+
+    async def test_leaves_it_unbound_without_cards(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        unbound_customer: Customer,
+    ) -> None:
+        _listing(mocker, [])
+
+        assert await link_payment_method(session, unbound_customer) is None
+        assert unbound_customer.stripe_customer_id is None
+
+
 @pytest.mark.anyio
 class TestKeepsTheCardTheSourceCharged:
     """The customer has two cards stored but the subscription only ever charged
@@ -540,4 +588,109 @@ class TestKeepsTheCardTheSourceCharged:
                     type=CanonicalPaymentMethodType.card,
                     **_card("2222"),
                 ),
+            )
+
+
+def _fingerprinted_card(last4: str, fingerprint: str) -> dict[str, Any]:
+    return {**_card(last4), "fingerprint": fingerprint}
+
+
+@pytest.mark.anyio
+class TestCardCopiedMoreThanOnce:
+    """Stripe can copy one card onto a customer several times. The copies share
+    a fingerprint on our account, so they are the same card."""
+
+    source_method = CanonicalPaymentMethod(
+        source_id="pm_on_the_source",
+        type=CanonicalPaymentMethodType.card,
+        **_card("2222"),
+    )
+
+    async def test_picks_one_deterministically(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        imported_customer: Customer,
+    ) -> None:
+        _listing(
+            mocker,
+            [
+                _stripe_payment_method(
+                    "pm_copy_b", details=_fingerprinted_card("2222", "fp_1")
+                ),
+                _stripe_payment_method(
+                    "pm_copy_a", details=_fingerprinted_card("2222", "fp_1")
+                ),
+                _stripe_payment_method(
+                    "pm_other", details=_fingerprinted_card("1111", "fp_2")
+                ),
+            ],
+        )
+
+        payment_method = await link_payment_method(
+            session, imported_customer, source_method=self.source_method
+        )
+
+        assert payment_method is not None
+        assert payment_method.processor_id == "pm_copy_a"
+        assert imported_customer.default_payment_method_id == payment_method.id
+
+    async def test_keeps_the_default_among_the_copies(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        imported_customer: Customer,
+    ) -> None:
+        existing = PaymentMethod(
+            processor=PaymentProcessor.stripe,
+            processor_id="pm_copy_b",
+            type="card",
+            method_metadata=_fingerprinted_card("2222", "fp_1"),
+            customer=imported_customer,
+        )
+        await save_fixture(existing)
+        imported_customer.default_payment_method_id = existing.id
+        await save_fixture(imported_customer)
+        _listing(
+            mocker,
+            [
+                _stripe_payment_method(
+                    "pm_copy_a", details=_fingerprinted_card("2222", "fp_1")
+                ),
+                _stripe_payment_method(
+                    "pm_copy_b", details=_fingerprinted_card("2222", "fp_1")
+                ),
+            ],
+        )
+
+        payment_method = await link_payment_method(
+            session, imported_customer, source_method=self.source_method
+        )
+
+        assert payment_method is not None
+        assert payment_method.processor_id == "pm_copy_b"
+
+    async def test_different_fingerprints_raise(
+        self,
+        mocker: MockerFixture,
+        session: AsyncSession,
+        imported_customer: Customer,
+    ) -> None:
+        """Two real cards with the same brand, last4 and expiry."""
+        _listing(
+            mocker,
+            [
+                _stripe_payment_method(
+                    "pm_copy_a", details=_fingerprinted_card("2222", "fp_1")
+                ),
+                _stripe_payment_method(
+                    "pm_copy_b", details=_fingerprinted_card("2222", "fp_2")
+                ),
+            ],
+        )
+
+        with pytest.raises(AmbiguousCopiedCard):
+            await link_payment_method(
+                session, imported_customer, source_method=self.source_method
             )

@@ -7,9 +7,9 @@ import {
   callTool,
   createProCheckout,
   ensureFreePlan,
+  getBalance as getCustomerBalance,
   grantSurveyCredits,
   isPro,
-  polar,
   purchaseTopUp,
   type TopUp,
 } from '../polar'
@@ -49,7 +49,7 @@ export async function getBalance() {
   const externalId = await getExternalCustomerId()
   if (!externalId) redirect('/')
 
-  return polar.actor({ externalCustomerId: externalId }).balance('tool_call')
+  return getCustomerBalance(externalId)
 }
 
 export async function upgrade() {

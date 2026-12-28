@@ -3,6 +3,7 @@
 import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
 import { useCheckoutClientSSE } from '@/hooks/sse'
 import { getServerURL } from '@/utils/api'
+import { getSSRHeaders } from '@/utils/client'
 import { hasProductCheckout } from '@polar-sh/checkout/guards'
 import { createClient, unwrap, type schemas } from '@polar-sh/client'
 import {
@@ -126,9 +127,15 @@ export const CheckoutConfirmation = ({
 }: CheckoutConfirmationProps) => {
   const t = useTranslations(locale)
   const router = useRouter()
-  const client = useMemo(() => createClient(getServerURL()), [])
+  const client = useMemo(
+    () => createClient(getServerURL(), undefined, getSSRHeaders()),
+    [],
+  )
   const [checkout, setCheckout] = useState(_checkout)
   const { status, organization } = checkout
+  const requiresPayingAppAction =
+    checkout.payment_processor_metadata.intent_next_action_type ===
+    'shared_payment_token_action'
 
   const updateCheckout = useCallback(async () => {
     try {
@@ -191,7 +198,7 @@ export const CheckoutConfirmation = ({
           <Avatar
             className="h-16 w-16"
             avatar_url={organization.avatar_url}
-            name={organization.name}
+            name={organization.display_name}
           />
           <div className="flex flex-col items-center gap-y-4">
             <h1 className="text-2xl font-medium">
@@ -203,7 +210,11 @@ export const CheckoutConfirmation = ({
             </h1>
             <p className="dark:text-polar-500 text-gray-500">
               {status === 'confirmed' &&
-                t('checkout.confirmation.processingDescription')}
+                t(
+                  requiresPayingAppAction
+                    ? 'checkout.confirmation.completeInPayingApp'
+                    : 'checkout.confirmation.processingDescription',
+                )}
               {status === 'succeeded' &&
                 hasProductCheckout(checkout) &&
                 t('checkout.confirmation.successDescription', {
@@ -215,7 +226,8 @@ export const CheckoutConfirmation = ({
           </div>
           {status === 'confirmed' && (
             <div className="flex items-center justify-center">
-              {checkout.payment_processor === 'stripe' ? (
+              {checkout.payment_processor === 'stripe' &&
+              !requiresPayingAppAction ? (
                 <Elements stripe={stripePromise}>
                   <ElementsConsumer>
                     {({ stripe }) => (

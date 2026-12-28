@@ -2,7 +2,7 @@
 FROM ghcr.io/astral-sh/uv:0.13.4 AS uv
 
 # Keep the published containerboot helper; install client and daemon from release archives.
-FROM tailscale/tailscale:v1.104.2 AS tailscale
+FROM tailscale/tailscale:v1.106.6 AS tailscale
 ARG TARGETARCH
 ARG TAILSCALE_VERSION
 RUN version="${TAILSCALE_VERSION:?Set the TAILSCALE_VERSION build argument}" \
@@ -16,7 +16,7 @@ RUN version="${TAILSCALE_VERSION:?Set the TAILSCALE_VERSION build argument}" \
   && rm /tmp/tailscale.tgz
 
 # Build the email renderer and backoffice assets with the same Node/pnpm setup.
-FROM node:24-slim AS node-builder
+FROM node:24.23.0-slim AS node-builder
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
@@ -91,13 +91,15 @@ WORKDIR /app/server
 
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
   --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+  --mount=type=bind,source=packages,target=packages \
+  --mount=type=bind,source=services,target=services \
   --mount=type=cache,target=/root/.cache/uv \
   apt-get update \
   && apt-get install -y build-essential ca-certificates curl git libpq5 \
   && sed -i -e 's|^mozilla/emSign_ECC_Root_CA_-_G3.crt|!&|' \
     -e 's|^mozilla/Comodo_AAA_Services_root.crt|!&|' /etc/ca-certificates.conf \
   && update-ca-certificates \
-  && uv sync --no-group dev --frozen \
+  && uv sync --no-group dev --frozen --no-editable --package event-mover --no-install-package polar \
   && uv tool install tinybird --python 3.13 \
   && apt-get autoremove -y build-essential git \
   && rm -rf /var/lib/apt/lists/*
@@ -109,6 +111,8 @@ COPY --from=download-cjk-fonts /fonts/ /app/server/polar/invoice/fonts/
 COPY --from=build-emails-bin /app/bin/react-email-pkg /app/server/
 COPY --from=build-backoffice /app/static /app/server/polar/backoffice/static
 COPY . /app/server/
+RUN --mount=type=cache,target=/root/.cache/uv uv pip install --no-deps --editable .
+COPY --from=repo /security.txt /app/security.txt
 
 ARG RELEASE_VERSION
 ENV RELEASE_VERSION=${RELEASE_VERSION} \
@@ -116,10 +120,11 @@ ENV RELEASE_VERSION=${RELEASE_VERSION} \
   POLAR_IP_GEOLOCATION_DATABASE_DIRECTORY_PATH=/data \
   POLAR_IP_GEOLOCATION_DATABASE_NAME=country_asn.mmdb
 
-CMD ["uv", "run", "uvicorn", "polar.app:app", \
-  "--host", "0.0.0.0", "--port", "10000", \
-  "--limit-max-requests", "50000", "--limit-max-requests-jitter", "10000", \
-  "--timeout-graceful-shutdown", "30"]
+CMD ["uv", "run", "gunicorn", "polar.app:app", "-c", "python:polar.gunicorn", \
+  "--worker-class", "polar.gunicorn.UvicornWorker", "--preload", \
+  "--bind", "0.0.0.0:10000", "--keep-alive", "5", \
+  "--max-requests", "50000", "--max-requests-jitter", "10000", \
+  "--graceful-timeout", "35", "--timeout", "90"]
 
 FROM public.ecr.aws/lambda/python:3.14 AS lambda-base
 
@@ -150,9 +155,11 @@ WORKDIR /app/server
 
 RUN --mount=type=bind,source=uv.lock,target=uv.lock \
   --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+  --mount=type=bind,source=packages,target=packages \
+  --mount=type=bind,source=services,target=services \
   --mount=type=cache,target=/root/.cache/uv \
   dnf install -y gcc gcc-c++ git make \
-  && uv sync --no-group dev --frozen \
+  && uv sync --no-group dev --frozen --no-editable --no-install-project \
   && dnf clean all
 
 # Lambda worker image, with dependencies but without the build toolchain.

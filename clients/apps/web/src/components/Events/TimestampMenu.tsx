@@ -5,10 +5,17 @@ import {
   type EntityLinkMenuItem,
 } from '@/components/Shared/EntityLinkMenu'
 import { useDashboardOrganization } from '@/hooks/dashboardOrganization'
-import { FileText, RefreshCw, ShoppingCart } from '@polar-sh/orbit/icons'
+import {
+  FileText,
+  RefreshCw,
+  ShoppingCart,
+  ShortText,
+} from '@polar-sh/orbit/icons'
 import { endOfDay, endOfToday, max, startOfDay } from 'date-fns'
 
 type Range = { from: Date; to: Date }
+
+const HOUR_MS = 60 * 60 * 1000
 
 // Ways to take a moment elsewhere: onto the clipboard, or into a list narrowed
 // down to what happened around it.
@@ -16,6 +23,7 @@ export const TimestampMenu = ({ timestamp }: { timestamp: string }) => {
   const organization = useDashboardOrganization()
   const date = new Date(timestamp)
   const sales = `/dashboard/${organization.slug}/sales`
+  const events = `/dashboard/${organization.slug}/analytics/events`
 
   const ranges: { label: string; get: () => Range }[] = [
     {
@@ -80,6 +88,22 @@ export const TimestampMenu = ({ timestamp }: { timestamp: string }) => {
         'created_after',
         'created_before',
       ),
+    },
+    {
+      label: 'Events',
+      icon: <ShortText />,
+      items: [
+        // Events come thick and fast, so the hour around the moment as well.
+        {
+          label: 'Sent within an hour',
+          href: () =>
+            `${events}?${new URLSearchParams({
+              startDate: new Date(date.getTime() - HOUR_MS).toISOString(),
+              endDate: new Date(date.getTime() + HOUR_MS).toISOString(),
+            })}`,
+        },
+        ...links('Sent', events, 'startDate', 'endDate'),
+      ],
     },
   ]
 

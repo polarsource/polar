@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redactClaimTokens } from './telemetry'
+import { redactClaimTokens, redactEmailParams } from './telemetry'
 
 const TOKEN = 'polar_acl_Ab3dEf9hIjKlMnOpQrStUvWxYz0123456789abc0Xy1Z'
 
@@ -65,5 +65,43 @@ describe('redactClaimTokens', () => {
     expect(redacted).toBeInstanceOf(URL)
     expect(redacted.href).not.toContain(TOKEN)
     expect(redacted.searchParams.get('token')).toBe('{link_token}')
+  })
+})
+
+describe('redactEmailParams', () => {
+  it.each([
+    [
+      'portal prefill link',
+      '/org/portal/request?email=jane%40example.com&return_to=x',
+      '/org/portal/request?email={email}&return_to=x',
+    ],
+    [
+      'checkout link',
+      'https://polar.sh/checkout/x?theme=dark&customer_email=jane@example.com#top',
+      'https://polar.sh/checkout/x?theme=dark&customer_email={email}#top',
+    ],
+    [
+      'encoded return_to',
+      '/auth?return_to=%2Frequest%3Femail%3Djane%2540example.com%26id%3D1',
+      '/auth?return_to=%2Frequest%3Femail%3D{email}%26id%3D1',
+    ],
+    [
+      'autocapture elements chain',
+      'a:attr__href="/request?email=jane%40example.com"href="/x"',
+      'a:attr__href="/request?email={email}"href="/x"',
+    ],
+    [
+      'other parameters',
+      '/settings?update_email=verified&email_id=1',
+      '/settings?update_email=verified&email_id=1',
+    ],
+  ])('%s', (_, value, expected) => {
+    expect(redactEmailParams(value)).toBe(expected)
+  })
+
+  it('redacts URLs used as keys, as in heatmap data', () => {
+    expect(
+      redactEmailParams({ '/request?email=jane@example.com': [1] }),
+    ).toEqual({ '/request?email={email}': [1] })
   })
 })

@@ -8,6 +8,7 @@ import {
   resolveBenefitIcon,
 } from '@/components/Benefit/utils'
 import { useModal } from '@/components/Modal/useModal'
+import { DraftChangesCard } from '@/components/Products/DraftChangesNotice'
 import { useInfiniteBenefits } from '@/hooks/queries'
 import { useInViewport } from '@/hooks/utils'
 import { usePushRouteWithoutCache } from '@/utils/router'
@@ -225,6 +226,7 @@ export const BenefitListSidebar = ({
             </div>
           )}
         </div>
+        <DraftChangesCard organization={organization} resource="benefits" />
       </div>
       <InlineModal
         isShown={isCreateBenefitModalShown && !managedAsCode}

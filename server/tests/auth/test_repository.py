@@ -22,16 +22,16 @@ from tests.fixtures.database import SaveFixture
 async def create_authentication_session(
     save_fixture: SaveFixture,
     *,
-    token_hash: str,
+    token_identifier: str,
     expires_at: int,
 ) -> AuthenticationSession:
     authentication_session = AuthenticationSession(
-        token_hash=token_hash,
+        token_identifier=token_identifier,
+        token_verifier="verifier",
         expires_at=expires_at,
-        step=0,
-        authentication_method_references=[],
-        used_factors=[],
-        context=None,
+        verified_factors=[],
+        pending_factors=["email_otp"],
+        context={},
         identity_id=None,
     )
     await save_fixture(authentication_session)
@@ -42,11 +42,11 @@ async def create_email_otp(
     save_fixture: SaveFixture,
     authentication_session: AuthenticationSession,
     *,
-    code_hash: str,
+    code_verifier: str,
     expires_at: int,
 ) -> EmailOTP:
     email_otp = EmailOTP(
-        code_hash=code_hash,
+        code_verifier=code_verifier,
         expires_at=expires_at,
         email="test@example.com",
         identity_id=None,
@@ -63,7 +63,7 @@ class TestEmailOTPRepositoryDeleteExpired:
     ) -> None:
         authentication_session = await create_authentication_session(
             save_fixture,
-            token_hash="a" * 64,
+            token_identifier="a" * 16,
             expires_at=9999999999,
         )
 
@@ -71,13 +71,15 @@ class TestEmailOTPRepositoryDeleteExpired:
         expired = await create_email_otp(
             save_fixture,
             authentication_session,
-            code_hash="e" * 64,
+            code_verifier="e" * 64,
             expires_at=now - 3600,
         )
         valid = await create_email_otp(
             save_fixture,
-            authentication_session,
-            code_hash="v" * 64,
+            await create_authentication_session(
+                save_fixture, token_identifier="b" * 16, expires_at=now + 3600
+            ),
+            code_verifier="v" * 64,
             expires_at=now + 3600,
         )
 
@@ -98,12 +100,12 @@ class TestAuthenticationSessionRepositoryDeleteExpired:
         now = int(utc_now().timestamp())
         expired = await create_authentication_session(
             save_fixture,
-            token_hash="e" * 64,
+            token_identifier="e" * 16,
             expires_at=now - 3600,
         )
         valid = await create_authentication_session(
             save_fixture,
-            token_hash="v" * 64,
+            token_identifier="v" * 16,
             expires_at=now + 3600,
         )
 

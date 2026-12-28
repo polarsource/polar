@@ -28,7 +28,7 @@ from polar.kit.crypto import (
     get_token_hash,
     get_token_hash_candidates,
 )
-from polar.kit.signer import get_signer, sign_jws
+from polar.kit.signer import get_signers_by_algorithm, sign_jws
 from polar.models import (
     OAuth2AuthorizationCode,
     OAuth2AuthorizationCodeOrganization,
@@ -216,7 +216,10 @@ class IDTokenSigning(_OpenIDToken):
     def encode_id_token(
         self, token: dict[str, typing.Any], request: OAuth2Request
     ) -> str:
-        signer = get_signer()
+        algorithm = request.client.id_token_signed_response_alg
+        signer = get_signers_by_algorithm().get(algorithm)
+        if signer is None:
+            raise RuntimeError(f"No ID token signer configured for {algorithm}")
         claims = self.get_compatible_claims(request)
         if request.authorization_code:
             claims.update(
@@ -280,7 +283,7 @@ class ValidateSubAndPrompt:
                 requested_sub_type = SubType(sub_type)
             except ValueError as e:
                 raise InvalidRequestError("Invalid sub_type") from e
-            if requested_sub_type == SubType.agent:
+            if requested_sub_type in (SubType.agent, SubType.platform):
                 raise InvalidRequestError("Invalid sub_type")
         else:
             client: OAuth2Client = typing.cast(OAuth2Client, grant.client)
@@ -332,6 +335,7 @@ class ValidateSubAndPrompt:
                 sub_id=grant.sub.id,
                 client_id=grant.client.client_id,
                 scope=grant.request.scope,
+                requires_single_organization=grant.requires_single_organization,
             )
 
         # If the prompt is "none", the sub must be authenticated and have granted the requested scope

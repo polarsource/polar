@@ -12,6 +12,7 @@ import httpx2
 import structlog
 
 from polar.config import settings
+from polar.kit.http import TLS13_CONTEXT
 from polar.logging import Logger
 
 log: Logger = structlog.get_logger()
@@ -42,6 +43,7 @@ class GrafanaCloudPrometheusClient:
             raise GrafanaCloudConfigError("Grafana Cloud credentials not configured")
 
         self.client = httpx2.AsyncClient(
+            verify=TLS13_CONTEXT,
             base_url=self.base_url,
             auth=(self.user, self.api_key),
             timeout=httpx2.Timeout(30.0, connect=10.0),

@@ -118,21 +118,21 @@ describe('locateInScript', () => {
 
   test('tells repeated external ids apart by their position', () => {
     const repeated = [
-      'export default defineConfig({',
-      '  meters: ({ meter }) => ([',
-      "    ['calls', meter('A').count()],",
-      "    ['calls', meter('B').count()],",
-      '  ]),',
-      '})',
+      'export default {',
+      '  meters: [',
+      "    { external_id: 'calls', name: 'A' },",
+      "    { external_id: 'calls', name: 'B' },",
+      '  ],',
+      '}',
     ].join('\n')
     const input = {
       meters: [{ external_id: 'calls' }, { external_id: 'calls' }],
     }
     expect(
       locateInScript(repeated, input, ['meters', 1, 'external_id'], 'calls'),
-    ).toEqual({ line: 4, column: 6, length: 7 })
+    ).toEqual({ line: 4, column: 20, length: 7 })
     expect(locateInScript(repeated, input, ['meters', 0, 'name'], 'A')).toEqual(
-      { line: 3, column: 21, length: 3 },
+      { line: 3, column: 35, length: 3 },
     )
   })
 
@@ -224,7 +224,45 @@ describe('locateInScript with destructured helpers', () => {
   test('anchors a product on its entry, not on a helper with the same name', () => {
     expect(
       locateInScript(config, input, ['products', 0, 'prices'], undefined),
-    ).toEqual({ line: 5, column: 5, length: 4 })
+    ).toEqual({ line: 5, column: 26, length: 8 })
+  })
+
+  test('finds an amount written in the major unit', () => {
+    expect(
+      locateInScript(
+        config,
+        input,
+        ['products', 1, 'prices', 0, 'price_amount'],
+        900,
+      ),
+    ).toEqual({ line: 6, column: 53, length: 1 })
+  })
+
+  test('points at the prices call when the amount appears twice', () => {
+    const twice = config.replace('usd(9)', 'usd(9), eur(9)')
+    expect(
+      locateInScript(
+        twice,
+        input,
+        ['products', 1, 'prices', 1, 'price_amount'],
+        900,
+      ),
+    ).toEqual({ line: 6, column: 26, length: 8 })
+  })
+
+  test('points at the granted benefit', () => {
+    const granting = config.replace(
+      '.prices(fixed().amount(usd(9))),',
+      ".prices(fixed().amount(usd(9))).grants(['support']),",
+    )
+    expect(
+      locateInScript(
+        granting,
+        input,
+        ['products', 1, 'benefits', 0],
+        'support',
+      ),
+    ).toEqual({ line: 6, column: 66, length: 9 })
   })
 })
 

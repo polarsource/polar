@@ -79,6 +79,17 @@ export const command = Command.make(
         Flag.optional,
         Flag.withDescription('type'),
       ),
+      amounts: jsonFlag('amounts').pipe(
+        Flag.optional,
+        Flag.withDescription('amounts JSON: {"<key>": integer}'),
+      ),
+      basis_points: Flag.Int('basis-points').pipe(
+        Flag.optional,
+        Flag.withDescription('basis_points'),
+      ),
+      products: Flag.String('products')
+        .pipe(Flag.atLeast(1))
+        .pipe(Flag.optional, Flag.withDescription('products')),
       amount: Flag.Int('amount').pipe(
         Flag.optional,
         Flag.withDescription('amount'),
@@ -211,17 +222,6 @@ export const command = Command.make(
         'zar',
         'zmw',
       ]).pipe(Flag.optional, Flag.withDescription('currency')),
-      amounts: jsonFlag('amounts').pipe(
-        Flag.optional,
-        Flag.withDescription('amounts JSON: {"<key>": integer}'),
-      ),
-      basis_points: Flag.Int('basis-points').pipe(
-        Flag.optional,
-        Flag.withDescription('basis_points'),
-      ),
-      products: Flag.String('products')
-        .pipe(Flag.atLeast(1))
-        .pipe(Flag.optional, Flag.withDescription('products')),
     },
   },
   (config) =>
@@ -238,11 +238,11 @@ export const command = Command.make(
         duration: config.input.duration,
         duration_in_months: config.input.duration_in_months,
         type: config.input.type,
-        amount: config.input.amount,
-        currency: config.input.currency,
         amounts: config.input.amounts,
         basis_points: config.input.basis_points,
         products: config.input.products,
+        amount: config.input.amount,
+        currency: config.input.currency,
       })
       yield* api.execute({
         operationId: 'discounts:update',

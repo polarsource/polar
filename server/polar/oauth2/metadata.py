@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from polar.auth.scope import SCOPES_SUPPORTED
 from polar.config import settings
+from polar.kit.signer import ES256, RS256, get_signers_by_algorithm
 
 from . import constants
 
@@ -120,6 +121,7 @@ def get_protected_resource_metadata() -> OAuth2ProtectedResourceMetadata:
 def get_server_metadata(
     authorization_server: "AuthorizationServer", url_for: Callable[[str], str]
 ) -> OpenIDProviderMetadata:
+    signers = get_signers_by_algorithm()
     metadata = OpenIDProviderMetadata(
         issuer=constants.ISSUER,
         authorization_endpoint=f"{settings.FRONTEND_BASE_URL}/oauth2/authorize",
@@ -140,7 +142,9 @@ def get_server_metadata(
         code_challenge_methods_supported=authorization_server.code_challenge_methods_supported,
         authorization_response_iss_parameter_supported=True,
         subject_types_supported=constants.SUBJECT_TYPES_SUPPORTED,
-        id_token_signing_alg_values_supported=constants.ID_TOKEN_SIGNING_ALG_VALUES_SUPPORTED,
+        id_token_signing_alg_values_supported=[
+            algorithm for algorithm in (RS256, ES256) if algorithm in signers
+        ],
         claims_supported=constants.CLAIMS_SUPPORTED,
     )
     metadata.agent_auth = AgentAuthMetadata(

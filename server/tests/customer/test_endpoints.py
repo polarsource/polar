@@ -4,32 +4,44 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from httpx2 import AsyncClient
 
+from polar.enums import SubscriptionRecurringInterval
 from polar.kit.utils import utc_now
+from polar.kit.versioning import VERSION_HEADER, APIVersion
 from polar.member.repository import MemberRepository
 from polar.models import (
     Benefit,
     Customer,
+    CustomerMeter,
     Member,
     MemberRole,
+    Meter,
     Organization,
     Product,
     User,
     UserOrganization,
 )
 from polar.models.customer import CustomerType, _avatar_url_for_email
+from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE
 from polar.models.subscription import SubscriptionStatus
 from polar.models.user_organization import OrganizationRole
 from polar.postgres import AsyncSession
 from polar.tax.tax_id import TaxIDFormat
+from polar.version import V2026_10, V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
+    create_account,
     create_active_subscription,
+    create_benefit,
     create_benefit_grant,
     create_customer,
+    create_member,
+    create_meter,
     create_order,
+    create_organization,
     create_payment_method,
     create_payment_transaction,
+    create_product,
     create_subscription,
 )
 
@@ -965,6 +977,90 @@ class TestGetExternal:
 
 
 @pytest.mark.anyio
+class TestExternalAcrossOrganizations:
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("method", "path", "json"),
+        [
+            pytest.param("GET", "/v1/customers/external/cus_dup", None, id="get"),
+            pytest.param(
+                "GET", "/v1/customers/external/cus_dup/state", None, id="state"
+            ),
+            pytest.param(
+                "GET",
+                "/v1/customers/external/cus_dup/payment-methods",
+                None,
+                id="payment-methods",
+            ),
+            pytest.param(
+                "PATCH",
+                "/v1/customers/external/cus_dup",
+                {"metadata": {"test": "test"}},
+                id="update",
+            ),
+            pytest.param("DELETE", "/v1/customers/external/cus_dup", None, id="delete"),
+        ],
+    )
+    async def test_ambiguous(
+        self,
+        method: str,
+        path: str,
+        json: dict[str, object] | None,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        user: User,
+    ) -> None:
+        await create_customer(
+            save_fixture,
+            organization=organization,
+            external_id="cus_dup",
+            email="a@example.com",
+        )
+        other_account = await create_account(save_fixture, user)
+        other_organization = await create_organization(save_fixture, other_account)
+        await save_fixture(UserOrganization(user=user, organization=other_organization))
+        await create_customer(
+            save_fixture,
+            organization=other_organization,
+            external_id="cus_dup",
+            email="b@example.com",
+        )
+
+        response = await client.request(method, path, json=json)
+
+        assert response.status_code == 409
+
+    @pytest.mark.auth
+    async def test_same_external_id_in_inaccessible_organization(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        organization: Organization,
+        organization_second: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        customer = await create_customer(
+            save_fixture,
+            organization=organization,
+            external_id="cus_dup",
+            email="a@example.com",
+        )
+        await create_customer(
+            save_fixture,
+            organization=organization_second,
+            external_id="cus_dup",
+            email="b@example.com",
+        )
+
+        response = await client.get("/v1/customers/external/cus_dup")
+
+        assert response.status_code == 200
+        assert response.json()["id"] == str(customer.id)
+
+
+@pytest.mark.anyio
 class TestGetState:
     async def test_anonymous(self, client: AsyncClient, customer: Customer) -> None:
         response = await client.get(f"/v1/customers/{customer.id}/state")
@@ -1033,6 +1129,200 @@ class TestGetState:
             json["granted_benefits"][0]["benefit_metadata"]
             == benefit_organization.user_metadata
         )
+
+    @pytest.mark.auth
+    async def test_manually_revoked_grant(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+        benefit_organization: Benefit,
+    ) -> None:
+        grant = await create_benefit_grant(
+            save_fixture, customer, benefit_organization, granted=True
+        )
+        grant.manually_revoked_at = utc_now()
+        await save_fixture(grant)
+
+        response = await client.get(f"/v1/customers/{customer.id}/state")
+
+        assert response.status_code == 200
+        assert response.json()["granted_benefits"] == []
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_external_ids(
+        self,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        customer: Customer,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro_monthly",
+        )
+        benefit = await create_benefit(
+            save_fixture, organization=organization, external_id="premium_support"
+        )
+        meter = await create_meter(
+            save_fixture, organization=organization, external_id="tool_call"
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        await create_benefit_grant(save_fixture, customer, benefit, granted=True)
+        await save_fixture(
+            CustomerMeter(
+                customer=customer,
+                meter=meter,
+            )
+        )
+        session.expunge_all()
+
+        response = await client.get(f"/v1/customers/{customer.id}/state")
+
+        assert response.status_code == 200
+        json = response.json()
+        [subscription] = json["active_subscriptions"]
+        [grant] = json["granted_benefits"]
+        [customer_meter] = json["active_meters"]
+        if api_version == V2027_01:
+            assert subscription["external_product_id"] == "pro_monthly"
+            assert grant["external_benefit_id"] == "premium_support"
+            assert customer_meter["external_meter_id"] == "tool_call"
+        else:
+            assert "external_product_id" not in subscription
+            assert "external_benefit_id" not in grant
+            assert "external_meter_id" not in customer_meter
+
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_member_grant(
+        self,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        customer: Customer,
+        benefit_organization: Benefit,
+    ) -> None:
+        member = await create_member(
+            save_fixture,
+            customer=customer,
+            organization=organization,
+            external_id="member_1",
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit_organization, granted=True, member=member
+        )
+        session.expunge_all()
+
+        response = await client.get(f"/v1/customers/{customer.id}/state")
+
+        assert response.status_code == 200
+        [grant] = response.json()["granted_benefits"]
+        if api_version == V2027_01:
+            assert grant["member_id"] == str(member.id)
+            assert grant["external_member_id"] == "member_1"
+        else:
+            assert "member_id" not in grant
+            assert "external_member_id" not in grant
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.auth
+    async def test_external_ids_not_set(
+        self,
+        api_version: APIVersion,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+        product: Product,
+        benefit_organization: Benefit,
+        meter: Meter,
+    ) -> None:
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        await create_benefit_grant(
+            save_fixture, customer, benefit_organization, granted=True
+        )
+        await save_fixture(
+            CustomerMeter(
+                customer=customer,
+                meter=meter,
+            )
+        )
+        session.expunge_all()
+
+        response = await client.get(f"/v1/customers/{customer.id}/state")
+
+        assert response.status_code == 200
+        json = response.json()
+        [subscription] = json["active_subscriptions"]
+        [grant] = json["granted_benefits"]
+        [customer_meter] = json["active_meters"]
+        assert subscription["external_product_id"] is None
+        assert grant["external_benefit_id"] is None
+        assert customer_meter["external_meter_id"] is None
+
+    @pytest.mark.parametrize(
+        ("cached_version", "read_version"),
+        [(V2026_10, V2027_01), (V2027_01, V2026_10)],
+        ids=["2026-10 then 2027-01", "2027-01 then 2026-10"],
+    )
+    @pytest.mark.auth
+    async def test_cache_shared_across_versions(
+        self,
+        cached_version: APIVersion,
+        read_version: APIVersion,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        organization: Organization,
+        user_organization: UserOrganization,
+        customer: Customer,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            external_id="pro_monthly",
+        )
+        await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+        session.expunge_all()
+
+        response = await client.get(
+            f"/v1/customers/{customer.id}/state",
+            headers={VERSION_HEADER: str(cached_version)},
+        )
+        assert response.status_code == 200
+
+        response = await client.get(
+            f"/v1/customers/{customer.id}/state",
+            headers={VERSION_HEADER: str(read_version)},
+        )
+
+        assert response.status_code == 200
+        [subscription] = response.json()["active_subscriptions"]
+        if read_version == V2027_01:
+            assert subscription["external_product_id"] == "pro_monthly"
+            assert "price_id" not in subscription
+        else:
+            assert "external_product_id" not in subscription
+            assert "price_id" in subscription
 
 
 @pytest.mark.anyio
@@ -1110,6 +1400,26 @@ class TestListPaymentMethods:
 
         other_item = items_by_id[str(other_payment_method.id)]
         assert other_item["is_default"] is False
+
+    @pytest.mark.auth
+    async def test_hides_shared_payment_tokens(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        customer: Customer,
+    ) -> None:
+        await create_payment_method(
+            save_fixture,
+            customer,
+            processor_id="spt_123",
+            type=SHARED_PAYMENT_TOKEN_TYPE,
+        )
+
+        response = await client.get(f"/v1/customers/{customer.id}/payment-methods")
+
+        assert response.status_code == 200
+        assert response.json()["pagination"]["total_count"] == 0
 
     @pytest.mark.auth
     async def test_valid_external_id(

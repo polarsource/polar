@@ -12,9 +12,17 @@ from collections import Counter
 from collections.abc import AsyncIterable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from dateutil.relativedelta import relativedelta
+from polar_currency import (
+    PresentmentCurrency,
+    format_currency,
+    get_maximum_currency_amount,
+    get_minimum_currency_amount,
+)
 from pydantic import TypeAdapter, ValidationError
 
 from polar.customer.repository import CustomerStripeIdentity
@@ -22,12 +30,7 @@ from polar.discount.schemas import BasisPoints, DurationInMonths
 from polar.enums import SubscriptionRecurringInterval, TaxBehavior
 from polar.invoice.generator import format_date
 from polar.kit.address import Address
-from polar.kit.currency import (
-    PresentmentCurrency,
-    format_currency,
-    get_maximum_currency_amount,
-    get_minimum_currency_amount,
-)
+from polar.kit.math import polar_round
 from polar.models import Organization
 from polar.models.organization import OrganizationStatus
 from polar.product.schemas import PRODUCT_NAME_MAX_LENGTH, PRODUCT_NAME_MIN_LENGTH
@@ -84,6 +87,7 @@ NON_IMPORTABLE_STATUSES = {
 # the `_check_*` methods so classification matches the report.
 PRODUCT_DROP_CODES = {
     "one_time_product",
+    "one_time_product_not_for_sale",
     "unsupported_recurring_interval",
     "product_name_too_short",
     "missing_default_currency_price",
@@ -119,6 +123,7 @@ DISCOUNT_DROP_CODES = {
     "unsupported_fixed_amount",
     "unsupported_repeating_duration",
     "discount_products_not_importable",
+    "discount_products_unreadable",
 }
 # Reasons the merchant has to act on. Every other code is informational: the
 # record either imports as-is, or Polar can't take it and there is nothing to do.
@@ -165,6 +170,15 @@ _SUBSCRIPTION_PRODUCT_MISSING_REASON = (
     "source. "
     "That usually means the product was deleted. It stays on the source."
 )
+_SUBSCRIPTION_CURRENCY_MISMATCH_REASON = (
+    "This subscription pays in {subscription_currency}, but its price is listed "
+    "in {price_currency}. Polar can't tell the right amount to charge, so it "
+    "stays on the source."
+)
+_SUBSCRIPTION_CURRENCY_UNKNOWN_REASON = (
+    "Polar couldn't read which currency this subscription pays in, so it "
+    "can't tell the right amount to charge. It stays on the source."
+)
 _SUBSCRIPTION_CUSTOMER_REASON = (
     "The customer for this subscription won't be imported, so it stays on the source."
 )
@@ -180,6 +194,9 @@ _CUSTOMER_STRIPE_ID_CONFLICT_REASON = (
 )
 _NO_IMPORTABLE_PRICE_REASON = (
     "None of this product's prices can be imported, so the product is skipped."
+)
+_INACTIVE_ONE_TIME_PRICE_REASON = (
+    "The source no longer sells this one-time price, so it stays there."
 )
 _UNSOLD_PRICE_REASON = (
     "Polar sells one price per currency. Subscribers on this one keep paying what "
@@ -333,6 +350,8 @@ class PrecheckEngine:
         organization: Organization,
         source_account: CanonicalAccount,
         existing_product_names: set[str] | None = None,
+        *,
+        include_one_time: bool = False,
     ) -> PrecheckReport:
         record_list = _merge_product_parts([record async for record in records])
         default_currency = organization.default_presentment_currency
@@ -353,7 +372,11 @@ class PrecheckEngine:
                 products_by_name.setdefault(polar_product_name(record.name), set()).add(
                     record.product_source_id
                 )
-                issues.extend(self._check_product(record, default_currency))
+                issues.extend(
+                    self._check_product(
+                        record, default_currency, include_one_time=include_one_time
+                    )
+                )
             elif isinstance(record, CanonicalCustomer):
                 if record.email:
                     email_counts[record.email.lower()] += 1
@@ -369,10 +392,12 @@ class PrecheckEngine:
 
         issues.extend(
             self._check_discount_product_eligibility(
-                discounts, products, default_currency
+                discounts, products, default_currency, include_one_time
             )
         )
-        issues.extend(self._check_default_currency(products, default_currency))
+        issues.extend(
+            self._check_default_currency(products, default_currency, include_one_time)
+        )
         issues.extend(self._check_duplicate_names(products_by_name))
         issues.extend(
             self._check_existing_products(
@@ -388,7 +413,9 @@ class PrecheckEngine:
             can_start=not any(
                 issue.level == PrecheckIssueLevel.blocker for issue in issues
             ),
-            entities=summarize_records(record_list, default_currency),
+            entities=summarize_records(
+                record_list, default_currency, include_one_time=include_one_time
+            ),
         )
 
     def _check_organization(
@@ -402,6 +429,13 @@ class PrecheckEngine:
                     "The organization must be in a renewal-enabled status "
                     "(Review or Active) before migrating."
                 ),
+                source_id=None,
+            )
+        if organization.is_catalog_versioning_enabled:
+            yield PrecheckIssue(
+                level=PrecheckIssueLevel.blocker,
+                code="catalog_versioning_enabled",
+                message="Products can't be imported once catalog versioning is enabled.",
                 source_id=None,
             )
 
@@ -418,13 +452,18 @@ class PrecheckEngine:
             )
 
     def _check_default_currency(
-        self, products: Sequence[CanonicalProduct], default_currency: str
+        self,
+        products: Sequence[CanonicalProduct],
+        default_currency: str,
+        include_one_time: bool,
     ) -> Iterable[PrecheckIssue]:
         """A catalog priced entirely in another currency imports nothing: every
         product is dropped for the same reason. Say it once, up front, with the
         two ways out, instead of leaving the merchant to read it off every row.
         """
-        plans = plan_product_imports(products, default_currency)
+        plans = plan_product_imports(
+            products, default_currency, include_one_time=include_one_time
+        )
         skips = [plans[product.source_id].skip for product in products]
         dropped_for_currency = [
             product
@@ -460,23 +499,44 @@ class PrecheckEngine:
         )
 
     def _check_product(
-        self, product: CanonicalProduct, default_currency: str
+        self,
+        product: CanonicalProduct,
+        default_currency: str,
+        *,
+        include_one_time: bool = False,
     ) -> Iterable[PrecheckIssue]:
         # A product Polar can't represent is skipped along with its subscriptions,
         # rather than blocking the whole migration.
         dropped = False
-        if product.recurring_interval is None:
+        if product.recurring_interval is None and not include_one_time:
             yield PrecheckIssue(
                 level=PrecheckIssueLevel.warning,
                 code="one_time_product",
                 message=(
-                    "This one-time product can't be imported as a subscription, "
-                    "so it stays on the source."
+                    "One-time products are imported only when you choose to "
+                    "import everything, so this one stays on the source."
                 ),
                 source_id=product.source_id,
             )
             dropped = True
-        elif (
+        elif product.recurring_interval is None and (
+            product.archived or not any(price.active for price in product.prices)
+        ):
+            # Nobody is billed on a one-time price, so only what the source still
+            # sells is worth bringing. This also leaves out the inactive prices
+            # Stripe makes for a single Checkout Session or invoice.
+            yield PrecheckIssue(
+                level=PrecheckIssueLevel.warning,
+                code="one_time_product_not_for_sale",
+                message=(
+                    f"One-time product '{product.name}' isn't for sale at the "
+                    "source (it's archived or has no active price), so it stays "
+                    "there."
+                ),
+                source_id=product.source_id,
+            )
+            dropped = True
+        elif product.recurring_interval is not None and (
             product.recurring_interval not in SUPPORTED_INTERVALS
             or not 1 <= product.recurring_interval_count <= MAX_INTERVAL_COUNT
         ):
@@ -896,6 +956,17 @@ class PrecheckEngine:
                 ),
                 source_id=source_id,
             )
+        if discount.products_unreadable:
+            yield PrecheckIssue(
+                level=PrecheckIssueLevel.warning,
+                code="discount_products_unreadable",
+                message=(
+                    f"We couldn't read which products coupon '{discount.name}' "
+                    "applies to, so it and subscriptions using it won't be "
+                    "imported."
+                ),
+                source_id=source_id,
+            )
         if discount.extra_codes:
             yield PrecheckIssue(
                 level=PrecheckIssueLevel.warning,
@@ -912,8 +983,11 @@ class PrecheckEngine:
         discounts: Sequence[CanonicalDiscount],
         products: Sequence[CanonicalProduct],
         default_currency: str,
+        include_one_time: bool,
     ) -> Iterable[PrecheckIssue]:
-        product_plans = plan_product_imports(products, default_currency)
+        product_plans = plan_product_imports(
+            products, default_currency, include_one_time=include_one_time
+        )
         importable_product_source_ids = {
             product.product_source_id
             for product in products
@@ -1070,6 +1144,9 @@ def _item(
     tax_behavior: TaxBehavior | None = None,
     discount_name: str | None = None,
     discount_code: str | None = None,
+    discount_duration: CanonicalDiscountDuration | None = None,
+    discount_duration_in_months: int | None = None,
+    discounted_amount: int | None = None,
     cancels_at_period_end: bool | None = None,
     payment_method_type: CanonicalPaymentMethodType | None = None,
     payment_method_assessment: PaymentMethodAssessment | None = None,
@@ -1113,6 +1190,9 @@ def _item(
         tax_behavior=tax_behavior,
         discount_name=discount_name,
         discount_code=discount_code,
+        discount_duration=discount_duration,
+        discount_duration_in_months=discount_duration_in_months,
+        discounted_amount=discounted_amount,
         card_status=None,
         has_payment_method=None,
         payment_method_type=payment_method_type,
@@ -1180,9 +1260,12 @@ def _product_items(
     products: Sequence[CanonicalProduct],
     existing_product_names: set[str],
     default_currency: str,
+    include_one_time: bool,
 ) -> list[MerchantMigrationRecordItem]:
     # Use the importer's plan, so the report can't promise a product it will skip.
-    plans = plan_product_imports(products, default_currency)
+    plans = plan_product_imports(
+        products, default_currency, include_one_time=include_one_time
+    )
     duplicate_names = _duplicate_product_names(products)
     items: list[MerchantMigrationRecordItem] = []
     for product in products:
@@ -1231,18 +1314,29 @@ def _product_items(
 def _price_items(
     products: Sequence[CanonicalProduct],
     default_currency: str,
+    include_one_time: bool,
 ) -> list[MerchantMigrationRecordItem]:
     items: list[MerchantMigrationRecordItem] = []
     for product in products:
         # A price under a product that won't import can't import either.
         product_skip = _drop_reason(
-            precheck_engine._check_product(product, default_currency),
+            precheck_engine._check_product(
+                product, default_currency, include_one_time=include_one_time
+            ),
             PRODUCT_DROP_CODES,
         )
         sold = _sold_price_keys(product, default_currency)
         for price in product.prices:
-            skip = product_skip or _drop_reason(
-                precheck_engine._check_price(product, price), PRICE_DROP_CODES
+            skip = (
+                product_skip
+                or _drop_reason(
+                    precheck_engine._check_price(product, price), PRICE_DROP_CODES
+                )
+                or (
+                    Reason("inactive_one_time_price", _INACTIVE_ONE_TIME_PRICE_REASON)
+                    if product.recurring_interval is None and not price.active
+                    else None
+                )
             )
             note = (
                 Reason("legacy_price", _UNSOLD_PRICE_REASON)
@@ -1328,6 +1422,7 @@ def _subscription_items(
     discounts: Sequence[CanonicalDiscount],
     default_currency: str,
     existing_customers: Mapping[str, CustomerStripeIdentity] | None = None,
+    include_one_time: bool = False,
 ) -> list[MerchantMigrationRecordItem]:
     # Use the importer's plan; the notes on top are display-only.
     plans = plan_subscription_imports(
@@ -1337,6 +1432,7 @@ def _subscription_items(
         default_currency,
         existing_customers,
         discounts,
+        include_one_time=include_one_time,
     )
     customer_by_source = {c.source_id: c for c in customers}
     hints = customer_country_fallbacks(customers, subscriptions)
@@ -1344,7 +1440,9 @@ def _subscription_items(
     product_by_price_id = _product_by_price_source_id(products)
     price_by_key = _price_display_by_key(products)
     discounts_by_source = {discount.source_id: discount for discount in discounts}
-    discount_plans = plan_discount_imports(discounts, products, default_currency)
+    discount_plans = plan_discount_imports(
+        discounts, products, default_currency, include_one_time=include_one_time
+    )
     importable_discount_ids = _importable_discount_source_ids(discount_plans)
     items: list[MerchantMigrationRecordItem] = []
     for subscription in subscriptions:
@@ -1401,6 +1499,7 @@ def _subscription_items(
         key = subscription_price_key(subscription)
         kept_id = kept_discount_source_id(subscription, importable_discount_ids)
         kept_discount = discounts_by_source.get(kept_id) if kept_id else None
+        price = price_by_key.get(key) if key is not None else None
         items.append(
             _item(
                 PrecheckEntity.subscriptions,
@@ -1409,7 +1508,7 @@ def _subscription_items(
                 _humanize_subscription_status(subscription.status),
                 skip=plans[subscription.source_id],
                 note=note,
-                price=price_by_key.get(key) if key is not None else None,
+                price=price,
                 product_name=product.name if product is not None else None,
                 product_source_id=(
                     product.product_source_id if product is not None else None
@@ -1431,6 +1530,19 @@ def _subscription_items(
                 tax_behavior=subscription.import_tax_behavior(),
                 discount_name=kept_discount.name if kept_discount is not None else None,
                 discount_code=kept_discount.code if kept_discount is not None else None,
+                discount_duration=(
+                    kept_discount.duration if kept_discount is not None else None
+                ),
+                discount_duration_in_months=(
+                    kept_discount.duration_in_months
+                    if kept_discount is not None
+                    else None
+                ),
+                discounted_amount=(
+                    renewal_amount_after_discount(subscription, kept_discount, price)
+                    if kept_discount is not None and price is not None
+                    else None
+                ),
                 cancels_at_period_end=subscription.cancel_at_period_end,
                 payment_method_type=(
                     subscription.payment_method.type
@@ -1510,6 +1622,10 @@ def _subscription_product_skip_reason(
     plan = product_plans[product.source_id]
     if plan.skip is not None:
         return plan.skip
+    if subscription.currency is None:
+        return Reason(
+            "subscription_currency_unknown", _SUBSCRIPTION_CURRENCY_UNKNOWN_REASON
+        )
     key = subscription_price_key(subscription)
     for price in product.prices:
         if key is not None and canonical_price_key(price) == key:
@@ -1519,6 +1635,23 @@ def _subscription_product_skip_reason(
             if price_skip is not None:
                 return price_skip
             break
+    else:
+        other_currency = next(
+            (
+                price.currency
+                for price in product.prices
+                if price.source_id == subscription.price_source_id
+            ),
+            None,
+        )
+        if other_currency is not None:
+            return Reason(
+                "subscription_currency_mismatch",
+                _SUBSCRIPTION_CURRENCY_MISMATCH_REASON.format(
+                    subscription_currency=subscription.currency.upper(),
+                    price_currency=other_currency.upper(),
+                ),
+            )
     return Reason(
         "subscription_product_not_importable",
         _SUBSCRIPTION_PRODUCT_MISSING_REASON,
@@ -1577,20 +1710,27 @@ def classify_records(
     default_currency: str,
     existing_product_names: set[str] | None = None,
     existing_customers: Mapping[str, CustomerStripeIdentity] | None = None,
+    *,
+    include_one_time: bool = False,
 ) -> list[MerchantMigrationRecordItem]:
     """Classify the source catalog into per-record rows of one entity type,
     each marked importable or skipped with a reason."""
     split = SplitRecords.of(records)
     if entity == PrecheckEntity.products:
         return _product_items(
-            split.products, existing_product_names or set(), default_currency
+            split.products,
+            existing_product_names or set(),
+            default_currency,
+            include_one_time,
         )
     if entity == PrecheckEntity.prices:
-        return _price_items(split.products, default_currency)
+        return _price_items(split.products, default_currency, include_one_time)
     if entity == PrecheckEntity.customers:
         return _customer_items(split.customers, split.subscriptions, existing_customers)
     if entity == PrecheckEntity.discounts:
-        return _discount_items(split.discounts, split.products, default_currency)
+        return _discount_items(
+            split.discounts, split.products, default_currency, include_one_time
+        )
     return _subscription_items(
         split.subscriptions,
         split.products,
@@ -1598,6 +1738,7 @@ def classify_records(
         split.discounts,
         default_currency,
         existing_customers,
+        include_one_time,
     )
 
 
@@ -1619,12 +1760,15 @@ class ProductImportPlan:
 def plan_product_imports(
     products: Sequence[CanonicalProduct],
     default_currency: str,
+    *,
+    include_one_time: bool = False,
 ) -> dict[str, ProductImportPlan]:
     """What the catalog importer should do with each canonical product, using the
     exact same predicates as the precheck report so imported == report-importable.
 
-    A product is skipped when its own checks fail (one-time, unsupported interval,
-    no price in the organization's default currency) or when none of its prices
+    A product is skipped when its own checks fail (one-time outside the
+    everything scope, unsupported interval, no price in the organization's
+    default currency) or when none of its prices
     can be imported (a product with no price is unsellable). Otherwise it imports
     with the prices that pass. Sharing a name with another product is fine: Polar
     doesn't require unique names.
@@ -1632,7 +1776,9 @@ def plan_product_imports(
     plans: dict[str, ProductImportPlan] = {}
     for product in products:
         skip = _drop_reason(
-            precheck_engine._check_product(product, default_currency),
+            precheck_engine._check_product(
+                product, default_currency, include_one_time=include_one_time
+            ),
             PRODUCT_DROP_CODES,
         )
         if skip is not None:
@@ -1649,12 +1795,15 @@ def plan_product_imports(
 
 
 def _importable_prices(product: CanonicalProduct) -> list[CanonicalPrice]:
-    return [
-        price
-        for price in product.prices
-        if _drop_reason(precheck_engine._check_price(product, price), PRICE_DROP_CODES)
+    return [price for price in product.prices if is_importable_price(product, price)]
+
+
+def is_importable_price(product: CanonicalProduct, price: CanonicalPrice) -> bool:
+    # An inactive one-time price bills nobody, so there's nothing to keep it for.
+    return (price.active or product.recurring_interval is not None) and (
+        _drop_reason(precheck_engine._check_price(product, price), PRICE_DROP_CODES)
         is None
-    ]
+    )
 
 
 def _sale_rank(price: CanonicalPrice) -> tuple[bool, bool, datetime]:
@@ -1770,8 +1919,11 @@ def _discount_items(
     discounts: Sequence[CanonicalDiscount],
     products: Sequence[CanonicalProduct],
     default_currency: str,
+    include_one_time: bool,
 ) -> list[MerchantMigrationRecordItem]:
-    plans = plan_discount_imports(discounts, products, default_currency)
+    plans = plan_discount_imports(
+        discounts, products, default_currency, include_one_time=include_one_time
+    )
     items: list[MerchantMigrationRecordItem] = []
     for discount in discounts:
         note = (
@@ -1797,13 +1949,17 @@ def plan_discount_imports(
     discounts: Sequence[CanonicalDiscount],
     products: Sequence[CanonicalProduct],
     default_currency: str,
+    *,
+    include_one_time: bool = False,
 ) -> dict[str, Reason | None]:
     """Per coupon ``source_id``, the skip reason or ``None`` when importable.
 
     A coupon restricted to source products Polar won't take is skipped rather
     than imported unrestricted (that would apply it to every Polar product).
     """
-    product_plans = plan_product_imports(products, default_currency)
+    product_plans = plan_product_imports(
+        products, default_currency, include_one_time=include_one_time
+    )
     importable_product_source_ids = {
         product.product_source_id
         for product in products
@@ -1848,6 +2004,51 @@ def kept_discount_source_id(
         if source_id in importable_discount_source_ids:
             return source_id
     return None
+
+
+def renewal_amount_after_discount(
+    subscription: CanonicalSubscription,
+    discount: CanonicalDiscount,
+    price: PriceDisplay,
+) -> int | None:
+    """What the next renewal costs once Polar applies the kept coupon, rounded
+    the way Polar's own discounts round. None when the coupon won't discount
+    that renewal, or the amount can't be told from the price alone."""
+    if price.amount is None or price.currency is None:
+        return None
+    started_at = discount_started_at_for(subscription, discount.source_id)
+    # A running trial first charges at its end, as the cutover bills it.
+    trial_end = subscription.trial_end
+    renewal = (
+        trial_end
+        if trial_end is not None and trial_end > datetime.now(UTC)
+        else subscription.current_period_end
+    )
+    if (
+        discount.duration == CanonicalDiscountDuration.repeating
+        and discount.duration_in_months is not None
+        and started_at is not None
+        and renewal is not None
+        and started_at + relativedelta(months=discount.duration_in_months) <= renewal
+    ):
+        return None
+    if discount.discount_type == CanonicalDiscountType.percentage:
+        if discount.basis_points is None:
+            return None
+        off = polar_round(Decimal(price.amount) * discount.basis_points / 10_000)
+    else:
+        # A fixed coupon is shared with the add-on, which this price leaves out.
+        if subscription.add_on is not None:
+            return None
+        try:
+            currency = PresentmentCurrency(price.currency.lower())
+        except ValueError:
+            return None
+        fixed = polar_discount_amounts(discount.amounts).get(currency)
+        if fixed is None:
+            return None
+        off = min(fixed, price.amount)
+    return price.amount - off
 
 
 def _importable_discount_source_ids(
@@ -1904,6 +2105,8 @@ def plan_subscription_imports(
     default_currency: str,
     existing_customers: Mapping[str, CustomerStripeIdentity] | None = None,
     discounts: Sequence[CanonicalDiscount] = (),
+    *,
+    include_one_time: bool = False,
 ) -> dict[str, Reason | None]:
     """Per subscription ``source_id``, the skip reason or ``None`` when
     importable. Mirrors the review drawer's per-subscription classification: a
@@ -1916,7 +2119,9 @@ def plan_subscription_imports(
     product_by_price = _product_by_price_key(products)
     product_by_price_id = _product_by_price_source_id(products)
     customer_plans = plan_customer_imports(customers, existing_customers)
-    discount_plans = plan_discount_imports(discounts, products, default_currency)
+    discount_plans = plan_discount_imports(
+        discounts, products, default_currency, include_one_time=include_one_time
+    )
     discounts_by_source = {discount.source_id: discount for discount in discounts}
     plans: dict[str, Reason | None] = {}
     for subscription in subscriptions:
@@ -1984,12 +2189,16 @@ def add_on_unit_amount(
 def summarize_records(
     records: Sequence[CanonicalRecord],
     default_currency: str,
+    *,
+    include_one_time: bool = False,
 ) -> list[PrecheckEntitySummary]:
     """Per-entity counts of total/importable/skipped, computed from the same
     classification the review drawer shows."""
     summaries: list[PrecheckEntitySummary] = []
     for entity in PrecheckEntity:
-        items = classify_records(records, entity, default_currency)
+        items = classify_records(
+            records, entity, default_currency, include_one_time=include_one_time
+        )
         importable = sum(
             1 for item in items if item.status == PrecheckRecordStatus.importable
         )

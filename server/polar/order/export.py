@@ -8,11 +8,12 @@ from pydantic import AfterValidator, AwareDatetime, Field
 from sqlalchemy.orm import joinedload, selectinload
 
 from polar.auth.models import AuthSubject, Organization, User
+from polar.kit.catalog_reference import CatalogReference
 from polar.kit.csv import IterableCSVWriter
 from polar.kit.db.postgres import AsyncReadSession
 from polar.kit.schemas import MultipleQueryFilter
 from polar.kit.versioning import QuerySchema, Version
-from polar.models import Order, Product
+from polar.models import Order, Platform, Product
 from polar.models.order import OrderBillingReasonInternal, OrderStatus
 from polar.organization.schemas import OrganizationID
 from polar.product.schemas import ProductID
@@ -122,7 +123,7 @@ def get_filename(
 
 async def generate_csv(
     session: AsyncReadSession,
-    auth_subject: AuthSubject[User | Organization],
+    auth_subject: AuthSubject[Platform | User | Organization],
     *,
     organization_id: Sequence[OrganizationID] | None,
     product_id: Sequence[ProductID] | None,
@@ -175,7 +176,8 @@ class OrderExportParams(QuerySchema):
         None, title="ProductID Filter", description="Filter by product ID."
     )
     external_product_id: Annotated[
-        MultipleQueryFilter[str] | None, Version(starting_from=V2027_01)
+        MultipleQueryFilter[Annotated[str, CatalogReference("products")]] | None,
+        Version(starting_from=V2027_01),
     ] = Field(
         None,
         title="ExternalProductID Filter",

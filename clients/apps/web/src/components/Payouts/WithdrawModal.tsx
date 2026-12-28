@@ -17,6 +17,7 @@ import { Button, Modal, Spinner as SpinnerNoMargin } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
 import FormattedDateTime from '@polar-sh/ui/components/atoms/FormattedDateTime'
 import React, { useCallback, useMemo, useState } from 'react'
+import { useMountTime } from '@polar-sh/ui/hooks/useMountTime'
 import { DetailRow } from '../Shared/DetailRow'
 import { SupportEmailBlocker } from './SupportEmailBlocker'
 import { toast } from '../Toast/use-toast'
@@ -81,10 +82,8 @@ const WithdrawModal: React.FC<WithdrawModalProps> = ({
     )
   }, [latestPayouts, account.payout_interval])
 
-  const isPayoutIntervalLimited = useMemo(
-    () => nextPayoutAt !== null && nextPayoutAt > new Date(),
-    [nextPayoutAt],
-  )
+  const now = useMountTime()
+  const isPayoutIntervalLimited = nextPayoutAt !== null && nextPayoutAt > now
 
   const canEstimatePayout =
     canManageFinance &&

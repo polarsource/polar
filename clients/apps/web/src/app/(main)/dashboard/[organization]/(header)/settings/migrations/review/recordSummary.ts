@@ -67,5 +67,6 @@ export const useRecordSummary = (
     // A failed count would otherwise read as zero, which the caller can't tell
     // apart from an empty catalog.
     isError: query.isError,
+    refetch: query.refetch,
   }
 }

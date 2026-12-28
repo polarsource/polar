@@ -5,6 +5,7 @@ from unittest.mock import call
 from uuid import UUID
 
 import pytest
+from pydantic import MISSING
 from pytest_mock import MockerFixture
 from sqlalchemy import delete, func, select, update
 
@@ -84,7 +85,9 @@ async def _attempt_activation(
 
 @pytest.mark.anyio
 class TestConcurrentActivation:
-    async def test_limit_enforced_under_concurrency(self, worker_id: str) -> None:
+    async def test_limit_enforced_under_concurrency(
+        self, worker_id: str, initialize_test_database: None
+    ) -> None:
         engine = create_async_engine(
             dsn=get_database_url(worker_id),
             application_name=f"test_{worker_id}_lk_concurrency",
@@ -146,12 +149,15 @@ class TestConcurrentActivation:
 async def _attempt_validation(
     sessionmaker: AsyncSessionMaker,
     license_key_id: UUID,
-    increment_usage: int | None = 1,
+    increment_usage: int | MISSING = 1,
+    barrier: asyncio.Barrier | None = None,
 ) -> bool:
     async with sessionmaker() as session:
         repository = LicenseKeyRepository.from_session(session)
         license_key = await repository.get_by_id(license_key_id)
         assert license_key is not None
+        if barrier is not None:
+            await barrier.wait()
         try:
             await license_key_service.validate(
                 session,
@@ -172,7 +178,7 @@ async def _attempt_validation(
 
 @pytest.fixture
 async def committed_license_key(
-    worker_id: str,
+    worker_id: str, initialize_test_database: None
 ) -> AsyncIterator[tuple[AsyncSessionMaker, UUID]]:
     engine = create_async_engine(
         dsn=get_database_url(worker_id),
@@ -221,22 +227,27 @@ class TestConcurrentValidation:
         ("increment_usage", "column", "expected_successes", "expected_value"),
         [
             pytest.param(1, LicenseKey.usage, 3, 3, id="usage_limit_enforced"),
-            pytest.param(None, LicenseKey.validations, 5, 5, id="validations_counted"),
+            pytest.param(
+                MISSING, LicenseKey.validations, 5, 5, id="validations_counted"
+            ),
         ],
     )
     async def test_counters_under_concurrency(
         self,
         committed_license_key: tuple[AsyncSessionMaker, UUID],
-        increment_usage: int | None,
+        increment_usage: int | MISSING,
         column: Any,
         expected_successes: int,
         expected_value: int,
     ) -> None:
         sessionmaker, license_key_id = committed_license_key
+        barrier = asyncio.Barrier(5)
 
         results = await asyncio.gather(
             *(
-                _attempt_validation(sessionmaker, license_key_id, increment_usage)
+                _attempt_validation(
+                    sessionmaker, license_key_id, increment_usage, barrier
+                )
                 for _ in range(5)
             )
         )

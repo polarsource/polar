@@ -1,8 +1,10 @@
 import base64
+import math
 from collections import OrderedDict
 from datetime import datetime
 from ssl import SSLError
 from typing import Annotated
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx2
@@ -12,11 +14,12 @@ import structlog
 from apscheduler.triggers.cron import CronTrigger
 from dramatiq import Retry
 from dramatiq.common import compute_backoff
+from redis.exceptions import RedisError
 from standardwebhooks.webhooks import Webhook as StandardWebhook
 
 from polar.config import Environment, settings
 from polar.kit.db.postgres import AsyncSession
-from polar.kit.http import SSRFBlockedError
+from polar.kit.http import SSRFBlockedError, retry_after_seconds
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models.webhook_delivery import WebhookDelivery
@@ -28,8 +31,9 @@ from polar.webhook.repository import (
     WebhookEventRepository,
 )
 from polar.worker import (
-    AsyncSessionMaker,
     HTTPXMiddleware,
+    RedisMiddleware,
+    SQLAlchemyMiddleware,
     TaskPriority,
     TaskQueue,
     actor,
@@ -41,13 +45,15 @@ from .service import webhook as webhook_service
 
 log: Logger = structlog.get_logger()
 
+RATE_LIMIT_COOLDOWN_DEFAULT_SECONDS = 30
+RATE_LIMIT_COOLDOWN_MAX_SECONDS = 600
+
 _signing_secrets: OrderedDict[str, str] = OrderedDict()
 _SIGNING_SECRETS_MAX_SIZE = 4096
 
 
 async def get_cached_signing_secret(endpoint: WebhookEndpoint) -> str:
-    if endpoint.secret_encrypted is None:
-        return await endpoint.get_secret()
+    assert endpoint.secret_encrypted is not None
     key = endpoint.secret_encrypted.encrypted_value
     secret = _signing_secrets.get(key)
     if secret is not None:
@@ -75,6 +81,13 @@ def sign_webhook(
     return StandardWebhook(key).sign(msg_id, timestamp, payload)
 
 
+def _rate_limit_key(endpoint: WebhookEndpoint) -> str:
+    host = urlsplit(endpoint.url).hostname
+    if endpoint.platform_id is not None:
+        return f"webhook:rate_limited:platform:{endpoint.platform_id}:{host}"
+    return f"webhook:rate_limited:{endpoint.organization_id}:{host}"
+
+
 # Safety-guard max_retries: enough for all ordering retries within the age
 # limit window plus the actual HTTP delivery attempts.
 _ordering_max_retries = int(
@@ -94,10 +107,10 @@ async def webhook_event_send(
     webhook_event_id: Annotated[UUID, LoggableField],
     redeliver: Annotated[bool, LoggableField] = False,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        return await _webhook_event_send(
-            session, webhook_event_id=webhook_event_id, redeliver=redeliver
-        )
+    session = SQLAlchemyMiddleware.get()
+    return await _webhook_event_send(
+        session, webhook_event_id=webhook_event_id, redeliver=redeliver
+    )
 
 
 async def _webhook_event_send(
@@ -133,6 +146,18 @@ async def _webhook_event_send(
 
     if event.succeeded and not redeliver:
         bound_log.info("Event already succeeded, skipping")
+        return
+
+    redis = RedisMiddleware.get()
+    rate_limit_key = _rate_limit_key(event.webhook_endpoint)
+    cooldown_ms = await redis.pttl(rate_limit_key)
+    if cooldown_ms > 0:
+        enqueue_job(
+            "webhook_event.send",
+            webhook_event_id=webhook_event_id,
+            redeliver=redeliver,
+            delay=cooldown_ms,
+        )
         return
 
     earlier_pending_count = await webhook_service.count_earlier_pending_events(
@@ -180,7 +205,8 @@ async def _webhook_event_send(
     delivery = WebhookDelivery(
         webhook_event_id=webhook_event_id,
         webhook_endpoint_id=event.webhook_endpoint_id,
-        organization_id=event.webhook_endpoint.organization_id,
+        organization_id=event.organization_id,
+        platform_id=event.webhook_endpoint.platform_id,
     )
 
     client = HTTPXMiddleware.get()
@@ -209,20 +235,36 @@ async def _webhook_event_send(
     except (httpx2.HTTPError, SSLError, SSRFBlockedError) as e:
         bound_log.info("An error occurred while sending a webhook", error=e)
 
-        if (
-            isinstance(e, httpx2.HTTPStatusError)
-            and e.response.status_code == 429
-            and "discord" in event.webhook_endpoint.url.lower()
-        ):
-            bound_log.warning(
-                "Discord rate limit exceeded",
-                status_code=e.response.status_code,
-                error_type=type(e).__name__,
-            )
-
         delivery.succeeded = False
         if delivery.response is None:
             delivery.response = str(e)
+
+        if isinstance(e, httpx2.HTTPStatusError) and e.response.status_code == 429:
+            retry_after = retry_after_seconds(e.response)
+            cooldown = min(
+                RATE_LIMIT_COOLDOWN_DEFAULT_SECONDS
+                if retry_after is None
+                else retry_after,
+                RATE_LIMIT_COOLDOWN_MAX_SECONDS,
+            )
+            cooldown_seconds = math.ceil(cooldown)
+            if cooldown_seconds > 0:
+                try:
+                    async with redis.pipeline(transaction=True) as pipe:
+                        await pipe.set(rate_limit_key, 1, ex=cooldown_seconds, nx=True)
+                        await pipe.expire(rate_limit_key, cooldown_seconds, gt=True)
+                        await pipe.execute()
+                except RedisError:
+                    bound_log.warning(
+                        "Failed to set webhook rate limit cooldown in Redis",
+                        exc_info=True,
+                    )
+            if "discord" in event.webhook_endpoint.url.lower():
+                bound_log.warning(
+                    "Discord rate limit exceeded",
+                    status_code=e.response.status_code,
+                    error_type=type(e).__name__,
+                )
 
         # Count actual HTTP delivery attempts (excluding current) to decide
         # whether to retry. +1 accounts for the current attempt not yet committed.
@@ -286,8 +328,8 @@ async def _webhook_event_send(
 async def webhook_event_success(
     webhook_event_id: Annotated[UUID, LoggableField],
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        return await webhook_service.on_event_success(session, webhook_event_id)
+    session = SQLAlchemyMiddleware.get()
+    return await webhook_service.on_event_success(session, webhook_event_id)
 
 
 def _webhook_event_failed_debounce_key(
@@ -307,8 +349,8 @@ async def webhook_event_failed(
     webhook_event_id: Annotated[UUID, LoggableField],
     webhook_endpoint_id: Annotated[UUID | None, LoggableField] = None,
 ) -> None:
-    async with AsyncSessionMaker() as session:
-        return await webhook_service.on_event_failed(session, webhook_event_id)
+    session = SQLAlchemyMiddleware.get()
+    return await webhook_service.on_event_failed(session, webhook_event_id)
 
 
 @actor(
@@ -317,10 +359,10 @@ async def webhook_event_failed(
     priority=TaskPriority.LOW,
 )
 async def webhook_event_archive() -> None:
-    async with AsyncSessionMaker() as session:
-        return await webhook_service.archive_events(
-            session, older_than=utc_now() - settings.WEBHOOK_EVENT_RETENTION_PERIOD
-        )
+    session = SQLAlchemyMiddleware.get()
+    return await webhook_service.archive_events(
+        session, older_than=utc_now() - settings.WEBHOOK_EVENT_RETENTION_PERIOD
+    )
 
 
 @actor(
@@ -329,10 +371,10 @@ async def webhook_event_archive() -> None:
     priority=TaskPriority.LOW,
 )
 async def webhook_delivery_prune() -> None:
-    async with AsyncSessionMaker() as session:
-        await webhook_service.delete_expired_deliveries(
-            session, older_than=utc_now() - settings.WEBHOOK_DELIVERY_RETENTION_PERIOD
-        )
+    session = SQLAlchemyMiddleware.get()
+    await webhook_service.delete_expired_deliveries(
+        session, older_than=utc_now() - settings.WEBHOOK_DELIVERY_RETENTION_PERIOD
+    )
 
 
 @actor(
@@ -350,10 +392,10 @@ async def webhook_event_publish(
         webhook_event_id: ID of the webhook event to publish
         organization_id: ID of the organization (used as signing secret)
     """
-    async with AsyncSessionMaker() as session:
-        return await _webhook_event_publish(
-            session, webhook_event_id=webhook_event_id, organization_id=organization_id
-        )
+    session = SQLAlchemyMiddleware.get()
+    return await _webhook_event_publish(
+        session, webhook_event_id=webhook_event_id, organization_id=organization_id
+    )
 
 
 async def _webhook_event_publish(

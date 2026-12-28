@@ -1,9 +1,11 @@
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import cast
 from uuid import UUID
 
 import structlog
-from sqlalchemy import Select, func, select
+from pydantic import MISSING
+from sqlalchemy import Select, func, inspect, select
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, Customer, Member
@@ -24,6 +26,7 @@ from polar.models import (
     LicenseKey,
     LicenseKeyActivation,
     Organization,
+    Platform,
     User,
 )
 from polar.models.license_key import LicenseKeyStatus
@@ -50,6 +53,23 @@ ROTATABLE_STATUSES: frozenset[LicenseKeyStatus] = frozenset(
     }
 )
 
+# Validations are counted at most once per interval per key, so the apps validating
+# a key from every process at startup don't each write to its row.
+VALIDATION_RECORD_INTERVAL = timedelta(minutes=1)
+
+
+def _validation_recently_recorded(license_key: LicenseKey) -> bool:
+    return (
+        license_key.last_validated_at is not None
+        and utc_now() - license_key.last_validated_at < VALIDATION_RECORD_INTERVAL
+    )
+
+
+async def _load_grant_source(session: AsyncSession, license_key: LicenseKey) -> None:
+    unloaded = inspect(license_key).unloaded & {"subscription", "order"}
+    if unloaded:
+        await session.refresh(license_key, attribute_names=list(unloaded))
+
 
 class LicenseKeyError(PolarError): ...
 
@@ -69,7 +89,7 @@ class LicenseKeyService:
     async def list(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         *,
         pagination: PaginationParams,
         organization_id: Sequence[UUID] | None = None,
@@ -102,7 +122,7 @@ class LicenseKeyService:
     async def get(
         self,
         session: AsyncReadSession,
-        auth_subject: AuthSubject[User | Organization],
+        auth_subject: AuthSubject[Platform | User | Organization],
         id: UUID,
     ) -> LicenseKey | None:
         repository = LicenseKeyRepository.from_session(session)
@@ -125,7 +145,9 @@ class LicenseKeyService:
     ) -> LicenseKey:
         repository = LicenseKeyRepository.from_session(session)
         lk = await repository.get_by_organization_and_key(
-            organization_id, key, options=repository.get_eager_options()
+            organization_id,
+            key,
+            options=repository.get_validation_options(),
         )
         if lk is None:
             raise ResourceNotFound()
@@ -138,14 +160,12 @@ class LicenseKeyService:
         id: UUID,
         organization_id: UUID,
         customer_id: UUID,
-        benefit_id: UUID,
     ) -> LicenseKey:
         repository = LicenseKeyRepository.from_session(session)
-        lk = await repository.get_by_id_organization_customer_and_benefit(
+        lk = await repository.get_by_id_organization_and_customer(
             id,
             organization_id,
             customer_id,
-            benefit_id,
             options=repository.get_eager_options(),
         )
         if lk is None:
@@ -312,7 +332,10 @@ class LicenseKeyService:
             customer_id=license_key.customer_id,
             benefit_id=license_key.benefit_id,
         )
-        if validate.increment_usage:
+        increment_usage = (
+            validate.increment_usage if validate.increment_usage is not MISSING else 0
+        )
+        if increment_usage:
             await session.refresh(
                 license_key,
                 attribute_names=[
@@ -332,7 +355,7 @@ class LicenseKeyService:
             bound_logger.info("license_key.validate.invalid_ttl")
             raise ResourceNotFound("License key has expired.")
 
-        if validate.activation_id:
+        if validate.activation_id is not MISSING:
             activation = await self.get_activation_or_raise(
                 session,
                 license_key=license_key,
@@ -344,36 +367,56 @@ class LicenseKeyService:
                 raise ResourceNotFound("License key does not match required conditions")
             license_key.activation = activation
 
-        if validate.benefit_id and validate.benefit_id != license_key.benefit_id:
+        if (
+            validate.benefit_id is not MISSING
+            and validate.benefit_id != license_key.benefit_id
+        ):
             bound_logger.info("license_key.validate.invalid_benefit")
             raise ResourceNotFound("License key does not match given benefit.")
 
-        if validate.customer_id and validate.customer_id != license_key.customer_id:
+        if (
+            validate.customer_id is not MISSING
+            and validate.customer_id != license_key.customer_id
+        ):
             bound_logger.warning(
                 "license_key.validate.invalid_owner",
                 validate_customer_id=validate.customer_id,
             )
             raise ResourceNotFound("License key does not match given user.")
 
-        if validate.increment_usage and license_key.limit_usage:
+        if (
+            validate.external_benefit_id is not MISSING
+            and validate.external_benefit_id != license_key.benefit.external_id
+        ):
+            bound_logger.info("license_key.validate.invalid_benefit")
+            raise ResourceNotFound("License key does not match given benefit.")
+
+        if (
+            validate.external_customer_id is not MISSING
+            and validate.external_customer_id != license_key.customer.external_id
+        ):
+            bound_logger.warning("license_key.validate.invalid_owner")
+            raise ResourceNotFound("License key does not match given user.")
+
+        if increment_usage and license_key.limit_usage:
             remaining = license_key.limit_usage - license_key.usage
-            if validate.increment_usage > remaining:
+            if increment_usage > remaining:
                 bound_logger.info(
                     "license_key.validate.insufficient_usage",
                     usage_remaining=remaining,
-                    usage_requested=validate.increment_usage,
+                    usage_requested=increment_usage,
                 )
                 raise BadRequest(f"License key only has {remaining} more usages.")
 
-        await session.refresh(license_key, attribute_names=["subscription", "order"])
-        if validate.increment_usage:
-            license_key.mark_validated(increment_usage=validate.increment_usage)
+        await _load_grant_source(session, license_key)
+        if increment_usage:
+            license_key.mark_validated(increment_usage=increment_usage)
             session.add(license_key)
-        elif not await LicenseKeyRepository.from_session(session).record_validation(
-            license_key
-        ):
-            bound_logger.info("license_key.validate.invalid_status")
-            raise ResourceNotFound("License key is no longer active.")
+        elif not _validation_recently_recorded(license_key):
+            repository = LicenseKeyRepository.from_session(session)
+            if not await repository.record_validation(license_key):
+                bound_logger.info("license_key.validate.invalid_status")
+                raise ResourceNotFound("License key is no longer active.")
         bound_logger.info("license_key.validate")
         return license_key
 
@@ -436,7 +479,7 @@ class LicenseKeyService:
             )
             raise NotPermitted("License key activation limit already reached")
 
-        await session.refresh(license_key, attribute_names=["subscription", "order"])
+        await _load_grant_source(session, license_key)
         instance = LicenseKeyActivation(
             license_key=license_key,
             label=activate.label,
@@ -530,6 +573,7 @@ class LicenseKeyService:
                 expires=expires,
                 member_id=member_id,
                 regrant=regrant,
+                properties=props,
             )
 
         return await self.customer_create_grant(
@@ -544,6 +588,7 @@ class LicenseKeyService:
         *,
         license_key_id: UUID,
         create_schema: LicenseKeyCreate,
+        properties: BenefitLicenseKeysProperties,
         expires: BenefitLicenseKeyExpirationProperties | None = None,
         member_id: UUID | None = None,
         regrant: bool = False,
@@ -553,7 +598,6 @@ class LicenseKeyService:
             id=license_key_id,
             organization_id=create_schema.organization_id,
             customer_id=create_schema.customer_id,
-            benefit_id=create_schema.benefit_id,
         )
 
         if regrant and key.status == LicenseKeyStatus.revoked:
@@ -568,10 +612,17 @@ class LicenseKeyService:
             )
 
         update_attrs = [
+            "benefit_id",
             "expires_at",
             "limit_activations",
             "limit_usage",
         ]
+        previous = cast(BenefitLicenseKeysProperties, key.benefit.properties)
+        if key.benefit_id != create_schema.benefit_id and all(
+            previous.get(name) == properties.get(name)
+            for name in ("expires", "activations", "limit_usage")
+        ):
+            update_attrs = ["benefit_id"]
         for attr in update_attrs:
             current = getattr(key, attr)
             updated = getattr(create_schema, attr)
@@ -623,7 +674,6 @@ class LicenseKeyService:
             id=license_key_id,
             organization_id=benefit.organization_id,
             customer_id=customer.id,
-            benefit_id=benefit.id,
         )
         key.mark_revoked()
         session.add(key)

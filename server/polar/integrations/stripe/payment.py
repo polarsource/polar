@@ -24,8 +24,6 @@ from polar.models import (
     Organization,
     Payment,
     PaymentMethod,
-    Wallet,
-    WalletTransaction,
 )
 from polar.models.checkout import CheckoutStatus
 from polar.models.payment import DUNNING_COUNTING_TRIGGERS, PaymentTrigger
@@ -36,7 +34,6 @@ from polar.payment.service import payment as payment_service
 from polar.payment_method.service import payment_method as payment_method_service
 from polar.postgres import AsyncSession
 from polar.subscription.service import subscription as subscription_service
-from polar.wallet.repository import WalletRepository, WalletTransactionRepository
 from polar.worker import enqueue_job
 
 log: Logger = structlog.get_logger()
@@ -66,7 +63,7 @@ async def _resolve_organization(
     if object.metadata is None:
         return None
 
-    if (organization_id := object.metadata.get("organization_id")) is None:
+    if (organization_id := getattr(object.metadata, "organization_id", None)) is None:
         log.warning(
             "Legacy payment resolution: no organization_id in metadata",
             object_id=object.id,
@@ -75,9 +72,6 @@ async def _resolve_organization(
             return checkout.organization
         if order := await resolve_order(session, object, checkout=None):
             return order.organization
-        wallet, _ = await resolve_wallet(session, object)
-        if wallet:
-            return wallet.organization
 
     repository = OrganizationRepository.from_session(session)
     return await repository.get_by_id(
@@ -102,44 +96,19 @@ async def resolve_checkout(
     if object.metadata is None:
         return None
 
-    if (checkout_id := object.metadata.get("checkout_id")) is None:
+    if (checkout_id := getattr(object.metadata, "checkout_id", None)) is None:
         return None
 
     repository = CheckoutRepository.from_session(session)
+    checkout_uuid = uuid.UUID(checkout_id)
+    # Lock before eager loading: after waiting on the lock, Postgres returns the
+    # joined rows from the snapshot taken before the wait, so a customer created by
+    # the concurrent confirmation would be missing.
+    if await repository.get_by_id(checkout_uuid, for_update=True) is None:
+        return None
     return await repository.get_by_id(
-        uuid.UUID(checkout_id), options=repository.get_eager_options(), for_update=True
+        checkout_uuid, options=repository.get_eager_options()
     )
-
-
-async def resolve_wallet(
-    session: AsyncSession,
-    object: stripe_lib.Charge | stripe_lib.PaymentIntent | stripe_lib.SetupIntent,
-) -> tuple[Wallet | None, WalletTransaction | None]:
-    if object.metadata is None:
-        return None, None
-
-    wallet_id = object.metadata.get("wallet_id")
-    wallet_transaction_id = object.metadata.get("wallet_transaction_id")
-
-    if wallet_transaction_id is not None:
-        wallet_transaction_repository = WalletTransactionRepository.from_session(
-            session
-        )
-        wallet_transaction = await wallet_transaction_repository.get_by_id(
-            uuid.UUID(wallet_transaction_id),
-            options=wallet_transaction_repository.get_eager_options(),
-        )
-        if wallet_transaction is not None:
-            return wallet_transaction.wallet, wallet_transaction
-
-    if wallet_id is not None:
-        wallet_repository = WalletRepository.from_session(session)
-        wallet = await wallet_repository.get_by_id(
-            uuid.UUID(wallet_id), options=wallet_repository.get_eager_options()
-        )
-        return wallet, None
-
-    return None, None
 
 
 async def resolve_order(
@@ -150,7 +119,7 @@ async def resolve_order(
     order_repository = OrderRepository.from_session(session)
     if (
         object.metadata is not None
-        and (order_id := object.metadata.get("order_id")) is not None
+        and (order_id := getattr(object.metadata, "order_id", None)) is not None
     ):
         order = await order_repository.get_by_id(
             uuid.UUID(order_id), options=order_repository.get_eager_options()
@@ -169,7 +138,9 @@ async def resolve_order(
                 )
                 if (
                     updated_intent.metadata
-                    and updated_intent.metadata.get("polar_failed_sync_payment")
+                    and getattr(
+                        updated_intent.metadata, "polar_failed_sync_payment", None
+                    )
                     == "true"
                 ):
                     return None
@@ -189,7 +160,7 @@ def _resolve_trigger(
 ) -> PaymentTrigger | None:
     if object.metadata is None:
         return None
-    raw = object.metadata.get(STRIPE_METADATA_PAYMENT_TRIGGER)
+    raw = getattr(object.metadata, STRIPE_METADATA_PAYMENT_TRIGGER, None)
     if raw is not None:
         try:
             return PaymentTrigger(raw)
@@ -199,7 +170,7 @@ def _resolve_trigger(
                 object_id=object.id,
                 raw_trigger=raw,
             )
-    if object.metadata.get("checkout_id") is not None:
+    if getattr(object.metadata, "checkout_id", None) is not None:
         return PaymentTrigger.purchase
     return None
 
@@ -209,7 +180,6 @@ async def handle_success(
 ) -> None:
     organization = await resolve_organization(session, object)
     checkout = await resolve_checkout(session, object)
-    wallet, wallet_transaction = await resolve_wallet(session, object)
     order = await resolve_order(session, object, checkout)
 
     trigger = _resolve_trigger(object)
@@ -217,9 +187,11 @@ async def handle_success(
     payment: Payment | None = None
     if object.OBJECT_NAME == "charge":
         payment = await payment_service.upsert_from_stripe_charge(
-            session, object, organization, checkout, wallet, order, trigger=trigger
+            session, object, organization, checkout, order, trigger=trigger
         )
-        payment_retry_alert_service.enqueue_outcome_report(object.metadata, payment)
+        payment_retry_alert_service.enqueue_outcome_report(
+            object.metadata.to_dict() if object.metadata is not None else None, payment
+        )
 
     if checkout is not None:
         if object.OBJECT_NAME == "setup_intent":
@@ -270,13 +242,6 @@ async def handle_success(
             payment_id=payment.id if payment is not None else None,
         )
 
-    if wallet_transaction is not None:
-        enqueue_job(
-            "order.wallet_order",
-            wallet_transaction_id=wallet_transaction.id,
-            payment_id=payment.id if payment is not None else None,
-        )
-
 
 async def handle_failure(
     session: AsyncSession,
@@ -284,7 +249,6 @@ async def handle_failure(
 ) -> None:
     organization = await resolve_organization(session, object)
     checkout = await resolve_checkout(session, object)
-    wallet, _ = await resolve_wallet(session, object)
     order = await resolve_order(session, object, checkout)
 
     trigger = _resolve_trigger(object)
@@ -293,7 +257,7 @@ async def handle_failure(
     intent_id: str | None = None
     if object.OBJECT_NAME == "charge":
         payment = await payment_service.upsert_from_stripe_charge(
-            session, object, organization, checkout, wallet, order, trigger=trigger
+            session, object, organization, checkout, order, trigger=trigger
         )
         intent_id = (
             get_expandable_id(object.payment_intent) if object.payment_intent else None
@@ -307,7 +271,9 @@ async def handle_failure(
         intent_id = object.id
 
     if payment is not None:
-        payment_retry_alert_service.enqueue_outcome_report(object.metadata, payment)
+        payment_retry_alert_service.enqueue_outcome_report(
+            object.metadata.to_dict() if object.metadata is not None else None, payment
+        )
 
     if checkout is not None:
         current_intent_id = checkout.payment_processor_metadata.get("intent_id")

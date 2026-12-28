@@ -2,8 +2,10 @@ import json
 from decimal import Decimal
 from typing import Any, NewType
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, event
 from sqlalchemy import create_engine as _create_engine
+from sqlalchemy.engine import ExceptionContext
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlalchemy.ext.asyncio import AsyncSession as _AsyncSession
 from sqlalchemy.ext.asyncio import (
@@ -34,6 +36,30 @@ access and helps prevent accidental reads in write-only contexts.
 """
 
 
+def _redact_key_values(message: str) -> str:
+    head, separator, rest = message.partition(")=(")
+    values, newline, tail = rest.partition("\n")
+    if not separator:
+        return message
+    return f"{head})=([Filtered]){values.rpartition(')')[2]}{newline}{tail}"
+
+
+@event.listens_for(Engine, "handle_error")
+def _redact_integrity_error_values(context: ExceptionContext) -> None:
+    # Postgres echoes the conflicting row, `Key (email)=(a@b.c)`, in the message
+    # (psycopg) or `detail` (asyncpg) that logs and error reports print.
+    if not isinstance(context.sqlalchemy_exception, IntegrityError):
+        return
+    error = context.original_exception
+    exc: Any
+    for exc in (context.sqlalchemy_exception, error, getattr(error, "orig", error)):
+        exc.args = tuple(
+            _redact_key_values(a) if isinstance(a, str) else a for a in exc.args
+        )
+        if isinstance(getattr(exc, "detail", None), str):
+            exc.detail = _redact_key_values(exc.detail)
+
+
 def _json_obj_serializer(obj: Any) -> Any:
     if isinstance(obj, Decimal):
         return float(obj)
@@ -50,6 +76,7 @@ def create_async_engine(
     application_name: str | None = None,
     pool_logging_name: str | None = None,
     pool_size: int | None = None,
+    pool_timeout: float = 30.0,
     pool_recycle: int | None = None,
     pool_pre_ping: bool = False,
     command_timeout: float | None = None,
@@ -92,6 +119,7 @@ def create_async_engine(
         echo=debug,
         connect_args=connect_args,
         pool_size=pool_size,
+        pool_timeout=pool_timeout,
         pool_recycle=pool_recycle,
         pool_pre_ping=pool_pre_ping,
         pool_logging_name=pool_logging_name,
@@ -107,6 +135,7 @@ def create_sync_engine(
     application_name: str | None = None,
     pool_logging_name: str | None = None,
     pool_size: int | None = None,
+    pool_timeout: float = 30.0,
     pool_recycle: int | None = None,
     connect_timeout: float | None = None,
     debug: bool = False,
@@ -124,6 +153,7 @@ def create_sync_engine(
         echo=debug,
         connect_args=connect_args,
         pool_size=pool_size,
+        pool_timeout=pool_timeout,
         pool_recycle=pool_recycle,
         pool_logging_name=pool_logging_name,
         hide_parameters=not debug,

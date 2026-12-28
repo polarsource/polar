@@ -20,8 +20,8 @@ class TransactionPledge(IDSchema, TimestampedSchema):
 
 
 class TransactionOrganization(IDSchema, TimestampedSchema):
-    name: str
-    slug: str
+    name: str | None
+    slug: str | None
     avatar_url: str | None
 
 

@@ -1,8 +1,11 @@
+import json
+
 import stripe
 import structlog
 from fastapi import Depends, HTTPException, Query, Request
 from pydantic import UUID4
 from starlette.responses import RedirectResponse
+from stripe.v2.core import EventNotification
 
 from polar.auth.dependencies import WebUserOrAnonymous
 from polar.auth.models import is_user
@@ -20,6 +23,7 @@ from polar.postgres import AsyncSession, get_db_session
 from polar.routing import APIRouter
 
 from .account_risk import is_account_risk_event
+from .service import stripe_risk_client
 
 log = structlog.get_logger()
 
@@ -47,6 +51,7 @@ DIRECT_IMPLEMENTED_WEBHOOKS = {
     "refund.failed",
     "payment_method.automatically_updated",
     "payment_method.detached",
+    "shared_payment.granted_token.deactivated",
     "identity.verification_session.verified",
     "identity.verification_session.processing",
     "identity.verification_session.requires_input",
@@ -64,7 +69,11 @@ async def enqueue(session: AsyncSession, event: stripe.Event) -> None:
     event_type: str = event["type"]
     task_name = f"stripe.webhook.{event_type}"
     await external_event_service.enqueue(
-        session, ExternalEventSource.stripe, task_name, event.id, event
+        session,
+        ExternalEventSource.stripe,
+        task_name,
+        event.id,
+        event.to_dict(for_json=True),
     )
 
 
@@ -103,24 +112,48 @@ async def stripe_connect_refresh(
     return RedirectResponse(link.url)
 
 
+async def _read_signed_payload(request: Request, secret: str) -> tuple[bytes, str]:
+    # An empty secret verifies against an empty key, which anyone can forge.
+    # Treat it as a disabled endpoint.
+    if not secret:
+        raise HTTPException(status_code=404)
+
+    payload = await request.body()
+    sig_header = request.headers.get("Stripe-Signature")
+    if sig_header is None:
+        raise HTTPException(status_code=400)
+    return payload, sig_header
+
+
 class WebhookEventGetter:
     def __init__(self, secret: str) -> None:
         self.secret = secret
 
     async def __call__(self, request: Request) -> stripe.Event:
-        # An empty secret verifies against an empty key, which anyone can forge.
-        # Treat it as a disabled endpoint.
-        if not self.secret:
-            raise HTTPException(status_code=404)
-
-        payload = await request.body()
-        sig_header = request.headers.get("Stripe-Signature")
-        if sig_header is None:
-            raise HTTPException(status_code=400)
-
+        payload, sig_header = await _read_signed_payload(request, self.secret)
         try:
             return stripe.Webhook.construct_event(payload, sig_header, self.secret)
         except ValueError as e:
+            raise HTTPException(status_code=400) from e
+        except stripe.SignatureVerificationError as e:
+            raise HTTPException(status_code=401) from e
+
+
+class WebhookEventNotificationGetter:
+    """
+    Thin (v2) events: `construct_event` only accepts snapshot events.
+    """
+
+    def __init__(self, secret: str) -> None:
+        self.secret = secret
+
+    async def __call__(self, request: Request) -> EventNotification:
+        payload, sig_header = await _read_signed_payload(request, self.secret)
+        try:
+            return stripe_risk_client.parse_event_notification(
+                payload, sig_header, self.secret
+            )
+        except (ValueError, KeyError, TypeError) as e:
             raise HTTPException(status_code=400) from e
         except stripe.SignatureVerificationError as e:
             raise HTTPException(status_code=401) from e
@@ -154,16 +187,17 @@ async def webhook_connect(
     name="integrations.stripe.webhook_account_risk",
 )
 async def webhook_account_risk(
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
-    event: stripe.Event = Depends(
-        WebhookEventGetter(settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET)
+    event: EventNotification = Depends(
+        WebhookEventNotificationGetter(settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET)
     ),
 ) -> None:
-    if is_account_risk_event(event["type"]):
+    if is_account_risk_event(event.type):
         await external_event_service.enqueue(
             session,
             ExternalEventSource.stripe,
             "stripe.account_risk_signal",
             event.id,
-            event,
+            json.loads(await request.body()),
         )

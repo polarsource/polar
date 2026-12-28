@@ -8,7 +8,7 @@ from polar.kit.pagination import ListResource, PaginationParamsQuery
 from polar.kit.versioning import version
 from polar.models import Benefit
 from polar.models.benefit import BenefitType
-from polar.openapi import APITag, cli_preview, destructive
+from polar.openapi import APITag, cli_api_version, cli_preview, destructive
 from polar.postgres import (
     AsyncReadSession,
     AsyncSession,
@@ -31,6 +31,7 @@ from .schemas import (
     BenefitUpdate,
     benefit_schema_map,
 )
+from .service import AmbiguousExternalBenefitID
 from .service import benefit as benefit_service
 from .strategies.downloadables.schemas import BenefitDownloadableFile
 from .strategies.downloadables.service import (
@@ -46,12 +47,21 @@ BenefitNotFound = {
     "model": ResourceNotFound.schema(),
 }
 
+AmbiguousExternalBenefit = {
+    "description": "The external ID matches benefits in several "
+    "accessible organizations.",
+    "model": AmbiguousExternalBenefitID.schema(),
+}
+
 
 @router.get(
     "/",
     summary="List Benefits",
     response_model=ListResource[BenefitSchema],
-    openapi_extra={"parameters": [get_metadata_query_openapi_schema()]},
+    openapi_extra={
+        "parameters": [get_metadata_query_openapi_schema()],
+        **cli_api_version(V2027_01),
+    },
 )
 async def list(
     auth_subject: auth.BenefitsRead,
@@ -82,6 +92,30 @@ async def list(
         count,
         pagination,
     )
+
+
+@router.get(
+    "/external/{external_id}",
+    summary="Get Benefit by External ID",
+    openapi_extra=cli_preview(
+        ("id", "ID"), ("type", "Type"), ("description", "Description")
+    ),
+    response_model=BenefitSchema,
+    responses={404: BenefitNotFound, 409: AmbiguousExternalBenefit},
+)
+@version(starting_from=V2027_01)
+async def get_external(
+    external_id: str,
+    auth_subject: auth.BenefitsRead,
+    session: AsyncReadSession = Depends(get_db_read_session),
+) -> Benefit:
+    """Get a benefit by external ID."""
+    benefit = await benefit_service.get_external(session, auth_subject, external_id)
+
+    if benefit is None:
+        raise ResourceNotFound()
+
+    return benefit
 
 
 @router.get(
@@ -200,6 +234,7 @@ async def create(
     name="create",
     response_model=BenefitSchema,
     status_code=201,
+    openapi_extra=cli_api_version(V2027_01),
     responses={
         201: {"description": "Benefit created."},
         403: {
@@ -228,7 +263,7 @@ async def create_v2027_01(
 @router.patch(
     "/{id}",
     summary="Update Benefit",
-    openapi_extra=destructive(),
+    openapi_extra={**destructive(), **cli_api_version(V2027_01)},
     response_model=BenefitSchema,
     responses={
         200: {"description": "Benefit updated."},

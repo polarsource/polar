@@ -25,6 +25,7 @@ export const getGanttTone = (
 ): GanttTone => {
   if (subscription.ended_at) return 'neutral'
   if (subscription.status === 'past_due') return 'danger'
+  if (subscription.status === 'trial_ended') return 'warning'
   const isActive =
     subscription.status === 'active' || subscription.status === 'trialing'
   const isWindingDown =

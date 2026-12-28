@@ -16,7 +16,6 @@ from polar.catalog.repository import (
     CatalogMeterRepository,
     CatalogProductRepository,
 )
-from polar.catalog.service import SUBSCRIPTION_SETTINGS
 from polar.catalog.service import catalog as catalog_service
 from polar.custom_field.repository import CustomFieldRepository
 from polar.meter.repository import MeterRepository
@@ -55,7 +54,12 @@ from .schemas import (
     ConfigSkippedReason,
     ConfigSkippedResource,
 )
-from .validation import benefit_properties, is_expressible_product, price_config
+from .validation import (
+    SETTINGS_FIELDS,
+    benefit_properties,
+    is_expressible_product,
+    price_config,
+)
 
 EXPORTED_SECTIONS = ("settings", "meters", "benefits", "products")
 
@@ -160,7 +164,12 @@ def _benefit_entry(
         properties = cast(BenefitMeterCreditProperties, benefit.properties)
         if str(properties["meter_id"]) not in meter_external_ids:
             return None
-    if benefit.type in (BenefitType.meter_credit, BenefitType.slack_shared_channel):
+    if benefit.type in (
+        BenefitType.meter_credit,
+        BenefitType.slack_shared_channel,
+        BenefitType.custom,
+        BenefitType.license_keys,
+    ):
         data["properties"] = benefit_properties(benefit, meter_external_ids)
     config = _config_benefit.validate_python(data)
     return _benefit_read.validate_python(_dump(config))
@@ -241,15 +250,11 @@ def _settings(
     organization: Organization, catalog: Catalog | None
 ) -> ConfigSettingsRead:
     current = catalog_service.get_settings(organization, catalog)
-    settings = ConfigSettings.model_validate(
-        {
-            "payments": {
-                "currency": current["default_presentment_currency"],
-                "tax": current["default_tax_behavior"],
-            },
-            "subscriptions": {name: current[name] for name in SUBSCRIPTION_SETTINGS},
-        }
-    )
+    nested: dict[str, dict[str, Any]] = {}
+    for field, attribute in SETTINGS_FIELDS.items():
+        group, key = field.split(".")
+        nested.setdefault(group, {})[key] = current[attribute]
+    settings = ConfigSettings.model_validate(nested)
     return ConfigSettingsRead.model_validate(_dump(settings))
 
 
@@ -399,6 +404,7 @@ async def export_config(
     deprecated_statement = await get_deprecated_products_statement(
         session, organization, catalog_external_ids
     )
+    archived_in_use = await product_repository.get_archived_ids_in_use(organization.id)
     products, _ = await _export_section(
         ConfigResource.product,
         _chain(
@@ -421,6 +427,7 @@ async def export_config(
         },
         archived=lambda product: (
             product.is_archived
+            and product.id not in archived_in_use
             and (
                 product.external_id is None
                 or product.external_id in catalog_external_ids
@@ -431,7 +438,8 @@ async def export_config(
             meter_external_ids,
             benefit_external_ids,
             custom_field_slugs,
-            deprecated=product.external_id not in catalog_external_ids,
+            deprecated=product.id in archived_in_use
+            or product.external_id not in catalog_external_ids,
         ),
     )
 
@@ -444,6 +452,7 @@ async def export_config(
             benefits=benefits,
             products=products,
         ),
+        default_settings=ConfigSettingsRead.model_validate(_dump(ConfigSettings())),
         skipped=skipped,
         catalog=None
         if catalog is None

@@ -47,7 +47,8 @@ def main() -> None:
 
     files = sorted(
         file
-        for file in Path("tests").rglob("*.py")
+        for directory in (Path("tests"), *Path("services").glob("*/tests"))
+        for file in directory.rglob("*.py")
         if file.name.startswith("test_") or file.name.endswith("_test.py")
     )
     durations = (

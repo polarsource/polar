@@ -189,7 +189,7 @@ Audit log for billing calculations.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `type` | BillingEntryType | cycle, proration, metered, seats_increase, seats_decrease |
+| `type` | BillingEntryType | cycle, proration, seats_increase, seats_decrease |
 | `direction` | Direction | debit, credit |
 | `amount` | int | Entry amount |
 

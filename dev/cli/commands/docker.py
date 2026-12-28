@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from dotenv import dotenv_values
 from rich.console import Console
 from rich.table import Table
 
@@ -25,12 +26,11 @@ from shared import (
     DEFAULT_API_PORT,
     DEFAULT_WEB_PORT,
     ROOT_DIR,
-    SECRETS_FILE,
     SERVER_DIR,
     CommandGroup,
     console,
     is_docker_running,
-    read_secrets,
+    local_redis_db,
     run_command,
 )
 
@@ -38,16 +38,14 @@ from shared import (
 # commands like `ports --json` and `launch-json --stdout` keep stdout clean.
 err_console = Console(stderr=True)
 
-DOCKER_DIR = ROOT_DIR / "dev" / "docker"
-COMPOSE_FILE = DOCKER_DIR / "docker-compose.dev.yml"
-SHARED_COMPOSE_FILE = DOCKER_DIR / "docker-compose.shared.yml"
+DOCKER_DIR = ROOT_DIR / "docker"
+COMPOSE_FILE = DOCKER_DIR / "compose.app.yml"
+INFRA_COMPOSE_FILE = ROOT_DIR / "docker-compose.yml"
+INFRA_ENV_FILE = ROOT_DIR / ".env"
 ENV_TEMPLATE = DOCKER_DIR / ".env.docker.template"
 ENV_FILE = DOCKER_DIR / ".env.docker"
+LEGACY_ENV_FILE = ROOT_DIR / "dev" / "docker" / ".env.docker"
 SERVER_ENV_FILE = SERVER_DIR / ".env"
-SERVER_ENV_TEMPLATE = SERVER_DIR / ".env.template"
-
-SHARED_PROJECT_NAME = "polar-shared"
-SHARED_NETWORK_NAME = "polar-shared"
 
 # Cross-worktree registry of allocated instances. Lives outside the repo so all
 # worktrees see the same list and can allocate without colliding.
@@ -55,12 +53,6 @@ REGISTRY_FILE = Path.home() / ".config" / "polar" / "docker-instances.json"
 REGISTRY_VERSION = 1
 MIN_INSTANCE = 1
 MAX_INSTANCE = 99
-
-# Per-instance naming. Single source of truth — referenced both here and in
-# docker-compose.dev.yml (via env interpolation) and dev/docker/scripts/startup.sh.
-# Instance numbers are in [1, 99]; the shared redis is launched with
-# `--databases 100` so we can map instance → redis DB index 1:1 (no modulo,
-# no collisions).
 
 
 def app_project(instance: int) -> str:
@@ -72,7 +64,7 @@ def db_name(instance: int) -> str:
 
 
 def redis_db(instance: int) -> int:
-    return instance
+    return 100 if instance == 0 else instance
 
 
 def s3_bucket(instance: int) -> str:
@@ -139,7 +131,6 @@ def _assert_ports_free(instance: int) -> None:
             raise typer.Exit(1)
 
 
-APP_SERVICES = frozenset(("api", "worker", "web"))
 SHARED_SERVICES = frozenset(
     (
         "db",
@@ -149,6 +140,7 @@ SHARED_SERVICES = frozenset(
         "tinybird",
         "prometheus",
         "grafana",
+        "localstack",
     )
 )
 
@@ -240,9 +232,10 @@ def _ensure_docker_running() -> None:
 
 def _read_stored_instance() -> int | None:
     """Read POLAR_DOCKER_INSTANCE from .env.docker if set."""
-    if not ENV_FILE.exists():
+    env_file = ENV_FILE if ENV_FILE.exists() else LEGACY_ENV_FILE
+    if not env_file.exists():
         return None
-    for line in ENV_FILE.read_text().splitlines():
+    for line in env_file.read_text().splitlines():
         line = line.strip()
         if line.startswith("#") or not line:
             continue
@@ -271,6 +264,8 @@ def _write_stored_instance(instance: int) -> None:
 
 def _clear_stored_instance() -> bool:
     """Comment out POLAR_DOCKER_INSTANCE in .env.docker. Returns True if found."""
+    if LEGACY_ENV_FILE.exists():
+        _ensure_env_file()
     if not ENV_FILE.exists():
         return False
     content = ENV_FILE.read_text()
@@ -322,125 +317,117 @@ def _detect_instance() -> tuple[int, str]:
 def _ensure_env_file() -> None:
     """Create .env.docker from template if it doesn't exist."""
     if not ENV_FILE.exists():
-        if not ENV_TEMPLATE.exists():
-            # Template was optional in the original layout; tolerate absence.
-            ENV_FILE.write_text(
-                "# Polar Docker dev env\n"
-                "# Set POLAR_DOCKER_INSTANCE=N to pin this worktree to instance N\n"
-                "# POLAR_DOCKER_INSTANCE=\n"
-            )
-            return
-        console.print("[dim]Creating Docker environment file from template...[/dim]")
-        shutil.copy(ENV_TEMPLATE, ENV_FILE)
+        source = LEGACY_ENV_FILE if LEGACY_ENV_FILE.exists() else ENV_TEMPLATE
+        shutil.copy(source, ENV_FILE)
 
 
-def _load_central_secrets() -> dict[str, str]:
-    """Load secrets that carry a value, so blanks don't override template defaults."""
-    return {k: v for k, v in read_secrets().items() if v}
-
-
-def _ensure_server_env() -> None:
-    """Create server/.env from template if it doesn't exist.
-
-    Applies central secrets from ~/.config/polar/secrets.env when available,
-    mirroring what `dev/setup-environment` does.
-    """
-    if SERVER_ENV_FILE.exists():
+def _ensure_environment() -> None:
+    if INFRA_ENV_FILE.exists() and SERVER_ENV_FILE.exists():
         return
-
-    if not SERVER_ENV_TEMPLATE.exists():
-        console.print("[red]server/.env.template not found[/red]")
+    result = run_command([str(ROOT_DIR / "dev" / "setup-environment")])
+    if not result or result.returncode != 0:
         raise typer.Exit(1)
 
-    console.print("[dim]Creating server/.env from template...[/dim]")
 
-    from dotenv import dotenv_values
-
-    template_env = dotenv_values(SERVER_ENV_TEMPLATE)
-    central_secrets = _load_central_secrets()
-
-    if "POLAR_STRIPE_PUBLISHABLE_KEY" in central_secrets:
-        central_secrets["NEXT_PUBLIC_STRIPE_KEY"] = central_secrets[
-            "POLAR_STRIPE_PUBLISHABLE_KEY"
-        ]
-    if "POLAR_GITHUB_APP_NAMESPACE" in central_secrets:
-        central_secrets["NEXT_PUBLIC_GITHUB_APP_NAMESPACE"] = central_secrets[
-            "POLAR_GITHUB_APP_NAMESPACE"
-        ]
-
-    with open(SERVER_ENV_FILE, "w") as f:
-        for key, value in template_env.items():
-            output_value = central_secrets.get(key, value)
-            delimiter = "'" if '"' in str(output_value) else '"'
-            f.write(f"{key}={delimiter}{output_value}{delimiter}\n")
-
-    if central_secrets:
-        console.print(f"[dim]  Applied secrets from {SECRETS_FILE}[/dim]")
+def _infra_env_file() -> Path:
+    return INFRA_ENV_FILE if INFRA_ENV_FILE.exists() else ROOT_DIR / ".env.template"
 
 
-# --------------------------------------------------------------------------- #
-# Shared network + shared compose helpers
-# --------------------------------------------------------------------------- #
-
-
-def _ensure_network() -> None:
-    """Idempotently create the polar-shared docker network."""
-    result = subprocess.run(
-        ["docker", "network", "inspect", SHARED_NETWORK_NAME],
-        capture_output=True,
-        text=True,
+def _infra_project() -> str:
+    return (
+        os.getenv("COMPOSE_PROJECT_NAME")
+        or dotenv_values(_infra_env_file()).get("COMPOSE_PROJECT_NAME")
+        or "polar"
     )
-    if result.returncode == 0:
-        return
-    create = subprocess.run(
-        ["docker", "network", "create", SHARED_NETWORK_NAME],
-        capture_output=True,
-        text=True,
-    )
-    if create.returncode != 0:
-        console.print(
-            f"[red]Failed to create docker network {SHARED_NETWORK_NAME}: {create.stderr.strip()}[/red]"
-        )
-        raise typer.Exit(1)
-    console.print(f"[dim]Created docker network: {SHARED_NETWORK_NAME}[/dim]")
 
 
-def _shared_compose_cmd(monitoring: bool = False) -> list[str]:
+def _infra_compose_cmd(profile: str | None = None) -> list[str]:
     cmd = [
         "docker",
         "compose",
-        "-p",
-        SHARED_PROJECT_NAME,
         "-f",
-        str(SHARED_COMPOSE_FILE),
+        str(INFRA_COMPOSE_FILE),
+        "--env-file",
+        str(_infra_env_file()),
     ]
-    profiles = []
-    if monitoring:
-        profiles.append("monitoring")
-    for profile in profiles:
-        cmd.extend(["--profile", profile])
-    return cmd
+    return cmd + (["--profile", profile] if profile else [])
 
 
-def _shared_is_running() -> bool:
-    """Return True if any container in the shared project is running."""
-    result = subprocess.run(
-        [
-            "docker",
-            "compose",
-            "-p",
-            SHARED_PROJECT_NAME,
-            "-f",
-            str(SHARED_COMPOSE_FILE),
-            "ps",
-            "-q",
-            "--status",
-            "running",
-        ],
-        capture_output=True,
-        text=True,
+def _infra_running() -> bool:
+    services = ("db", "redis", "minio")
+    result = run_command(
+        _infra_compose_cmd() + ["ps", "--status", "running", "--services", *services],
+        capture=True,
     )
-    return result.returncode == 0 and bool(result.stdout.strip())
+    return bool(
+        result and result.returncode == 0 and set(services) <= set(result.stdout.split())
+    )
+
+
+def _start_infra(instance: int, monitoring: bool) -> None:
+    cmd = _infra_compose_cmd("monitoring" if monitoring else None)
+    services = ["db", "redis", "minio", "tinybird"]
+    if monitoring:
+        services.extend(["prometheus", "grafana"])
+    result = run_command(
+        cmd + ["up", "-d", "--no-recreate", "--wait", "--wait-timeout", "180", *services]
+    )
+    if not result or result.returncode != 0:
+        console.print("[red]Failed to start shared infra[/red]")
+        raise typer.Exit(1)
+
+    result = run_command(
+        cmd
+        + [
+            "run",
+            "--rm",
+            "-T",
+            "--no-deps",
+            "-e",
+            f"INSTANCE_BUCKET_NAME={s3_bucket(instance)}",
+            "-e",
+            f"INSTANCE_PUBLIC_BUCKET_NAME={s3_public_bucket(instance)}",
+            "minio-setup",
+        ]
+    )
+    if not result or result.returncode != 0:
+        console.print("[red]Failed to configure MinIO credentials and buckets[/red]")
+        raise typer.Exit(1)
+
+
+def _check_instance_data_isolation(instance: int) -> None:
+    root_env = dotenv_values(_infra_env_file())
+    process_env = dict(os.environ)
+    infra_config = root_env | process_env
+    host_config = root_env | dotenv_values(SERVER_ENV_FILE) | process_env
+    database_names = {db_name(instance)}
+    bucket_names = {s3_bucket(instance), s3_public_bucket(instance)}
+    instance_resources = {
+        "POLAR_POSTGRES_DATABASE": database_names,
+        "POLAR_POSTGRES_READ_DATABASE": database_names,
+    } | dict.fromkeys(
+        (
+            "POLAR_S3_FILES_BUCKET_NAME",
+            "POLAR_S3_FILES_PUBLIC_BUCKET_NAME",
+            "POLAR_S3_CUSTOMER_INVOICES_BUCKET_NAME",
+            "POLAR_S3_CUSTOMER_RECEIPTS_BUCKET_NAME",
+            "POLAR_S3_PAYOUT_INVOICES_BUCKET_NAME",
+        ),
+        bucket_names,
+    )
+    collisions = [
+        key
+        for key, values in instance_resources.items()
+        if infra_config.get(key) in values or host_config.get(key) in values
+    ]
+    if local_redis_db() == redis_db(instance):
+        collisions.append("POLAR_REDIS_DB")
+    if collisions:
+        console.print(
+            f"[red]Instance {instance} shares host development data. "
+            f"Choose separate host settings for {', '.join(collisions)}.[/red]"
+        )
+        raise typer.Exit(1)
 
 
 def _drop_step_ok(result: subprocess.CompletedProcess | None, label: str) -> bool:
@@ -458,11 +445,12 @@ def _drop_instance_data(instance: int) -> bool:
     """Drop per-instance state in the shared infra.
 
     Drops the postgres database, flushes the redis DB, and removes the S3
-    buckets. A missing DB or bucket is success because the api recreates
+    buckets. A missing DB or bucket is success because startup recreates
     them on next boot. Returns False if shared infra is down or a command
     fails, so callers can require a retry.
     """
-    if not _shared_is_running():
+    _check_instance_data_isolation(instance)
+    if not _infra_running():
         console.print(
             f"[yellow]Shared infra not running — skipping data cleanup for instance {instance}. "
             "Start it with `dev docker up` and re-run cleanup (or prune) to drop the DB / buckets.[/yellow]"
@@ -475,17 +463,15 @@ def _drop_instance_data(instance: int) -> bool:
     console.print(f"[dim]  Dropping postgres database {db}...[/dim]")
     if not _drop_step_ok(
         run_command(
-            _shared_compose_cmd()
+            _infra_compose_cmd()
             + [
                 "exec",
                 "-T",
                 "db",
-                "psql",
-                "-U",
-                "polar",
-                "-d",
-                "postgres",
+                "sh",
                 "-c",
+                'exec psql -U "$POSTGRES_USER" -d postgres -c "$1"',
+                "sh",
                 f"DROP DATABASE IF EXISTS {db} WITH (FORCE);",
             ],
             capture=True,
@@ -498,12 +484,13 @@ def _drop_instance_data(instance: int) -> bool:
     console.print(f"[dim]  Flushing redis DB {redis_index}...[/dim]")
     if not _drop_step_ok(
         run_command(
-            _shared_compose_cmd()
+            _infra_compose_cmd()
             + [
                 "exec",
                 "-T",
                 "redis",
                 "redis-cli",
+                "-e",
                 "-n",
                 str(redis_index),
                 "FLUSHDB",
@@ -522,7 +509,7 @@ def _drop_instance_data(instance: int) -> bool:
     # listing or `mc rb` error fails the step.
     if not _drop_step_ok(
         run_command(
-            _shared_compose_cmd()
+            _infra_compose_cmd()
             + [
                 "run",
                 "--rm",
@@ -558,17 +545,17 @@ def _build_compose_env(instance: int) -> dict[str, str]:
 
     Only API and WEB host ports are offset (those need to be reachable from
     the host browser). Infra services live in the shared stack and are
-    reached by container name on the polar-shared network — no host ports.
+    reached by container name on the root Compose network.
     """
     _assert_ports_free(instance)
     return {
-        "POLAR_DOCKER_INSTANCE": str(instance),
+        "POLAR_INFRA_NETWORK": f"{_infra_project()}_default",
         "API_PORT": str(api_port(instance)),
         "WEB_PORT": str(web_port(instance)),
-        "POLAR_POSTGRES_DATABASE": db_name(instance),
-        "POLAR_REDIS_DB": str(redis_db(instance)),
-        "POLAR_S3_FILES_BUCKET_NAME": s3_bucket(instance),
-        "POLAR_S3_FILES_PUBLIC_BUCKET_NAME": s3_public_bucket(instance),
+        "APP_POSTGRES_DATABASE": db_name(instance),
+        "APP_REDIS_DB": str(redis_db(instance)),
+        "APP_S3_FILES_BUCKET_NAME": s3_bucket(instance),
+        "APP_S3_FILES_PUBLIC_BUCKET_NAME": s3_public_bucket(instance),
     }
 
 
@@ -582,6 +569,8 @@ def _build_compose_cmd(instance: int) -> list[str]:
         str(COMPOSE_FILE),
         "--env-file",
         str(ENV_FILE),
+        "--env-file",
+        str(_infra_env_file()),
     ]
 
 
@@ -618,11 +607,10 @@ def _print_access_info(ctx: typer.Context, instance: int) -> None:
     console.print(f"  API:           http://localhost:{api_port(instance)}")
     console.print(f"  Web:           http://localhost:{web_port(instance)}")
     console.print()
+    console.print(f"[bold]Shared infra:[/bold] project {_infra_project()}")
     console.print(
-        "[bold]Shared infra:[/bold] (no host ports — reach via `dev docker exec <service>`)"
+        f"""  psql:    dev docker exec db sh -c 'psql -U "$POSTGRES_USER" -d {db_name(instance)}'"""
     )
-    console.print(f"  Project: {SHARED_PROJECT_NAME}  Network: {SHARED_NETWORK_NAME}")
-    console.print(f"  psql:    dev docker exec db psql -U polar -d {db_name(instance)}")
     console.print(f"  redis:   dev docker exec redis redis-cli -n {redis_db(instance)}")
     console.print()
     console.print("[bold]Commands:[/bold]")
@@ -650,6 +638,8 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
             typer.Option(
                 "--instance",
                 "-i",
+                min=0,
+                max=MAX_INSTANCE,
                 help="Instance number for port isolation (auto-detected if not set)",
             ),
         ] = None,
@@ -664,6 +654,8 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
         explicit = instance is not None
         if instance is None:
             instance, source = _detect_instance()
+            if not 0 <= instance <= MAX_INSTANCE:
+                raise typer.BadParameter(f"Instance must be between 0 and {MAX_INSTANCE}")
             if source == "stored":
                 err_console.print(
                     f"[dim]Using stored instance {instance} (from .env.docker)[/dim]"
@@ -684,12 +676,12 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
         """Pick the right (compose_cmd, env) for a service.
 
         - shared services (db, redis, minio, tinybird, prometheus, grafana) →
-          the machine-wide `polar-shared` project
+          the root infrastructure project
         - app services (api, worker, web) or no service → this instance's
           `polar-app-N` project
         """
         if service in SHARED_SERVICES:
-            return _shared_compose_cmd(monitoring=True), {}
+            return _infra_compose_cmd("*"), {}
         return _build_compose_cmd(instance), _build_compose_env(instance)
 
     @docker_app.command("up")
@@ -733,26 +725,9 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
         """Start shared infra (if needed) + this instance's app stack."""
         _ensure_docker_running()
         instance = _get_instance(ctx)
-        _ensure_server_env()
-
-        # Bring shared infra up first if it isn't already running.
-        _ensure_network()
-        if not _shared_is_running():
-            shared_cmd = _shared_compose_cmd(monitoring=monitoring) + ["up", "-d"]
-            console.print("[bold blue]Starting Polar shared infra[/bold blue]")
-            result = run_command(shared_cmd)
-            if not result or result.returncode != 0:
-                console.print("[red]Failed to start shared infra[/red]")
-                raise typer.Exit(1)
-        else:
-            result = run_command(_shared_compose_cmd() + ["up", "-d", "db"])
-            if not result or result.returncode != 0:
-                console.print("[red]Failed to update shared db[/red]")
-                raise typer.Exit(1)
-            if monitoring:
-                console.print(
-                    "[yellow]Shared infra is already running; --monitoring only takes effect on first start. Run `dev docker down --all` first to apply.[/yellow]"
-                )
+        _ensure_environment()
+        _check_instance_data_isolation(instance)
+        _start_infra(instance, monitoring)
 
         env = _build_compose_env(instance)
         cmd = _build_compose_cmd(instance)
@@ -819,7 +794,7 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
 
         if all_:
             console.print("[dim]Stopping shared infra...[/dim]")
-            shared = _shared_compose_cmd(monitoring=True) + ["down"]
+            shared = _infra_compose_cmd("*") + ["down"]
             result = run_command(shared)
             if not result or result.returncode != 0:
                 console.print("[red]Failed to stop shared infra[/red]")
@@ -861,8 +836,8 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
     def docker_ps(ctx: typer.Context) -> None:
         """List running containers — both shared infra and this instance's app stack."""
         instance = _get_instance(ctx)
-        console.print(f"[bold]Shared ({SHARED_PROJECT_NAME})[/bold]")
-        run_command(_shared_compose_cmd(monitoring=True) + ["ps"])
+        console.print(f"[bold]Shared ({_infra_project()})[/bold]")
+        run_command(_infra_compose_cmd("*") + ["ps"])
         console.print(f"\n[bold]App ({app_project(instance)})[/bold]")
         run_command(
             _build_compose_cmd(instance) + ["ps"], env=_build_compose_env(instance)
@@ -994,7 +969,7 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
                     "[red bold]This destroys ALL postgres data, MinIO objects, Tinybird events, prometheus/grafana state.[/red bold]"
                 )
                 console.print(
-                    "[red]Every instance on this machine will be wiped.[/red]"
+                    "[red]Host development and every Docker worktree will lose their shared data.[/red]"
                 )
                 if not typer.confirm("Are you absolutely sure?"):
                     raise typer.Abort()
@@ -1035,7 +1010,7 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
 
         if all_:
             console.print("[dim]Wiping shared infra volumes...[/dim]")
-            shared = _shared_compose_cmd(monitoring=True) + [
+            shared = _infra_compose_cmd("*") + [
                 "down",
                 "-v",
                 "--remove-orphans",
@@ -1161,8 +1136,7 @@ def register(app: typer.Typer, prompt_setup: callable) -> None:
         """Pin an instance number for this worktree (writes .env.docker + registry)."""
         if not 0 <= instance <= MAX_INSTANCE:
             console.print(
-                f"[red]Instance number must be between 0 and {MAX_INSTANCE} "
-                f"(redis is launched with 100 DBs)[/red]"
+                f"[red]Instance number must be between 0 and {MAX_INSTANCE}[/red]"
             )
             raise typer.Exit(1)
         if instance >= MIN_INSTANCE:

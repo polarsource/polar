@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from enum import StrEnum
 from typing import Any
 
@@ -8,7 +8,7 @@ from sqlalchemy.orm import contains_eager, joinedload, selectinload
 from sqlalchemy.sql.elements import OrderByList
 
 from polar.auth.models import AuthSubject, Customer, Member
-from polar.exceptions import PolarError
+from polar.exceptions import PolarError, PolarRequestValidationError
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.services import ResourceServiceReader
@@ -17,10 +17,11 @@ from polar.kit.visibility import Visibility
 from polar.models import (
     Organization,
     Product,
+    ProductPrice,
     Subscription,
     SubscriptionMeter,
 )
-from polar.models.subscription import CustomerCancellationReason
+from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.payment_method.service import payment_method as payment_method_service
 from polar.subscription.schemas import SubscriptionChangePreview
 from polar.subscription.service import (
@@ -34,7 +35,6 @@ from ..schemas.subscription import (
     CustomerSubscriptionChangeSeats,
     CustomerSubscriptionChangeUnits,
     CustomerSubscriptionPause,
-    CustomerSubscriptionReactivate,
     CustomerSubscriptionResume,
     CustomerSubscriptionUpdate,
     CustomerSubscriptionUpdateClear,
@@ -203,6 +203,14 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             if not organization.customer_portal_subscription_update_seats:
                 raise UpdateSubscriptionSeatsNotAllowed()
 
+            await subscription_service.validate_seats_change(
+                session, subscription, seats=updates.seats
+            )
+            if updates.seats > (subscription.seats or 1):
+                await self._require_payment_method_unless_trial(
+                    session, subscription, "adding seats to"
+                )
+
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:
@@ -217,6 +225,14 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
             if not organization.customer_portal_subscription_update_units:
                 raise UpdateSubscriptionUnitsNotAllowed()
 
+            await subscription_service.validate_units_change(
+                session, subscription, units=updates.units
+            )
+            if updates.units > (subscription.units or 1):
+                await self._require_payment_method_unless_trial(
+                    session, subscription, "adding units to"
+                )
+
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:
@@ -228,6 +244,24 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
                 )
 
         if isinstance(updates, CustomerSubscriptionUpdateClear):
+            if (
+                subscription.pending_update is not None
+                and subscription.pending_update.catalog_migration_id is not None
+            ):
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "pending_update"),
+                            "msg": (
+                                "This change moves the subscription to the latest "
+                                "version of its product and can't be cancelled."
+                            ),
+                            "input": None,
+                        }
+                    ]
+                )
+
             async with SubscriptionUpdateContext(
                 session, subscription, subscription_service
             ) as ctx:
@@ -255,14 +289,6 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
                 raise PauseResumeNotAllowed()
 
             return await self.resume(session, subscription)
-
-        if isinstance(updates, CustomerSubscriptionReactivate):
-            async with SubscriptionUpdateContext(
-                session, subscription, subscription_service
-            ) as ctx:
-                return await subscription_service.reactivate_ended_trial(
-                    session, ctx, subscription
-                )
 
         cancel = updates.cancel_at_period_end is True
         uncancel = updates.cancel_at_period_end is False
@@ -321,6 +347,18 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
         *,
         product_id: uuid.UUID,
     ) -> Subscription:
+        allowed_visibilities = frozenset({Visibility.public})
+        product, prices = await subscription_service.validate_product_change(
+            session,
+            subscription,
+            product_id=product_id,
+            allowed_visibilities=allowed_visibilities,
+        )
+        if not self._continues_trial_without_payment_setup(subscription, product):
+            await self._require_payment_method(
+                session, subscription, "changing the plan of", prices=prices
+            )
+
         async with SubscriptionUpdateContext(
             session, subscription, subscription_service
         ) as ctx:
@@ -329,7 +367,7 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
                 ctx,
                 subscription,
                 product_id=product_id,
-                allowed_visibilities=frozenset({Visibility.public}),
+                allowed_visibilities=allowed_visibilities,
             )
 
     async def resume(
@@ -412,10 +450,39 @@ class CustomerSubscriptionService(ResourceServiceReader[Subscription]):
                 customer_comment=comment,
             )
 
-    async def _require_payment_method(
+    def _continues_trial_without_payment_setup(
+        self, subscription: Subscription, product: Product
+    ) -> bool:
+        return (
+            subscription.status == SubscriptionStatus.trialing
+            and not product.trial_payment_setup_required
+            and subscription_service.resolve_trial_end(subscription, product)
+            is not None
+        )
+
+    async def _require_payment_method_unless_trial(
         self, session: AsyncSession, subscription: Subscription, action: str
     ) -> None:
-        if all(price.is_free for price in subscription.prices):
+        if self._continues_trial_without_payment_setup(
+            subscription, subscription.product
+        ):
+            return
+        await self._require_payment_method(session, subscription, action)
+
+    async def _require_payment_method(
+        self,
+        session: AsyncSession,
+        subscription: Subscription,
+        action: str,
+        *,
+        prices: Iterable[ProductPrice] | None = None,
+    ) -> None:
+        if prices is None:
+            prices = subscription.prices
+        if all(price.is_free for price in prices):
+            return
+
+        if subscription.payment_method_id is not None:
             return
 
         payment_method = await payment_method_service.get_customer_payment_method(

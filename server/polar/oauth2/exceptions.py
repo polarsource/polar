@@ -40,9 +40,11 @@ class InsufficientScopeError(_InvalidTokenError):
     status_code = 403
 
     def __init__(self, required_scopes: set[str]) -> None:
+        scopes = sorted(required_scopes)
         super().__init__(
+            f"{self.description} Any of these scopes grants access: {', '.join(scopes)}.",
             realm=settings.WWW_AUTHENTICATE_REALM,
-            extra_attributes={"scope": " ".join(required_scopes)},
+            extra_attributes={"scope": " ".join(scopes)},
         )
 
 

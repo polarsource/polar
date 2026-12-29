@@ -40,7 +40,6 @@ from polar.customer.repository import CustomerRepository
 from polar.customer_meter.repository import CustomerMeterRepository
 from polar.customer_seat.repository import CustomerSeatRepository
 from polar.customer_seat.service import seat_service
-from polar.customer_session.service import customer_session as customer_session_service
 from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
 from polar.enums import PaymentProcessor, TaxBehavior
@@ -1551,19 +1550,6 @@ class CheckoutService:
         await session.flush()
 
         await self._after_checkout_updated(session, checkout)
-
-        assert checkout.customer is not None
-        # An email match persists across retries but never authorizes portal access.
-        if checkout.is_customer_authorized:
-            (
-                customer_session_token,
-                _,
-            ) = await customer_session_service.create_customer_session(
-                session, checkout.customer
-            )
-            checkout.customer_session_token = customer_session_token
-        else:
-            checkout.customer_session_token = None
 
         return checkout
 

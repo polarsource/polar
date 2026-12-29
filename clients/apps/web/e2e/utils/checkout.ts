@@ -261,14 +261,20 @@ export class CheckoutPage {
     await expect
       .poll(() => this.app.url(), { message: 'confirmation page' })
       .toContain('/confirmation')
-    const token = new URL(await this.app.url()).searchParams.get(
-      'customer_session_token',
-    )
-    expect(token, 'customer session token in the confirmation URL').toBeTruthy()
-    const portal = new Portal(this.app, token!)
+    expect(
+      new URL(await this.app.url()).searchParams.has('customer_session_token'),
+    ).toBe(false)
     this.app.onCleanup(() => this.purge())
     await this.awaitStatus('succeeded')
-    return portal
+    const { customer_id } = await this.state()
+    const { token } = await orgApi<schemas['CustomerSession']>(
+      '/v1/customer-sessions/',
+      {
+        method: 'POST',
+        body: { customer_id },
+      },
+    )
+    return new Portal(this.app, token)
   }
 
   private async purge(): Promise<void> {

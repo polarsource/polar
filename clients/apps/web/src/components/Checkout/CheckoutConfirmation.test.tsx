@@ -2,11 +2,7 @@ import { createCheckout } from '@polar-sh/checkout/test-utils'
 import { API_VERSION } from '@polar-sh/client'
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import {
-  createBenefitGrant,
-  customBenefit,
-  renderConfirmation,
-} from '@/test-utils/checkout'
+import { customBenefit, renderConfirmation } from '@/test-utils/checkout'
 
 describe('CheckoutConfirmation', () => {
   it('thanks the customer once the checkout has succeeded', () => {
@@ -97,73 +93,33 @@ describe('CheckoutConfirmation', () => {
     expect(screen.queryByText('Confirm payment')).not.toBeInTheDocument()
   })
 
-  it('lists benefits as they are granted', async () => {
-    const { api } = renderConfirmation({
-      checkout: {
-        product: { ...createCheckout().product, benefits: [customBenefit] },
-      },
-    })
+  it.each([false, true])(
+    'offers portal sign-in without loading private benefits (embed=%s)',
+    (embed) => {
+      const { api, router } = renderConfirmation({
+        embed,
+        checkout: {
+          customer_email: 'jane@example.com',
+          product: { ...createCheckout().product, benefits: [customBenefit] },
+        },
+      })
 
-    expect(await screen.findByText('Granting benefits...')).toBeInTheDocument()
-
-    api.grantBenefits([createBenefitGrant()])
-    api.emitCustomerEvent({ key: 'benefit.granted', payload: {} })
-
-    expect(await screen.findByText('Community access')).toBeInTheDocument()
-    await waitFor(() =>
-      expect(
-        screen.queryByText('Granting benefits...'),
-      ).not.toBeInTheDocument(),
-    )
-  })
-
-  it('refreshes the page once the customer session has expired', async () => {
-    const { router } = renderConfirmation({
-      checkout: {
-        product: { ...createCheckout().product, benefits: [customBenefit] },
-      },
-      customerSessionExpired: true,
-    })
-
-    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1))
-  })
-
-  it('links embedded buyers without a session to the portal in a new tab', () => {
-    const { api } = renderConfirmation({
-      embed: true,
-      customerSessionToken: null,
-      checkout: {
-        customer_email: 'jane@example.com',
-        product: { ...createCheckout().product, benefits: [customBenefit] },
-      },
-    })
-
-    expect(screen.getByText('Thank you for your order!')).toBeInTheDocument()
-    const link = screen.getByRole('link', { name: 'Access your purchase' })
-    expect(link).toHaveAttribute(
-      'href',
-      '/polar-penguin/portal/request?email=jane%40example.com',
-    )
-    expect(link).toHaveAttribute('target', '_blank')
-    expect(screen.queryByText('Granting benefits...')).not.toBeInTheDocument()
-    expect(api.requests).toHaveLength(0)
-  })
-
-  it('does not show the portal link outside embeds, which redirect there', async () => {
-    const { router } = renderConfirmation({ customerSessionToken: null })
-
-    expect(screen.queryByRole('link')).not.toBeInTheDocument()
-    await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith(
-        expect.stringMatching(/^\/polar-penguin\/portal\/request/),
-      ),
-    )
-  })
+      const link = screen.getByRole('link', { name: 'Access your purchase' })
+      expect(link).toHaveAttribute(
+        'href',
+        '/polar-penguin/portal/request?email=jane%40example.com',
+      )
+      expect(link.getAttribute('target')).toBe(embed ? '_blank' : null)
+      expect(api.requests).toHaveLength(0)
+      expect(router.push).not.toHaveBeenCalledWith(
+        expect.stringContaining('/portal/'),
+      )
+    },
+  )
 
   it('does not link to the portal when the organization has none', () => {
     renderConfirmation({
       embed: true,
-      customerSessionToken: null,
       checkout: {
         organization: {
           ...createCheckout().organization,

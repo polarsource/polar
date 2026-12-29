@@ -1142,7 +1142,7 @@ const DummyCheckoutForm = (props: CheckoutFormProps) => {
       confirm={async () => ({
         ...checkout,
         status: 'confirmed',
-        customer_session_token: '',
+        customer_session_token: null,
       })}
       update={async () => checkout}
       disabled={disabled ?? true}

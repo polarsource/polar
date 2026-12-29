@@ -12,17 +12,14 @@ import {
   useTranslations,
   type AcceptedLocale,
 } from '@polar-sh/i18n'
-import { Avatar } from '@polar-sh/orbit'
-import { Button } from '@polar-sh/orbit'
+import { Avatar, Button, SpinnerNoMargin, Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
 import ShadowBox from '@polar-sh/ui/components/atoms/ShadowBox'
 import { Elements, ElementsConsumer } from '@stripe/react-stripe-js'
 import { Stripe } from '@stripe/stripe-js'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import LogoType from '../Brand/logos/LogoType'
-import { SpinnerNoMargin } from '@polar-sh/orbit'
-import CheckoutBenefits from './CheckoutBenefits'
-import CheckoutSeatInvitations from './CheckoutSeatInvitations'
 import { loadPolarStripe } from '@/utils/stripe'
 
 const stripePromise = loadPolarStripe()
@@ -112,7 +109,6 @@ export interface CheckoutConfirmationProps {
   embed: boolean
   theme?: 'light' | 'dark'
   locale?: AcceptedLocale
-  customerSessionToken?: string
   disabled?: boolean
   maxWaitingTimeMs?: number
 }
@@ -122,7 +118,6 @@ export const CheckoutConfirmation = ({
   embed,
   theme,
   locale = DEFAULT_LOCALE,
-  customerSessionToken,
   disabled,
   maxWaitingTimeMs = 15000,
 }: CheckoutConfirmationProps) => {
@@ -165,7 +160,7 @@ export const CheckoutConfirmation = ({
     }
 
     if (status === 'succeeded') {
-      checkoutConfirmedRedirect(checkout, customerSessionToken)
+      checkoutConfirmedRedirect(checkout)
       return
     }
 
@@ -181,7 +176,6 @@ export const CheckoutConfirmation = ({
     checkoutEvents,
     updateCheckout,
     checkoutConfirmedRedirect,
-    customerSessionToken,
   ])
 
   useEffect(() => {
@@ -193,23 +187,30 @@ export const CheckoutConfirmation = ({
   }, [checkout.status, maxWaitingTimeMs, updateCheckout])
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
+    <Box minHeight="100vh" alignItems="center" justifyContent="center" p="l">
       <ShadowBox className="flex w-full max-w-xl flex-col items-center justify-between gap-y-12 p-8 md:p-16">
-        <div className="flex w-full max-w-md flex-col items-center gap-y-8 text-center">
+        <Box
+          width="100%"
+          maxWidth="28rem"
+          flexDirection="column"
+          alignItems="center"
+          rowGap="2xl"
+          textAlign="center"
+        >
           <Avatar
             className="h-16 w-16"
             avatar_url={organization.avatar_url}
             name={organization.display_name}
           />
-          <div className="flex flex-col items-center gap-y-4">
-            <h1 className="text-2xl font-medium">
+          <Box flexDirection="column" alignItems="center" rowGap="l">
+            <Text as="h1" variant="heading-xs" weight="medium">
               {status === 'confirmed' &&
                 t('checkout.confirmation.processingTitle')}
               {status === 'succeeded' &&
                 t('checkout.confirmation.successTitle')}
               {status === 'failed' && t('checkout.confirmation.failedTitle')}
-            </h1>
-            <p className="dark:text-polar-500 text-gray-500">
+            </Text>
+            <Text color="muted">
               {status === 'confirmed' &&
                 t(
                   requiresPayingAppAction
@@ -223,10 +224,10 @@ export const CheckoutConfirmation = ({
                 })}
               {status === 'failed' &&
                 t('checkout.confirmation.failedDescription')}
-            </p>
-          </div>
+            </Text>
+          </Box>
           {status === 'confirmed' && (
-            <div className="flex items-center justify-center">
+            <Box alignItems="center" justifyContent="center">
               {checkout.payment_processor === 'stripe' &&
               !requiresPayingAppAction ? (
                 <Elements stripe={stripePromise}>
@@ -243,52 +244,42 @@ export const CheckoutConfirmation = ({
               ) : (
                 <SpinnerNoMargin className="h-8 w-8" />
               )}
-            </div>
+            </Box>
           )}
           {status === 'succeeded' && hasProductCheckout(checkout) && (
             <>
-              {customerSessionToken ? (
-                <CheckoutBenefits
-                  checkout={checkout}
-                  locale={locale}
-                  customerSessionToken={customerSessionToken}
-                  maxWaitingTimeMs={maxWaitingTimeMs}
-                />
-              ) : (
-                embed &&
-                organization.has_hosted_portal && (
-                  <Button asChild>
-                    <a
-                      href={getCustomerPortalRequestPath(
-                        organization.slug,
-                        checkout.customer_email,
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {t('checkout.confirmation.accessPurchase')}
-                    </a>
-                  </Button>
-                )
+              {organization.has_hosted_portal && (
+                <Button asChild>
+                  <a
+                    href={getCustomerPortalRequestPath(
+                      organization.slug,
+                      checkout.customer_email,
+                    )}
+                    target={embed ? '_blank' : undefined}
+                    rel={embed ? 'noopener noreferrer' : undefined}
+                  >
+                    {t('checkout.confirmation.accessPurchase')}
+                  </a>
+                </Button>
               )}
-              {checkout.product_price.amount_type === 'seat_based' &&
-                (checkout.seats ?? 0) > 1 && (
-                  <CheckoutSeatInvitations
-                    checkout={checkout}
-                    customerSessionToken={customerSessionToken}
-                  />
-                )}
-              <p className="dark:text-polar-500 text-center text-xs text-gray-500">
+              <Text variant="caption" color="muted">
                 {t('checkout.footer.merchantOfRecord')}
-              </p>
+              </Text>
             </>
           )}
-        </div>
-        <div className="dark:text-polar-500 flex w-full flex-row items-center justify-center gap-x-3 text-sm text-gray-500">
-          <span>{t('checkout.footer.poweredBy')}</span>
+        </Box>
+        <Box
+          alignItems="center"
+          justifyContent="center"
+          columnGap="m"
+          color="text-secondary"
+        >
+          <Text variant="label" color="muted">
+            {t('checkout.footer.poweredBy')}
+          </Text>
           <LogoType className="h-5" />
-        </div>
+        </Box>
       </ShadowBox>
-    </div>
+    </Box>
   )
 }

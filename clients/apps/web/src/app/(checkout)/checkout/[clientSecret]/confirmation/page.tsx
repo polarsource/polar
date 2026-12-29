@@ -1,4 +1,3 @@
-import { getCustomerPortalRequestPath } from '@/utils/customerPortalPath'
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
 import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
 import { getServerURL } from '@/utils/api'
@@ -19,12 +18,11 @@ export default async function Page(props: {
     embed?: string
     theme?: 'light' | 'dark'
     locale?: string
-    customer_session_token?: string
   }>
 }) {
   const searchParams = await props.searchParams
 
-  const { theme, locale: _locale, customer_session_token } = searchParams
+  const { theme, locale: _locale } = searchParams
   const embed = searchParams.embed === 'true'
 
   const params = await props.params
@@ -33,7 +31,6 @@ export default async function Page(props: {
 
   const client = createClient(getServerURL(), undefined, getSSRHeaders())
 
-  let customerSessionToken = customer_session_token
   let checkout
   try {
     checkout = await unwrap(
@@ -58,31 +55,6 @@ export default async function Page(props: {
     redirect(checkout.url)
   }
 
-  if (
-    checkout.status === 'succeeded' &&
-    customer_session_token &&
-    checkout.organization.has_hosted_portal
-  ) {
-    const { response } = await createClient(
-      getServerURL(),
-      customer_session_token,
-      getSSRHeaders(),
-    ).GET('/v1/customer-portal/customers/me')
-    if (response.status === 401) {
-      // The portal can't be framed, so embeds fall back to the confirmation
-      // page without a session.
-      if (!embed) {
-        redirect(
-          getCustomerPortalRequestPath(
-            checkout.organization.slug,
-            checkout.customer_email,
-          ),
-        )
-      }
-      customerSessionToken = undefined
-    }
-  }
-
   const locale = await resolveLocale(_locale, checkout.locale)
 
   return (
@@ -97,7 +69,6 @@ export default async function Page(props: {
         embed={embed}
         theme={theme}
         locale={locale}
-        customerSessionToken={customerSessionToken}
       />
     </CheckoutLayout>
   )

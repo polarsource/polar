@@ -3,7 +3,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict
 from uuid import UUID
 
 from sqlalchemy import (
@@ -485,20 +485,8 @@ class Checkout(
     def url(self) -> str:
         return settings.generate_frontend_url(f"/checkout/{self.client_secret}")
 
-    @property
-    def is_customer_authorized(self) -> bool:
-        return (
-            self.customer_id is not None
-            and self.authorized_customer_id == self.customer_id
-        )
-
-    @property
-    def customer_session_token(self) -> str | None:
-        return getattr(self, "_customer_session_token", None)
-
-    @customer_session_token.setter
-    def customer_session_token(self, value: str | None) -> None:
-        self._customer_session_token = value
+    # Required, nullable field on CheckoutPublicConfirmed for existing API clients.
+    customer_session_token: ClassVar[None] = None
 
     attached_custom_fields: AssociationProxy[
         Sequence["AttachedCustomFieldMixin"] | None

@@ -1,4 +1,3 @@
-import { getCustomerPortalRequestPath } from '@/utils/customerPortalPath'
 import { PolarEmbedCheckout } from '@polar-sh/checkout/embed'
 import type { schemas } from '@polar-sh/client'
 import { useRouter } from 'next/navigation'
@@ -11,10 +10,7 @@ export const useCheckoutConfirmedRedirect = (
 ) => {
   const router = useRouter()
   return useCallback(
-    async (
-      checkout: schemas['CheckoutPublic'],
-      customerSessionToken: string | null | undefined,
-    ) => {
+    async (checkout: schemas['CheckoutPublic']) => {
       if (checkout.embed_origin) {
         PolarEmbedCheckout.postMessage(
           {
@@ -29,20 +25,11 @@ export const useCheckoutConfirmedRedirect = (
       // For our built-in success URL, checkout.success_url is `${checkout.url}/confirmation`
       const isInternalSuccessURL = checkout.success_url.startsWith(checkout.url)
 
-      if (isInternalSuccessURL) {
-        if (embed) {
-          parsedURL.searchParams.set('embed', 'true')
-          if (theme) {
-            parsedURL.searchParams.set('theme', theme)
-          }
+      if (isInternalSuccessURL && embed) {
+        parsedURL.searchParams.set('embed', 'true')
+        if (theme) {
+          parsedURL.searchParams.set('theme', theme)
         }
-      }
-
-      if (customerSessionToken) {
-        parsedURL.searchParams.set(
-          'customer_session_token',
-          customerSessionToken,
-        )
       }
 
       // Wait for actual payment fulfillment before declaring success when
@@ -76,25 +63,6 @@ export const useCheckoutConfirmedRedirect = (
           },
           checkout.embed_origin,
         )
-      }
-
-      // If we don't have a customer session token, redirect to customer portal login
-      // instead of internal success URL. The portal can't be framed, so embeds
-      // stay on the confirmation page, which links to it.
-      if (
-        !embed &&
-        isInternalSuccessURL &&
-        !customerSessionToken &&
-        checkout.organization.has_hosted_portal
-      ) {
-        router.push(
-          getCustomerPortalRequestPath(
-            checkout.organization.slug,
-            checkout.customer_email,
-            parsedURL.searchParams,
-          ),
-        )
-        return
       }
 
       if (isInternalSuccessURL || !embed) {

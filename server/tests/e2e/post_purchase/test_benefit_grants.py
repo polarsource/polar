@@ -21,7 +21,7 @@ from polar.auth.scope import Scope
 from polar.config import settings
 from polar.customer_session.service import customer_session as cs_service
 from polar.kit.db.postgres import AsyncSession
-from polar.models import Organization, Product
+from polar.models import Customer, Organization, Product
 from polar.models.benefit import BenefitType
 from polar.models.benefit_grant import BenefitGrant
 from polar.models.file import File
@@ -328,13 +328,13 @@ class TestBenefitGrants:
         assert len(props["files"]) == 1
 
         # Switch auth to the customer so we can call the customer portal API
-        assert result.customer_session_token is not None
-        customer_session = await cs_service.get_by_token(
-            session, result.customer_session_token
+        customer = await session.get(Customer, grant.customer_id)
+        assert customer is not None
+        _, customer_session = await cs_service.create_customer_session(
+            session, customer
         )
-        assert customer_session is not None
         customer_subject = AuthSubject(
-            customer_session.customer,
+            customer,
             {Scope.customer_portal_read, Scope.customer_portal_write},
             customer_session,
         )

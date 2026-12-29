@@ -1795,7 +1795,7 @@ class TestClientConfirm:
         assert response.status_code == 200
 
         json = response.json()
-        assert "customer_session_token" in json
+        assert json["customer_session_token"] is None
         assert "authorized_customer_id" not in json
         assert "is_customer_authorized" not in json
         assert "customer_signals" not in json

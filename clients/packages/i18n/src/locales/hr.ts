@@ -271,6 +271,7 @@ export default {
       failedDescription: 'Pokušajte ponovo ili kontaktirajte podršku.',
       completeInPayingApp:
         'Dovršite autentifikaciju u aplikaciji koju ste koristili za plaćanje.',
+      accessPurchase: 'Pristupite svojoj kupnji',
     },
     loading: {
       processingOrder: 'Obrada narudžbe...',

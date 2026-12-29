@@ -198,6 +198,16 @@ Set `subscription_id` to the ID of a subscription on a free price. When the chec
 - `locale`: the checkout language, when [localization](/features/checkout/localization) is enabled.
 - Append `?theme=dark` or `?theme=light` to the session `url` to force a theme.
 
+## Checkout domain
+
+Polar serves its hosted checkout pages from `polar.sh`. Session URLs look like `https://polar.sh/checkout/<client_secret>`, or `https://sandbox.polar.sh/checkout/<client_secret>` in the sandbox. [Checkout Links](/features/checkout/links) use `buy.polar.sh` in production and redirect there.
+
+Custom checkout domains, such as `pay.example.com`, aren't supported. There's also no alternative domain for customers who can't reach `polar.sh`.
+
+[Embedded checkout](/features/checkout/embed) opens on your own site, but loads the same hosted page in an iframe, so customers still need to reach `polar.sh`. For checkout, [verified domains](/features/domains) only control where you can embed the checkout and whether it shows wallets there. They don't change the checkout's address.
+
+Building your own checkout UI isn't supported. Use the hosted or embedded checkout.
+
 ## Update a session
 
 Change an open session from your backend with [`PATCH /v1/checkouts/{id}`](/api-reference/current/checkouts/update-checkout-session), for example to switch the product or apply a discount:
@@ -219,8 +229,6 @@ curl -X PATCH https://sandbox-api.polar.sh/v1/checkouts/$CHECKOUT_ID \
   -d '{ "discount_id": "'"$DISCOUNT_ID"'" }'
 ```
 </CodeGroup>
-
-The `/v1/checkouts/client/{client_secret}` endpoints are what Polar's checkout page calls. They take the session's `client_secret` instead of an access token. Use them only to build your own checkout UI.
 
 ## Session lifecycle
 

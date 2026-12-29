@@ -28535,6 +28535,17 @@ export interface components {
       /** Detail */
       detail: string
     }
+    /** InvitationLimitReached */
+    InvitationLimitReached: {
+      /**
+       * Error
+       * @example InvitationLimitReached
+       * @constant
+       */
+      error: 'InvitationLimitReached'
+      /** Detail */
+      detail: string
+    }
     /** InvitationNotFound */
     InvitationNotFound: {
       /**
@@ -58427,6 +58438,15 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['HTTPValidationError']
+        }
+      }
+      /** @description Too Many Requests */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['InvitationLimitReached']
         }
       }
     }

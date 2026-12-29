@@ -38,6 +38,12 @@ export function InviteMemberModal({
           title: 'Already a member',
           description: `${email} is already a member of this organization.`,
         })
+      } else if (result.response.status === 429) {
+        toast({
+          title: 'Too many invitations',
+          description:
+            'Your organization has sent too many invitations. Please try again later.',
+        })
       } else if (result.data) {
         toast({
           title: 'Invitation sent',

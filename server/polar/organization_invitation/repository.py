@@ -1,10 +1,12 @@
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import Select
 from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.kit.crypto import get_token_hash_candidates
+from polar.kit.db.locking import pg_advisory_xact_lock
 from polar.kit.repository import (
     RepositoryBase,
     RepositorySoftDeletionMixin,
@@ -21,6 +23,21 @@ class OrganizationInvitationRepository(
 ):
     model = OrganizationInvitation
     token_hash_attribute = "token_hash"
+
+    async def lock(self, organization_id: UUID) -> None:
+        """Serialize invitation sends for an organization."""
+        await pg_advisory_xact_lock(
+            self.session, "organization_invitation", organization_id
+        )
+
+    async def count_created_since(self, organization_id: UUID, since: datetime) -> int:
+        """Count the organization's invitations, accepted and revoked ones included."""
+        return await self.count(
+            self.get_base_statement(include_deleted=True).where(
+                OrganizationInvitation.organization_id == organization_id,
+                OrganizationInvitation.created_at > since,
+            )
+        )
 
     async def get_pending_by_token(self, token: str) -> OrganizationInvitation | None:
         if not token.isascii():

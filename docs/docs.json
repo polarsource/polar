@@ -3808,6 +3808,50 @@
     {
       "source": "/features/usage-based-billing/events",
       "destination": "/features/usage-based-billing/event-ingestion"
+    },
+    {
+      "source": "/license-keys",
+      "destination": "/features/benefits/license-keys"
+    },
+    {
+      "source": "/integrate/license-keys",
+      "destination": "/features/benefits/validate-license-keys"
+    },
+    {
+      "source": "/features/benefits/license-keys-integration",
+      "destination": "/features/benefits/validate-license-keys"
+    },
+    {
+      "source": "/merchant-of-record/pricing",
+      "destination": "/merchant-of-record/fees"
+    },
+    {
+      "source": "/migrate/lemonsqueezy",
+      "destination": "/migrate-lemon-squeezy"
+    },
+    {
+      "source": "/customer-portal",
+      "destination": "/features/customer-portal/introduction"
+    },
+    {
+      "source": "/features/customer-portal/overview",
+      "destination": "/features/customer-portal/introduction"
+    },
+    {
+      "source": "/api-reference/rate-limits",
+      "destination": "/api-reference/2026-10/introduction#rate-limits"
+    },
+    {
+      "source": "/api-reference/customer_portal/update-customer",
+      "destination": "/api-reference/2026-10/customer_portal/update-customer"
+    },
+    {
+      "source": "/api-reference/orderupdated",
+      "destination": "/api-reference/2026-10/order_updated"
+    },
+    {
+      "source": "/api-reference/2026-10/webhooks/order.paid",
+      "destination": "/api-reference/2026-10/order_paid"
     }
   ]
 }

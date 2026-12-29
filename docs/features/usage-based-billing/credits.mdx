@@ -131,7 +131,7 @@ Manual credits are added on top of any credits from a benefit. Use them for good
 <Tabs>
   <Tab title="Dashboard">
     - Open **Customers** and select the customer
-    - Choose **Add Credits** from the customer menu, or click **Add credits** on a meter row in the **Usage** tab
+    - Choose **Add credits** from the customer menu, or click **Add credits** on a meter row in the **Usage** tab
     - Pick the **Meter** and enter the **Credits**
     - Leave **Rollover unused credits to the next billing cycle** checked, or uncheck it
     - Click **Add credits**
@@ -236,7 +236,7 @@ curl -X POST "https://sandbox-api.polar.sh/v1/customer-meters/credits/$CREDIT_ID
 ```
 </CodeGroup>
 
-Your agent can do it with the `customer_meters_reverse_credit` MCP operation. There's no CLI command for it.
+From the CLI, run `polar customer_meters reverse_credit <credit_id>`. Your agent can use the `customer_meters_reverse_credit` MCP operation.
 
 A reversal removes only the units the customer hasn't used. Units already consumed stay consumed. Usage draws from non-rollover credits before rollover credits. A reversal is rejected when:
 
@@ -254,9 +254,9 @@ Every credit, reversal and revocation is recorded as a `meter.credited` system e
 | Key | Description |
 | --- | --- |
 | `meter_id` | The credited meter |
-| `units` | The number of units. Negative for revocations and reversals. |
+| `units` | The number of units. Negative for revocations, reversals and overdrafts. |
 | `rollover` | Whether unused units carry over to the next meter period |
-| `reason` | `benefit` for the Meter Credits benefit, including rolled-over units, or `manual` for the dashboard or API |
+| `reason` | `benefit` for the Meter Credits benefit, including rolled-over units, `manual` for the dashboard or API, `meter_version_change` for credits moved to a new version of the meter, or `overdraft` for units used beyond the customer's credits, carried into the next period |
 
 A reversal has `parent_id` set to the ID of the credit it reverses. The history is on the customer's meter page in the dashboard.
 
@@ -271,7 +271,7 @@ A reversal has `parent_id` set to the ID of the credit it reverses. The history 
 | --- | --- | --- |
 | Create a Meter Credits benefit | `polar benefits create --type meter_credit` | `benefits_create` |
 | Grant credits manually | `polar customer_meters credits` | `customer_meters_credits` |
-| Reverse a manual credit | Not available | `customer_meters_reverse_credit` |
+| Reverse a manual credit | `polar customer_meters reverse_credit <id>` | `customer_meters_reverse_credit` |
 | Read balances | `polar customer_meters list` | `customer_meters_list` |
 
 ## Learn more

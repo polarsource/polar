@@ -384,6 +384,11 @@ export default {
       completeInPayingApp:
         'Complete authentication in the app you used to pay.',
       successDescription: 'You now have access to {product}.',
+      accessPurchase: {
+        value: 'Access your purchase',
+        _llmContext:
+          'Button label; "Access" is a verb (a call to action). Opens the customer portal, where the buyer can view what they bought.',
+      },
       failedDescription: 'Please try again or contact support.',
     },
     loading: {

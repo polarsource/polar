@@ -252,6 +252,7 @@ export default {
       successDescription: '{product} erişiminiz artık hazır.',
       completeInPayingApp:
         'Ödeme yaptığınız uygulamada kimlik doğrulamasını tamamlayın.',
+      accessPurchase: 'Satın alımınıza erişin',
     },
     loading: {
       processingOrder: 'Sipariş işleniyor...',

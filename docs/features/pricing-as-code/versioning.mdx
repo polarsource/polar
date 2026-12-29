@@ -46,7 +46,7 @@ Publishing changes what new customers buy, not existing subscriptions or what cu
 
 The external ID is the lookup key you give each meter, benefit and product in your config, and it stays the same in every version. A Polar ID belongs to one version of an entry, so it changes when you publish a change to that entry. A stored Polar ID can go stale: a checkout for a product ID from an archived version fails, because that version is no longer sold.
 
-Pass the external ID instead. Polar resolves it to the version on sale.
+Pass the external ID instead. Polar resolves it to the version on sale. At checkout, a customer who's still on an older version of one of the product's meters gets the latest product version that works with it.
 
 <CodeGroup>
 ```typescript TypeScript

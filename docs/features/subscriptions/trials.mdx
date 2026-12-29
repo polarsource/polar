@@ -16,7 +16,7 @@ A trial has a length: a count and an interval of `day`, `week`, `month` or `year
 | --- | --- |
 | [Product](/features/products) | Dashboard, CLI, agent or API |
 | [Checkout Link](/features/checkout/links) | Dashboard, CLI, agent or API |
-| [Checkout Session](/features/checkout/session) | API |
+| [Checkout Session](/features/checkout/session) | CLI, agent or API |
 
 A trial on a Checkout Link or Checkout Session **overrides the product's trial**. Set `allow_trial: false` on a Checkout Session to sell without a trial even when the product has one.
 
@@ -106,7 +106,7 @@ curl -X POST https://sandbox-api.polar.sh/v1/checkouts/ \
 
 Pass `allow_trial: false` instead to charge the customer today.
 
-<Note>API only. Checkout Sessions can't be created from the CLI or MCP server.</Note>
+From the CLI, pass `--trial-interval` and `--trial-interval-count` to `polar checkouts create`. Your agent can use the `checkouts_create` operation of the [Polar MCP server](/integrate/mcp).
 
 ## Card up front or card-less
 

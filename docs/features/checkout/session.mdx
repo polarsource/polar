@@ -6,7 +6,7 @@ description: "Create checkout sessions from your backend: link the customer, pre
 
 A **Checkout Session** is one purchase attempt. Create it from your backend when you know who's buying, then redirect the customer to its `url`. Sessions expire after 24 hours. For a permanent URL that needs no code, use a [Checkout Link](/features/checkout/links). See [Checkout](/concepts/checkout) for how the two compare.
 
-<Note>API only. Not available from the CLI or MCP server. You can list and inspect sessions from both, see [Inspect sessions](#inspect-sessions).</Note>
+You can also create sessions with `polar checkouts create` in the [CLI](/integrate/cli/reference/checkouts), or the `checkouts_create` operation of the [Polar MCP server](/integrate/mcp).
 
 The examples use the sandbox client from the [quickstart overview](/quickstart/overview#prerequisites), on API version `2026-10`.
 
@@ -72,7 +72,7 @@ The redirect to `success_url` isn't proof of payment. Grant access from [webhook
 
 ## External customer ID
 
-Set `external_customer_id` to your user's ID. If a customer with that external ID exists, the order is linked to them. Otherwise Polar creates the customer with that external ID when the checkout succeeds. To use Polar's ID instead, pass `customer_id`.
+Set `external_customer_id` to your user's ID. If a customer with that external ID exists, the order is linked to them. Otherwise Polar creates the customer with that external ID when the checkout is confirmed. If a customer with the same email already exists, the order is linked to them instead and their external ID doesn't change. To use Polar's ID instead, pass `customer_id`.
 
 When the session resolves to an existing customer, their email is prefilled and the email field is locked. An `external_customer_id` that matches no customer leaves the email editable. See [External ID](/concepts/customers#external-id).
 
@@ -82,7 +82,7 @@ When the session resolves to an existing customer, their email is prefilled and 
 | --- | --- |
 | `customer_email`, `customer_name` | Prefilled and editable. |
 | `customer_billing_name`, `customer_billing_address`, `customer_tax_id` | Prefill invoice details. Prefilling an address turns on `require_billing_address`. |
-| `require_billing_address` | Ask for the full address instead of only the country. Customers in the US always enter their full address. |
+| `require_billing_address` | Ask for the full address instead of only the country. Customers in the US may be asked for their full address either way. |
 | `is_business_customer` | Ask for a billing name and full address, for B2B purchases. |
 | `custom_field_data` | Prefill [custom fields](/features/custom-fields), keyed by slug. |
 
@@ -151,9 +151,9 @@ Ad-hoc prices have `source: "ad_hoc"` in responses. Catalog prices have `source:
 
 ## Currency and customer IP address
 
-Without `currency`, Polar picks it from the customer's country, based on their IP, and falls back to your organization's default currency. The IP also prefills the billing country, which drives tax. See [Products](/features/products) for multi-currency prices.
+Pass the customer's IP as `customer_ip_address`. Without `currency`, Polar uses it to pick the currency from the customer's country. It also prefills the billing country, which drives tax. See [Products](/features/products) for multi-currency prices.
 
-When you create sessions from a backend, proxy or edge function, Polar sees your server's IP. Forward the customer's IP as `customer_ip_address`:
+Polar doesn't read the IP of the request that creates the session. Without `customer_ip_address`, the session uses your organization's default currency unless you set `currency`, and prefills no country unless you set `customer_billing_address`.
 
 <CodeGroup>
 ```typescript TypeScript
@@ -186,7 +186,7 @@ The header depends on your runtime: `CF-Connecting-IP` on Cloudflare Workers, `X
 | Field | Copied to |
 | --- | --- |
 | `metadata` | The order and subscription created by the checkout |
-| `customer_metadata` | The customer created by the checkout |
+| `customer_metadata` | The customer on the checkout, new or existing |
 
 ## Upgrade a free subscription
 
@@ -224,7 +224,7 @@ The `/v1/checkouts/client/{client_secret}` endpoints are what Polar's checkout p
 
 ## Session lifecycle
 
-A session starts `open` and expires 24 hours after creation (`expires_at`). Paying moves it to `confirmed`, then `succeeded` or `failed`. A session never completed becomes `expired`.
+A session starts `open` and expires 24 hours after creation (`expires_at`). Paying moves it to `confirmed`, then `succeeded`. If the payment fails, it goes back to `open` so the customer can try again. A session never completed becomes `expired`.
 
 | Dashboard | API `status` |
 | --- | --- |
@@ -232,7 +232,6 @@ A session starts `open` and expires 24 hours after creation (`expires_at`). Payi
 | **Confirmed** | `confirmed` |
 | **Succeeded** | `succeeded` |
 | **Expired** | `expired` |
-| **Failed** | `failed` |
 
 ## Inspect sessions
 

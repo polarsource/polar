@@ -1,4 +1,4 @@
-import { getCustomerPortalPath } from '@/utils/customerPortalPath'
+import { getCustomerPortalRequestPath } from '@/utils/customerPortalPath'
 import { PolarEmbedCheckout } from '@polar-sh/checkout/embed'
 import type { schemas } from '@polar-sh/client'
 import { useRouter } from 'next/navigation'
@@ -79,21 +79,20 @@ export const useCheckoutConfirmedRedirect = (
       }
 
       // If we don't have a customer session token, redirect to customer portal login
-      // instead of internal success URL
+      // instead of internal success URL. The portal can't be framed, so embeds
+      // stay on the confirmation page, which links to it.
       if (
+        !embed &&
         isInternalSuccessURL &&
         !customerSessionToken &&
         checkout.organization.has_hosted_portal
       ) {
-        const {
-          organization: { slug },
-          customer_email,
-        } = checkout
-        if (customer_email) {
-          parsedURL.searchParams.set('email', customer_email)
-        }
         router.push(
-          `${getCustomerPortalPath(slug)}/request?${parsedURL.searchParams}`,
+          getCustomerPortalRequestPath(
+            checkout.organization.slug,
+            checkout.customer_email,
+            parsedURL.searchParams,
+          ),
         )
         return
       }

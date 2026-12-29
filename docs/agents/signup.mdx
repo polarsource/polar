@@ -58,7 +58,7 @@ An agent can create **one** organization. Until you claim it, it can only set up
 | Files and meters | Refunds and payouts |
 | Events | Members |
 | Checkout Sessions and Checkout Links | Webhook endpoints |
-| Read custom fields | Organization access tokens |
+| Custom fields | Organization access tokens |
 
 In the sandbox, checkout works right away with test cards. In production, the organization can't take payments until you claim it and pass the [account review](/merchant-of-record/account-reviews).
 
@@ -72,7 +72,7 @@ The agent gives you a link and a code in one message, for example:
 2. Sign in, or create an account, with the email the agent asked for. Only that account can claim it.
 3. Enter the code under **Claim code** and click **Complete setup**.
 
-The dashboard shows the organization and the products the agent created, then opens the organization.
+The dashboard shows the organization and the products the agent created, then confirms the organization is yours. Go back to your agent to continue, or click **Go to dashboard**.
 
 <Warning>
   Completing setup lets the agent act on your behalf on Polar, in **all** your organizations, not only the one it created. Claim only agents you trust. To limit an agent to one organization, connect it with an [organization access token](/integrate/oat) instead.

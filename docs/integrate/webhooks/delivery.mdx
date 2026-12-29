@@ -118,7 +118,7 @@ The HMAC key depends on when the endpoint's secret was generated:
 - **On or after 8 September 2026, 00:00 UTC:** Standard Webhooks. Pass the `whsec_…` secret to the library as-is.
 - **Before that:** Polar's original HMAC. The key is the UTF-8 bytes of the full `whsec_…` string. Base64-encode that string before you pass it to a Standard Webhooks library.
 
-The endpoint page in the dashboard shows which scheme applies. Polar SDKs 1.0.0-alpha.19 and later try both keys, so you only pass the `whsec_…` secret.
+If your organization was created before that date, the endpoint page in the dashboard shows which scheme applies. Polar SDKs 1.0.0-alpha.19 and later try both keys, so you only pass the `whsec_…` secret.
 
 ## Retries and timeouts
 
@@ -143,7 +143,7 @@ Fix the endpoint first, then turn it back on:
 - Open [**Settings → Webhooks**](https://polar.sh/to/dashboard/settings/webhooks) and select the endpoint
 - Switch it from **Disabled** to **Enabled**
 
-Or run `polar webhooks update_webhook_endpoint <id> --enabled=true`. To catch up on what you missed, [redeliver](#redeliver-an-event) the skipped events.
+Or run `polar webhooks update_webhook_endpoint <id> --enabled=true`. You can [redeliver](#redeliver-an-event) events that failed before the endpoint was disabled. Polar doesn't record events for a disabled endpoint, so fetch the current state from the API to catch up on those.
 
 ## Monitor deliveries
 
@@ -156,7 +156,7 @@ Select a delivery to see:
 - The **Payload** Polar sent, with **Copy payload**
 - The **Response** your endpoint returned, up to 2,048 characters
 
-Polar keeps payloads and responses for 90 days. After that the event shows as **Archived event** and can't be redelivered.
+Polar keeps deliveries, payloads and responses for 90 days. After that they're removed from the log and can't be redelivered.
 
 From code, list deliveries with [`List Webhook Deliveries`](/api-reference/current/webhooks/list-webhook-deliveries), `polar webhooks list_webhook_deliveries --endpoint-id <id> --succeeded=false`, or the `webhooks_list_webhook_deliveries` MCP operation.
 

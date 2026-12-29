@@ -164,7 +164,7 @@ curl -X PATCH "https://sandbox-api.polar.sh/v1/subscriptions/$SUBSCRIPTION_ID" \
 ```
 </CodeGroup>
 
-Customers can change it themselves in the Customer Portal once you turn on **Settings → Customer Portal → Enable subscription unit changes**. It's off by default.
+Customers can change it themselves in the Customer Portal once you turn on **Settings → Customer Portal → Allow unit changes**. It's off by default.
 
 To sell a quantity at checkout, pass `units` (or `min_units` and `max_units`) when you [create a Checkout Session](/features/checkout/session). To charge a saved card for a quantity of a one-time unit-based product, create a draft order with `units`. See [Off-session charges](/features/off-session-charges).
 

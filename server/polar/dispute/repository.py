@@ -225,7 +225,10 @@ class DisputeRepository(
         statement = (
             self.get_base_statement()
             .join(DisputeSupportCase, DisputeSupportCase.dispute_id == Dispute.id)
+            .join(Order, Order.id == Dispute.order_id)
+            .join(Organization, Organization.id == Order.organization_id)
             .where(
+                ~Organization.is_deleted,
                 Dispute.status == DisputeStatus.needs_response,
                 DisputeSupportCase.deleted_at.is_(None),
                 DisputeSupportCase.created_at <= opened_before,

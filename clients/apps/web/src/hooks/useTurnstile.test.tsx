@@ -62,7 +62,10 @@ describe('useTurnstile', () => {
 
     act(() => renderOptions.callback!('token-1'))
 
-    await expect(turnstile.getToken()).resolves.toBe('token-1')
+    await expect(turnstile.getToken()).resolves.toEqual({
+      type: 'token',
+      token: 'token-1',
+    })
     expect(turnstileMock.execute).toHaveBeenCalledTimes(1)
   })
 
@@ -79,7 +82,7 @@ describe('useTurnstile', () => {
     expect(turnstileMock.execute).toHaveBeenCalledTimes(2)
 
     act(() => renderOptions.callback!('token-2'))
-    await expect(token).resolves.toBe('token-2')
+    await expect(token).resolves.toEqual({ type: 'token', token: 'token-2' })
   })
 
   it('fails a pending submit on error and re-arms for the next one', async () => {
@@ -89,7 +92,7 @@ describe('useTurnstile', () => {
 
     const failed = turnstile.getToken()
     act(() => renderOptions['error-callback']!('300030'))
-    await expect(failed).resolves.toBeNull()
+    await expect(failed).resolves.toEqual({ type: 'failed' })
     expect(capture).toHaveBeenCalledExactlyOnceWith(
       'global:user:turnstile:fail',
       {
@@ -105,7 +108,30 @@ describe('useTurnstile', () => {
     expect(turnstileMock.execute).toHaveBeenCalledTimes(2)
 
     act(() => renderOptions.callback!('token-2'))
-    await expect(token).resolves.toBe('token-2')
+    await expect(token).resolves.toEqual({ type: 'token', token: 'token-2' })
+  })
+
+  it('fails the submit when Turnstile throws, and recovers', async () => {
+    render(<Harness />)
+    turnstileMock.execute.mockImplementationOnce(() => {
+      throw new Error('execute failed')
+    })
+
+    await expect(turnstile.getToken()).resolves.toEqual({ type: 'failed' })
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      'global:user:turnstile:fail',
+      {
+        action: 'test-action',
+        reason: 'error',
+        error_code: null,
+        interactive: false,
+        pending_submit: true,
+      },
+    )
+
+    const token = turnstile.getToken()
+    act(() => renderOptions.callback!('token-2'))
+    await expect(token).resolves.toEqual({ type: 'token', token: 'token-2' })
   })
 
   it.each([
@@ -122,11 +148,12 @@ describe('useTurnstile', () => {
         }
         render(<Harness />)
 
-        const token = turnstile.getToken()
         if (interactive) {
+          act(() => turnstile.execute())
           act(() => renderOptions['before-interactive-callback']!())
           act(() => renderOptions['after-interactive-callback']!())
         }
+        const token = turnstile.getToken()
         await act(async () => {
           vi.advanceTimersByTime(14999)
         })
@@ -135,7 +162,7 @@ describe('useTurnstile', () => {
           vi.advanceTimersByTime(1)
         })
 
-        await expect(token).resolves.toBeNull()
+        await expect(token).resolves.toEqual({ type: 'failed' })
         expect(capture).toHaveBeenCalledExactlyOnceWith(
           'global:user:turnstile:fail',
           {
@@ -170,63 +197,62 @@ describe('useTurnstile', () => {
   })
 
   describe('when Cloudflare asks the visitor to tick the checkbox', () => {
-    beforeEach(() => {
-      vi.useFakeTimers()
-    })
-
-    afterEach(() => {
-      vi.useRealTimers()
-    })
-
     it.each(['before', 'after'])(
-      'waits for the visitor when the checkbox shows %s the submit',
+      'releases the submit when the checkbox shows %s it',
       async (order) => {
         render(<Harness />)
         act(() => turnstile.execute())
 
-        let token: Promise<string | null>
+        let released: ReturnType<Turnstile['getToken']>
         if (order === 'before') {
           act(() => renderOptions['before-interactive-callback']!())
-          token = turnstile.getToken()
+          released = turnstile.getToken()
         } else {
-          token = turnstile.getToken()
+          released = turnstile.getToken()
           act(() => renderOptions['before-interactive-callback']!())
         }
-        expect(turnstile.interactionRequired).toBe(true)
 
-        await act(async () => {
-          vi.advanceTimersByTime(60000)
+        await expect(released).resolves.toEqual({
+          type: 'interaction_required',
         })
+        expect(turnstileMock.reset).not.toHaveBeenCalled()
+
         act(() => renderOptions['after-interactive-callback']!())
         act(() => renderOptions.callback!('token-1'))
 
-        await expect(token).resolves.toBe('token-1')
-        expect(turnstile.interactionRequired).toBe(false)
+        await expect(turnstile.getToken()).resolves.toEqual({
+          type: 'token',
+          token: 'token-1',
+        })
+        expect(turnstileMock.execute).toHaveBeenCalledTimes(1)
       },
     )
 
-    it('times out when no token follows the ticked checkbox', async () => {
-      render(<Harness />)
+    it('keeps the checkbox past the 15s timeout', async () => {
+      vi.useFakeTimers()
+      try {
+        render(<Harness />)
 
-      const token = turnstile.getToken()
-      act(() => renderOptions['before-interactive-callback']!())
-      act(() => renderOptions['after-interactive-callback']!())
-      await act(async () => {
-        vi.advanceTimersByTime(15000)
-      })
+        void turnstile.getToken()
+        act(() => renderOptions['before-interactive-callback']!())
+        await act(async () => {
+          vi.advanceTimersByTime(60000)
+        })
 
-      await expect(token).resolves.toBeNull()
+        expect(turnstileMock.reset).not.toHaveBeenCalled()
+        expect(capture).not.toHaveBeenCalled()
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
-    it('fails a pending submit when the visitor never ticks it', async () => {
+    it('runs a fresh challenge when the visitor never ticks it', async () => {
       render(<Harness />)
 
-      const failed = turnstile.getToken()
+      act(() => turnstile.execute())
       act(() => renderOptions['before-interactive-callback']!())
       act(() => renderOptions['timeout-callback']!())
 
-      await expect(failed).resolves.toBeNull()
-      expect(turnstile.interactionRequired).toBe(false)
       expect(capture).toHaveBeenCalledExactlyOnceWith(
         'global:user:turnstile:fail',
         {
@@ -234,14 +260,14 @@ describe('useTurnstile', () => {
           reason: 'interaction_timeout',
           error_code: null,
           interactive: true,
-          pending_submit: true,
+          pending_submit: false,
         },
       )
 
       const token = turnstile.getToken()
       expect(turnstileMock.execute).toHaveBeenCalledTimes(2)
       act(() => renderOptions.callback!('token-2'))
-      await expect(token).resolves.toBe('token-2')
+      await expect(token).resolves.toEqual({ type: 'token', token: 'token-2' })
     })
   })
 })

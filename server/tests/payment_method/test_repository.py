@@ -10,7 +10,7 @@ from polar.email.deduplication import payment_method_expiration_reminder_key
 from polar.email.react import serialize_email_props
 from polar.enums import EmailSender
 from polar.kit.utils import utc_now
-from polar.models import Customer, PaymentMethod, Product, Subscription
+from polar.models import Customer, Organization, PaymentMethod, Product, Subscription
 from polar.models.email_log import EmailLog, EmailLogStatus
 from polar.models.subscription import SubscriptionStatus
 from polar.payment_method.repository import (
@@ -255,6 +255,23 @@ class TestGetCardsExpiring:
         )
         subscription.deleted_at = utc_now()
         await save_fixture(subscription)
+
+        repository = PaymentMethodRepository.from_session(session)
+        result = await repository.get_cards_needing_expiration_reminder(NOW, WINDOW_END)
+
+        assert result == []
+
+    async def test_excludes_card_of_deleted_organization(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        await create_expiring_card(save_fixture, customer, product)
+        organization.set_deleted_at()
+        await save_fixture(organization)
 
         repository = PaymentMethodRepository.from_session(session)
         result = await repository.get_cards_needing_expiration_reminder(NOW, WINDOW_END)

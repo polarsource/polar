@@ -1,4 +1,4 @@
-import { getCustomerPortalPath } from '@/utils/customerPortalPath'
+import { getCustomerPortalRequestPath } from '@/utils/customerPortalPath'
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
 import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
 import { getServerURL } from '@/utils/api'
@@ -24,7 +24,8 @@ export default async function Page(props: {
 }) {
   const searchParams = await props.searchParams
 
-  const { embed, theme, locale: _locale, customer_session_token } = searchParams
+  const { theme, locale: _locale, customer_session_token } = searchParams
+  const embed = searchParams.embed === 'true'
 
   const params = await props.params
 
@@ -32,6 +33,7 @@ export default async function Page(props: {
 
   const client = createClient(getServerURL(), undefined, getSSRHeaders())
 
+  let customerSessionToken = customer_session_token
   let checkout
   try {
     checkout = await unwrap(
@@ -67,13 +69,17 @@ export default async function Page(props: {
       getSSRHeaders(),
     ).GET('/v1/customer-portal/customers/me')
     if (response.status === 401) {
-      const portalSearchParams = new URLSearchParams()
-      if (checkout.customer_email) {
-        portalSearchParams.set('email', checkout.customer_email)
+      // The portal can't be framed, so embeds fall back to the confirmation
+      // page without a session.
+      if (!embed) {
+        redirect(
+          getCustomerPortalRequestPath(
+            checkout.organization.slug,
+            checkout.customer_email,
+          ),
+        )
       }
-      redirect(
-        `${getCustomerPortalPath(checkout.organization.slug)}/request?${portalSearchParams}`,
-      )
+      customerSessionToken = undefined
     }
   }
 
@@ -82,16 +88,16 @@ export default async function Page(props: {
   return (
     <CheckoutLayout
       checkout={checkout}
-      embed={embed === 'true'}
+      embed={embed}
       theme={theme}
       dir={getLocaleDirection(locale)}
     >
       <CheckoutConfirmation
         checkout={checkout}
-        embed={embed === 'true'}
+        embed={embed}
         theme={theme}
         locale={locale}
-        customerSessionToken={customer_session_token}
+        customerSessionToken={customerSessionToken}
       />
     </CheckoutLayout>
   )

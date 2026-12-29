@@ -487,7 +487,7 @@ export interface RenderConfirmationOptions
   checkout?: Partial<ProductCheckoutPublic>
   embed?: boolean
   theme?: 'light' | 'dark'
-  customerSessionToken?: string
+  customerSessionToken?: string | null
   disabled?: boolean
 }
 
@@ -517,7 +517,7 @@ export const renderConfirmation = ({
       embed={embed}
       theme={theme}
       locale="en"
-      customerSessionToken={customerSessionToken}
+      customerSessionToken={customerSessionToken ?? undefined}
       disabled={disabled}
     />,
     {

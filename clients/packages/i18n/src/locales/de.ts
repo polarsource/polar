@@ -254,6 +254,7 @@ export default {
       successDescription: 'Sie haben jetzt Zugriff auf {product}.',
       completeInPayingApp:
         'Schließen Sie die Authentifizierung in der App ab, mit der Sie bezahlt haben.',
+      accessPurchase: 'Auf Ihren Kauf zugreifen',
     },
     loading: {
       processingOrder: 'Bestellung wird bearbeitet...',

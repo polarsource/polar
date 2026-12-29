@@ -19,6 +19,9 @@ log: Logger = structlog.get_logger()
 def extract_organization_id(
     email_props: dict[str, Any],
 ) -> UUID | None:
+    organization_id = email_props.get("organization_id")
+    if organization_id is not None:
+        return UUID(organization_id)
     org = email_props.get("organization")
     if org is None:
         return None

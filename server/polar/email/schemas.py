@@ -2,6 +2,7 @@ import json
 import sys
 from enum import StrEnum
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from polar_currency import format_currency
 from pydantic import (
@@ -246,6 +247,7 @@ class OrganizationAccessTokenLeakedEmail(BaseModel):
 
 
 class OrganizationInviteProps(EmailProps):
+    organization_id: UUID
     organization_name: str
     inviter_email: str
     role: OrganizationRole

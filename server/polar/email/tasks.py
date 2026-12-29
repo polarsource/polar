@@ -36,6 +36,7 @@ SECRET_PROPS: dict[str, tuple[str, ...]] = {
     EmailTemplate.email_update: ("url",),
     EmailTemplate.customer_email_update_verification: ("url",),
     EmailTemplate.seat_invitation: ("claim_url",),
+    EmailTemplate.organization_invite: ("invite_url",),
 }
 
 

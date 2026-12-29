@@ -44,6 +44,7 @@ export function OrganizationInvite({
 
 OrganizationInvite.PreviewProps = {
   email: 'john@example.com',
+  organization_id: '00000000-0000-0000-0000-000000000000',
   organization_name: 'Acme Inc.',
   inviter_email: 'admin@acme.com',
   role: 'finance',

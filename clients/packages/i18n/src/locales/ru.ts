@@ -273,7 +273,7 @@ export default {
       failedDescription: 'Попробуйте снова или обратитесь в поддержку.',
       completeInPayingApp:
         'Завершите аутентификацию в приложении, которое вы использовали для оплаты.',
-      accessPurchase: 'Перейти к покупке',
+      accessPurchase: 'Открыть покупку',
     },
     loading: {
       processingOrder: 'Обработка заказа...',

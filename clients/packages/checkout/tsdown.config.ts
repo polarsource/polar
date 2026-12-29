@@ -11,7 +11,7 @@ export const options: UserConfig[] = [
       'payment-method': 'src/payment-method.ts',
       'react/payment-method': 'src/react/payment-method.tsx',
     },
-    format: ['cjs', 'esm'],
+    format: ['esm'],
     dts: process.env.POLAR_SKIP_DTS === '1' ? false : { sourcemap: false },
     fixedExtension: false,
     minify: true,
@@ -32,12 +32,8 @@ export const options: UserConfig[] = [
       'src/hooks/index.ts',
       'src/providers/index.ts',
     ],
-    format: ['cjs', 'esm'],
+    format: ['esm'],
     platform: 'browser',
-    inputOptions: (options, format, { cjsDts }) => {
-      if (format !== 'cjs' || cjsDts) return
-      return { ...options, platform: 'browser' }
-    },
     minify: true,
     dts: process.env.POLAR_SKIP_DTS === '1' ? false : { sourcemap: false },
     fixedExtension: false,

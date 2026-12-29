@@ -235,34 +235,24 @@ class TestGitHubRepositoryRevoke:
         assert call_args.args[2] == "member-github-user"
         assert result == {"account_id": "11111"}
 
-    async def test_revoke_raises_action_required_when_member_none(
+    async def test_revoke_resolves_username_without_oauth_account(
         self,
         session: AsyncSession,
         redis: Redis,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        """When the member is NOT passed (the pre-fix behavior for
-        soft-deleted members), the strategy cannot find an OAuth account for
-        the member's GitHub ID on the customer, and raises
-        ``BenefitActionRequiredError`` — the silently-swallowed error that
-        left GitHub access in place.
-
-        This test documents the failure mode the fix prevents: with the fix,
-        ``delete_benefit_grant`` passes the soft-deleted member so this branch
-        is not taken.
-        """
         service = BenefitGitHubRepositoryService(session, redis)
 
         customer = await _make_customer(organization)
         await save_fixture(customer)
         member = await _make_member(organization, customer)
+        member._oauth_accounts = {}
         await save_fixture(member)
 
         benefit = _make_benefit(organization)
         await save_fixture(benefit)
 
-        # granted_account_id is the member's GitHub ID; customer's is different
         grant_properties: BenefitGrantGitHubRepositoryProperties = {
             "account_id": "11111",
             "repository_owner": "test-owner",
@@ -271,18 +261,18 @@ class TestGitHubRepositoryRevoke:
             "granted_account_id": "11111",
         }
 
-        mock_client, _ = _mock_github_client()
+        mock_client, remove_collaborator_mock = _mock_github_client()
+        get_user_mock = AsyncMock()
+        get_user_mock.return_value.parsed_data.login = "member-github-user"
+        mock_client.rest.users.async_get_by_id = get_user_mock
         _patch_client(service, mock_client)
 
-        # member=None simulates the pre-fix behavior where delete_benefit_grant
-        # resolved a soft-deleted member to None.
-        with pytest.raises(BenefitActionRequiredError):
-            await service.revoke(
-                benefit,
-                customer,
-                grant_properties,
-                member=None,
-            )
+        await service.revoke(benefit, customer, grant_properties, member=member)
+
+        get_user_mock.assert_awaited_once_with(11111)
+        remove_collaborator_mock.assert_awaited_once_with(
+            "test-owner", "test-repo", "member-github-user"
+        )
 
 
 @pytest.mark.anyio

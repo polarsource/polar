@@ -666,14 +666,14 @@ class CustomerService:
         enqueue_job("subscription.cancel_customer", customer_id=customer.id)
         enqueue_job("benefit.revoke_customer", customer_id=customer.id)
 
-        await member_service.delete_by_customer(session, customer.id)
-
         repository = CustomerRepository.from_session(session)
         customer = await repository.soft_delete(customer)
 
         if anonymize:
             # Scrub PII from the deleted customer
             customer = await self.anonymize(session, customer)
+
+        await member_service.delete_by_customer(session, customer.id)
 
         return customer
 
@@ -730,6 +730,7 @@ class CustomerService:
         - Preserving the Stripe customer ID for payment history
         - Preserving external_id and tax_id for legal/tax reasons
         - Preserving name for businesses (identified by having tax_id)
+        - Anonymizing every member, including soft-deleted ones
         - Keeping order and subscription records intact (invoices are immutable)
 
         This only scrubs PII; it does not delete the customer. Callers wanting
@@ -780,6 +781,12 @@ class CustomerService:
 
         # The repository.update() method automatically enqueues the webhook job
         customer = await repository.update(customer, update_dict=update_dict)
+
+        member_repository = MemberRepository.from_session(session)
+        for member in await member_repository.list_by_customer(
+            customer.id, include_deleted=True
+        ):
+            await member_repository.anonymize(member)
 
         return customer
 

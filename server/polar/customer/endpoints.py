@@ -521,7 +521,8 @@ async def delete(
             "If true, also anonymize the customer's personal data for GDPR compliance. "
             "This replaces email with a hashed version, hashes name and billing name "
             "(name preserved for businesses with tax_id), clears billing address, "
-            "and removes OAuth account data."
+            "and removes OAuth account data. The customer's member records are "
+            "anonymized too."
         ),
     ),
     session: AsyncSession = Depends(get_db_session),
@@ -570,7 +571,8 @@ async def delete_external(
     anonymize: bool = Query(
         default=False,
         description=(
-            "If true, also anonymize the customer's personal data for GDPR compliance."
+            "If true, also anonymize the customer's personal data for GDPR compliance. "
+            "The customer's member records are anonymized too."
         ),
     ),
     session: AsyncSession = Depends(get_db_session),

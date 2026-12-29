@@ -161,6 +161,8 @@ Their information is kept on past orders and subscriptions.
 
 **Anonymize** to also remove personal data, for example for a GDPR erasure request. Polar replaces the email with a hash, hashes the name and billing name, clears the billing address and removes connected OAuth accounts. For a business with a tax ID, the name is kept.
 
+The customer's member records are anonymized too: Polar hashes each member's email and name and removes their connected OAuth accounts, including for members you already removed.
+
 <Warning>
   The dashboard's **Delete customer** doesn't anonymize. To anonymize, use the API, the CLI or your agent with `anonymize=true`.
 </Warning>

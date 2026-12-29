@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Ground } from './ground'
 
 const STORY =
-  'Customers use your product. You get paid. Polar handles everything in between.'
+  'Polar turns usage into revenue, with billing, payments and tax taken care of.'
 
 const WORDS = STORY.split(' ')
 
@@ -59,7 +59,6 @@ export const Story = () => {
               key={index}
               className={`transition-colors duration-500 motion-reduce:transition-none ${index < read ? 'text-[#111112]' : 'text-[#c9c9c9]'}`}
             >
-              {word === 'Polar' && <br className="max-md:hidden" />}
               {word}{' '}
             </span>
           ))}

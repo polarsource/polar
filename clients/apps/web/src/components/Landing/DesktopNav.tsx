@@ -5,99 +5,101 @@ import GetStartedButton from '@/components/Auth/GetStartedButton'
 import { PolarLogotype } from '@/components/Layout/Public/PolarLogotype'
 import { useModal } from '@/components/Modal/useModal'
 import { usePostHog } from '@/hooks/posthog'
-import { ArrowOutwardOutlined } from '@polar-sh/orbit/icons'
-import { Button, Grid, Modal, Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
-import * as m from 'motion/react-m'
-import Link from 'next/link'
-import { useState } from 'react'
-import { NavLink, navPill } from './NavLink'
-import { NavMenu, NavMenuLink, navLinks, navMenus } from './desktopNavigation'
+import { Button, Modal, Text } from '@polar-sh/orbit'
+import { ChevronDown, ChevronUp } from '@polar-sh/orbit/icons'
+import { twMerge } from 'tailwind-merge'
+import { navMenus } from './desktopNavigation'
+import { NavMenuPanel } from './NavMenuPanel'
+import { useNavMenus } from './useNavMenus'
 
 export const LandingPageDesktopNavigation = () => {
   const posthog = usePostHog()
   const { isShown: isModalShown, hide: hideModal, show: showModal } = useModal()
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const { nav, openId, followed, show, rest, follow } = useNavMenus()
 
   const onLoginClick = () => {
     posthog.capture('global:user:login:click')
+    show(null)
     showModal()
   }
 
-  const openMenu = navMenus.find((menu) => menu.id === openMenuId)
-  const closeMenu = () => setOpenMenuId(null)
-
   return (
-    <Box
-      as="nav"
-      display={{ base: 'none', md: 'flex' }}
-      position="relative"
-      width="100%"
-      flexDirection="column"
-      alignItems="center"
-      paddingVertical="l"
-      paddingHorizontal="3xl"
-      backgroundColor="background-primary"
-      onMouseLeave={closeMenu}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          closeMenu()
-        }
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          closeMenu()
-        }
-      }}
-    >
-      <Grid
-        position="relative"
-        width="100%"
-        maxWidth="80rem"
-        templateColumns="1fr auto 1fr"
-        alignItems="center"
+    <>
+      <nav
+        ref={nav}
+        className="hidden w-full md:block"
+        onMouseLeave={() => show(null)}
+        onBlur={({ currentTarget, relatedTarget }) => {
+          if (relatedTarget && !currentTarget.contains(relatedTarget)) {
+            show(null)
+          }
+        }}
+        onKeyDown={({ key, currentTarget }) => {
+          if (key !== 'Escape' || !openId) return
+          currentTarget
+            .querySelector<HTMLElement>('[aria-expanded="true"]')
+            ?.focus()
+          show(null)
+        }}
       >
-        <Box alignItems="center">
-          <PolarLogotype size={32} href="/" />
-        </Box>
-        <Box as="ul" alignItems="center" columnGap={{ base: 'xs', lg: 's' }}>
-          {navMenus.map((menu) => (
-            <Box as="li" key={menu.id}>
-              <NavMenuTrigger
-                menu={menu}
-                isOpen={openMenuId === menu.id}
-                onOpen={() => setOpenMenuId(menu.id)}
-              />
-            </Box>
-          ))}
-          {navLinks.map(({ label, href, target, wideOnly }) => (
-            <Box
-              as="li"
-              key={href}
-              display={wideOnly ? { base: 'none', lg: 'flex' } : 'flex'}
-              onMouseEnter={closeMenu}
-            >
-              <NavLink href={href} target={target} pill>
-                {label}
-              </NavLink>
-            </Box>
-          ))}
-        </Box>
-
-        <Box alignItems="center" justifyContent="end" columnGap="l">
-          <Button
-            onClick={onLoginClick}
-            variant="ghost"
-            className="rounded-full"
-          >
-            Sign in
-          </Button>
-          <GetStartedButton size="default" condensed />
-        </Box>
-      </Grid>
-
-      {openMenu && <NavMenuPanel menu={openMenu} onNavigate={closeMenu} />}
-
+        <div className="relative bg-white px-12 py-4 text-[#111112]">
+          <div className="mx-auto grid w-full max-w-7xl grid-cols-[1fr_auto_1fr] items-center">
+            <div className="-ml-0.5 flex items-center">
+              <PolarLogotype size={32} href="/" />
+            </div>
+            <ul className="flex items-center gap-0.5">
+              {navMenus.map(({ id, title }) => {
+                const isOpen = id === openId
+                const Chevron = isOpen ? ChevronUp : ChevronDown
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={isOpen ? 'site-menu' : undefined}
+                      onPointerEnter={({ pointerType }) => {
+                        if (pointerType === 'mouse') rest(id)
+                      }}
+                      onClick={({ nativeEvent }) => {
+                        const { pointerType } = nativeEvent as PointerEvent
+                        // The pointer has already opened it by resting there.
+                        show(isOpen && pointerType !== 'mouse' ? null : id)
+                      }}
+                      className={twMerge(
+                        'flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-2 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-[#0a3cff] [&>span]:font-medium!',
+                        openId && !isOpen && 'text-[#8a8b8d]',
+                      )}
+                    >
+                      <Text variant="body" as="span" color="inherit">
+                        {title}
+                      </Text>
+                      <Chevron
+                        size={14}
+                        className={isOpen ? '' : 'text-[#8a8b8d]'}
+                      />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="flex items-center justify-end gap-4">
+              <Button
+                onClick={onLoginClick}
+                variant="ghost"
+                className="rounded-full"
+              >
+                Sign in
+              </Button>
+              <GetStartedButton size="default" condensed />
+            </div>
+          </div>
+        </div>
+        <NavMenuPanel
+          menu={navMenus.find(({ id }) => id === openId)}
+          followed={followed}
+          onFollow={follow}
+        />
+      </nav>
       <Modal
         title="Sign in"
         isShown={isModalShown}
@@ -105,141 +107,6 @@ export const LandingPageDesktopNavigation = () => {
         modalContent={<AuthModal />}
         className="lg:w-full lg:max-w-[480px]"
       />
-    </Box>
+    </>
   )
 }
-
-const NavMenuTrigger = ({
-  menu,
-  isOpen,
-  onOpen,
-}: {
-  menu: NavMenu
-  isOpen: boolean
-  onOpen: () => void
-}) => {
-  return (
-    <Box
-      aria-expanded={isOpen}
-      onMouseEnter={onOpen}
-      onFocus={onOpen}
-      cursor="pointer"
-      color="text-primary"
-      {...navPill(isOpen)}
-    >
-      <span className="*:font-medium!">
-        <Text variant="body" as="span" color="inherit">
-          {menu.title}
-        </Text>
-      </span>
-    </Box>
-  )
-}
-
-const NavMenuPanel = ({
-  menu,
-  onNavigate,
-}: {
-  menu: NavMenu
-  onNavigate: () => void
-}) => (
-  <Box
-    position="absolute"
-    top="100%"
-    left={0}
-    right={0}
-    flexDirection="column"
-    alignItems="center"
-    backgroundColor="background-primary"
-    borderBottomWidth={1}
-    borderStyle="solid"
-    borderColor="border-primary"
-    paddingTop="2xl"
-    paddingBottom="3xl"
-    paddingHorizontal="3xl"
-  >
-    <m.div
-      style={{ width: '100%', display: 'flex', justifyContent: 'center' }}
-      initial={{ opacity: 0, y: -4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.15, ease: 'easeOut' }}
-    >
-      <Grid
-        width="100%"
-        maxWidth="80rem"
-        templateColumns="repeat(2, 1fr)"
-        gap="l"
-      >
-        <Box flexDirection="column" alignItems="start" rowGap="l">
-          <Text variant="body" color="muted">
-            {menu.featured.title}
-          </Text>
-          <Box flexDirection="column" alignItems="start" rowGap="m">
-            {menu.featured.items.map((item) => (
-              <PanelLink
-                key={item.href + item.label}
-                item={item}
-                onNavigate={onNavigate}
-                featured
-              />
-            ))}
-          </Box>
-        </Box>
-        <Grid templateColumns="repeat(2, 1fr)" columnGap="l" rowGap="3xl">
-          {menu.sections.map((section) => (
-            <Box
-              key={section.title}
-              flexDirection="column"
-              alignItems="start"
-              rowGap="l"
-            >
-              <Text variant="body" color="muted">
-                {section.title}
-              </Text>
-              <Box as="ul" flexDirection="column" alignItems="start" rowGap="s">
-                {section.items.map((item) => (
-                  <Box as="li" key={item.href + item.label}>
-                    <PanelLink item={item} onNavigate={onNavigate} />
-                  </Box>
-                ))}
-              </Box>
-            </Box>
-          ))}
-        </Grid>
-      </Grid>
-    </m.div>
-  </Box>
-)
-
-const PanelLink = ({
-  item,
-  onNavigate,
-  featured,
-}: {
-  item: NavMenuLink
-  onNavigate: () => void
-  featured?: boolean
-}) => (
-  <Link href={item.href} target={item.target} onClick={onNavigate}>
-    <Box
-      as="span"
-      display="inline-flex"
-      alignItems="center"
-      columnGap="s"
-      color={{ base: 'text-primary', hover: 'text-secondary' }}
-      transitionProperty="colors"
-      transitionDuration="fast"
-    >
-      <Text
-        as="span"
-        variant={featured ? 'heading-m' : 'heading-xxs'}
-        color="inherit"
-      >
-        {item.label}
-      </Text>
-      {featured && item.target === '_blank' && (
-        <ArrowOutwardOutlined fontSize="large" />
-      )}
-    </Box>
-  </Link>
-)

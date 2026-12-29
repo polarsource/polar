@@ -8,12 +8,11 @@ import {
   CreditCard,
   Wallet,
 } from '@polar-sh/orbit/icons'
-import { useReducedMotion } from 'motion/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { useInView } from '@/hooks/useInView'
 import { DisplayTitle } from '../DisplayTitle'
 import { Light } from './Light'
+import { Turns, useSeen } from './Turns'
 
 const ICONS = {
   bank: Banknote,
@@ -184,8 +183,6 @@ const MARKETS: Market[] = [
   },
 ]
 
-const BEAT = 3600
-
 /** A piece of the checkout, settling into place. Key it by what it says and it does so on every change. `order` sets how late, so a change runs down the card. */
 const Swap = ({ order, children }: { order: number; children: ReactNode }) => (
   <span
@@ -347,29 +344,15 @@ const Card = ({ market }: { market: Market }) => {
   )
 }
 
-/** One checkout that rearranges itself for whoever opens it. It travels by itself until someone picks a country. */
+/** One checkout that rearranges itself for whoever opens it, a country at a time from when it is first seen. */
 export const LivingCheckout = () => {
-  const { ref, inView } = useInView('-25% 0px')
-  const still = useReducedMotion() ?? false
+  const { ref, seen } = useSeen('-25% 0px')
   const [current, setCurrent] = useState(0)
-  const [chosen, setChosen] = useState(false)
-  const [held, setHeld] = useState(false)
-
-  useEffect(() => {
-    if (still || chosen || held || !inView) return
-    const timer = window.setTimeout(
-      () => setCurrent((current + 1) % MARKETS.length),
-      BEAT,
-    )
-    return () => window.clearTimeout(timer)
-  }, [still, chosen, held, inView, current])
 
   return (
     <div
       ref={ref}
-      className="relative flex flex-col items-center gap-8 overflow-hidden rounded-lg bg-[#e4e4e4] px-4 pt-6 pb-4 text-[#111112] md:gap-14 md:px-12 md:pt-12 md:pb-20"
-      onPointerEnter={() => setHeld(true)}
-      onPointerLeave={() => setHeld(false)}
+      className="relative flex flex-col items-center gap-8 overflow-hidden rounded-lg bg-[#e4e4e4] px-4 pt-6 pb-8 text-[#111112] md:gap-14 md:px-12 md:pt-12 md:pb-14"
     >
       <Light name="mist-understand" sizes="100vw" quiet />
       <ul
@@ -381,10 +364,7 @@ export const LivingCheckout = () => {
             <button
               type="button"
               aria-pressed={index === current}
-              onClick={() => {
-                setChosen(true)
-                setCurrent(index)
-              }}
+              onClick={() => setCurrent(index)}
               className={twMerge(
                 'cursor-pointer rounded-sm py-2 transition-opacity duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a3cff]',
                 index === current
@@ -400,6 +380,15 @@ export const LivingCheckout = () => {
         ))}
       </ul>
       <Card market={MARKETS[current]} />
+      <Turns
+        label="Country on show"
+        names={MARKETS.map(({ name }) => name)}
+        current={current}
+        onTurn={setCurrent}
+        seconds={3}
+        running={seen}
+        className="relative bg-white/60"
+      />
     </div>
   )
 }

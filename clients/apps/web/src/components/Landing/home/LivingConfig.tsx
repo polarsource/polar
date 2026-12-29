@@ -5,7 +5,6 @@ import { useReducedMotion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { useInView } from '@/hooks/useInView'
-import { PROSE } from './ground'
 
 /** A config file as `@polar-sh/config` takes it, from its meters on. */
 const FILE = [
@@ -50,14 +49,14 @@ const EDITS: Edit[] = [
     from: '7',
     to: '14',
     next: 'New customers try it for 14 days',
-    kept: 'Trials already running stay as they are',
+    kept: 'Running trials stay as they are',
   },
   {
     line: 8,
     from: '100_000',
     to: '250_000',
-    next: 'New customers get 250,000 tokens',
-    kept: 'Everyone else keeps 100,000',
+    next: 'New customers get 250k tokens',
+    kept: 'Everyone else keeps 100k',
   },
 ]
 
@@ -112,13 +111,17 @@ const useEdits = () => {
   return { ref, current, typed: still ? end : typed }
 }
 
+/** A step up from the page's running text, growing with the code beside it. */
+const OUTCOME =
+  '[&>span]:text-[1.25rem]! [&>span]:leading-[1.35]! lg:[&>span]:text-[clamp(1.125rem,1.75vw,1.5rem)]!'
+
 const Outcome = ({ edit: { next, kept } }: { edit: Edit }) => (
-  <span className={`flex flex-col ${PROSE}`}>
-    <Text variant="body" as="span" color="inherit">
+  <span className={`flex flex-col ${OUTCOME}`}>
+    <Text variant="heading-xxs" as="span" color="inherit">
       {next}
     </Text>
-    <span className={`text-[#8a8b8d] ${PROSE}`}>
-      <Text variant="body" as="span" color="inherit">
+    <span className={`text-[#8a8b8d] ${OUTCOME}`}>
+      <Text variant="heading-xxs" as="span" color="inherit">
         {kept}
       </Text>
     </span>
@@ -189,7 +192,7 @@ export const LivingConfig = () => {
                     />
                     <span
                       className={twMerge(
-                        'w-80 shrink-0 transition-[opacity,translate] duration-700 max-lg:hidden',
+                        'w-[clamp(16.5rem,25.5vw,22rem)] shrink-0 transition-[opacity,translate] duration-700 max-lg:hidden',
                         EASE,
                         inFocus && isDone
                           ? 'translate-x-0 opacity-100 delay-300'

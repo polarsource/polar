@@ -9,36 +9,70 @@ export interface NavMenuSection {
   items: NavMenuLink[]
 }
 
+export interface NavMenuSpotlight {
+  name: string
+  body: string
+  href: string
+  /** One of the landing page's renders on a pale card, or photos of the team. */
+  picture: { render: string } | { team: true }
+}
+
+export interface NavMenuCommand {
+  name: string
+  command: string
+}
+
 export interface NavMenu {
   id: string
   title: string
-  featured: NavMenuSection
+  /** What the menu is about, in a few words. */
+  tagline: string
+  /** A page worth a picture, or commands to copy. */
+  spotlight: NavMenuSpotlight | NavMenuCommand[]
   sections: NavMenuSection[]
 }
+
+const docs = (label: string, path: string): NavMenuLink => ({
+  label,
+  href: `/docs${path}`,
+  target: '_blank',
+})
 
 export const navMenus: NavMenu[] = [
   {
     id: 'features',
     title: 'Features',
-    featured: {
-      title: 'Explore Features',
-      items: [
-        { label: 'Usage Billing', href: '/features/usage-billing' },
-        { label: 'Subscriptions', href: '/features/subscriptions' },
-        { label: 'Merchant of Record', href: '/features/merchant-of-record' },
-      ],
+    tagline: 'Usage, billing and payments in one place',
+    spotlight: {
+      name: 'Cost Insights',
+      body: 'Know what every customer is worth',
+      href: '/features/cost-insights',
+      picture: { render: 'margins' },
     },
     sections: [
       {
-        title: 'More Features',
+        title: 'Billing',
         items: [
+          { label: 'Usage Billing', href: '/features/usage-billing' },
+          { label: 'Subscriptions', href: '/features/subscriptions' },
           { label: 'Seats', href: '/features/seats' },
           { label: 'Credits', href: '/features/credits' },
+        ],
+      },
+      {
+        title: 'Pricing',
+        items: [
+          { label: 'Versioning', href: '/features/versioning' },
           { label: 'Trials', href: '/features/trials' },
           { label: 'Discounts', href: '/features/discounts' },
+        ],
+      },
+      {
+        title: 'Money',
+        items: [
+          { label: 'Merchant of Record', href: '/features/merchant-of-record' },
           { label: 'Cost Insights', href: '/features/cost-insights' },
           { label: 'Finance', href: '/features/finance' },
-          { label: 'Versioning', href: '/features/versioning' },
         ],
       },
     ],
@@ -46,84 +80,81 @@ export const navMenus: NavMenu[] = [
   {
     id: 'docs',
     title: 'Docs',
-    featured: {
-      title: 'Explore Docs',
-      items: [
-        { label: 'Integrate', href: '/integrate' },
-        {
-          label: 'Documentation',
-          href: 'https://polar.sh/docs',
-          target: '_blank',
-        },
-      ],
-    },
+    tagline: 'Everything you need to build with Polar',
+    spotlight: [
+      {
+        name: 'Install the CLI',
+        command: 'curl -fsSL https://polar.sh/install.sh | bash',
+      },
+      { name: 'Set up your agent', command: 'polar agent setup' },
+    ],
     sections: [
       {
-        title: 'Integrate',
+        title: 'Start',
         items: [
+          { label: 'Integrate', href: '/integrate' },
           {
-            label: 'API',
-            href: '/docs/api-reference',
-            target: '_blank',
-          },
-          {
-            label: 'SDK',
-            href: '/docs/integrate/sdk/introduction',
-            target: '_blank',
-          },
-          {
-            label: 'MCP',
-            href: '/docs/integrate/mcp',
-            target: '_blank',
-          },
-          {
-            label: 'Framework Adapters',
-            href: '/docs/integrate/sdk/adapters/introduction',
+            label: 'Documentation',
+            href: 'https://polar.sh/docs',
             target: '_blank',
           },
         ],
       },
       {
-        title: 'Features',
+        title: 'Tools',
+        items: [
+          docs('API', '/api-reference'),
+          docs('SDK', '/integrate/sdk/introduction'),
+          docs('MCP', '/integrate/mcp'),
+          docs('Framework Adapters', '/integrate/sdk/adapters/introduction'),
+        ],
+      },
+      {
+        title: 'Guides',
+        items: [
+          docs('Products & Subscriptions', '/features/products'),
+          docs('Checkouts', '/features/checkout/links'),
+          docs('Usage Billing', '/concepts/usage'),
+          docs('Benefits', '/features/benefits/introduction'),
+          docs('Finance & Payouts', '/features/finance/payouts'),
+        ],
+      },
+    ],
+  },
+  {
+    id: 'company',
+    title: 'Company',
+    tagline: 'The foundation for autonomous AI companies',
+    spotlight: {
+      name: 'Meet the team',
+      body: 'The people behind Polar',
+      href: '/company',
+      picture: { team: true },
+    },
+    sections: [
+      {
+        title: 'About us',
+        items: [
+          { label: 'About Polar', href: '/company' },
+          { label: 'Our Polestar', href: '/polestar' },
+          { label: 'Blog', href: '/blog' },
+        ],
+      },
+      {
+        title: 'Follow along',
         items: [
           {
-            label: 'Products & Subscriptions',
-            href: '/docs/features/products',
+            label: 'GitHub',
+            href: 'https://github.com/polarsource',
             target: '_blank',
           },
           {
-            label: 'Checkouts',
-            href: '/docs/features/checkout/links',
-            target: '_blank',
-          },
-          {
-            label: 'Usage Billing',
-            href: '/docs/concepts/usage',
-            target: '_blank',
-          },
-          {
-            label: 'Benefits',
-            href: '/docs/features/benefits/introduction',
-            target: '_blank',
-          },
-          {
-            label: 'Finance & Payouts',
-            href: '/docs/features/finance/payouts',
+            label: 'X / Twitter',
+            href: 'https://x.com/polar_sh',
             target: '_blank',
           },
         ],
       },
     ],
   },
-]
-
-interface NavBarLink extends NavMenuLink {
-  /** Gives way on a tablet, where the footer still has it. */
-  wideOnly?: boolean
-}
-
-/** The links after the menus. */
-export const navLinks: NavBarLink[] = [
-  { label: 'Blog', href: '/blog' },
-  { label: 'Company', href: '/company', wideOnly: true },
 ]

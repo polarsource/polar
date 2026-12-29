@@ -52,8 +52,8 @@ export const Story = () => {
       id="story"
       className="flex justify-center pt-4 pb-24 text-center md:pt-16 md:pb-48"
     >
-      <div ref={ref} className="max-w-5xl">
-        <p className="font-display text-[clamp(1.625rem,3.4vw,2.75rem)] leading-[1.2] tracking-[-0.015em] text-balance">
+      <div ref={ref} className="max-w-7xl">
+        <p className="font-display text-[clamp(1.875rem,4.3vw,3.75rem)] leading-[1.22] tracking-[-0.015em] text-balance">
           {WORDS.map((word, index) => (
             <span
               key={index}

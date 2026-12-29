@@ -1,13 +1,13 @@
 'use client'
 
 import VercelIcon from '@/components/Icons/VercelIcon'
-import { useInView } from '@/hooks/useInView'
 import { Text } from '@polar-sh/orbit'
 import { ArrowUpRight } from '@polar-sh/orbit/icons'
 import { useState, type ReactNode } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { FastAPICloud, StillaAIWordmark } from '../Logos'
 import { Ground, PageLink, PROSE } from './ground'
+import { Turns, useSeen } from './Turns'
 
 interface Voice {
   name: string
@@ -79,10 +79,10 @@ const Source = ({ name, href }: { name: string; href: string }) => {
 
 /**
  * What people say about Polar, one voice at a time. All of them are laid on top of each other, so the page never moves, and
- * the bar among the circles is the clock: when it is full, the next one speaks.
+ * the clock starts the first time the section is seen.
  */
 export const Voices = () => {
-  const { ref, inView } = useInView('-20% 0px')
+  const { ref, seen } = useSeen('-20% 0px')
   const [current, setCurrent] = useState(0)
 
   return (
@@ -118,43 +118,14 @@ export const Voices = () => {
             </figure>
           ))}
         </div>
-        <ul
-          aria-label="Who is speaking"
-          className="flex items-center rounded-full bg-[#e8e8e8] px-3"
-        >
-          {VOICES.map(({ name }, index) => (
-            <li key={name} className="flex">
-              <button
-                type="button"
-                aria-label={name}
-                aria-pressed={index === current}
-                onClick={() => setCurrent(index)}
-                className="group cursor-pointer rounded-full px-1 py-3 focus-visible:outline-2 focus-visible:outline-[#0a3cff]"
-              >
-                <span
-                  className={twMerge(
-                    'block h-1.5 overflow-hidden rounded-full bg-[#c4c4c4] transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
-                    index === current
-                      ? 'w-10 motion-reduce:bg-[#6b6c6e]'
-                      : 'w-1.5 group-hover:bg-[#8a8b8d]',
-                  )}
-                >
-                  {index === current ? (
-                    <span
-                      className="block h-full origin-left animate-[fill-line_15s_linear_both] rounded-full bg-[#6b6c6e] motion-reduce:animate-none"
-                      style={{
-                        animationPlayState: inView ? 'running' : 'paused',
-                      }}
-                      onAnimationEnd={() =>
-                        setCurrent((current + 1) % VOICES.length)
-                      }
-                    />
-                  ) : null}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Turns
+          label="Who is speaking"
+          names={VOICES.map(({ name }) => name)}
+          current={current}
+          onTurn={setCurrent}
+          seconds={15}
+          running={seen}
+        />
       </div>
     </Ground>
   )

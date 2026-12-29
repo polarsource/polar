@@ -7,7 +7,6 @@ import { Hero } from './home/Hero'
 import { Metering } from './home/Metering'
 import { Polestar } from './home/Polestar'
 import { PricingAsCode } from './home/PricingAsCode'
-import { Primitives } from './home/Primitives'
 import { Reveal } from './home/Reveal'
 import { Story } from './home/Story'
 import { Voices } from './home/Voices'
@@ -26,7 +25,6 @@ const SECTIONS = [
   Metering,
   Billing,
   GetPaid,
-  Primitives,
   PricingAsCode,
   AgenticEra,
   Polestar,

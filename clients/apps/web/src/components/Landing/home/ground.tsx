@@ -134,29 +134,3 @@ export const PillLink = ({ href, label }: { href: string; label: string }) => (
     </span>
   </PageLink>
 )
-
-/** One of a few links side by side: a name with an arrow that answers the pointer, and a line about it. */
-export const RowLink = ({
-  href,
-  name,
-  children,
-}: PropsWithChildren<{ href: string; name: string }>) => (
-  <li>
-    <PageLink
-      href={href}
-      className={`group flex flex-col gap-1 rounded-sm outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#0a3cff] ${PROSE}`}
-    >
-      <span className={`flex items-center gap-2 ${PROSE}`}>
-        <Text variant="body" as="h3" color="inherit">
-          {name}
-        </Text>
-        <span className="text-[#8a8b8d] transition-[translate,color] group-hover:translate-x-0.5 group-hover:text-[#111112] motion-reduce:transition-none">
-          <ArrowRight size={14} />
-        </span>
-      </span>
-      <Text variant="body" as="span" color="muted" wrap="pretty">
-        {children}
-      </Text>
-    </PageLink>
-  </li>
-)

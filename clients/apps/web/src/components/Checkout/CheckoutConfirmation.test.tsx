@@ -30,6 +30,26 @@ describe('CheckoutConfirmation', () => {
     ).toBeInTheDocument()
   })
 
+  it('redirects to the merchant when payment succeeds after a timeout', async () => {
+    const { api, router, checkout } = renderConfirmation({
+      checkout: {
+        status: 'confirmed',
+        success_url: 'https://merchant.example/thanks',
+      },
+    })
+
+    expect(router.push).not.toHaveBeenCalled()
+    api.set({ status: 'succeeded' })
+    api.emitCheckoutEvent({
+      key: 'checkout.updated',
+      payload: { status: 'succeeded' },
+    })
+
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith(checkout.success_url),
+    )
+  })
+
   it('refetches the checkout with the API version the page was rendered with', async () => {
     const { api } = renderConfirmation({ checkout: { status: 'confirmed' } })
 
@@ -111,9 +131,7 @@ describe('CheckoutConfirmation', () => {
       )
       expect(link.getAttribute('target')).toBe(embed ? '_blank' : null)
       expect(api.requests).toHaveLength(0)
-      expect(router.push).not.toHaveBeenCalledWith(
-        expect.stringContaining('/portal/'),
-      )
+      expect(router.push).not.toHaveBeenCalled()
     },
   )
 

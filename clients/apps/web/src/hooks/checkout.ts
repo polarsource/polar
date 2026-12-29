@@ -1,6 +1,6 @@
 import { PolarEmbedCheckout } from '@polar-sh/checkout/embed'
 import type { schemas } from '@polar-sh/client'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useCallback } from 'react'
 
 export const useCheckoutConfirmedRedirect = (
@@ -9,6 +9,7 @@ export const useCheckoutConfirmedRedirect = (
   listenFulfillment?: () => Promise<void>,
 ) => {
   const router = useRouter()
+  const pathname = usePathname()
   return useCallback(
     async (checkout: schemas['CheckoutPublic']) => {
       if (checkout.embed_origin) {
@@ -65,10 +66,10 @@ export const useCheckoutConfirmedRedirect = (
         )
       }
 
-      if (isInternalSuccessURL || !embed) {
+      if (isInternalSuccessURL ? pathname !== parsedURL.pathname : !embed) {
         router.push(parsedURL.toString())
       }
     },
-    [router, embed, theme, listenFulfillment],
+    [router, pathname, embed, theme, listenFulfillment],
   )
 }

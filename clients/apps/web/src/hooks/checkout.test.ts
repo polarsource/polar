@@ -14,6 +14,7 @@ vi.mock('@polar-sh/checkout/embed', () => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
+  usePathname: () => '/checkout/cs_test',
 }))
 
 beforeEach(() => {

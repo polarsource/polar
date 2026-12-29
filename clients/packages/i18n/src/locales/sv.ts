@@ -171,7 +171,6 @@ export default {
       fromPrefix: 'Från',
     },
     benefits: {
-      granting: 'Tilldelar förmåner...',
       requestNewInvite: 'Begär ny inbjudan',
       retryIn: {
         '=1': 'Försök igen om # sekund',

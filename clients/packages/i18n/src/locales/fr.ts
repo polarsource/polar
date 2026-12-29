@@ -177,7 +177,6 @@ export default {
       fromPrefix: 'À partir de',
     },
     benefits: {
-      granting: 'Activation des avantages...',
       requestNewInvite: 'Demander une nouvelle invitation',
       retryIn: {
         '=1': 'Réessayer dans # seconde',

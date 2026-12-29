@@ -172,7 +172,6 @@ export default {
       fromPrefix: 'Vanaf',
     },
     benefits: {
-      granting: 'Voordelen toekennen...',
       requestNewInvite: 'Nieuwe uitnodiging aanvragen',
       retryIn: {
         '=1': 'Probeer opnieuw over # seconde',

@@ -174,7 +174,6 @@ export default {
       readMore: '閱讀更多',
     },
     benefits: {
-      granting: '正在授予權益...',
       requestNewInvite: '重新取得邀請',
       retryIn: {
         '=1': '# 秒後再試',

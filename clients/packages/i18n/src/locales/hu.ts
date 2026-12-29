@@ -171,7 +171,6 @@ export default {
       fromPrefix: 'Kezdőár',
     },
     benefits: {
-      granting: 'Előnyök biztosítása...',
       requestNewInvite: 'Új meghívó kérése',
       retryIn: {
         '=1': 'Próbálja újra # másodperc múlva',

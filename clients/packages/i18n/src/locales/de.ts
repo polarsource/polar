@@ -173,7 +173,6 @@ export default {
       fromPrefix: 'Ab',
     },
     benefits: {
-      granting: 'Vorteile werden gewährt...',
       requestNewInvite: 'Neue Einladung anfordern',
       retryIn: {
         '=1': 'Erneut versuchen in # Sekunde',

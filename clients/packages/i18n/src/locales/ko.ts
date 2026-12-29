@@ -170,7 +170,6 @@ export default {
       fromPrefix: '최저',
     },
     benefits: {
-      granting: '헤택 적용 중…',
       requestNewInvite: '새 초대 요청',
       retryIn: {
         '=1': '#초 후 재시도',

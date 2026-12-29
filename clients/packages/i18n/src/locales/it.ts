@@ -172,7 +172,6 @@ export default {
       fromPrefix: 'Da',
     },
     benefits: {
-      granting: 'Assegnazione vantaggi in corso...',
       requestNewInvite: 'Richiedi nuovo invito',
       retryIn: {
         '=1': 'Riprova tra # secondo',

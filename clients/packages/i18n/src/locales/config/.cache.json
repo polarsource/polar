@@ -3120,6 +3120,7 @@
     "checkout.benefits.downloadables.signInAgain": "Sign in again",
     "checkout.benefits.licenseKey.copyFailed": "Copy failed",
     "checkout.confirmation.completeInPayingApp": "Complete authentication in the app you used to pay.",
-    "checkout.loading.confirmFailed": "Something went wrong, please try again."
+    "checkout.loading.confirmFailed": "Something went wrong, please try again.",
+    "checkout.confirmation.accessPurchase": "Access your purchase"
   }
 }

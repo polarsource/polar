@@ -266,6 +266,7 @@ export default {
         'Vă rugăm să încercați din nou sau să contactați serviciul de asistență.',
       completeInPayingApp:
         'Finalizați autentificarea în aplicația folosită pentru plată.',
+      accessPurchase: 'Accesează achiziția ta',
     },
     loading: {
       processingOrder: 'Se procesează comanda...',

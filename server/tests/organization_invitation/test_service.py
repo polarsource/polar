@@ -1,12 +1,17 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from unittest.mock import MagicMock
 
 import pytest
+from pytest_mock import MockerFixture
 
 from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.utils import utc_now
 from polar.models import Organization, OrganizationInvitation, User
 from polar.models.user_organization import OrganizationRole, UserOrganization
-from polar.organization_invitation.service import InvitationNotFound
+from polar.organization_invitation.service import (
+    InvitationLimitReached,
+    InvitationNotFound,
+)
 from polar.organization_invitation.service import (
     organization_invitation as organization_invitation_service,
 )
@@ -27,6 +32,7 @@ async def _create_invitation(
     expires_at_delta: timedelta = timedelta(days=7),
     accepted: bool = False,
     revoked: bool = False,
+    created_at: datetime | None = None,
 ) -> str:
     token, token_hash = generate_token_hash_pair()
     invitation = OrganizationInvitation(
@@ -35,12 +41,74 @@ async def _create_invitation(
         role=role,
         inviter=await create_user(save_fixture),
         token_hash=token_hash,
+        created_at=created_at or utc_now(),
         expires_at=utc_now() + expires_at_delta,
         accepted_at=utc_now() if accepted else None,
         deleted_at=utc_now() if revoked else None,
     )
     await save_fixture(invitation)
     return token
+
+
+@pytest.mark.anyio
+class TestInvite:
+    @pytest.fixture(autouse=True)
+    def enqueue_email_mock(self, mocker: MockerFixture) -> MagicMock:
+        mocker.patch("polar.organization_invitation.service.INVITATION_LIMIT", 3)
+        return mocker.patch(
+            "polar.organization_invitation.service.enqueue_email_template"
+        )
+
+    async def test_limit_reached(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        await _create_invitation(save_fixture, organization, "pending@example.com")
+        await _create_invitation(
+            save_fixture, organization, "accepted@example.com", accepted=True
+        )
+        await _create_invitation(
+            save_fixture, organization, "revoked@example.com", revoked=True
+        )
+
+        for email in ("new@example.com", "pending@example.com"):
+            with pytest.raises(InvitationLimitReached):
+                await organization_invitation_service.invite(
+                    session, organization, email, OrganizationRole.member, user
+                )
+
+        enqueue_email_mock.assert_not_called()
+
+    async def test_limit_ignores_older_and_other_organizations(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        for i in range(2):
+            await _create_invitation(
+                save_fixture, organization, f"recent{i}@example.com", revoked=True
+            )
+        await _create_invitation(
+            save_fixture,
+            organization,
+            "older@example.com",
+            created_at=utc_now() - timedelta(hours=25),
+        )
+        await _create_invitation(save_fixture, organization_second, "other@example.com")
+
+        await organization_invitation_service.invite(
+            session, organization, "new@example.com", OrganizationRole.member, user
+        )
+
+        enqueue_email_mock.assert_called_once()
 
 
 @pytest.mark.anyio

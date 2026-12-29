@@ -23,6 +23,8 @@ from .repository import OrganizationInvitationRepository
 
 INVITATION_TOKEN_PREFIX = "polar_oi_"
 INVITATION_TTL = timedelta(days=7)
+INVITATION_LIMIT = 25
+INVITATION_LIMIT_PERIOD = timedelta(days=1)
 
 
 class InvitationNotFound(PolarError):
@@ -33,6 +35,13 @@ class InvitationNotFound(PolarError):
 class AlreadyMember(PolarError):
     def __init__(self) -> None:
         super().__init__("This user is already a member of the organization.", 409)
+
+
+class InvitationLimitReached(PolarError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This organization has sent too many invitations. Try again later.", 429
+        )
 
 
 class OrganizationInvitationService:
@@ -53,9 +62,16 @@ class OrganizationInvitationService:
         ):
             raise AlreadyMember()
 
+        repository = OrganizationInvitationRepository.from_session(session)
+        await repository.lock(organization.id)
+        recent_count = await repository.count_created_since(
+            organization.id, utc_now() - INVITATION_LIMIT_PERIOD
+        )
+        if recent_count >= INVITATION_LIMIT:
+            raise InvitationLimitReached()
+
         token, token_hash = generate_token_hash_pair(prefix=INVITATION_TOKEN_PREFIX)
         expires_at = utc_now() + INVITATION_TTL
-        repository = OrganizationInvitationRepository.from_session(session)
         invitation = await repository.get_pending_by_email(organization.id, email)
         if invitation is None:
             try:

@@ -80,7 +80,7 @@ from polar.organization_domain.service import (
 from polar.organization_invitation.schemas import (
     OrganizationInvitation as OrganizationInvitationSchema,
 )
-from polar.organization_invitation.service import AlreadyMember
+from polar.organization_invitation.service import AlreadyMember, InvitationLimitReached
 from polar.organization_invitation.service import (
     organization_invitation as organization_invitation_service,
 )
@@ -821,7 +821,10 @@ async def roles(authz: AuthorizeOrgAccess) -> list[OrganizationRoleDefinition]:
     "/{id}/members/invite",
     response_model=OrganizationInvitationSchema,
     status_code=status.HTTP_201_CREATED,
-    responses={409: {"model": AlreadyMember.schema()}},
+    responses={
+        409: {"model": AlreadyMember.schema()},
+        429: {"model": InvitationLimitReached.schema()},
+    },
     tags=[APITag.private],
 )
 async def invite_member(

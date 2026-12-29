@@ -109,10 +109,10 @@ A product can have prices in several currencies so customers pay in their local 
 
 Every currency on a product must have the same set of price types. If the monthly plan has a fixed and a metered price in USD, it needs both in EUR too. The supported currencies are listed under `price_currency` in the [Create Product](/api-reference/current/products/create-product) reference.
 
-Polar picks the currency from the customer's location at checkout. If that currency isn't on the product, it falls back to the default.
+Polar picks the currency from the customer's country at checkout. If that currency isn't on the product, it falls back to the default.
 
 <Warning>
-  **Creating Checkout Sessions from a server?** Polar reads the location from the IP address of the request that creates the session. From your backend or a worker, that's your server's IP, and the customer may see the wrong currency. Pass the customer's IP as `customer_ip_address`. See [Checkout Sessions](/features/checkout/session).
+  **Creating Checkout Sessions from a server?** Polar can't see the customer's location, so the session uses your default currency unless you set `currency`. Pass the customer's IP as `customer_ip_address`. See [Checkout Sessions](/features/checkout/session).
 </Warning>
 
 ## Visibility
@@ -165,17 +165,17 @@ In the dashboard, open **Catalog**, select the product, click **Edit Product**, 
 - **Meter cycle.** A `meter_interval` can't be changed once set. See [Meter cycle](/features/usage-based-billing/billing#meter-cycle).
 - **Benefits.** Adding a benefit grants it to existing customers. Removing one revokes it.
 
-To start from a copy, use **Duplicate Product** in the product menu. Duplicating is dashboard only.
+To start from a copy, use **Duplicate product** in the product menu. Duplicating is dashboard only.
 
 ## Archive a product
 
-Archive a product to stop selling it. It disappears from new checkouts and its Checkout Links are archived too. Existing customers keep their benefits and subscriptions keep renewing. Unarchive it to sell it again.
+Archive a product to stop selling it. It disappears from new checkouts and is removed from its Checkout Links. A link with no other product is deleted, and unarchiving the product doesn't bring it back. Existing customers keep their benefits and subscriptions keep renewing. Unarchive it to sell it again.
 
 <Tabs>
   <Tab title="Dashboard">
     - Open the product
     - Open the **…** menu
-    - Click **Archive Product**
+    - Click **Archive product**
   </Tab>
   <Tab title="CLI">
     ```bash
@@ -195,7 +195,7 @@ Archive a product to stop selling it. It disappears from new checkouts and its C
 
 A product with no orders, subscriptions, trials or discounts can be deleted for good. Otherwise, archive it.
 
-In the dashboard, archive the product first. Then open its **…** menu and click **Delete Permanently**. The option only shows when the product can be deleted. From the CLI, run `polar products delete <product_id>`.
+In the dashboard, archive the product first. Then open its **…** menu and click **Delete permanently**. The option only shows when the product can be deleted. From the CLI, run `polar products delete <product_id>`.
 
 ## From the CLI or your agent
 

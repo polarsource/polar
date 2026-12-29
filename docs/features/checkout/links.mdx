@@ -91,7 +91,7 @@ The examples use the sandbox and API version `2026-10`. See the [quickstart](/qu
 | **Return URL** | `return_url` | Shows a back button on the checkout that returns to this URL. |
 | **Preset discount** | `discount_id` | Applied automatically when the checkout opens. A discount that no longer applies is ignored. |
 | **Allow discount codes** | `allow_discount_codes` | Lets the customer enter a code. With a preset discount, the customer can't change it when this is off. |
-| **Require billing address** | `require_billing_address` | Asks for the full address instead of only the country. Customers in the US always enter their full address. |
+| **Require billing address** | `require_billing_address` | Asks for the full address instead of only the country. Customers in the US may be asked for their full address either way. |
 | **Lock number of seats** | `seats` | Locks [seat-based](/features/seat-based-pricing) products to this seat count. Ignored if the products no longer allow it. |
 | (API and CLI only) | `units` | Locks [unit-based](/features/unit-based-pricing) products to this unit count. |
 | **Free Trial Configuration** | `trial_interval`, `trial_interval_count` | Overrides the products' own trial for sessions from this link. Shown for recurring products. |
@@ -137,7 +137,7 @@ To open the checkout on your own site, open the link and select the **Embed** ta
 
 Every visit creates a session you can inspect, filtered by product.
 
-In the dashboard, open **Sales → Checkouts** and filter by **Product** and **Status** (**Open**, **Confirmed**, **Succeeded**, **Expired** or **Failed**).
+In the dashboard, open **Sales → Checkouts** and filter by **Product** and **Status** (for example **Open**, **Succeeded** or **Expired**).
 
 From the CLI:
 

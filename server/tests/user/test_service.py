@@ -691,6 +691,47 @@ class TestIdentityVerificationVerified:
                 session, verification_session
             )
 
+    async def test_ignores_connect_session(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        user: User,
+        organization: Organization,
+    ) -> None:
+        user.identity_verification_status = IdentityVerificationStatus.unverified
+        await save_fixture(user)
+        await create_payout_account(
+            save_fixture, organization, user, stripe_id="acct_connect_session"
+        )
+        maybe_activate_mock = mocker.patch(
+            "polar.user.service.organization_service.maybe_activate",
+            new_callable=mocker.AsyncMock,
+        )
+
+        verification_session = stripe_lib.identity.VerificationSession.construct_from(
+            {
+                "id": "vs_connect",
+                "status": "verified",
+                "metadata": {},
+                "related_person": {
+                    "account": "acct_connect_session",
+                    "person": "person_connect",
+                },
+            },
+            None,
+        )
+
+        result = await user_service.identity_verification_verified(
+            session, verification_session
+        )
+
+        assert result is None
+        assert (
+            user.identity_verification_status == IdentityVerificationStatus.unverified
+        )
+        maybe_activate_mock.assert_not_awaited()
+
 
 @pytest.mark.anyio
 class TestIdentityVerificationPending:

@@ -3,7 +3,7 @@ title: "MCP operations"
 description: "Look up the name of a Polar MCP operation, the API request behind it, and whether it needs API version 2027-01."
 ---
 
-The [Polar MCP server](/integrate/mcp) can call 119 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
+The [Polar MCP server](/integrate/mcp) can call 124 Polar API operations. Your agent finds them with the `search` tool and calls them with `execute`. With `?codemode=false` on the server URL, each operation is its own tool instead.
 
 Operations are named `{resource}_{action}`, like `customers_get_state_external`. The [Polar CLI](/integrate/cli/resources) uses the same names: `customers_get_state_external` is `polar customers get_state_external`, and `customers_members_list` is `polar customers members list`.
 
@@ -24,7 +24,7 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 - Ingesting or listing events.
 - Creating customer sessions (Customer Portal links).
 - Exporting subscriptions or orders.
-- Creating or updating organizations, including every setting except embed hosts.
+- Creating or updating organizations, including every setting except embed hosts and domains.
 - Uploading files. Validating, activating or deactivating license keys.
 - Creating or revoking organization access tokens.
 - Balance, payouts, payout accounts, transactions, taxes, organization members and SSO (dashboard only).
@@ -35,18 +35,18 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | --- | --- | --- |
 | `organizations_list` | `GET /v1/organizations/` | List organizations. |
 | `organizations_get` | `GET /v1/organizations/{id}` | Get an organization by ID. |
-| `organizations_list_embed_hosts` † | `GET /v1/organizations/{id}/embed-hosts` | List the hosts allowed to embed an organization's checkout. No CLI command. |
-| `organizations_add_embed_hosts` † | `POST /v1/organizations/{id}/embed-hosts` | Allow hosts to embed an organization's checkout. No CLI command. |
-| `organizations_remove_embed_host` † | `DELETE /v1/organizations/{id}/embed-hosts` | Stop a host from embedding an organization's checkout. Takes the host as the `host` query parameter. No CLI command. |
+| `organizations_list_embed_hosts` † | `GET /v1/organizations/{id}/embed-hosts` | List the hosts allowed to embed an organization's checkout. |
+| `organizations_add_embed_hosts` † | `POST /v1/organizations/{id}/embed-hosts` | Allow hosts to embed an organization's checkout. |
+| `organizations_remove_embed_host` † | `DELETE /v1/organizations/{id}/embed-hosts` | Stop a host from embedding an organization's checkout. Takes the host as the `host` query parameter. |
 
 ## Domains
 
 | Operation | Request | Description |
 | --- | --- | --- |
-| `organization_domains_list` † | `GET /v1/organizations/{id}/domains/` | List an organization's domains, verified or pending, with their TXT records. No CLI command. |
-| `organization_domains_create` † | `POST /v1/organizations/{id}/domains/` | Add a domain, pending verification. Returns the TXT record to add. No CLI command. |
-| `organization_domains_verify` † | `POST /v1/organizations/{id}/domains/{domain_id}/verify` | Look up the TXT record and verify the domain. Returns `400` until DNS has propagated. No CLI command. |
-| `organization_domains_delete` † | `DELETE /v1/organizations/{id}/domains/{domain_id}` | Remove a domain. It stays in the embed hosts. No CLI command. |
+| `organization_domains_list` † | `GET /v1/organizations/{id}/domains/` | List an organization's domains, verified or pending, with their TXT records. |
+| `organization_domains_create` † | `POST /v1/organizations/{id}/domains/` | Add a domain, pending verification. Returns the TXT record to add. |
+| `organization_domains_verify` † | `POST /v1/organizations/{id}/domains/{domain_id}/verify` | Look up the TXT record and verify the domain. Returns `400` until DNS has propagated. |
+| `organization_domains_delete` † | `DELETE /v1/organizations/{id}/domains/{domain_id}` | Remove a domain. It stays in the embed hosts. |
 
 ## Products
 
@@ -55,6 +55,7 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | `products_list` | `GET /v1/products/` | List products. |
 | `products_create` | `POST /v1/products/` | Create a product. |
 | `products_get` | `GET /v1/products/{id}` | Get a product by ID. |
+| `products_get_external` † | `GET /v1/products/external/{external_id}` | Get a product by external ID. |
 | `products_update` | `PATCH /v1/products/{id}` | Update a product. |
 | `products_delete` | `DELETE /v1/products/{id}` | Delete a product that has no orders, subscriptions, trials or discounts. Archive it otherwise. |
 | `products_update_benefits` | `POST /v1/products/{id}/benefits` | Update benefits granted by a product. |
@@ -66,6 +67,7 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | `benefits_list` | `GET /v1/benefits/` | List benefits. |
 | `benefits_create` | `POST /v1/benefits/` | Create a benefit, for example license keys, file downloads or Discord access. |
 | `benefits_get` | `GET /v1/benefits/{id}` | Get a benefit by ID. |
+| `benefits_get_external` † | `GET /v1/benefits/external/{external_id}` | Get a benefit by external ID. |
 | `benefits_update` | `PATCH /v1/benefits/{id}` | Update a benefit. |
 | `benefits_delete` | `DELETE /v1/benefits/{id}` | Delete a benefit and revoke every grant of it. |
 | `benefits_files` | `GET /v1/benefits/{id}/files` | List the downloadable files for a benefit with their download statistics. |
@@ -76,9 +78,9 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | Operation | Request | Description |
 | --- | --- | --- |
 | `benefit_grants_list` | `GET /v1/benefit-grants/` | List benefit grants across all benefits. |
-| `benefit_grants_create` † | `POST /v1/benefit-grants/` | Manually grant a benefit to a customer or one of their members. No CLI command. |
-| `benefit_grants_update` † | `PATCH /v1/benefit-grants/{id}` | Undo a manual revocation of a benefit grant. No CLI command. |
-| `benefit_grants_revoke` † | `DELETE /v1/benefit-grants/{id}` | Manually revoke a benefit grant, including one from a purchase. No CLI command. |
+| `benefit_grants_create` † | `POST /v1/benefit-grants/` | Manually grant a benefit to a customer or one of their members. |
+| `benefit_grants_update` † | `PATCH /v1/benefit-grants/{id}` | Undo a manual revocation of a benefit grant. |
+| `benefit_grants_revoke` † | `DELETE /v1/benefit-grants/{id}` | Manually revoke a benefit grant, including one from a purchase. |
 
 ## Discounts
 
@@ -237,7 +239,7 @@ These have no MCP operation. Use the API, an SDK or the dashboard:
 | `customer_meters_list` | `GET /v1/customer-meters/` | List customer meters. |
 | `customer_meters_get` | `GET /v1/customer-meters/{id}` | Get a customer meter by ID. |
 | `customer_meters_credits` † | `POST /v1/customer-meters/credits` | Manually grant credits on a customer meter. |
-| `customer_meters_reverse_credit` † | `POST /v1/customer-meters/credits/{id}/reverse` | Reverse a manual credit, removing the units the customer has yet to use. No CLI command. |
+| `customer_meters_reverse_credit` † | `POST /v1/customer-meters/credits/{id}/reverse` | Reverse a manual credit, removing the units the customer has yet to use. |
 
 ## License keys
 

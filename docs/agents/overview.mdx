@@ -45,7 +45,7 @@ Some actions have no CLI command and no MCP operation. Your agent writes code ag
 
 - Creating customer sessions (Customer Portal links).
 - Ingesting events. The agent can create meters and read their quantities.
-- Changing organization settings.
+- Changing organization settings, except embed hosts and domains.
 - Uploading files, and validating or activating license keys.
 - Payouts, payout accounts, members and identity verification.
 
@@ -53,7 +53,7 @@ The [MCP operations](/agents/mcp-operations) page lists every operation that is 
 
 ## Two API versions
 
-The SDK and cURL examples in these docs use API version `2026-10`. The MCP server calls `2027-01`, so a few operations, like manual benefit grants, exist only there. CLI commands use `2026-10` and mark the few `2027-01` commands as preview.
+The SDK and cURL examples in these docs use API version `2026-10`. The MCP server calls `2027-01`, so it has a few operations that `2026-10` doesn't, like manual benefit grants. Most CLI commands use `2026-10` and some use `2027-01`. Commands that don't exist in `2026-10` are marked as preview.
 
 ## Learn more
 

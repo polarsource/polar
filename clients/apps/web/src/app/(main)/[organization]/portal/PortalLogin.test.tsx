@@ -7,13 +7,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import AuthenticatePage from './authenticate/AuthenticatePage'
 import RequestPage from './request/RequestPage'
 
-const getToken = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+const getToken = vi.hoisted(() => vi.fn())
+const resetTurnstile = vi.hoisted(() => vi.fn())
 
 vi.mock('@/hooks/useTurnstile', () => ({
   TURNSTILE_SCRIPT_URL: 'https://example.com/turnstile.js',
   useTurnstile: () => ({
     getToken,
-    reset: vi.fn(),
+    reset: resetTurnstile,
   }),
 }))
 
@@ -41,7 +42,10 @@ const enterCode = () => {
 
 describe('Portal email verification', () => {
   beforeEach(() => {
-    getToken.mockReset().mockResolvedValue('turnstile-token')
+    resetTurnstile.mockReset()
+    getToken
+      .mockReset()
+      .mockResolvedValue({ type: 'token', token: 'turnstile-token' })
     server.use(
       http.get(`${base}/introspect`, () => apiError(401, 'Unauthorized')),
     )
@@ -76,7 +80,7 @@ describe('Portal email verification', () => {
   })
 
   it('locks the email while Turnstile holds up the submit', async () => {
-    let settleToken: (token: string | null) => void = () => {}
+    let settleToken: (result: { type: 'failed' }) => void = () => {}
     getToken.mockReturnValue(
       new Promise((resolve) => {
         settleToken = resolve
@@ -91,9 +95,36 @@ describe('Portal email verification', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Access my purchases' }))
     await waitFor(() => expect(input.readOnly).toBe(true))
 
-    settleToken(null)
+    settleToken({ type: 'failed' })
     await screen.findByText('Verification failed. Please try again.')
     expect(input.readOnly).toBe(false)
+  })
+
+  it('hands the form back when Turnstile needs the visitor', async () => {
+    getToken.mockResolvedValueOnce({ type: 'interaction_required' })
+    server.use(
+      http.post(`${base}/start`, () => new HttpResponse(null, { status: 201 })),
+      http.post(
+        `${base}/email-otp/request`,
+        () => new HttpResponse(null, { status: 202 }),
+      ),
+    )
+    const { router } = renderWithProviders(
+      <RequestPage organization={organization} email="shared@example.com" />,
+    )
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Access my purchases' }))
+    await waitFor(() => expect(getToken).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(input.readOnly).toBe(false))
+    expect(
+      screen.queryByText('Verification failed. Please try again.'),
+    ).toBeNull()
+    expect(resetTurnstile).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Access my purchases' }))
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1))
   })
 
   it('never renders account names from an unverified request', async () => {

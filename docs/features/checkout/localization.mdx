@@ -1,10 +1,10 @@
 ---
 title: "Localization"
 sidebarTitle: "Localization"
-description: "Show checkout and the Customer Portal in your customer's language: enable localization, set a locale per session or link, and see the supported languages."
+description: "Show checkout in your customer's language: enable localization, set a locale per session or link, and see the supported languages."
 ---
 
-**Localization** shows the checkout page and the [Customer Portal](/features/customer-portal/introduction) in the customer's language. It's off by default. Until you enable it, both are shown in English.
+**Localization** shows the checkout page in the customer's language. It's off by default. Until you enable it, checkout is shown in English.
 
 <Note>
   Localization is in preview. You can turn it on yourself, no access request needed.
@@ -42,7 +42,7 @@ curl -X PATCH https://sandbox-api.polar.sh/v1/organizations/$ORGANIZATION_ID \
 
 <Note>Dashboard and API only. Not available from the CLI or MCP server.</Note>
 
-The setting applies to checkout and the Customer Portal. The [Embedded Payment Method](/features/checkout/embed-payment-method#localization) takes its own `locale` option.
+The setting applies to checkout. The [Embedded Payment Method](/features/checkout/embed-payment-method#localization) takes its own `locale` option.
 
 ## How the language is chosen
 
@@ -52,9 +52,7 @@ On the checkout page, the first match wins:
 2. The session's `locale`, set when you create it.
 3. The customer's browser language (`Accept-Language`).
 
-A customer's locale is saved on the customer after checkout and reused for their next checkout when no locale is set. You can also set it yourself with `locale` on the customer, for example `polar customers update_external user_123 --locale fr`.
-
-The Customer Portal uses `?locale=`, then the customer's saved locale, then the browser language.
+The session's `locale`, including one from `?locale=` on a Checkout Link, is saved on the customer at checkout and reused for their next checkout when no locale is set. A language that comes from `?locale=` on a session URL or from the browser isn't saved. You can also set it yourself with `locale` on the customer, for example `polar customers update_external user_123 --locale fr`.
 
 A region tag of a supported language, like `en-CA` or `fr-BE`, shows that language and formats dates and amounts for the region. Unsupported languages fall back to English. Invalid BCP 47 tags are rejected by the API.
 
@@ -127,5 +125,4 @@ There's no language picker on the page. The language comes from the URL, the ses
 | --- | --- |
 | [Checkout Sessions](/features/checkout/session) | Create sessions with a `locale` |
 | [Checkout Links](/features/checkout/links) | Query parameters for links |
-| [Customer Portal](/features/customer-portal/introduction) | The portal your customers sign in to |
 | [Settings](/features/settings) | Every organization setting |

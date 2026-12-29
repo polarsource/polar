@@ -92,6 +92,22 @@ class TestSetStatus:
 
         assert organization.rate_limit_group == RateLimitGroup.restricted
 
+    @pytest.mark.parametrize(
+        "status", [OrganizationStatus.ACTIVE, OrganizationStatus.CREATED]
+    )
+    def test_leaving_denied_restores_rate_limit(
+        self, status: OrganizationStatus
+    ) -> None:
+        organization = Organization(
+            status=OrganizationStatus.DENIED,
+            capabilities={**STATUS_CAPABILITIES[OrganizationStatus.DENIED]},
+            rate_limit_group=RateLimitGroup.restricted,
+        )
+
+        organization.set_status(status)
+
+        assert organization.rate_limit_group == RateLimitGroup.default
+
 
 class TestCanChangePlan:
     @pytest.mark.parametrize(

@@ -46,7 +46,7 @@ Set it under **Settings → Subscriptions → Grace period for benefit revocatio
 The grace period counts from `past_due_at`. During it, the subscription is still `past_due`, so your app can tell the difference, but the customer keeps their benefits. When it runs out, or the subscription is revoked, benefits are revoked.
 
 <Note>
-  The grace period only delays benefit revocation. It doesn't change the retry schedule or keep the subscription `active`. To treat past-due customers differently in your app, for example with a banner, check for `status === "past_due"` in [customer state](/integrate/customer-state) or the `subscription.updated` webhook.
+  The grace period only delays benefit revocation. It doesn't change the retry schedule or keep the subscription `active`. To treat past-due customers differently in your app, for example with a banner, check for `status === "past_due"` in the `subscription.updated` webhook. The [customer state](/integrate/customer-state) only lists active and trialing subscriptions, so a past-due one isn't in it.
 </Note>
 
 ## How customers recover

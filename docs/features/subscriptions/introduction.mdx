@@ -42,10 +42,10 @@ export SUBSCRIPTION_ID=$(curl -s -X POST https://sandbox-api.polar.sh/v1/subscri
 
 The customer must already exist. Pass `customer_id` instead of `external_customer_id` if you store Polar customer IDs.
 
-<Note>API only. Not available from the CLI or MCP server.</Note>
+From the CLI, run `polar subscriptions create --product-id <id> --external-customer-id user_123`. Your agent can use the `subscriptions_create` operation of the [Polar MCP server](/integrate/mcp).
 
 <Note>
-  Available from API version 2027-01: [Create Subscription](/api-reference/next/subscriptions/create-subscription) also accepts paid products whose trial doesn't require a card up front. The subscription starts in its trial, and the request returns `409` if the customer already has an active subscription or has already used a trial. See [Trials](/features/subscriptions/trials#card-up-front-or-card-less).
+  Available from API version 2027-01: [Create Subscription](/api-reference/next/subscriptions/create-subscription) also accepts paid products whose trial doesn't require a card up front. The subscription starts in its trial, and the request returns `409` if the customer already has an active subscription, unless you allow multiple subscriptions. It also returns `409` if **Prevent trial abuse** is on and the customer has already used a trial. See [Trials](/features/subscriptions/trials#card-up-front-or-card-less).
 </Note>
 
 ## Pricing
@@ -86,8 +86,8 @@ Polar emails your customers when their subscription changes. Each email can be t
 | Renewals | **Subscription cycled** | A subscription renews or is invoiced for usage |
 | Renewals | **Card expiring** | The card backing an active subscription is about to expire |
 | Renewals | **Subscription past due** | A renewal payment failed. See [Failed payments](/features/subscriptions/failed-payments) |
-| Subscription changes | **Subscription updated** | The subscription moves to a different product |
-| Subscription changes | **Subscription paused** / **Subscription resumed** | The subscription is paused or resumed |
+| Subscription changes | **Subscription updated** | The subscription moves to a different product right away. Not sent when a change scheduled for the next cycle applies |
+| Subscription changes | **Subscription paused** / **Subscription resumed** | A pause is requested, even if it starts at the end of the period, or the subscription resumes |
 | Subscription changes | **Subscription canceled** / **Subscription uncanceled** | A cancellation is scheduled or reversed |
 | Subscription changes | **Subscription revoked** | A canceled subscription ends |
 

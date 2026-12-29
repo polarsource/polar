@@ -79,6 +79,7 @@ vi.mock('@polar-sh/ui/components/ui/form', () => {
 import EmailOTPForm from './EmailOTPForm'
 
 const turnstile = {
+  execute: vi.fn(),
   remove: vi.fn(),
   render: vi.fn(),
   reset: vi.fn(),
@@ -142,5 +143,20 @@ describe('EmailOTPForm', () => {
     fireEvent.submit(input.form!)
 
     await waitFor(() => expect(input.readOnly).toBe(true))
+  })
+
+  it('hands the form back when Turnstile needs the visitor', async () => {
+    Object.assign(window, { turnstile })
+    render(<EmailOTPForm authenticationSession={null} />)
+    const input = screen.getByRole<HTMLInputElement>('textbox')
+
+    fireEvent.submit(input.form!)
+    await waitFor(() => expect(input.readOnly).toBe(true))
+
+    const options = turnstile.render.mock.calls[0]![1]
+    act(() => options['before-interactive-callback']())
+
+    await waitFor(() => expect(input.readOnly).toBe(false))
+    expect(turnstile.reset).not.toHaveBeenCalled()
   })
 })

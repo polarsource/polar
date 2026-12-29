@@ -248,6 +248,7 @@ export default {
       successDescription: 'Du har nu tillgång till {product}.',
       completeInPayingApp:
         'Slutför autentiseringen i appen som du använde för att betala.',
+      accessPurchase: 'Få åtkomst till ditt köp',
     },
     loading: {
       processingOrder: 'Behandlar beställning...',

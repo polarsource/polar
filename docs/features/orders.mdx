@@ -9,12 +9,12 @@ The code examples use API version `2026-10` and the sandbox.
 
 ## Find an order
 
-Orders are listed under **Sales → Orders** in the dashboard. Filter by customer, product, subscription, status or date.
+Orders are listed under **Sales → Orders** in the dashboard. Filter by status, product or date, or search by customer, invoice number or ID.
 
 <Tabs>
   <Tab title="Dashboard">
     - Open **Sales → Orders**
-    - Filter by customer, product or status
+    - Filter by status, product or date, or search for a customer
     - Select an order to see its amounts, customer, payment attempts, refunds and disputes
   </Tab>
   <Tab title="CLI">
@@ -137,19 +137,19 @@ From the CLI: `polar orders generate_invoice <order_id>`, then `polar orders inv
 Generation returns `202 Accepted` and runs in the background. If the invoice isn't ready yet, retry the fetch shortly after. Check `is_invoice_generated` on the order.
 
 <Note>
-  Customers can correct their name, company, tax ID or address from the [Customer Portal](/features/customer-portal/introduction), which regenerates the invoice.
+  Customers can correct their billing name and the parts of their address that don't affect tax from the [Customer Portal](/features/customer-portal/introduction), which regenerates the invoice. The tax ID can't change once the order is placed.
 </Note>
 
 ## Receipts
 
-A **receipt** is the proof of payment for an order. Polar issues one for every paid order, numbered per customer as `RCPT-{customer-id}-{NNNN}`. It shows:
+A **receipt** is the proof of payment for an order. Polar issues one for every order with a successful payment, numbered per customer as `RCPT-{customer-id}-{NNNN}`. It shows:
 
 - The payment method (for example `Visa 4242`), the date paid and the amount.
 - Any customer balance applied to the order.
 - Any refunds, with dates and amounts.
 - The same line items, taxes, totals and invoice number as the invoice.
 
-In the dashboard, open the order and click **Download Receipt** in its actions menu. From the CLI, run `polar orders receipt <order_id>`. Over the API, use [Get Order Receipt](/api-reference/current/orders/get-order-receipt). Customers get a **Download receipt** button on each paid order in the Customer Portal.
+In the dashboard, open the order and click **Download Receipt** in its actions menu. From the CLI, run `polar orders receipt <order_id>`. Over the API, use [Get Order Receipt](/api-reference/current/orders/get-order-receipt). Customers get a **Download receipt** button on each order that has one in the Customer Portal. Free orders and orders fully covered by customer balance have no receipt.
 
 The order and subscription emails link to the receipt in the Customer Portal. If you turn one of those emails off in [Customer notifications](/features/notifications#customer-notifications), the receipt still exists, but the customer isn't emailed about it.
 
@@ -202,13 +202,15 @@ Check `billing_reason` to tell a purchase from a renewal. See [Webhook events](/
 | --- | --- | --- |
 | List orders | `polar orders list` | `orders_list` |
 | Get an order | `polar orders get <id>` | `orders_get` |
+| Create a draft order | `polar orders create` | `orders_create` |
+| Finalize a draft order | `polar orders finalize <id>` | `orders_finalize` |
 | Edit billing details | `polar orders update <id>` | `orders_update` |
 | Generate an invoice | `polar orders generate_invoice <id>` | `orders_generate_invoice` |
 | Get the invoice | `polar orders invoice <id>` | `orders_invoice` |
 | Get the receipt | `polar orders receipt <id>` | `orders_receipt` |
 | List payment attempts | `polar payments list --order-id <id>` | `payments_list` |
 
-Creating, finalizing and exporting orders are API only.
+Exporting orders is dashboard or API only.
 
 ## Learn more
 

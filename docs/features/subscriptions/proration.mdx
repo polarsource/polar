@@ -44,14 +44,14 @@ The customer sees their plan change at once and the adjustment on their regular 
 
 The change doesn't apply now. Polar stores it in the subscription's `pending_update` and applies it at the start of the next billing period. No proration charge or credit is issued.
 
-A new update always replaces a pending one. If you schedule a `next_period` change and then update with `invoice` or `prorate`, the pending change is dropped and the new one applies now. To drop it without another change, see [Clear a scheduled change](/features/subscriptions/manage#clear-a-scheduled-change).
+A new plan change replaces a pending one. If you schedule a `next_period` plan change and then change the plan with `invoice` or `prorate`, the pending change is dropped and the new one applies now. Seat and unit changes keep a pending plan change. To drop it without another change, see [Clear a scheduled change](/features/subscriptions/manage#clear-a-scheduled-change).
 
 Use it for downgrades when you don't want to issue credits, or whenever the current period's terms should stay as they are.
 
 ### Prorate upgrades, schedule downgrades (`auto`)
 
 <Note>
-  Available from API version 2027-01. See [Update Subscription](/api-reference/next/subscriptions/update-subscription). The CLI and the `2026-10` SDKs don't accept `auto`. You can still choose it as the organization default in the dashboard, and agents using the MCP server can pass it.
+  Available from API version 2027-01. See [Update Subscription](/api-reference/next/subscriptions/update-subscription). The `2026-10` SDKs don't accept `auto`. You can still choose it as the organization default in the dashboard, and pass it from the CLI or the MCP server.
 </Note>
 
 Polar decides per change. **Upgrades** apply now like `invoice`, and **downgrades** wait for the next cycle like `next_period`. Customers can upgrade from the [Customer Portal](/features/customer-portal/introduction) right away, while downgrades wait for renewal.
@@ -100,7 +100,7 @@ Every update that changes the price accepts an optional `proration_behavior` tha
       --product-id $PRODUCT_ID --proration-behavior invoice
     ```
 
-    `--proration-behavior` accepts `invoice`, `prorate`, `next_period` and `reset`.
+    `--proration-behavior` accepts `invoice`, `prorate`, `next_period`, `reset` and `auto`.
   </Tab>
   <Tab title="Prompt">
     ```text Prompt

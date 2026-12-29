@@ -196,19 +196,19 @@ The multiplier only changes the display. The price you set is still per single u
 
 ## Edit a meter
 
-Open the meter and click **Edit Meter**, or call `polar meters update <id>`. You can always change the name and unit.
+Open the meter and click **Edit meter**, or call `polar meters update <id>`. You can always change the name and unit.
 
-**The filter and aggregation lock** once the meter has billed events. Changing them then would change usage customers were already charged for. The API rejects the change with "This field can't be updated because the meter is already aggregating events." Create a new meter instead.
+**The filter and aggregation lock** once the meter has matched events, billed or not. Changing them then would change usage that's already counted. The API rejects the change with "This field can't be updated because the meter is already aggregating events." Create a new meter instead.
 
 ## Archive a meter
 
-Archive a meter you no longer use with **Archive Meter** on its page, or `polar meters update <id> --is-archived`. Polar blocks archiving while the meter is still used by:
+Archive a meter you no longer use with **Archive meter** on its page, or `polar meters update <id> --is-archived`. Polar blocks archiving while the meter is still used by:
 
 - A metered price on an active product.
 - An active subscription that bills it.
 - A **Meter Credits** benefit.
 
-Archived meters stop counting toward billing. **Unarchive Meter** restores it.
+Archived meters stop counting toward billing. **Restore meter** brings it back.
 
 ## From the CLI or your agent
 
@@ -221,7 +221,7 @@ Archived meters stop counting toward billing. **Unarchive Meter** restores it.
 To read usage quantities or customer balances, see [Monitor usage in the dashboard](/features/usage-based-billing/monitor-dashboard) or [Monitor usage in your application](/features/usage-based-billing/monitor-application).
 
 <Visibility for="agents">
-  Create meters in the sandbox until the user says otherwise. Over HTTP this is `POST /v1/meters/` with `name`, `filter` and `aggregation`. Filter operators are `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `not_like`. Aggregation functions are `count`, `sum`, `avg`, `min`, `max`; don't use the deprecated `unique`. Don't try to change `filter` or `aggregation` on a meter that has billed events; create a new meter.
+  Create meters in the sandbox until the user says otherwise. Over HTTP this is `POST /v1/meters/` with `name`, `filter` and `aggregation`. Filter operators are `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `not_like`. Aggregation functions are `count`, `sum`, `avg`, `min`, `max`; don't use the deprecated `unique`. Don't try to change `filter` or `aggregation` on a meter that has matched events; create a new meter.
 </Visibility>
 
 ## Learn more

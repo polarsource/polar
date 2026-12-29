@@ -14,7 +14,7 @@ Create a customer when a user signs up, with your user ID as `external_id`. Usag
   <Tab title="Dashboard">
     - Open **Customers**
     - Click **+**
-    - Fill in **Name**, **Email** and **External ID**, and optionally **Metadata**
+    - Fill in **Name**, **Email** and **External ID**, and optionally **Billing details** and **Metadata**
     - Click **Create Customer**
   </Tab>
   <Tab title="CLI">
@@ -83,14 +83,14 @@ Members are managed under the customer's **Members** tab, with `polar customers 
 
 ## Customer fields
 
-**Name**, **Email**, **External ID** and **Metadata** are editable in the dashboard. The rest are set at checkout or over the API.
+**Name**, **Email**, **External ID**, **Billing details** and **Metadata** are editable in the dashboard. The rest are set at checkout or over the API.
 
 | Dashboard | API field | Notes |
 | --- | --- | --- |
 | **Email** | `email` | Unique within your organization. Optional for teams with an owner. |
 | **External ID** | `external_id` | Your user ID. Set once. |
-| **Name** | `name`, `billing_name` | `billing_name` appears on invoices and falls back to `name`. |
-| | `billing_address`, `tax_id` | Usually collected at checkout. |
+| **Name** | `name` | The customer's name. |
+| **Billing details** | `billing_name`, `billing_address`, `tax_id` | `billing_name` appears on invoices and falls back to `name`. Usually collected at checkout. |
 | | `locale` | The customer's language, used by [localization](/features/checkout/localization). |
 | **Metadata** | `metadata` | Your own key-value data. Up to 50 keys, keys up to 40 characters, string values up to 500 characters. |
 | | `type` | `individual` or `team`. |
@@ -106,7 +106,7 @@ To set metadata on customers created by checkout, pass `customer_metadata` on th
   <Tab title="Dashboard">
     - Open **Customers** and use **Search Customers**
     - Filter with **All**, **Active** or **Inactive**
-    - Select a customer, open the **⋮** menu and click **Edit Customer**
+    - Select a customer, open the **⋮** menu and click **Edit customer**
   </Tab>
   <Tab title="CLI">
     ```bash
@@ -138,11 +138,12 @@ The **⋮** menu in the header has:
 
 | Action | What it does |
 | --- | --- |
-| **Copy Customer Portal** | Copies a pre-authenticated [portal link](/features/customer-portal/navigate-customers), valid for one hour |
-| **Contact Customer** | Opens an email to the customer |
-| **Edit Customer** | Changes **Name**, **Email**, **External ID** and **Metadata** |
-| **Add Credits** | Credits units to a meter. See [Credits](/features/usage-based-billing/credits) |
-| **Delete Customer** | Deletes the customer. See below |
+| **Copy portal link** | Copies a pre-authenticated [portal link](/features/customer-portal/navigate-customers), valid for one hour |
+| **Copy customer ID** | Copies Polar's ID for the customer |
+| **Send email** | Opens an email to the customer. Shown if they have an email |
+| **Edit customer** | Changes **Name**, **Email**, **External ID**, **Billing details** and **Metadata** |
+| **Add credits** | Credits units to a meter. See [Credits](/features/usage-based-billing/credits) |
+| **Delete customer** | Deletes the customer. See below |
 
 On the **Overview** tab, **Grant benefit** grants a benefit outside of a purchase.
 
@@ -161,13 +162,13 @@ Their information is kept on past orders and subscriptions.
 **Anonymize** to also remove personal data, for example for a GDPR erasure request. Polar replaces the email with a hash, hashes the name and billing name, clears the billing address and removes connected OAuth accounts. For a business with a tax ID, the name is kept.
 
 <Warning>
-  The dashboard's **Delete Customer** doesn't anonymize. To anonymize, use the API, the CLI or your agent with `anonymize=true`.
+  The dashboard's **Delete customer** doesn't anonymize. To anonymize, use the API, the CLI or your agent with `anonymize=true`.
 </Warning>
 
 <Tabs>
   <Tab title="Dashboard">
     - Open the customer
-    - Open the **⋮** menu and click **Delete Customer**
+    - Open the **⋮** menu and click **Delete customer**
     - Type the customer's email to confirm
   </Tab>
   <Tab title="CLI">

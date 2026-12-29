@@ -15,7 +15,7 @@ from polar.kit.repository import (
     RepositorySoftDeletionIDMixin,
     RepositorySoftDeletionMixin,
 )
-from polar.models import Customer, PaymentMethod, Subscription
+from polar.models import Customer, Organization, PaymentMethod, Subscription
 from polar.models.email_log import EmailLog
 from polar.models.payment_method import SHARED_PAYMENT_TOKEN_TYPE, card_expiration
 
@@ -195,7 +195,10 @@ class PaymentMethodRepository(
 
         statement = (
             self.get_base_statement()
+            .join(Customer, Customer.id == PaymentMethod.customer_id)
+            .join(Organization, Organization.id == Customer.organization_id)
             .where(
+                ~Organization.is_deleted,
                 PaymentMethod.type == "card",
                 expiring_condition,
                 requiring_subscription_subquery,

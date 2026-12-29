@@ -4,6 +4,7 @@ import { useCheckoutConfirmedRedirect } from '@/hooks/checkout'
 import { useCheckoutClientSSE } from '@/hooks/sse'
 import { getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
+import { getCustomerPortalRequestPath } from '@/utils/customerPortalPath'
 import { hasProductCheckout } from '@polar-sh/checkout/guards'
 import { createClient, unwrap, type schemas } from '@polar-sh/client'
 import {
@@ -246,12 +247,30 @@ export const CheckoutConfirmation = ({
           )}
           {status === 'succeeded' && hasProductCheckout(checkout) && (
             <>
-              <CheckoutBenefits
-                checkout={checkout}
-                locale={locale}
-                customerSessionToken={customerSessionToken}
-                maxWaitingTimeMs={maxWaitingTimeMs}
-              />
+              {customerSessionToken ? (
+                <CheckoutBenefits
+                  checkout={checkout}
+                  locale={locale}
+                  customerSessionToken={customerSessionToken}
+                  maxWaitingTimeMs={maxWaitingTimeMs}
+                />
+              ) : (
+                embed &&
+                organization.has_hosted_portal && (
+                  <Button asChild>
+                    <a
+                      href={getCustomerPortalRequestPath(
+                        organization.slug,
+                        checkout.customer_email,
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {t('checkout.confirmation.accessPurchase')}
+                    </a>
+                  </Button>
+                )
+              )}
               {checkout.product_price.amount_type === 'seat_based' &&
                 (checkout.seats ?? 0) > 1 && (
                   <CheckoutSeatInvitations

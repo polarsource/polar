@@ -56,8 +56,9 @@ whenever you need one, without waiting for a real checkout or subscription.
 </Steps>
 
 Every webhook event for the organization is now forwarded to your URL with the
-same headers and body a public endpoint would receive, and each delivery is
-logged with its status code and duration. The connection reconnects on its own
+same signature headers a public endpoint would receive, and each delivery is
+logged with its status code and duration. The payload uses the Current API
+version, and there is no `webhook-api-version` header. The connection reconnects on its own
 if it drops. Press `Ctrl+C` to stop.
 
 <Note>

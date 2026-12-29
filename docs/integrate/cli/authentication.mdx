@@ -31,7 +31,8 @@ return to the terminal. If a session already exists for that environment, the
 CLI keeps it and tells you how to replace it with `--new-session`.
 
 After signing in, the CLI lists every organization you can access across the
-environments you are signed in to and asks which one to make active.
+environments you are signed in to and asks which one to make active. If you have
+only one, it becomes active without asking.
 
 ## The active organization
 
@@ -57,7 +58,8 @@ coding agents.
 polar auth whoami
 ```
 
-Prints which environments you are signed in to and the active organization.
+Prints the active organization. Add `--json` to include the environments you are
+signed in to.
 
 ```bash Terminal
 polar auth list
@@ -137,6 +139,6 @@ commands use that organization.
 ## Where things are stored
 
 - Sessions live in the operating system keychain under the service name
-  `polar-cli`, with one entry per environment.
+  `@polar-sh/cli`, with one entry per environment.
 - The active organization is saved in `~/.config/polar-cli/config.json`, or
   `$XDG_CONFIG_HOME/polar-cli/config.json` when that variable is set.

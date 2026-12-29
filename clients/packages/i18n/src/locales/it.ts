@@ -250,6 +250,7 @@ export default {
       successDescription: 'Ora hai accesso a {product}.',
       completeInPayingApp:
         "Completa l'autenticazione nell'app che hai usato per pagare.",
+      accessPurchase: 'Accedi al tuo acquisto',
     },
     loading: {
       processingOrder: 'Elaborazione ordine...',

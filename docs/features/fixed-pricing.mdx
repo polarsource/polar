@@ -169,7 +169,7 @@ Change the amount under **Pricing** on the product, or send a new `prices` list 
 - **Past one-time orders** don't change.
 
 <Visibility for="agents">
-  A fixed price is `{ "amount_type": "fixed", "price_amount": <cents> }`, with an optional `price_currency` that defaults to the organization's default payment currency. Omit `recurring_interval` for a one-time product. To keep an existing price when updating `prices`, include it as `{ "id": "<price_id>" }`. Create products in the sandbox until the user says otherwise.
+  A fixed price is `{ "amount_type": "fixed", "price_amount": <cents> }`, with an optional `price_currency` that defaults to `usd`. Set it when the organization's default payment currency isn't USD. Omit `recurring_interval` for a one-time product. To keep an existing price when updating `prices`, include it as `{ "id": "<price_id>" }`. Create products in the sandbox until the user says otherwise.
 </Visibility>
 
 ## From the CLI or your agent

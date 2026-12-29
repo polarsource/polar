@@ -41,6 +41,35 @@ def test_reset_proration_behavior_accepted_in_schema() -> None:
     )
 
 
+class TestNameEmoji:
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Acme 🚀",
+            "🇸🇪 Acme",
+            "Acme ❤️",
+            "Acme ⭐",
+            "Acme 1️⃣",
+            "👩‍💻 Acme",
+            "Acme \u203c",
+            "Acme \u3297",
+            "Acme \u25fe",
+        ],
+    )
+    def test_rejected(self, name: str) -> None:
+        with pytest.raises(ValidationError, match="Emojis are not allowed"):
+            OrganizationCreate(name=name, slug="acme")
+        with pytest.raises(ValidationError, match="Emojis are not allowed"):
+            OrganizationUpdate(name=name)
+
+    @pytest.mark.parametrize(
+        "name",
+        ["Acme 123 #*", "Acme™ ©®", "Café & Søn", "株式会社ポーラー", "شركة", "नमस्ते"],
+    )
+    def test_accepted(self, name: str) -> None:
+        assert OrganizationCreate(name=name, slug="acme").name == name
+
+
 class TestBlockedWords:
     @pytest.mark.parametrize(
         "name",

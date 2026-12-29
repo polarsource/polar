@@ -117,6 +117,52 @@ class TestGetHeldCountsByAccounts:
 
 
 @pytest.mark.anyio
+class TestGetHeldAccountIdsStatement:
+    async def test_only_non_deleted_held(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+        organization_second: Organization,
+        user_second: User,
+    ) -> None:
+        held_account = await create_account(save_fixture, user)
+        await create_payout(
+            save_fixture,
+            account=held_account,
+            payout_account=await create_payout_account(
+                save_fixture, organization, user
+            ),
+            status=PayoutStatus.held,
+        )
+
+        other_account = await create_account(save_fixture, user_second)
+        other_payout_account = await create_payout_account(
+            save_fixture, organization_second, user_second
+        )
+        await create_payout(
+            save_fixture,
+            account=other_account,
+            payout_account=other_payout_account,
+            status=PayoutStatus.succeeded,
+        )
+        deleted = await create_payout(
+            save_fixture,
+            account=other_account,
+            payout_account=other_payout_account,
+            status=PayoutStatus.held,
+        )
+        deleted.set_deleted_at()
+        await save_fixture(deleted)
+
+        repository = PayoutRepository.from_session(session)
+        result = await session.execute(repository.get_held_account_ids_statement())
+
+        assert result.scalars().all() == [held_account.id]
+
+
+@pytest.mark.anyio
 class TestGetById:
     async def test_for_update(
         self,

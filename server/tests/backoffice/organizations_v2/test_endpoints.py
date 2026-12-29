@@ -25,6 +25,7 @@ from polar.models import (
 from polar.models.backoffice_user_session import BackofficeUserSession
 from polar.models.organization import Organization, OrganizationStatus
 from polar.models.organization_risk_signal import OrganizationRiskSignal
+from polar.models.payout import PayoutStatus
 from polar.models.user import User
 from polar.organization.repository import OrganizationRepository
 from polar.organization_review.repository import OrganizationReviewRepository
@@ -36,6 +37,7 @@ from tests.fixtures.random_objects import (
     create_account,
     create_organization,
     create_organization_review,
+    create_payout,
     create_payout_account,
 )
 
@@ -1234,6 +1236,43 @@ class TestListDaysInStatus:
         assert organization.display_name in response.text
         assert organization_second.display_name not in response.text
         assert ">2–3 days<" in response.text
+
+
+@pytest.mark.anyio
+class TestListHeldPayouts:
+    @pytest.mark.parametrize(
+        "status", [OrganizationStatus.REVIEW, OrganizationStatus.SNOOZED]
+    )
+    async def test_list_filter(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        organization_second: Organization,
+        user: User,
+        status: OrganizationStatus,
+    ) -> None:
+        for org, payout_status in (
+            (organization, PayoutStatus.held),
+            (organization_second, PayoutStatus.pending),
+        ):
+            org.status = status
+            await save_fixture(org)
+            await create_payout(
+                save_fixture,
+                account=org.account,
+                payout_account=await create_payout_account(save_fixture, org, user),
+                status=payout_status,
+            )
+
+        response = await backoffice_client.get(
+            "/organizations/",
+            params={"status": status.value, "held_payouts": "true"},
+        )
+
+        assert response.status_code == 200
+        assert organization.display_name in response.text
+        assert organization_second.display_name not in response.text
 
 
 @pytest.mark.anyio

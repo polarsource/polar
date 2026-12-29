@@ -708,6 +708,7 @@ async def list_organizations(
     has_appeal: str | None = Query(""),
     first_reviews: str | None = Query(""),
     flagged_names: str | None = Query(""),
+    held_payouts: str | None = Query(""),
     snoozed_by: str | None = Query(""),
     deleted: DeletedFilter | None = Query(None),
     user_session: BackofficeUserSession = Depends(get_admin),
@@ -854,6 +855,14 @@ async def list_organizations(
             )
         )
 
+    if held_payouts == "true":
+        payout_repository = PayoutRepository.from_session(session)
+        stmt = stmt.where(
+            Organization.account_id.in_(
+                payout_repository.get_held_account_ids_statement()
+            )
+        )
+
     is_snoozed_tab = status_filter == OrganizationStatus.SNOOZED
     snoozed_by_id = (
         _parse_snoozed_by(snoozed_by, user_session.user_id) if is_snoozed_tab else None
@@ -986,6 +995,7 @@ async def list_organizations(
                 selected_days_in_status=days_in_status,
                 selected_has_appeal=has_appeal,
                 selected_flagged_names=flagged_names,
+                selected_held_payouts=held_payouts,
                 selected_snoozed_by=snoozed_by or "",
                 snoozed_by_options=(
                     await _snoozed_by_options(

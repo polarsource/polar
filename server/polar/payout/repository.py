@@ -57,6 +57,13 @@ class PayoutRepository(
         result = await self.session.execute(statement)
         return {account_id: count for account_id, count in result.all()}
 
+    def get_held_account_ids_statement(self) -> Select[UUID]:
+        return (
+            self.get_base_statement()
+            .with_only_columns(Payout.account_id)
+            .where(Payout.status == PayoutStatus.held)
+        )
+
     async def get_held_stats_by_account(self, account: UUID) -> tuple[int, int]:
         """Count and sum the amount of held payouts for a single account.
         Returns `(count, total_amount)` with the amount in USD cents.

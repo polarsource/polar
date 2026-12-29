@@ -1,0 +1,16 @@
+server/polar/models/customer_meter.py
+  h_6aa6f5c50f181e 12,43,46,49-53
+server/migrations/versions/2026-12-23-1410_set_default_zero_on_customer_meters_.py
+  h_6aa6f5c50f181e 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "29c0937d4cc6548ba238bd0499ed0f96741a324f",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+server/migrations/env.py
+  h_6aa6f5c50f181e 12-19,33
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 203-205
+server/polar/models/customer_meter.py
+  h_6aa6f5c50f181e 40-62
+server/scripts/backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 6,14,35-44,59
+server/tests/customer_meter/test_endpoints.py
+  h_6aa6f5c50f181e 202
+server/tests/customer_portal/service/test_customer_meter.py
+  h_6aa6f5c50f181e 300-302
+server/tests/scripts/test_backfill_credit_reducer_buckets.py
+  h_6aa6f5c50f181e 7,11,15,21,23-25,36,48-56,91,108-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "347335d83bc708a310e8051382bfbabff7aa8d9f",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

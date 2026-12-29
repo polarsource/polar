@@ -1,0 +1,26 @@
+sdk/generator/python/template/tests/outpost/test_client.py
+  h_6aa6f5c50f181e 5160-5384
+server/specs/README.md
+  h_6aa6f5c50f181e 11-12,64-75
+server/specs/outpost_usage/OutpostUsage.tla
+  h_6aa6f5c50f181e 1-620
+server/specs/outpost_usage/OutpostUsageFixed.cfg
+  h_6aa6f5c50f181e 1-23
+server/specs/outpost_usage/scenarios/CurrentMain.cfg
+  h_6aa6f5c50f181e 1-23
+server/specs/outpost_usage/scenarios/OutOfOrderSync.cfg
+  h_6aa6f5c50f181e 1-25
+server/tests/outpost/test_endpoints.py
+  h_6aa6f5c50f181e 2443-2496
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a2c1ede3f3f8fab78241238a7d042ae0575b93e",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

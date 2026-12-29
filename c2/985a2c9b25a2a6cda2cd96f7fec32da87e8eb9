@@ -1,0 +1,16 @@
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 595,600,602-605,1446-1447,1472,1475,1487-1565
+server/polar/reducer/buckets.py
+  h_6aa6f5c50f181e 451,455-470,472
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2985a2c9b25a2a6cda2cd96f7fec32da87e8eb9",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

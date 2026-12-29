@@ -1,0 +1,34 @@
+server/polar/benefit/strategies/meter_credit/service.py
+  h_6aa6f5c50f181e 8,204-207
+server/polar/customer_meter/service.py
+  h_6aa6f5c50f181e 7,25,67,203-204,206-207,210-212,214,334,422
+server/polar/event/service.py
+  h_6aa6f5c50f181e 85,1251-1255
+server/polar/reducer/bucket_repository.py
+  h_6aa6f5c50f181e 31,1556-1590
+server/polar/reducer/repository.py
+  h_6aa6f5c50f181e 128-147
+server/polar/reducer/service.py
+  h_6aa6f5c50f181e 54,628-706
+server/polar/subscription/service.py
+  h_6aa6f5c50f181e 2066-2072
+server/scripts/move_subscription_to_team_customer.py
+  h_6aa6f5c50f181e 43,312,314-315
+server/tests/benefit/strategies/test_meter_credit.py
+  h_6aa6f5c50f181e 6,23,70,107,111-113,127,160-162,164-166,197,225,229-231,256,277,280-282,289,292-294,301,304-306,377,380-382,396,399-401,422,438,441-443,452-454,462-464,545,548-550,558,561-563,618,629,637,644-646,648-650,739-741,743-745,750-791,801,808,821,830-832,834-836,872,919-921,923-925
+server/tests/customer_meter/test_repository.py
+  h_6aa6f5c50f181e 11,36-37,42-44,46-49,51,55,59-60,64-65,67-68
+server/tests/customer_meter/test_service.py
+  h_6aa6f5c50f181e 8,19,40,805,808-823,825,827-834,836,840,843-860,862,864-894,896-898,900-914,916-918,920-923,925-952,1087-1088,1090-1092,1094,1124-1132,1143-1146,1172,1174-1178,1180-1182,1187,1222,1224-1228,1230-1232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "acf9ed5b04664c1addeca1e1aa4346f12fd421ec",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

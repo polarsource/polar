@@ -1,0 +1,73 @@
+terraform/.gitignore
+  s_470e192b9359e5::t_2741ca5d18793f 7-9
+  s_470e192b9359e5::t_5ba2668908487a 3
+terraform/production/main.tf
+  s_470e192b9359e5::t_e0c13fd1f48d09 1-4,7-61,64-403,406-413
+terraform/scripts/move-state.sh
+  s_470e192b9359e5::t_73a7870ea460b0 1-2,4-16,37-40,79-80,121-122,161-166
+  s_470e192b9359e5::t_505b8589a41efd 3,41-78,81-120,123-160
+  s_470e192b9359e5::t_eacf60d0825bba 17-18,20-36
+  s_470e192b9359e5::t_b94f3547212fc4 19
+terraform/production/render.tf
+  s_470e192b9359e5::t_b3496b72e2e717 1-2,7,38-40,52,66,70-94
+terraform/sandbox/main.tf
+  s_470e192b9359e5::t_e0c13fd1f48d09 1-2,4,7-46,49-270
+terraform/README.md
+  s_470e192b9359e5::t_8cc8cc0a223a88 5-6,14,16-23,25,27-28,30-79,87-97,100,116
+.agents/skills/render-env/SKILL.md
+  s_470e192b9359e5::t_5bc519e92502c7 3,10,14,16,18,20-21,23,25,27-29,31,33,35,38-39,42,44,48-49,58-59,61,63-64,68-70
+terraform/identity/main.tf
+  s_470e192b9359e5::t_af19e0efd47d0a 1-4,6-21
+terraform/identity/ssosync.tf
+  s_470e192b9359e5::t_63f01a88d04909 11,20,29,38
+terraform/identity/terraform.tf
+  s_470e192b9359e5::t_f0eea61e4cb266 2-7,17
+terraform/organization/README.md
+  s_470e192b9359e5::t_12a88f1856615c 87,101,105-106
+terraform/organization/billing.tf
+  s_470e192b9359e5::t_da671d0195cbfa 5
+terraform/organization/guardduty.tf
+  s_470e192b9359e5::t_334e97b05ea660 92
+terraform/organization/identity_account.tf
+  s_470e192b9359e5::t_4120f2dce29159 15
+terraform/organization/main.tf
+  s_470e192b9359e5::t_1ac3a2cffbc75a 1-4,7-22,64,70,76
+terraform/organization/security_account.tf
+  s_470e192b9359e5::t_d2d55bf0808738 10
+terraform/organization/terraform.tf
+  s_470e192b9359e5::t_71e9f0223245a5 2-7,17
+terraform/production/outputs.tf
+  s_470e192b9359e5::t_31898e5f444680 18,23,28-33
+terraform/production/terraform.tf
+  s_470e192b9359e5::t_dab54599826796 2-7,37
+terraform/sandbox/outputs.tf
+  s_470e192b9359e5::t_78c20e15102f17 3,8,13,18,22-23,28,33,38-43
+terraform/sandbox/terraform.tf
+  s_470e192b9359e5::t_9ddb235f0cb031 2-7,37
+terraform/security/alerting.tf
+  s_470e192b9359e5::t_b8a1562c2b7020 86,94
+terraform/security/inspector.tf
+  s_470e192b9359e5::t_9500e16257660e 15-16,26-27
+terraform/security/main.tf
+  s_470e192b9359e5::t_d8df8afdfd2b99 1-4,7-20,22
+terraform/security/tailscale_network_log.tf
+  s_470e192b9359e5::t_0a2618dc4969dd 53,59
+terraform/security/terraform.tf
+  s_470e192b9359e5::t_1a5ea60a9e229c 2-7,17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d831cdce02e1fad66d9ba0f72f4a90ec6d002b79",
+  "prompts": {},
+  "sessions": {
+    "s_470e192b9359e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0c7b554-49e6-4284-bf1c-df040c7e63bb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

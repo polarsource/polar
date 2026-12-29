@@ -1,0 +1,23 @@
+terraform/modules/stack_vars/terraform.tf
+  s_470e192b9359e5::t_644b11c788e61a 1-3
+terraform/modules/tfstate/terraform.tf
+  s_470e192b9359e5::t_644b11c788e61a 2-4
+terraform/modules/vars/terraform.tf
+  s_470e192b9359e5::t_644b11c788e61a 2-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8e37098e5d2d777554a114a4fef40557f5b8ecaf",
+  "prompts": {},
+  "sessions": {
+    "s_470e192b9359e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0c7b554-49e6-4284-bf1c-df040c7e63bb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

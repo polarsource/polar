@@ -1,0 +1,38 @@
+server/justfile
+  h_6aa6f5c50f181e 28-37
+server/specs/README.md
+  h_6aa6f5c50f181e 17,34,53-62
+server/specs/reducer_billing/ReducerBilling.cfg
+  h_6aa6f5c50f181e 9-10
+server/specs/reducer_billing/ReducerBilling.tla
+  h_6aa6f5c50f181e 3-7,14,21-23,30-32,34-35,45-46,53,65,69,78,86-157,159-160,163-169,171-172,175-208,218,234,236,255,265,271,281,306-307,310,312,318-319,336-337,346,348-350,354,360,370,391,414,418,420,434,438,440-442,505,513,545-546,564-584,592,612-613,620-621,623-626,632,634-637,639-658,673,682
+server/specs/reducer_billing/ReducerBillingClosedSlot.cfg
+  h_6aa6f5c50f181e 12-13
+server/specs/reducer_billing/scenarios/LastConcurrentTie.cfg
+  h_6aa6f5c50f181e 1-29
+server/specs/reducer_billing/scenarios/PaidOnCreation.cfg
+  h_6aa6f5c50f181e 14-15
+server/specs/reducer_billing/trace/TraceReducerBilling.tla
+  h_6aa6f5c50f181e 1-68
+server/specs/reducer_billing/trace/last.cfg
+  h_6aa6f5c50f181e 1-21
+server/specs/reducer_billing/trace/numeric.cfg
+  h_6aa6f5c50f181e 1-21
+server/specs/reducer_billing/trace/unique.cfg
+  h_6aa6f5c50f181e 1-21
+server/specs/run.sh
+  h_6aa6f5c50f181e 69-127,130-138
+server/tests/reducer/test_state_machine.py
+  h_6aa6f5c50f181e 1-802
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af5b7822ede7a0b7325e9c9f92837b6c0551b4bb",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

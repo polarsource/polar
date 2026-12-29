@@ -1,0 +1,19 @@
+terraform/modules/vars/variables.tf
+  s_470e192b9359e5::t_158864a7edc8ad 16-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "32c5a1768244b0744b3904ba4614c0d0c007d159",
+  "prompts": {},
+  "sessions": {
+    "s_470e192b9359e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d0c7b554-49e6-4284-bf1c-df040c7e63bb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Joel Bonander <joel@polar.sh>"
+    }
+  }
+}

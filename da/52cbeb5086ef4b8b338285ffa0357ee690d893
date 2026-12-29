@@ -1,0 +1,22 @@
+server/polar/order/service.py
+  h_6aa6f5c50f181e 391-397,1755-1760,2101-2117
+server/polar/order/tasks.py
+  h_6aa6f5c50f181e 153-164
+server/tests/e2e/lifecycle/test_renewal.py
+  h_6aa6f5c50f181e 13-14,21-22,150-211
+server/tests/order/test_service.py
+  h_6aa6f5c50f181e 116,1511-1598,6325-6439
+server/tests/order/test_tasks.py
+  h_6aa6f5c50f181e 180-253,1062-1095
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da52cbeb5086ef4b8b338285ffa0357ee690d893",
+  "prompts": {},
+  "humans": {
+    "h_6aa6f5c50f181e": {
+      "author": "Jesper Bränn <jesper@polar.sh>"
+    }
+  }
+}

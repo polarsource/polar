@@ -15,6 +15,9 @@ class MetadataSchema(MetadataInputMixin): ...
         pytest.param({"k" * 100: "value"}, id="too long key"),
         pytest.param({"key": "v" * 1000}, id="too long value"),
         pytest.param({f"key{i}": "value" for i in range(51)}, id="too many keys"),
+        pytest.param({"key": float("inf")}, id="infinity"),
+        pytest.param({"key": float("-inf")}, id="negative infinity"),
+        pytest.param({"key": float("nan")}, id="nan"),
     ],
 )
 def test_invalid_input(metadata: dict[str, str | int | bool | float]) -> None:

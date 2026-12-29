@@ -603,6 +603,49 @@ class TestCreateRefunds(StripeRefund):
         assert updated.refunded_amount == 0
         assert updated.status == OrderStatus.paid
 
+    @pytest.mark.parametrize(
+        "field",
+        [
+            pytest.param('"metadata": {"key": Infinity}', id="infinity"),
+            pytest.param('"metadata": {"key": 1e400}', id="float overflow"),
+            pytest.param('"metadata": {"key": NaN}', id="nan"),
+            pytest.param(r'"metadata": {"key": "\ud800"}', id="surrogate in metadata"),
+            pytest.param(r'"comment": "\ud800"', id="surrogate in comment"),
+        ],
+    )
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.refunds_write}),
+    )
+    async def test_invalid_field_value(
+        self,
+        field: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        stripe_service_mock: MagicMock,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, _, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            amount=2000,
+            tax_amount=500,
+        )
+
+        response = await client.post(
+            "/v1/refunds/",
+            content=(
+                f'{{"order_id": "{order.id}", "reason": "customer_request", '
+                f'"amount": 500, {field}}}'
+            ),
+            headers={"Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+        stripe_service_mock.create_refund.assert_not_called()
+
 
 @pytest.mark.anyio
 class TestCreateRefundsAndRevokeBenefits(StripeRefund):

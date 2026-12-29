@@ -11,6 +11,7 @@ import stdnum.cr.cpj
 import stdnum.ec.ruc
 import stdnum.eg.tn
 import stdnum.exceptions
+import stdnum.hu.anum
 import stdnum.il.idnr
 import stdnum.in_.gstin
 import stdnum.jp.cn
@@ -173,7 +174,7 @@ COUNTRY_TAX_ID_MAP: dict[str, Sequence[TaxIDFormat]] = {
     "GR": (TaxIDFormat.eu_vat,),
     "HK": (TaxIDFormat.hk_br,),
     "HR": (TaxIDFormat.eu_vat,),
-    "HU": (TaxIDFormat.eu_vat,),
+    "HU": (TaxIDFormat.eu_vat, TaxIDFormat.hu_tin),
     "ID": (TaxIDFormat.id_npwp,),
     "IE": (TaxIDFormat.eu_vat,),
     "IL": (TaxIDFormat.il_vat,),
@@ -526,6 +527,16 @@ class MYSSTValidator(ValidatorProtocol):
         return "-".join(match.groups())
 
 
+class HUTINValidator(ValidatorProtocol):
+    # Adószám: 8-digit taxpayer ID, 1-digit VAT code and 2-digit county code.
+    def validate(self, number: str, country: str) -> str:
+        number = re.sub(r"[\s.-]", "", number)
+        match = re.fullmatch(r"([0-9]{8})([1-5])([0-9]{2})", number)
+        if match is None or not stdnum.hu.anum.is_valid(match.group(1)):
+            raise InvalidTaxID(number, country)
+        return "-".join(match.groups())
+
+
 class ZAVATValidator(ValidatorProtocol):
     def validate(self, number: str, country: str) -> str:
         number = number.replace(" ", "").replace("-", "").replace(".", "").strip()
@@ -607,6 +618,8 @@ def _get_validator(tax_id_type: TaxIDFormat) -> ValidatorProtocol:
             return INGSTValidator()
         case TaxIDFormat.vn_tin:
             return VNTINValidator()
+        case TaxIDFormat.hu_tin:
+            return HUTINValidator()
         case TaxIDFormat.za_vat:
             return ZAVATValidator()
         case TaxIDFormat.my_sst:

@@ -129,6 +129,10 @@ from polar.tax.tax_id import (
         # SA VAT: 15 digits, starting and ending with 3
         ("310122393500003", "SA", ("310122393500003", TaxIDFormat.sa_vat)),
         ("310-122-393-500-003", "SA", ("310122393500003", TaxIDFormat.sa_vat)),
+        # HU: EU VAT number, or the domestic tax number (adószám)
+        ("HU12892312", "HU", ("HU12892312", TaxIDFormat.eu_vat)),
+        ("12892312-2-42", "HU", ("12892312-2-42", TaxIDFormat.hu_tin)),
+        ("12892312242", "HU", ("12892312-2-42", TaxIDFormat.hu_tin)),
     ],
 )
 def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> None:
@@ -178,6 +182,7 @@ def test_validate_tax_id_valid(number: str, country: str, expected: TaxID) -> No
         ("1234567890", "PH"),  # Between supported lengths (10)
         ("T0234567890123", "JP"),  # Wrong check digit
         ("123456789012345", "SA"),  # Does not start and end with 3
+        ("12892313-2-42", "HU"),  # Wrong check digit
     ],
 )
 def test_validate_tax_id_invalid(number: str, country: str) -> None:

@@ -56,7 +56,7 @@
     "@opentelemetry/sdk-trace": "^2.12.1",
     "@polar-sh/oxlint-config": "workspace:*",
     "@sindresorhus/tsconfig": "^9.0.0",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "@vitest/coverage-istanbul": "^5.1.2",

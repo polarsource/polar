@@ -7,6 +7,7 @@ from pytest_mock import MockerFixture
 from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.utils import utc_now
 from polar.models import Organization, OrganizationInvitation, User
+from polar.models.organization import OrganizationStatus
 from polar.models.user_organization import OrganizationRole, UserOrganization
 from polar.organization_invitation.service import (
     InvitationLimitReached,
@@ -82,6 +83,32 @@ class TestInvite:
                 )
 
         enqueue_email_mock.assert_not_called()
+
+    async def test_lower_limit_for_created_organization(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user: User,
+        enqueue_email_mock: MagicMock,
+    ) -> None:
+        organization.status = OrganizationStatus.CREATED
+        await save_fixture(organization)
+
+        for email in ("first@example.com", "second@example.com"):
+            await organization_invitation_service.invite(
+                session, organization, email, OrganizationRole.member, user
+            )
+        with pytest.raises(InvitationLimitReached):
+            await organization_invitation_service.invite(
+                session,
+                organization,
+                "third@example.com",
+                OrganizationRole.member,
+                user,
+            )
+
+        assert enqueue_email_mock.call_count == 2
 
     async def test_limit_ignores_older_and_other_organizations(
         self,

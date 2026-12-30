@@ -770,6 +770,29 @@ class TestOAuth2Authorize:
         location = response.headers["location"]
         assert "error=login_required" in location
 
+    @pytest.mark.parametrize("character", ["\\", '"', "\t", "\n", "\r", "é"])
+    async def test_unregistered_redirect_uri_forbidden_character(
+        self, character: str, client: AsyncClient, oauth2_client: OAuth2Client
+    ) -> None:
+        params = {
+            "client_id": oauth2_client.client_id,
+            "response_type": "code",
+            "redirect_uri": f"https://example.com/{character}",
+        }
+        response = await client.get("/v1/oauth2/authorize", params=params)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
+
+    async def test_unsupported_response_type_forbidden_character(
+        self, client: AsyncClient, oauth2_client: OAuth2Client
+    ) -> None:
+        params = {"client_id": oauth2_client.client_id, "response_type": "é"}
+        response = await client.get("/v1/oauth2/authorize", params=params)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "unsupported_response_type"
+
     @pytest.mark.auth
     @pytest.mark.parametrize("sub_type", ["foo", "agent"])
     async def test_authenticated_invalid_sub_type(

@@ -6,6 +6,7 @@ import uuid
 import structlog
 from authlib.oauth2 import AuthorizationServer as _AuthorizationServer
 from authlib.oauth2 import OAuth2Error
+from authlib.oauth2.base import invalid_error_characters
 from authlib.oauth2.claims import BaseClaims, ClaimsOption
 from authlib.oauth2.rfc6749.errors import (
     InvalidRequestError,
@@ -500,6 +501,18 @@ class AuthorizationServer(_AuthorizationServer):
             return generate_token(prefix=REFRESH_TOKEN_PREFIX[sub_type])
 
         return BearerTokenGenerator(_access_token_generator, _refresh_token_generator)
+
+    def get_authorization_grant(
+        self, request: StarletteOAuth2Request
+    ) -> AuthorizationCodeGrant:
+        """
+        Authlib uses the unsupported response type as the error description, which
+        raises a `ValueError` if it contains characters forbidden by RFC 6749.
+        """
+        response_type = request.payload.response_type
+        if response_type and invalid_error_characters(response_type):
+            raise UnsupportedResponseTypeError(response_type)
+        return super().get_authorization_grant(request)
 
     @hooked
     def create_authorization_response(

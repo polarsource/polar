@@ -3802,21 +3802,12 @@ class OrderService:
         payment_repository = PaymentRepository.from_session(session)
         latest_payment = await payment_repository.get_latest_for_order(order.id)
 
-        if latest_payment is not None and latest_payment.is_non_recoverable:
-            log.info(
-                "Non-recoverable decline code detected, "
-                "scheduling retry at past_due_deadline",
-                order_id=order.id,
-                decline_reason=latest_payment.decline_reason,
-            )
-            # Immediately schedule retry at past_due_deadline for non-recoverable decline codes.
-            # The next dunning attempt will then move this subscription from
-            # past_due to revoked in the same vein as if all payment attempts failed.
-            # This ensures the same behavior as dunning retries, we just don't retry
-            # for payment methods that will just fail again.
-            next_retry_date = subscription.past_due_deadline
-        else:
-            next_retry_date = utc_now() + settings.DUNNING_RETRY_INTERVALS[0]
+        next_retry_date = self._get_next_retry_date(
+            order,
+            latest_payment,
+            deadline=subscription.past_due_deadline,
+            failed_attempts=1,
+        )
 
         repository = OrderRepository.from_session(session)
         order = await repository.update(
@@ -3876,9 +3867,13 @@ class OrderService:
 
             return order
 
-        # Schedule next retry using the appropriate interval
-        next_interval = settings.DUNNING_RETRY_INTERVALS[failed_attempts - 1]
-        next_retry_date = now + next_interval
+        latest_payment = await payment_repository.get_latest_for_order(order.id)
+        next_retry_date = self._get_next_retry_date(
+            order,
+            latest_payment,
+            deadline=subscription.past_due_deadline if subscription else None,
+            failed_attempts=failed_attempts,
+        )
 
         order = await repository.update(
             order, update_dict={"next_payment_attempt_at": next_retry_date}
@@ -3890,6 +3885,30 @@ class OrderService:
             await subscription_service.enqueue_benefits_grants(session, subscription)
 
         return order
+
+    def _get_next_retry_date(
+        self,
+        order: Order,
+        latest_payment: Payment | None,
+        *,
+        deadline: datetime | None,
+        failed_attempts: int,
+    ) -> datetime:
+        """Follow the dunning intervals, unless the latest decline is non-recoverable:
+        then skip to the deadline, where a last failed attempt ends dunning."""
+        if (
+            deadline is not None
+            and latest_payment is not None
+            and latest_payment.is_non_recoverable
+        ):
+            log.info(
+                "Non-recoverable decline code detected, "
+                "scheduling retry at dunning deadline",
+                order_id=order.id,
+                decline_reason=latest_payment.decline_reason,
+            )
+            return deadline
+        return utc_now() + settings.DUNNING_RETRY_INTERVALS[failed_attempts - 1]
 
     def _scheduled_dunning_attempts(
         self, dunning_started_at: datetime | None, now: datetime
@@ -3941,25 +3960,15 @@ class OrderService:
         ):
             return await self.void(session, order)
 
-        if order.next_payment_attempt_at is None:
-            latest_payment = await payment_repository.get_latest_for_order(order.id)
-            if latest_payment is not None and latest_payment.is_non_recoverable:
-                log.info(
-                    "Non-recoverable decline code detected, "
-                    "scheduling meter-cycle retry at dunning deadline",
-                    order_id=order.id,
-                    decline_reason=latest_payment.decline_reason,
-                )
-                # Same as _handle_first_dunning_attempt: skip the intermediate
-                # retries and let the attempt at the deadline void the order.
-                return await repository.update(
-                    order, update_dict={"next_payment_attempt_at": dunning_deadline}
-                )
-
-        next_interval = settings.DUNNING_RETRY_INTERVALS[max(failed_attempts - 1, 0)]
-        return await repository.update(
+        latest_payment = await payment_repository.get_latest_for_order(order.id)
+        next_retry_date = self._get_next_retry_date(
             order,
-            update_dict={"next_payment_attempt_at": now + next_interval},
+            latest_payment,
+            deadline=dunning_deadline,
+            failed_attempts=failed_attempts,
+        )
+        return await repository.update(
+            order, update_dict={"next_payment_attempt_at": next_retry_date}
         )
 
     async def schedule_retry_for_past_due_orders(

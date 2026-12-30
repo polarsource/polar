@@ -5114,6 +5114,57 @@ class TestHandlePaymentFailure:
             + timedelta(minutes=1)
         )
 
+    async def test_meter_cycle_non_recoverable_decline_on_retry_skips_remaining(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+        )
+        created_at = datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC)
+        first_retry_at = created_at + settings.DUNNING_RETRY_INTERVALS[0]
+        with time_machine.travel(created_at, tick=False):
+            order = await create_order(
+                save_fixture,
+                product=product,
+                customer=customer,
+                subscription=subscription,
+                status=OrderStatus.pending,
+                billing_reason=OrderBillingReasonInternal.subscription_meter_cycle,
+                next_payment_attempt_at=first_retry_at,
+            )
+            await create_payment(
+                save_fixture,
+                order.organization,
+                status=PaymentStatus.failed,
+                decline_reason="insufficient_funds",
+                trigger=PaymentTrigger.subscription_cycle,
+                order=order,
+            )
+        with time_machine.travel(first_retry_at, tick=False):
+            await create_payment(
+                save_fixture,
+                order.organization,
+                status=PaymentStatus.failed,
+                decline_reason="lost_card",
+                trigger=PaymentTrigger.retry_dunning,
+                order=order,
+            )
+
+            result_order = await order_service.handle_payment_failure(session, order)
+
+        assert result_order.status == OrderStatus.pending
+        assert result_order.next_payment_attempt_at == (
+            created_at
+            + sum(settings.DUNNING_RETRY_INTERVALS, timedelta())
+            + timedelta(minutes=1)
+        )
+
     async def test_meter_cycle_order_voids_after_dunning_deadline(
         self,
         session: AsyncSession,
@@ -5878,6 +5929,54 @@ class TestHandlePaymentFailure:
         # Subscription marked as past_due
         mock_mark_past_due.assert_called_once_with(session, subscription)
         mock_enqueue_benefits_grants.assert_called_once_with(session, subscription)
+
+    async def test_non_recoverable_decline_on_retry_skips_remaining(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        customer: Customer,
+        product: Product,
+    ) -> None:
+        past_due_at = datetime(2024, 1, 1, 12, 0, 0, tzinfo=UTC)
+        first_retry_at = past_due_at + settings.DUNNING_RETRY_INTERVALS[0]
+        with time_machine.travel(past_due_at, tick=False):
+            subscription = await create_subscription(
+                save_fixture,
+                product=product,
+                customer=customer,
+                status=SubscriptionStatus.past_due,
+                past_due_at=past_due_at,
+            )
+            order = await create_order(
+                save_fixture,
+                product=product,
+                customer=customer,
+                subscription=subscription,
+                status=OrderStatus.pending,
+                next_payment_attempt_at=first_retry_at,
+            )
+            await create_payment(
+                save_fixture,
+                order.organization,
+                status=PaymentStatus.failed,
+                decline_reason="insufficient_funds",
+                trigger=PaymentTrigger.subscription_cycle,
+                order=order,
+            )
+        with time_machine.travel(first_retry_at, tick=False):
+            await create_payment(
+                save_fixture,
+                order.organization,
+                status=PaymentStatus.failed,
+                decline_reason="lost_card",
+                trigger=PaymentTrigger.retry_dunning,
+                order=order,
+            )
+
+            result_order = await order_service.handle_payment_failure(session, order)
+
+        assert result_order.next_payment_attempt_at == subscription.past_due_deadline
+        assert subscription.status == SubscriptionStatus.past_due
 
     @time_machine.travel("2024-01-01T12:00:00Z", tick=False)
     async def test_recoverable_decline_enters_dunning(

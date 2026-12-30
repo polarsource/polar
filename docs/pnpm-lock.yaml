@@ -172,8 +172,8 @@ importers:
   .:
     dependencies:
       mintlify:
-        specifier: ^4.3.177
-        version: 4.3.177(@types/node@24.19.2)
+        specifier: ^4.3.206
+        version: 4.3.206(@types/node@24.19.2)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -504,13 +504,13 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@mintlify/cli@4.1.176':
-    resolution: {integrity: sha512-2BP37RUa8xgVDAlB1uNyHmzll+KHRCzDE7fSI9bWz1bABGHK8hqIIcHQpzi67l8e1pcLCiBDwxw916r7yeR60w==}
-    engines: {node: '>=18.0.0'}
+  '@mintlify/cli@4.1.205':
+    resolution: {integrity: sha512-QzZqiEKN2iRTaxRqRq7DrmQl//Wzc6fr/mA7yld7oVUSO34vG7+2h7XxfsPfXBxmFGo0Bu7IuMtEsbQB6z55mA==}
+    engines: {node: '>=22.20.0'}
     hasBin: true
 
-  '@mintlify/package-builder@0.0.264':
-    resolution: {integrity: sha512-S84jFt+UvumoyASPVk9wdsZhMUzbi/zWDRl8d2DVBAymANkoSvCZcPRe6fSdArzPDQTu0oIQIjYlyzX+bES8iw==}
+  '@mintlify/package-builder@0.0.279':
+    resolution: {integrity: sha512-CZr6VyxyDgh7USBriO0c8h52Afy6kMhXBSEVyEVadE08UaL5/ZVMwf1iTrLGM7bc/MswL6AUS54jad6rhMfovQ==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -711,14 +711,14 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
-  mint@4.3.176:
-    resolution: {integrity: sha512-IJbDHEcd//YMM5U1mkUZUIZMCDcdsiFkjut50E71DYZWC0uGF1d9z/j3BPMdYBc/QZ2hQ5FOjw1LVJJiLv25sg==}
-    engines: {node: '>=18.0.0'}
+  mint@4.3.205:
+    resolution: {integrity: sha512-f4vXlYam4tFuqANZ8sT6mYT7pNTfEsQ6Y5Nog6XuVMvfqMMGRxHC3h74wbXEb39mxX/lsYxC8PpFEqepqXdupQ==}
+    engines: {node: '>=22.20.0'}
     hasBin: true
 
-  mintlify@4.3.177:
-    resolution: {integrity: sha512-EOUkw7Owcp2NhVJlvo9ljUv3tWjlF1cE4wS7VVP3m7yvoFqgAai9eYZ927m/j0AQ3dzsQuc6VwkwTjfgpDkGUw==}
-    engines: {node: '>=18.0.0'}
+  mintlify@4.3.206:
+    resolution: {integrity: sha512-f+U6Q5s9wCxqc0pYVuTddWrXacL/8nJqzooJHZDW0FN5EMQp2LW3083FumJkUzUCvaXX/htTzaYE7Bk2MrLlBw==}
+    engines: {node: '>=22.20.0'}
     hasBin: true
 
   mkdirp-classic@0.5.3:
@@ -1020,18 +1020,18 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@mintlify/cli@4.1.176(@types/node@24.19.2)':
+  '@mintlify/cli@4.1.205(@types/node@24.19.2)':
     dependencies:
       sharp: 0.35.5(@types/node@24.19.2)
     optionalDependencies:
-      '@mintlify/package-builder': 0.0.264
+      '@mintlify/package-builder': 0.0.279
       '@parcel/watcher': 2.5.1
       fsevents: 2.3.3
       keytar: 7.9.0
     transitivePeerDependencies:
       - '@types/node'
 
-  '@mintlify/package-builder@0.0.264':
+  '@mintlify/package-builder@0.0.279':
     dependencies:
       entities: 7.0.1
       esbuild: 0.25.12
@@ -1243,15 +1243,15 @@ snapshots:
   minimist@1.2.8:
     optional: true
 
-  mint@4.3.176(@types/node@24.19.2):
+  mint@4.3.205(@types/node@24.19.2):
     dependencies:
-      '@mintlify/cli': 4.1.176(@types/node@24.19.2)
+      '@mintlify/cli': 4.1.205(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
 
-  mintlify@4.3.177(@types/node@24.19.2):
+  mintlify@4.3.206(@types/node@24.19.2):
     dependencies:
-      mint: 4.3.176(@types/node@24.19.2)
+      mint: 4.3.205(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
 

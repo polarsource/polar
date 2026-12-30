@@ -1,3 +1,4 @@
+import asyncio
 import json
 from decimal import Decimal
 from typing import Any, NewType
@@ -6,7 +7,7 @@ from sqlalchemy import Engine, event
 from sqlalchemy import create_engine as _create_engine
 from sqlalchemy.engine import ExceptionContext
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, async_sessionmaker
 from sqlalchemy.ext.asyncio import AsyncSession as _AsyncSession
 from sqlalchemy.ext.asyncio import (
     create_async_engine as _create_async_engine,
@@ -68,6 +69,18 @@ def _json_obj_serializer(obj: Any) -> Any:
 
 def json_serializer(obj: Any) -> str:
     return json.dumps(obj, default=_json_obj_serializer)
+
+
+async def warm_up_pool(engine: AsyncEngine, size: int) -> None:
+    results = await asyncio.gather(
+        *(engine.connect() for _ in range(size)), return_exceptions=True
+    )
+    for result in results:
+        if isinstance(result, AsyncConnection):
+            await result.close()
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
 
 
 def create_async_engine(

@@ -16,7 +16,7 @@ import { resolveBenefitIcon } from '../Benefit/utils'
 import ProductPriceLabel from '../Products/ProductPriceLabel'
 import { toast } from '../Toast/use-toast'
 import { PortalDialog } from './PortalDialog'
-import { PortalText } from './PortalPrimitives'
+import { PortalDivider, PortalText } from './PortalPrimitives'
 
 const INTERVAL_ADJECTIVES: Record<schemas['RecurringInterval'], string> = {
   day: 'daily',
@@ -32,6 +32,8 @@ const PlanOption = ({
   current,
   focusable,
   onSelect,
+  version,
+  replaces,
 }: {
   product: schemas['CustomerProduct']
   currency: string
@@ -39,6 +41,8 @@ const PlanOption = ({
   current?: boolean
   focusable?: boolean
   onSelect?: () => void
+  version?: string
+  replaces?: schemas['CustomerProduct']
 }) => (
   <Box
     alignItems="center"
@@ -46,8 +50,8 @@ const PlanOption = ({
     columnGap="l"
     paddingHorizontal="l"
     paddingVertical="m"
-    borderRadius="l"
-    borderWidth={1}
+    borderRadius={version ? 'none' : 'l'}
+    borderWidth={version ? 0 : 1}
     borderStyle="solid"
     borderColor="border-primary"
     backgroundColor={
@@ -98,12 +102,27 @@ const PlanOption = ({
           />
         ) : null}
       </Box>
-      <PortalText block className="truncate text-sm">
-        {product.name}
-      </PortalText>
-      {current ? <Status size="small" color="gray" status="Current" /> : null}
+      <Box alignItems="center" columnGap="s" minWidth={0}>
+        <PortalText block className="truncate text-sm">
+          {product.name}
+        </PortalText>
+        {version ? (
+          <PortalText tone="tertiary" className="text-sm whitespace-nowrap">
+            {version}
+          </PortalText>
+        ) : current ? (
+          <Status size="small" color="gray" status="Current" />
+        ) : null}
+      </Box>
     </Box>
     <PortalText tone="secondary" className="text-sm whitespace-nowrap">
+      {replaces ? (
+        <>
+          <PortalText tone="tertiary" className="line-through">
+            <ProductPriceLabel product={replaces} currency={currency} />
+          </PortalText>{' '}
+        </>
+      ) : null}
       <ProductPriceLabel product={product} currency={currency} />
     </PortalText>
   </Box>
@@ -328,23 +347,39 @@ const ChangePlanDialog = ({
     router,
   ])
 
+  const latestVersion =
+    products.find(
+      (product) =>
+        product.id !== subscription.product_id &&
+        !!product.external_id &&
+        product.external_id === subscription.product.external_id,
+    ) ?? null
+
   const availableProducts = useMemo(
     () =>
       products
-        .filter((product) => product.id !== subscription.product_id)
+        .filter(
+          (product) =>
+            product.id !== subscription.product_id &&
+            product.id !== latestVersion?.id,
+        )
         .sort((a, b) =>
           a.name.localeCompare(b.name, 'en-US', { numeric: true }),
         ),
-    [products, subscription],
+    [products, subscription, latestVersion],
   )
 
-  const selectedIndex = availableProducts.findIndex(
+  const selectableProducts = latestVersion
+    ? [latestVersion, ...availableProducts]
+    : availableProducts
+
+  const selectedIndex = selectableProducts.findIndex(
     (product) => product.id === selectedProduct?.id,
   )
 
   const onPlanKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const offset = ARROW_KEY_OFFSETS[event.key]
-    const count = availableProducts.length
+    const count = selectableProducts.length
     if (!offset || count === 0) return
     event.preventDefault()
     const nextIndex =
@@ -353,7 +388,7 @@ const ChangePlanDialog = ({
           ? 0
           : count - 1
         : (selectedIndex + offset + count) % count
-    setSelectedProduct(availableProducts[nextIndex])
+    setSelectedProduct(selectableProducts[nextIndex])
     const radios =
       event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')
     radios[nextIndex]?.focus()
@@ -389,26 +424,64 @@ const ChangePlanDialog = ({
         aria-label="Available plans"
         onKeyDown={onPlanKeyDown}
       >
-        <PlanOption
-          product={subscription.product}
-          currency={subscription.currency}
-          selected={false}
-          current
-        />
-        {availableProducts.map((product, index) => (
+        {latestVersion ? (
+          <Box
+            flexDirection="column"
+            borderRadius="l"
+            borderWidth={1}
+            borderStyle="solid"
+            borderColor="border-primary"
+            overflow="hidden"
+          >
+            <PlanOption
+              product={subscription.product}
+              currency={subscription.currency}
+              selected={false}
+              current
+              version="Your version"
+            />
+            <PortalDivider />
+            <PlanOption
+              product={latestVersion}
+              currency={subscription.currency}
+              selected={selectedIndex === 0}
+              focusable={selectedIndex <= 0}
+              onSelect={() => setSelectedProduct(latestVersion)}
+              version="Latest version"
+              replaces={subscription.product}
+            />
+          </Box>
+        ) : (
           <PlanOption
-            key={product.id}
-            product={product}
+            product={subscription.product}
             currency={subscription.currency}
-            selected={index === selectedIndex}
-            focusable={
-              selectedIndex === -1 ? index === 0 : index === selectedIndex
-            }
-            onSelect={() => setSelectedProduct(product)}
+            selected={false}
+            current
           />
-        ))}
+        )}
+        {latestVersion && availableProducts.length > 0 ? (
+          <Box paddingTop="m">
+            <PortalText tone="secondary" className="text-sm">
+              Other products
+            </PortalText>
+          </Box>
+        ) : null}
+        {selectableProducts.map((product, index) =>
+          product === latestVersion ? null : (
+            <PlanOption
+              key={product.id}
+              product={product}
+              currency={subscription.currency}
+              selected={index === selectedIndex}
+              focusable={
+                selectedIndex === -1 ? index === 0 : index === selectedIndex
+              }
+              onSelect={() => setSelectedProduct(product)}
+            />
+          ),
+        )}
       </Box>
-      {availableProducts.length === 0 && (
+      {selectableProducts.length === 0 && (
         <PortalText tone="secondary" className="text-sm">
           No other plans are available.
         </PortalText>
@@ -431,6 +504,13 @@ const ChangePlanDialog = ({
         <PortalText tone="secondary" className="text-sm text-pretty">
           {invoicingMessage}
         </PortalText>
+      )}
+      {latestVersion && selectedProduct && (
+        <Alert
+          variant="warning"
+          title="Your current price is no longer offered"
+          description="After you switch, you can't come back to it."
+        />
       )}
       {needToAddPaymentMethod && (
         <Alert

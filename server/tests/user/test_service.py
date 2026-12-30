@@ -1,7 +1,7 @@
 import pytest
 import stripe as stripe_lib
 from pytest_mock import MockerFixture
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from polar.kit.utils import utc_now
@@ -89,6 +89,25 @@ class TestGetByEmailOrCreate:
 
         with pytest.raises(UserCannotAuthenticate):
             await user_service.get_by_email_or_create(session, user.email)
+
+
+@pytest.mark.anyio
+class TestBlock:
+    async def test_preserves_blocked_at_set_by_concurrent_request(
+        self, session: AsyncSession, user: User
+    ) -> None:
+        blocked_at = utc_now()
+        await session.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(blocked_at=blocked_at)
+            .execution_options(synchronize_session=False)
+        )
+        assert user.blocked_at is None
+
+        result = await user_service.block(session, user)
+
+        assert result.blocked_at == blocked_at
 
 
 @pytest.mark.anyio

@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from polar.backoffice.app import app as backoffice_app
 from polar.backoffice.dependencies import get_admin
+from polar.kit.utils import utc_now
 from polar.models import (
     Organization,
     OrganizationSSOConnection,
@@ -91,6 +92,89 @@ class TestGet:
         assert "Lovelace" in response.text
         assert "Email code, Github, Organization SSO" in response.text
         assert "foo@bar.com" in response.text
+
+
+@pytest.mark.anyio
+class TestBlockUser:
+    async def test_confirmation_does_not_block(
+        self, backoffice_client: httpx2.AsyncClient, user: User
+    ) -> None:
+        response = await backoffice_client.get(f"/users/{user.id}/block")
+
+        assert response.status_code == 200
+        assert f"Block User {user.email}" in response.text
+        assert user.blocked_at is None
+
+    async def test_blocks_user(
+        self, backoffice_client: httpx2.AsyncClient, user: User
+    ) -> None:
+        page = await backoffice_client.get(f"/users/{user.id}")
+        assert f"/users/{user.id}/block" in page.text
+
+        response = await backoffice_client.post(
+            f"/users/{user.id}/block", headers={"HX-Request": "true"}
+        )
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"].endswith(f"/users/{user.id}")
+        assert user.blocked_at is not None
+        assert user.can_authenticate is False
+
+        page = await backoffice_client.get(f"/users/{user.id}")
+        assert "Blocked since" in page.text
+        assert f"/users/{user.id}/block" not in page.text
+        assert f"/users/{user.id}/unblock" in page.text
+
+    async def test_already_blocked_keeps_original_date(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+    ) -> None:
+        blocked_at = utc_now()
+        user.blocked_at = blocked_at
+        await save_fixture(user)
+
+        response = await backoffice_client.post(f"/users/{user.id}/block")
+
+        assert response.status_code == 303
+        assert user.blocked_at == blocked_at
+
+
+@pytest.mark.anyio
+class TestUnblockUser:
+    async def test_confirmation_does_not_unblock(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+    ) -> None:
+        user.blocked_at = utc_now()
+        await save_fixture(user)
+
+        response = await backoffice_client.get(f"/users/{user.id}/unblock")
+
+        assert response.status_code == 200
+        assert f"Unblock User {user.email}" in response.text
+        assert user.blocked_at is not None
+
+    async def test_unblocks_user(
+        self,
+        backoffice_client: httpx2.AsyncClient,
+        save_fixture: SaveFixture,
+        user: User,
+    ) -> None:
+        user.blocked_at = utc_now()
+        await save_fixture(user)
+
+        response = await backoffice_client.post(
+            f"/users/{user.id}/unblock", headers={"HX-Request": "true"}
+        )
+
+        assert response.status_code == 200
+        assert response.headers["HX-Redirect"].endswith(f"/users/{user.id}")
+        assert user.blocked_at is None
+        assert user.can_authenticate is True
 
 
 @pytest.mark.anyio

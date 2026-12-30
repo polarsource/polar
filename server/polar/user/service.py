@@ -12,6 +12,7 @@ from polar.integrations.polar.service import polar_self as polar_self_service
 from polar.integrations.resend.service import resend as resend_service
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.anonymization import anonymize_email_for_deletion
+from polar.kit.utils import utc_now
 from polar.models import NotificationRecipient, User
 from polar.models.user import IdentityVerificationStatus
 from polar.organization.repository import OrganizationRepository
@@ -379,6 +380,22 @@ class UserService:
                 "identity_verification_id": None,
             },
         )
+
+    async def block(self, session: AsyncSession, user: User) -> User:
+        await session.refresh(user, {"blocked_at"}, with_for_update=True)
+        if user.blocked_at is not None:
+            return user
+
+        repository = UserRepository.from_session(session)
+        user = await repository.update(user, update_dict={"blocked_at": utc_now()})
+        log.info("user.blocked", user_id=user.id)
+        return user
+
+    async def unblock(self, session: AsyncSession, user: User) -> User:
+        repository = UserRepository.from_session(session)
+        user = await repository.update(user, update_dict={"blocked_at": None})
+        log.info("user.unblocked", user_id=user.id)
+        return user
 
     async def check_can_delete(
         self,

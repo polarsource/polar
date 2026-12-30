@@ -39,12 +39,14 @@ Switching to another payout account cancels any payout still [held for review](/
 
 Stripe Connect requires the bank account to be in the **same country as the business** and to use that country's **local currency**. This is a Stripe and banking network requirement that Polar can't override.
 
+**Switzerland is an exception:** payouts to Swiss accounts are made in EUR, not CHF. Connect a Swiss bank account that can receive EUR. If your bank converts the payout to CHF, its exchange rate and fees apply.
+
 <AccordionGroup>
   <Accordion title="Can my company be registered in Ireland but use a US bank account for payouts?">
-    No. Stripe Connect requires a bank account in the same country as the business, in the local currency. An Irish company must connect an Irish (EUR) bank account, a US company a US (USD) bank account, and so on.
+    No. Stripe Connect requires a bank account in the same country as the business, in the local currency. An Irish company must connect an Irish (EUR) bank account, a US company a US (USD) bank account, and so on. Switzerland is an exception: Swiss accounts are [paid in EUR](#country-and-currency-requirements).
   </Accordion>
   <Accordion title="Can I use Wise, Payoneer, Revolut or another virtual account?">
-    Only if it provides a real bank account in the same country as your registered business, in the local currency, and Stripe accepts it. Most multi-currency accounts don't pass Stripe's verification for Connect payouts. If Stripe rejects the account during onboarding, use a domestic bank account instead.
+    Only if it provides a real bank account in the same country as your registered business, in the local currency (EUR for Switzerland), and Stripe accepts it. Most multi-currency accounts don't pass Stripe's verification for Connect payouts. If Stripe rejects the account during onboarding, use a domestic bank account instead.
   </Accordion>
   <Accordion title="My business is in country A but I live in country B. Which one do I pick?">
     Pick the country where the business is registered for tax purposes. For a personal account, pick your country of residence.

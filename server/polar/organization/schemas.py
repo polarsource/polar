@@ -94,11 +94,12 @@ def validate_no_emoji(value: str) -> str:
 
 
 # Every code point Unicode defines as a font variant of another character, like 𝔍 or ℝ,
-# except Hebrew presentation forms. These are math symbols, not letters of any language.
+# except Hebrew presentation forms, plus circled letters like Ⓐ. These are symbols, not
+# letters of any language.
 _STYLED_LETTER_PATTERN = re.compile(
     "[\U0001d400-\U0001d7ff\U0001ccd6-\U0001ccf9\U0001ee00-\U0001eeff\U0001fbf0-\U0001fbf9"
     "\u2102\u210a-\u2113\u2115\u2119-\u211d\u2124\u2128\u212c\u212d"
-    "\u212f-\u2131\u2133\u2134\u2139\u213c-\u2140\u2145-\u2149]"
+    "\u212f-\u2131\u2133\u2134\u2139\u213c-\u2140\u2145-\u2149\u24b6-\u24e9]"
 )
 
 

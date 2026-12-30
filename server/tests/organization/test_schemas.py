@@ -73,7 +73,17 @@ class TestNameEmoji:
 class TestNameStyledLetters:
     @pytest.mark.parametrize(
         "name",
-        ["𝔍acme", "𝓐𝓬𝓶𝓮", "𝗔𝗰𝗺𝗲", "𝙰𝚌𝚖𝚎", "Acme 𝟙𝟚𝟛", "Acme 🯱🯲🯳", "ℌello", "Acme ℝ"],
+        [
+            "𝔍acme",
+            "𝓐𝓬𝓶𝓮",
+            "𝗔𝗰𝗺𝗲",
+            "𝙰𝚌𝚖𝚎",
+            "Acme 𝟙𝟚𝟛",
+            "Acme 🯱🯲🯳",
+            "ℌello",
+            "Acme ℝ",
+            "Ⓐⓒⓜⓔ",
+        ],
     )
     def test_rejected(self, name: str) -> None:
         with pytest.raises(ValidationError, match="Stylized letters are not allowed"):

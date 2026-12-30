@@ -27,7 +27,7 @@
     "only-allow": "1.2.2",
     "oxfmt": "^0.84.0",
     "oxlint": "catalog:",
-    "oxlint-tsgolint": "^7.1.2000",
+    "oxlint-tsgolint": "^7.0.2009",
     "turbo": "^2.11.17",
     "typescript": "catalog:"
   },

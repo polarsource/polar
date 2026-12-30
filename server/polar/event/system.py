@@ -1,7 +1,6 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import (
-    TYPE_CHECKING,
     Annotated,
     Any,
     Literal,
@@ -11,7 +10,6 @@ from typing import (
 )
 
 from pydantic import Field
-from sqlalchemy.orm import Mapped
 
 from polar.enums import SubscriptionProrationBehavior
 from polar.kit.address import AddressDict
@@ -126,24 +124,10 @@ class MeterCreditedMetadata(TypedDict):
     catalog_migration_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
 
 
-class MeterCreditedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.meter_credited]]
-        user_metadata: Mapped[MeterCreditedMetadata]  # type: ignore[assignment]
-
-
 class MeterResetMetadata(TypedDict):
     meter_id: str
     # Set when the unused credits moved to another version of the meter.
     to_meter_id: Annotated[NotRequired[str], Version(starting_from=V2027_01)]
-
-
-class MeterResetEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.meter_reset]]
-        user_metadata: Mapped[MeterResetMetadata]  # type: ignore[assignment]
 
 
 class BenefitGrantMetadata(TypedDict):
@@ -153,46 +137,11 @@ class BenefitGrantMetadata(TypedDict):
     member_id: NotRequired[str]
 
 
-class BenefitGrantedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.benefit_granted]]
-        user_metadata: Mapped[BenefitGrantMetadata]  # type: ignore[assignment]
-
-
-class BenefitCycledEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.benefit_cycled]]
-        user_metadata: Mapped[BenefitGrantMetadata]  # type: ignore[assignment]
-
-
-class BenefitUpdatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.benefit_updated]]
-        user_metadata: Mapped[BenefitGrantMetadata]  # type: ignore[assignment]
-
-
-class BenefitRevokedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.benefit_revoked]]
-        user_metadata: Mapped[BenefitGrantMetadata]  # type: ignore[assignment]
-
-
 class CustomerCreatedMetadata(TypedDict):
     customer_id: str
     customer_email: str | None
     customer_name: str | None
     customer_external_id: str | None
-
-
-class CustomerCreatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.customer_created]]
-        user_metadata: Mapped[CustomerCreatedMetadata]  # type: ignore[assignment]
 
 
 class CustomerUpdatedFields(TypedDict):
@@ -212,25 +161,11 @@ class CustomerUpdatedMetadata(TypedDict):
     updated_fields: CustomerUpdatedFields
 
 
-class CustomerUpdatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.customer_updated]]
-        user_metadata: Mapped[CustomerUpdatedMetadata]  # type: ignore[assignment]
-
-
 class CustomerDeletedMetadata(TypedDict):
     customer_id: str
     customer_email: str | None
     customer_name: str | None
     customer_external_id: str | None
-
-
-class CustomerDeletedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.customer_deleted]]
-        user_metadata: Mapped[CustomerDeletedMetadata]  # type: ignore[assignment]
 
 
 class SubscriptionCreatedMetadata(TypedDict):
@@ -241,13 +176,6 @@ class SubscriptionCreatedMetadata(TypedDict):
     recurring_interval: str
     recurring_interval_count: int
     started_at: str
-
-
-class SubscriptionCreatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_created]]
-        user_metadata: Mapped[SubscriptionCreatedMetadata]  # type: ignore[assignment]
 
 
 class SubscriptionUpdatedMetadataFields(TypedDict, total=False):
@@ -264,13 +192,6 @@ class SubscriptionUpdatedMetadata(SubscriptionUpdatedMetadataFields):
     subscription_id: str
 
 
-class SubscriptionUpdatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_updated]]
-        user_metadata: Mapped[SubscriptionUpdatedMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionCanceledMetadata(TypedDict):
     subscription_id: str
     product_id: NotRequired[str]
@@ -285,13 +206,6 @@ class SubscriptionCanceledMetadata(TypedDict):
     cancel_at_period_end: NotRequired[bool]
 
 
-class SubscriptionCanceledEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_canceled]]
-        user_metadata: Mapped[SubscriptionCanceledMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionCycledMetadata(TypedDict):
     subscription_id: str
     product_id: NotRequired[str]
@@ -301,13 +215,6 @@ class SubscriptionCycledMetadata(TypedDict):
     recurring_interval_count: NotRequired[int]
 
 
-class SubscriptionCycledEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_cycled]]
-        user_metadata: Mapped[SubscriptionCycledMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionRevokedMetadata(TypedDict):
     subscription_id: str
     product_id: NotRequired[str]
@@ -315,13 +222,6 @@ class SubscriptionRevokedMetadata(TypedDict):
     currency: NotRequired[str]
     recurring_interval: NotRequired[str]
     recurring_interval_count: NotRequired[int]
-
-
-class SubscriptionRevokedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_revoked]]
-        user_metadata: Mapped[SubscriptionRevokedMetadata]  # type: ignore[assignment]
 
 
 class SubscriptionPastDueMetadata(TypedDict):
@@ -334,13 +234,6 @@ class SubscriptionPastDueMetadata(TypedDict):
     recurring_interval_count: NotRequired[int]
 
 
-class SubscriptionPastDueEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_past_due]]
-        user_metadata: Mapped[SubscriptionPastDueMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionReactivatedMetadata(TypedDict):
     subscription_id: str
     product_id: NotRequired[str]
@@ -350,13 +243,6 @@ class SubscriptionReactivatedMetadata(TypedDict):
     recurring_interval_count: NotRequired[int]
 
 
-class SubscriptionReactivatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_reactivated]]
-        user_metadata: Mapped[SubscriptionReactivatedMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionReinstatedMetadata(TypedDict):
     subscription_id: str
     product_id: NotRequired[str]
@@ -364,13 +250,6 @@ class SubscriptionReinstatedMetadata(TypedDict):
     currency: NotRequired[str]
     recurring_interval: NotRequired[str]
     recurring_interval_count: NotRequired[int]
-
-
-class SubscriptionReinstatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_reinstated]]
-        user_metadata: Mapped[SubscriptionReinstatedMetadata]  # type: ignore[assignment]
 
 
 class SubscriptionPausedMetadata(TypedDict):
@@ -384,13 +263,6 @@ class SubscriptionPausedMetadata(TypedDict):
     resumes_at: NotRequired[str]
 
 
-class SubscriptionPausedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_paused]]
-        user_metadata: Mapped[SubscriptionPausedMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionResumedMetadata(TypedDict):
     subscription_id: str
     product_id: NotRequired[str]
@@ -400,25 +272,11 @@ class SubscriptionResumedMetadata(TypedDict):
     recurring_interval_count: NotRequired[int]
 
 
-class SubscriptionResumedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_resumed]]
-        user_metadata: Mapped[SubscriptionResumedMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionMigratedMetadata(TypedDict):
     subscription_id: str
     provider: str
     provider_subscription_id: str
     product_id: str
-
-
-class SubscriptionMigratedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_migrated]]
-        user_metadata: Mapped[SubscriptionMigratedMetadata]  # type: ignore[assignment]
 
 
 class SubscriptionUncanceledMetadata(TypedDict):
@@ -430,24 +288,10 @@ class SubscriptionUncanceledMetadata(TypedDict):
     recurring_interval_count: int
 
 
-class SubscriptionUncanceledEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_uncanceled]]
-        user_metadata: Mapped[SubscriptionUncanceledMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionProductUpdatedMetadata(TypedDict):
     subscription_id: str
     old_product_id: str
     new_product_id: str
-
-
-class SubscriptionProductUpdatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_product_updated]]
-        user_metadata: Mapped[SubscriptionProductUpdatedMetadata]  # type: ignore[assignment]
 
 
 class SubscriptionSeatsUpdatedMetadata(TypedDict):
@@ -457,25 +301,11 @@ class SubscriptionSeatsUpdatedMetadata(TypedDict):
     proration_behavior: str
 
 
-class SubscriptionSeatsUpdatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_seats_updated]]
-        user_metadata: Mapped[SubscriptionSeatsUpdatedMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionUnitsUpdatedMetadata(TypedDict):
     subscription_id: str
     old_units: int
     new_units: int
     proration_behavior: str
-
-
-class SubscriptionUnitsUpdatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_units_updated]]
-        user_metadata: Mapped[SubscriptionUnitsUpdatedMetadata]  # type: ignore[assignment]
 
 
 class SubscriptionBillingPeriodUpdatedMetadata(TypedDict):
@@ -484,22 +314,8 @@ class SubscriptionBillingPeriodUpdatedMetadata(TypedDict):
     new_period_end: str
 
 
-class SubscriptionBillingPeriodUpdatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_billing_period_updated]]
-        user_metadata: Mapped[SubscriptionBillingPeriodUpdatedMetadata]  # type: ignore[assignment]
-
-
 class SubscriptionUpdateClearedMetadata(TypedDict):
     subscription_id: str
-
-
-class SubscriptionUpdateClearedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.subscription_update_cleared]]
-        user_metadata: Mapped[SubscriptionUpdateClearedMetadata]  # type: ignore[assignment]
 
 
 class OrderPaidMetadata(TypedDict):
@@ -519,24 +335,10 @@ class OrderPaidMetadata(TypedDict):
     recurring_interval_count: NotRequired[int]
 
 
-class OrderPaidEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.order_paid]]
-        user_metadata: Mapped[OrderPaidMetadata]  # type: ignore[assignment]
-
-
 class OrderRefundedMetadata(TypedDict):
     order_id: str
     refunded_amount: int
     currency: str
-
-
-class OrderRefundedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.order_refunded]]
-        user_metadata: Mapped[OrderRefundedMetadata]  # type: ignore[assignment]
 
 
 class OrderVoidedMetadata(TypedDict):
@@ -545,37 +347,16 @@ class OrderVoidedMetadata(TypedDict):
     currency: str
 
 
-class OrderVoidedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.order_voided]]
-        user_metadata: Mapped[OrderVoidedMetadata]  # type: ignore[assignment]
-
-
 class OrderUnvoidedMetadata(TypedDict):
     order_id: str
     amount: int
     currency: str
 
 
-class OrderUnvoidedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.order_unvoided]]
-        user_metadata: Mapped[OrderUnvoidedMetadata]  # type: ignore[assignment]
-
-
 class CheckoutCreatedMetadata(TypedDict):
     checkout_id: str
     checkout_status: str
     product_id: NotRequired[str]
-
-
-class CheckoutCreatedEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.checkout_created]]
-        user_metadata: Mapped[CheckoutCreatedMetadata]  # type: ignore[assignment]
 
 
 class BalanceOrderMetadata(TypedDict):
@@ -595,13 +376,6 @@ class BalanceOrderMetadata(TypedDict):
     exchange_rate: NotRequired[float]
 
 
-class BalanceOrderEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.balance_order]]
-        user_metadata: Mapped[BalanceOrderMetadata]  # type: ignore[assignment]
-
-
 class BalanceCreditOrderMetadata(TypedDict):
     order_id: str
     product_id: NotRequired[str]
@@ -613,13 +387,6 @@ class BalanceCreditOrderMetadata(TypedDict):
     tax_country: NotRequired[str | None]
     fee: int
     exchange_rate: NotRequired[float]
-
-
-class BalanceCreditOrderEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.balance_credit_order]]
-        user_metadata: Mapped[BalanceCreditOrderMetadata]  # type: ignore[assignment]
 
 
 class BalanceRefundMetadata(TypedDict):
@@ -641,20 +408,6 @@ class BalanceRefundMetadata(TypedDict):
     exchange_rate: NotRequired[float]
 
 
-class BalanceRefundEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.balance_refund]]
-        user_metadata: Mapped[BalanceRefundMetadata]  # type: ignore[assignment]
-
-
-class BalanceRefundReversalEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.balance_refund_reversal]]
-        user_metadata: Mapped[BalanceRefundMetadata]  # type: ignore[assignment]
-
-
 class BalanceDisputeMetadata(TypedDict):
     transaction_id: str
     dispute_id: str
@@ -671,20 +424,6 @@ class BalanceDisputeMetadata(TypedDict):
     tax_country: NotRequired[str | None]
     fee: int
     exchange_rate: NotRequired[float]
-
-
-class BalanceDisputeEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.balance_dispute]]
-        user_metadata: Mapped[BalanceDisputeMetadata]  # type: ignore[assignment]
-
-
-class BalanceDisputeReversalEvent(Event):
-    if TYPE_CHECKING:
-        source: Mapped[Literal[EventSource.system]]
-        name: Mapped[Literal[SystemEvent.balance_dispute_reversal]]
-        user_metadata: Mapped[BalanceDisputeMetadata]  # type: ignore[assignment]
 
 
 @overload

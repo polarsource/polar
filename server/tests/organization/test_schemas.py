@@ -70,6 +70,38 @@ class TestNameEmoji:
         assert OrganizationCreate(name=name, slug="acme").name == name
 
 
+class TestNameStyledLetters:
+    @pytest.mark.parametrize(
+        "name",
+        ["𝔍acme", "𝓐𝓬𝓶𝓮", "𝗔𝗰𝗺𝗲", "𝙰𝚌𝚖𝚎", "Acme 𝟙𝟚𝟛", "Acme 🯱🯲🯳", "ℌello", "Acme ℝ"],
+    )
+    def test_rejected(self, name: str) -> None:
+        with pytest.raises(ValidationError, match="Stylized letters are not allowed"):
+            OrganizationCreate(name=name, slug="acme")
+        with pytest.raises(ValidationError, match="Stylized letters are not allowed"):
+            OrganizationUpdate(name=name)
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "Łódź Straße",
+            "Công ty Việt",
+            "Ελληνικά",
+            "Компания",
+            "חברה",
+            "شركة",
+            "नमस्ते",
+            "บริษัท",
+            "주식회사",
+            "株式会社ポーラー",
+            "ＡＣＭＥ株式会社",
+            "𠮷野家",
+        ],
+    )
+    def test_accepted(self, name: str) -> None:
+        assert OrganizationCreate(name=name, slug="acme").name == name
+
+
 class TestBlockedWords:
     @pytest.mark.parametrize(
         "name",

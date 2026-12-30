@@ -46,7 +46,7 @@ packages = ["src/polar"]
 artifacts = ["/src/polar/.agents/**"]
 
 [dependency-groups]
-dev = ["boto3>=1.43.38", "ty", "ruff", "pytest", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "fakeredis[lua]>=2.36.1", "redis<8.2", "standardwebhooks>=1.0.0,<2.0.0"]
+dev = ["boto3>=1.43.38", "ty", "ruff", "pytest", "httpx>=0.28.1", "pytest-codspeed>=5.0.3", "fakeredis[lua]>=2.36.1,!=2.42.0", "redis<8.2", "standardwebhooks>=1.0.0,<2.0.0"]
 
 [tool.pytest.ini_options]
 markers = ["benchmark: performance benchmark, deselected by default (run with -m benchmark)"]

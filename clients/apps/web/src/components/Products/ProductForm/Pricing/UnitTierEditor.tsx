@@ -53,29 +53,34 @@ export const UnitTierEditor: React.FC<UnitTierEditorProps> = ({
     const previousBound = Number(
       currentTiers?.[(currentTiers?.length ?? 0) - 2]?.bound ?? 0,
     )
-    const newBound = previousBound > 0 ? previousBound * 2 : 10
+    const maximum = lastTier?.bound ?? null
+    const defaultBound = previousBound > 0 ? previousBound * 2 : 10
+    const newBound =
+      maximum === null
+        ? defaultBound
+        : Math.min(defaultBound, Math.max(maximum - 1, previousBound + 1))
 
-    if (currentTiers && currentTiers.length > 0 && lastTier?.bound == null) {
+    if (currentTiers && currentTiers.length > 0) {
       setValue(
         `prices.${index}.tiers.tiers.${currentTiers.length - 1}.bound`,
         newBound,
       )
     }
-    append({ bound: null, unit_amount: lastTier?.unit_amount ?? 0 })
+    append({ bound: maximum, unit_amount: lastTier?.unit_amount ?? 0 })
     setValue(`prices.${index}.id`, '')
   }, [getValues, append, setValue, index])
 
   const removeTier = useCallback(
     (tierIndex: number) => {
-      const wasLast =
-        tierIndex ===
-        (getValues(`prices.${index}.tiers.tiers`)?.length ?? 0) - 1
+      const currentTiers = getValues(`prices.${index}.tiers.tiers`) ?? []
+      const wasLast = tierIndex === currentTiers.length - 1
+      const maximum = currentTiers[currentTiers.length - 1]?.bound ?? null
       remove(tierIndex)
       const remainingTiers = getValues(`prices.${index}.tiers.tiers`) ?? []
       if (wasLast && remainingTiers.length > 0) {
         setValue(
           `prices.${index}.tiers.tiers.${remainingTiers.length - 1}.bound`,
-          null,
+          maximum,
         )
       }
       setValue(`prices.${index}.id`, '')

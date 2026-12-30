@@ -11,6 +11,7 @@ from polar.exceptions import PolarError
 from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.utils import utc_now
 from polar.models import Organization, OrganizationInvitation, User
+from polar.models.organization import OrganizationStatus
 from polar.models.user_organization import OrganizationRole
 from polar.organization.service import organization as organization_service
 from polar.postgres import AsyncReadSession, AsyncSession
@@ -24,6 +25,7 @@ from .repository import OrganizationInvitationRepository
 INVITATION_TOKEN_PREFIX = "polar_oi_"
 INVITATION_TTL = timedelta(days=7)
 INVITATION_LIMIT = 25
+CREATED_ORGANIZATION_INVITATION_LIMIT = 2
 INVITATION_LIMIT_PERIOD = timedelta(days=1)
 
 
@@ -67,7 +69,12 @@ class OrganizationInvitationService:
         recent_count = await repository.count_created_since(
             organization.id, utc_now() - INVITATION_LIMIT_PERIOD
         )
-        if recent_count >= INVITATION_LIMIT:
+        limit = (
+            CREATED_ORGANIZATION_INVITATION_LIMIT
+            if organization.status == OrganizationStatus.CREATED
+            else INVITATION_LIMIT
+        )
+        if recent_count >= limit:
             raise InvitationLimitReached()
 
         token, token_hash = generate_token_hash_pair(prefix=INVITATION_TOKEN_PREFIX)

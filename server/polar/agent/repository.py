@@ -1,6 +1,7 @@
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import update
+from sqlalchemy import Select, select, update
 from sqlalchemy.orm import joinedload
 
 from polar.kit.crypto import get_token_hash_candidates
@@ -10,7 +11,9 @@ from polar.kit.repository import (
     RepositorySoftDeletionMixin,
     RepositoryTokenHashMixin,
 )
-from polar.models import Agent, Organization
+from polar.models import Agent, Order, Organization, UserOrganization
+from polar.models.agent import AgentStatus
+from polar.models.organization import OrganizationStatus
 
 
 class AgentRepository(
@@ -64,3 +67,53 @@ class AgentRepository(
         if for_update:
             statement = statement.with_for_update(of=Agent)
         return await self.get_one_or_none(statement)
+
+    async def get_expired_unclaimed_ids(self, cutoff: datetime) -> list[UUID]:
+        statement = (
+            self._get_expired_unclaimed_statement(cutoff)
+            .with_only_columns(Agent.id)
+            .order_by(Agent.claim_token_expires_at)
+        )
+        result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def is_expired_unclaimed(self, agent_id: UUID, cutoff: datetime) -> bool:
+        statement = select(
+            self._get_expired_unclaimed_statement(cutoff)
+            .with_only_columns(Agent.id)
+            .where(Agent.id == agent_id)
+            .exists()
+        )
+        return bool(await self.session.scalar(statement))
+
+    def _get_expired_unclaimed_statement(self, cutoff: datetime) -> Select[Agent]:
+        """Agents nobody claimed in time and whose organization is unused.
+
+        Removed members and deleted orders count too: they mean someone used the
+        organization.
+        """
+        has_members = (
+            select(UserOrganization.user_id)
+            .where(UserOrganization.organization_id == Agent.organization_id)
+            .exists()
+        )
+        has_orders = (
+            select(Order.id)
+            .where(Order.organization_id == Agent.organization_id)
+            .exists()
+        )
+        is_blocked = (
+            select(Organization.id)
+            .where(
+                Organization.id == Agent.organization_id,
+                Organization.status == OrganizationStatus.BLOCKED,
+            )
+            .exists()
+        )
+        return self.get_base_statement().where(
+            Agent.status == AgentStatus.unclaimed,
+            Agent.claim_token_expires_at < cutoff,
+            ~has_members,
+            ~has_orders,
+            ~is_blocked,
+        )

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import structlog
 from authlib.oauth2 import OAuth2Error
 from authlib.oauth2.rfc7523.jwt_bearer import JWT_BEARER_GRANT_TYPE
+from sqlalchemy.orm import joinedload
 
 from polar.auth.scope import CLAIMED_AGENT_SCOPES, UNCLAIMED_AGENT_SCOPES
 from polar.exceptions import PolarError, ResourceNotFound
@@ -22,11 +23,13 @@ from polar.logging import Logger
 from polar.models import Agent, OAuth2Client, User
 from polar.models.agent import AgentStatus
 from polar.oauth2.constants import CLAIM_GRANT_TYPE, CLIENT_ID_PREFIX
-from polar.oauth2.repository import OAuth2TokenRepository
+from polar.oauth2.repository import OAuth2ClientRepository, OAuth2TokenRepository
+from polar.organization.repository import OrganizationRepository
 from polar.organization.service import organization as organization_service
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.posthog import posthog
 from polar.product.repository import ProductRepository
+from polar.worker import enqueue_job, make_bulk_job_delay_calculator
 
 from .identity_assertion import (
     IDENTITY_ASSERTION_TTL,
@@ -310,6 +313,55 @@ class AgentService:
             {"agent_id": str(agent.id), "organization_id": organization_id},
         )
         return agent
+
+    async def enqueue_delete_expired_unclaimed(self, session: AsyncReadSession) -> None:
+        repository = AgentRepository.from_session(session)
+        agent_ids = await repository.get_expired_unclaimed_ids(utc_now() - CLAIM_TTL)
+        calculate_delay = make_bulk_job_delay_calculator(len(agent_ids))
+        for index, agent_id in enumerate(agent_ids):
+            enqueue_job(
+                "agent.delete_expired_unclaimed_one",
+                agent_id=agent_id,
+                delay=calculate_delay(index),
+            )
+
+    async def delete_expired_unclaimed(
+        self, session: AsyncSession, agent_id: uuid.UUID
+    ) -> None:
+        """Delete an agent nobody claimed in time, with its organization."""
+        repository = AgentRepository.from_session(session)
+        agent = await repository.get_by_id(
+            agent_id, options=(joinedload(Agent.oauth2_client),), for_update=True
+        )
+        if agent is None:
+            return
+
+        organization = None
+        if agent.organization_id is not None:
+            organization = await OrganizationRepository.from_session(session).get_by_id(
+                agent.organization_id, for_update=True
+            )
+
+        # Checked once both rows are locked, so that a concurrent claim, member or
+        # order is either visible here or waits for the deletion.
+        if not await repository.is_expired_unclaimed(agent.id, utc_now() - CLAIM_TTL):
+            return
+
+        if organization is not None:
+            await organization_service.soft_delete_organization(
+                session, organization, release_slug=True
+            )
+        await OAuth2ClientRepository.from_session(session).update(
+            agent.oauth2_client, update_dict={"deleted_at": utc_now()}
+        )
+        await repository.update(agent, update_dict={"claim_email": None})
+        await repository.soft_delete(agent)
+
+        log.info(
+            "agent.expired_unclaimed.deleted",
+            agent_id=agent.id,
+            organization_id=agent.organization_id,
+        )
 
     def _validate_claim_link(self, agent: Agent | None) -> Agent:
         if agent is None or agent.status != AgentStatus.unclaimed:

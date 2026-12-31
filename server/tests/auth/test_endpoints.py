@@ -91,6 +91,7 @@ class TestComplete:
             response.cookies[settings.USER_SESSION_COOKIE_KEY]
         )
         assert user_session is not None
+        assert user_session.authenticated_at is None
         assert Scope.identity_tokens_write not in user_session.scopes
         assert Scope.platform_webhooks_read not in user_session.scopes
         assert Scope.platform_webhooks_write not in user_session.scopes
@@ -346,6 +347,32 @@ class TestEmailOTPRequest:
 
 @pytest.mark.anyio
 class TestEmailOTPVerify:
+    async def test_login_time_is_final_factor_time(
+        self,
+        login_client: httpx2.AsyncClient,
+        mocker: MockerFixture,
+        user: User,
+        session: AsyncSession,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(settings, "USER_SESSION_COOKIE_DOMAIN", None)
+        _, enqueue = await request_email_otp(login_client, mocker, user.email)
+        before = utc_now()
+        verified = await login_client.post(
+            "/v1/auth/email-otp/verify",
+            json={"code": enqueue.call_args.args[0].props.code},
+        )
+        after = utc_now()
+        assert verified.status_code == 200
+        complete = await login_client.get("/v1/auth/complete")
+        login = await UserSessionRepository.from_session(session).get_by_token(
+            complete.cookies[settings.USER_SESSION_COOKIE_KEY]
+        )
+        assert login is not None
+        assert login.authenticated_at is not None
+        assert before <= login.authenticated_at <= after
+        assert login.amr == ["otp"]
+
     async def test_optional_sso_email_login_uses_standard_completion(
         self,
         login_client: httpx2.AsyncClient,

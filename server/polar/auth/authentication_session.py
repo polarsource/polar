@@ -24,6 +24,7 @@ from polar.config import settings
 from polar.exceptions import PolarError
 from polar.kit.auth_tokens import get_token_provider
 from polar.kit.http import is_localhost
+from polar.kit.utils import utc_now
 from polar.models import AuthenticationSession
 from polar.postgres import AsyncSession, get_db_session
 from polar.user.repository import UserRepository
@@ -63,6 +64,16 @@ class AuthenticationSessionService(SQLAlchemyAuthenticationSessionService):
             samesite="lax",
             expires=expires_datetime,
         )
+
+    async def advance(
+        self, token: str, identity_id: typing.Any, factor: FactorBase[typing.Any]
+    ) -> AuthenticationSessionDataclass:
+        authentication = await super().advance(token, identity_id, factor)
+        if authentication.pending_factors is None:
+            # Completion can be delayed, and verifier rotation also updates the row.
+            authentication.context["authenticated_at"] = utc_now().isoformat()
+            await self.update(authentication)
+        return authentication
 
     async def advance_and_get_schema(
         self, request: Request, identity_id: typing.Any, factor: FactorBase[typing.Any]
@@ -120,12 +131,19 @@ class AuthenticationSessionService(SQLAlchemyAuthenticationSessionService):
         else:
             factor = typing.cast(LoginMethod, verified_factors[0])
 
+        authenticated_at = context.get("authenticated_at")
         response = await auth_service.get_login_response(
             session,
             request,
             user,
             return_to=context.get("return_to"),
             factor=factor,
+            authenticated_at=datetime.fromisoformat(authenticated_at)
+            if authenticated_at
+            else None,
+            amr=["otp"]
+            if {"email_otp", "totp"}.intersection(verified_factors)
+            else None,
             organization_ids=organization_ids,
         )
         await self.set_cookie(request, response, "", 0)

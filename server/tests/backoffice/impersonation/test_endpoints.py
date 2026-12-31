@@ -94,6 +94,8 @@ class TestImpersonation:
         )
         assert impersonation_session is not None
         assert impersonation_session.user_id == user.id
+        assert impersonation_session.authenticated_at is None
+        assert impersonation_session.amr is None
         assert set(impersonation_session.scopes) == READ_ONLY_SCOPES
         assert {
             scope.organization_id for scope in impersonation_session.organization_scopes

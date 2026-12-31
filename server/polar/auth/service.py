@@ -37,6 +37,8 @@ class AuthService:
         *,
         return_to: str | None = None,
         factor: LoginMethod | None = None,
+        authenticated_at: datetime | None,
+        amr: list[str] | None,
         organization_ids: frozenset[UUID] | None = None,
     ) -> RedirectResponse:
         token, user_session = await self._create_user_session(
@@ -45,6 +47,8 @@ class AuthService:
             user_agent=request.headers.get("User-Agent", ""),
             scopes=[s for s in ENABLED_SCOPES if s != Scope.identity_tokens_write],
             organization_ids=organization_ids,
+            authenticated_at=authenticated_at,
+            amr=amr,
         )
 
         return_url = get_safe_return_url(return_to)
@@ -132,6 +136,8 @@ class AuthService:
         user_agent: str,
         scopes: list[Scope],
         expire_in: timedelta = settings.USER_SESSION_TTL,
+        authenticated_at: datetime | None = None,
+        amr: list[str] | None = None,
         organization_ids: frozenset[UUID] | None = None,
     ) -> tuple[str, UserSession]:
         token, token_hash = generate_token_hash_pair(prefix=USER_SESSION_TOKEN_PREFIX)
@@ -141,6 +147,8 @@ class AuthService:
             user=user,
             scopes=scopes,
             expires_at=utc_now() + expire_in,
+            authenticated_at=authenticated_at,
+            amr=amr,
         )
         if organization_ids is not None:
             user_session.organization_scopes = [

@@ -13,7 +13,7 @@ dependencies = [
   "sqlalchemy[asyncio]>=2.1.6",
   "greenlet>=3.5.5",
   "structlog>=26.1.0",
-  "githubkit==0.17.1",
+  "githubkit==0.18.0",
   "redis[hiredis]>=5.0.4",
   "sse-starlette>=3.4.5",
   "stripe>=17.1.0,<18",

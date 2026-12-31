@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from polar.auth.models import AuthSubject
+from polar.kit.db.locking import pg_advisory_xact_lock
 from polar.models.notification_recipient import NotificationRecipient
 from polar.models.user import User
 from polar.postgres import AsyncSession
@@ -34,24 +35,22 @@ class NotificationRecipientService:
     ) -> NotificationRecipient:
         repository = NotificationRecipientRepository.from_session(session)
 
-        existing = await repository.get_by_expo_token(
-            notification_recipient_create.expo_push_token
+        user_id = auth_subject.subject.id
+        expo_push_token = notification_recipient_create.expo_push_token
+
+        # Same device, different account: only the latest account keeps the token.
+        # The lock makes two accounts registering it at once take turns.
+        await pg_advisory_xact_lock(
+            session, "notification_recipient.expo_push_token", expo_push_token
+        )
+        await repository.soft_delete_by_expo_token_for_other_users(
+            expo_push_token, user_id
         )
 
-        if existing:
-            if existing.user_id == auth_subject.subject.id:
-                return existing
-            # Token registered by another user (same device, different account)
-            # Remove the old registration so we can create a new one
-            await repository.soft_delete(existing, flush=True)
-
-        return await repository.create(
-            NotificationRecipient(
-                user_id=auth_subject.subject.id,
-                platform=notification_recipient_create.platform,
-                expo_push_token=notification_recipient_create.expo_push_token,
-            ),
-            flush=True,
+        return await repository.upsert(
+            user_id=user_id,
+            platform=notification_recipient_create.platform,
+            expo_push_token=expo_push_token,
         )
 
     async def delete(

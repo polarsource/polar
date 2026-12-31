@@ -31,6 +31,8 @@ import { useForm, useWatch } from 'react-hook-form'
 import { AddCreditsSummary } from './AddCreditsSummary'
 import {
   formatCredits,
+  getCustomerVersion,
+  meterKey,
   parseCreditUnits,
   validateCreditUnits,
 } from './creditPreview'
@@ -54,10 +56,9 @@ export const AddCreditsModal = ({
   onClose: () => void
 }) => {
   const [externalId] = useState(() => crypto.randomUUID())
-  const { options, isLoading } = useMeterCreditOptions(
+  const { options, versions, isLoading } = useMeterCreditOptions(
     organization.id,
     customer,
-    meterId,
   )
   const creditCustomerMeter = useCreditCustomerMeter()
   const form = useForm<AddCreditsForm>({
@@ -66,7 +67,10 @@ export const AddCreditsModal = ({
   })
 
   const values = useWatch({ control: form.control })
-  const option = options.find((o) => o.meter.id === values.meter_id)
+  const selected = versions.find((v) => v.meter.id === values.meter_id)
+  const option =
+    selected &&
+    options.find((o) => meterKey(o.meter) === meterKey(selected.meter))
   const units = parseCreditUnits(values.units ?? '')
   const customerLabel = customer.name || customer.email || 'this customer'
 
@@ -74,13 +78,24 @@ export const AddCreditsModal = ({
     const submittedUnits = parseCreditUnits(submitted.units)
     if (!option || !submittedUnits) return
 
-    const { error } = await creditCustomerMeter.mutateAsync({
-      customer_id: customer.id,
-      meter_id: option.meter.id,
-      units: submittedUnits,
-      rollover: submitted.rollover,
-      external_id: externalId,
-    })
+    const credit = (meterId: string) =>
+      creditCustomerMeter.mutateAsync({
+        customer_id: customer.id,
+        meter_id: meterId,
+        units: submittedUnits,
+        rollover: submitted.rollover,
+        external_id: externalId,
+      })
+
+    // If the API says the customer is on another meter version, credit that one.
+    let { error } = await credit(option.meter.id)
+    const customerVersion =
+      error &&
+      isValidationError(error.detail) &&
+      getCustomerVersion(error.detail, versions, option.meter.id)
+    if (customerVersion) {
+      ;({ error } = await credit(customerVersion.meter.id))
+    }
 
     if (error) {
       if (isValidationError(error.detail)) {
@@ -130,7 +145,7 @@ export const AddCreditsModal = ({
               <FormItem>
                 <FormLabel>Meter</FormLabel>
                 <Select
-                  value={field.value}
+                  value={option?.meter.id ?? field.value}
                   onValueChange={field.onChange}
                   disabled={isLoading}
                 >

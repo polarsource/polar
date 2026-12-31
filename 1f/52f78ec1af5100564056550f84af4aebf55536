@@ -1,0 +1,86 @@
+server/polar/oauth2/grants/agent.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 21-22,24
+  s_77d6de3b5d7386::t_bae265dbe62b88 23
+  s_77d6de3b5d7386::t_88a845018e4bdf 15-16
+server/polar/oauth2/grants/token_exchange.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 110-111,113,148,151,162
+  s_77d6de3b5d7386::t_34777177cde59b 112
+  s_77d6de3b5d7386::t_f5995a2db79861 5,12,28
+server/polar/oauth2/grants/web.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 1,4,8,18,20,23-24,26-28,30-32,42,45-47,54,56,66
+  s_77d6de3b5d7386::t_56e1f0cb217226 29
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_77d6de3b5d7386::t_e497d0ca258019 446-447,770,899,956,1021,1030,1070,1106,1151,1175,1270,1399,1434,1476,1517,1523,1525-1528,1563,1610,1665,1716,1765,1817,1871,1894,1942,2010,3569-3573,3575-3596,3598-3600
+  s_77d6de3b5d7386::t_885b4d3320ac2c 3574
+  s_77d6de3b5d7386::t_79d0fec4736b90 3597
+server/polar/oauth2/authorization_server.py
+  s_77d6de3b5d7386::t_9984656bee6592 10,12,37,47,63,65,69,87,89,91,101,104-110,116-117,124,126-128,136-137,147,149,151,161-163,165,167-170,172-183,186,198-200,202,205,208-209,229,231,242,245,247,249-252,254,256,259-261,265,274,285,298-300,302-304,309-311,315-317,320,326,371-372,390-391,429-430,433-436,440-444,451-454,512
+  s_77d6de3b5d7386::t_4dc70d9efd7e9d 64
+  s_77d6de3b5d7386::t_684022659424bc 164
+  s_77d6de3b5d7386::t_e8cd3330dc04fa 248
+  s_77d6de3b5d7386::t_c104dd83706de1 318
+  s_77d6de3b5d7386::t_cb56e0525b14e6 373
+  s_77d6de3b5d7386::t_f32bd2cfac9ad3 445
+  s_77d6de3b5d7386::t_0bd2457b394d85 455
+server/polar/oauth2/grants/authorization_code.py
+  s_77d6de3b5d7386::t_0a1fac12050343 51,53,61,64,66-68,70-72,74-77,79-80,84-85,87,89-95,119,123-125,132-145,161,184,199,207-210,214-216,221,235
+  s_77d6de3b5d7386::t_00f0c2cf689193 96-97
+  s_77d6de3b5d7386::t_0ccd502b6eb717 86
+  s_77d6de3b5d7386::t_242923ddcc37a7 98-100
+  s_77d6de3b5d7386::t_7dfe01b9425c4a 116-118
+  s_77d6de3b5d7386::t_67ee6feddb6eb7 101,107,224-226
+server/pyproject.toml
+  s_77d6de3b5d7386::t_7bf5f19a32be4e 36
+server/polar/oauth2/service/oauth2_token.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 35,38,89,93-94
+server/polar/oauth2/grants/claim.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 3,66,72,78
+server/polar/oauth2/authorization_session.py
+  s_77d6de3b5d7386::t_0a1fac12050343 1-39
+server/polar/oauth2/requests.py
+  s_77d6de3b5d7386::t_9984656bee6592 23,71-74,85-86,90,103
+  s_77d6de3b5d7386::t_0fc0b0ef6124f5 4,18-19
+server/polar/oauth2/grants/shared_payment_token.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 46-47,49,83,102
+  s_77d6de3b5d7386::t_e1ad192ce24ecc 48
+  s_77d6de3b5d7386::t_61798e96de06b4 8,17,30-31
+server/polar/oauth2/grants/jwt_bearer.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 4,46,55,59
+server/tests/oauth2/conftest.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 12,185-189
+server/polar/oauth2/grants/refresh_token.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 21-22,86
+  s_77d6de3b5d7386::t_7af3dcd49eafb6 9,12
+server/polar/models/oauth2_client.py
+  s_77d6de3b5d7386::t_9984656bee6592 87-92,94-95
+  s_77d6de3b5d7386::t_b77cbe5e648afe 93
+server/polar/models/oauth2_token.py
+  s_77d6de3b5d7386::t_f57a0bfda220a8 69
+server/polar/oauth2/endpoints/oauth2.py
+  s_77d6de3b5d7386::t_0a1fac12050343 170,172-173,176-179,181-184,186-188,191-193,215-216,232-238,240-244,247-249
+  s_77d6de3b5d7386::t_00f0c2cf689193 163,169
+  s_77d6de3b5d7386::t_3263daeca27ef1 174
+  s_77d6de3b5d7386::t_46b2d33812cd8d 180
+  s_77d6de3b5d7386::t_6c7924bef691b0 239
+  s_77d6de3b5d7386::t_38df422897bcb7 5,27,44
+server/tests/oauth2/grants/test_shared_payment_token.py
+  s_77d6de3b5d7386::t_def5012574215a 415-416
+server/uv.lock
+  s_77d6de3b5d7386::t_3c50ddc8048c53 413,419,421,3135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f52f78ec1af5100564056550f84af4aebf55536",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

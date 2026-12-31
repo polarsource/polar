@@ -69,6 +69,7 @@ from polar.models.billing_entry import BillingEntryDirection, BillingEntryType
 from polar.models.billing_interval import UsagePolicy
 from polar.models.catalog import CatalogStatus
 from polar.models.checkout import CheckoutStatus
+from polar.models.custom_field import CustomFieldType
 from polar.models.customer import CustomerType
 from polar.models.customer_seat import SeatStatus
 from polar.models.discount import DiscountDuration, DiscountType
@@ -140,6 +141,7 @@ from tests.fixtures.random_objects import (
     create_benefit_grant,
     create_canceled_subscription,
     create_checkout,
+    create_custom_field,
     create_customer,
     create_customer_seat,
     create_discount,
@@ -766,6 +768,494 @@ class TestCreate:
         assert subscription.currency == "usd"
         assert len(subscription.prices) == 1
         assert subscription.prices[0].price_currency == "usd"
+
+    @pytest.mark.auth
+    async def test_valid_trial_with_discount(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        product.trial_interval = TrialInterval.day
+        product.trial_interval_count = 14
+        product.trial_payment_setup_required = False
+        await save_fixture(product)
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.forever,
+            organization=product.organization,
+        )
+
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product.id,
+                customer_id=customer.id,
+                discount_id=discount.id,
+            ),
+            auth_subject,
+        )
+
+        assert subscription.status == SubscriptionStatus.trialing
+        assert subscription.discount == discount
+        assert subscription.discount_applied_at is None
+        await session.refresh(discount, {"redemptions_count"})
+        assert discount.redemptions_count == 1
+
+    @pytest.mark.auth
+    async def test_valid_free_with_discount(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+        frozen_time: datetime,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.once,
+            organization=product_recurring_free_price.organization,
+        )
+
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product_recurring_free_price.id,
+                customer_id=customer.id,
+                discount_id=discount.id,
+            ),
+            auth_subject,
+        )
+
+        assert subscription.discount == discount
+        assert subscription.discount_applied_at == frozen_time
+
+    @pytest.mark.auth
+    async def test_discount_not_applicable(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.forever,
+            organization=product.organization,
+            products=[product],
+        )
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_price.id,
+                    customer_id=customer.id,
+                    discount_id=discount.id,
+                ),
+                auth_subject,
+            )
+
+        errors = e.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "discount_id")
+
+    @pytest.mark.auth
+    async def test_discount_max_redemptions_reached(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        customer: Customer,
+        customer_second: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.forever,
+            organization=product_recurring_free_price.organization,
+            max_redemptions=1,
+        )
+        await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product_recurring_free_price.id,
+                customer_id=customer.id,
+                discount_id=discount.id,
+            ),
+            auth_subject,
+        )
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_price.id,
+                    customer_id=customer_second.id,
+                    discount_id=discount.id,
+                ),
+                auth_subject,
+            )
+
+        assert e.value.errors()[0]["loc"] == ("body", "discount_id")
+
+    @pytest.mark.auth
+    async def test_discount_redeemed_concurrently(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.forever,
+            organization=product_recurring_free_price.organization,
+        )
+        mocker.patch(
+            "polar.discount.service.DiscountService.is_redeemable_discount",
+            side_effect=[True, False],
+        )
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_price.id,
+                    customer_id=customer.id,
+                    discount_id=discount.id,
+                ),
+                auth_subject,
+            )
+
+        errors = e.value.errors()
+        assert errors[0]["loc"] == ("body", "discount_id")
+        assert errors[0]["msg"] == "Discount is no longer redeemable."
+
+    @pytest.mark.auth
+    async def test_discount_per_customer_limit_reached(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.subscription_settings = {
+            **organization.subscription_settings,
+            "allow_multiple_subscriptions": True,
+        }
+        await save_fixture(organization)
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5000,
+            duration=DiscountDuration.forever,
+            organization=organization,
+            max_redemptions_per_customer=1,
+        )
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product_recurring_free_price.id,
+            customer_id=customer.id,
+            discount_id=discount.id,
+        )
+        await subscription_service.create(session, subscription_create, auth_subject)
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session, subscription_create, auth_subject
+            )
+
+        assert e.value.errors()[0]["loc"] == ("body", "discount_id")
+
+    @pytest.mark.auth
+    async def test_valid_trial_end_override(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+        frozen_time: datetime,
+    ) -> None:
+        product.trial_interval = TrialInterval.day
+        product.trial_interval_count = 14
+        product.trial_payment_setup_required = False
+        await save_fixture(product)
+        trial_end = frozen_time + timedelta(days=30)
+
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product.id, customer_id=customer.id, trial_end=trial_end
+            ),
+            auth_subject,
+        )
+
+        assert subscription.status == SubscriptionStatus.trialing
+        assert subscription.trial_start == frozen_time
+        assert subscription.trial_end == trial_end
+        assert subscription.current_period_end == trial_end
+
+    @pytest.mark.auth
+    async def test_trial_end_without_trial(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+        frozen_time: datetime,
+    ) -> None:
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_price.id,
+                    customer_id=customer.id,
+                    trial_end=frozen_time + timedelta(days=30),
+                ),
+                auth_subject,
+            )
+
+        errors = e.value.errors()
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ("body", "trial_end")
+
+    @pytest.mark.auth
+    async def test_valid_seats(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_seat_based: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product_recurring_free_seat_based.id,
+                customer_id=customer.id,
+                seats=5,
+            ),
+            auth_subject,
+        )
+
+        assert subscription.seats == 5
+
+    @pytest.mark.auth
+    async def test_seats_below_minimum(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_seat_based: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        seat_price = product_recurring_free_seat_based.prices[0]
+        seat_price.minimum_units = 3
+        await save_fixture(seat_price)
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_seat_based.id,
+                    customer_id=customer.id,
+                    seats=2,
+                ),
+                auth_subject,
+            )
+
+        errors = e.value.errors()
+        assert errors[0]["loc"] == ("body", "seats")
+        assert errors[0]["msg"] == "Number of seats must be at least 3."
+
+    @pytest.mark.auth
+    async def test_seats_not_seat_based(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_price.id,
+                    customer_id=customer.id,
+                    seats=2,
+                ),
+                auth_subject,
+            )
+
+        errors = e.value.errors()
+        assert errors[0]["loc"] == ("body", "seats")
+        assert errors[0]["msg"] == "Product is not seat-based."
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        ("units", "expected_error"),
+        [
+            (5, None),
+            (1, "Number of units must be at least 2."),
+        ],
+    )
+    async def test_units_on_trial(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+        units: int,
+        expected_error: str | None,
+    ) -> None:
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[],
+            trial_interval=TrialInterval.day,
+            trial_interval_count=14,
+            trial_payment_setup_required=False,
+        )
+        unit_price = await create_product_price_unit_based(
+            save_fixture,
+            product=product,
+            price_per_unit=1000,
+            minimum_units=2,
+            currency="usd",
+        )
+        product.prices.append(unit_price)
+        product.all_prices.append(unit_price)
+        subscription_create = SubscriptionCreateCustomer(
+            product_id=product.id, customer_id=customer.id, units=units
+        )
+
+        if expected_error is not None:
+            with pytest.raises(PolarRequestValidationError) as e:
+                await subscription_service.create(
+                    session, subscription_create, auth_subject
+                )
+            errors = e.value.errors()
+            assert errors[0]["loc"] == ("body", "units")
+            assert errors[0]["msg"] == expected_error
+            return
+
+        subscription = await subscription_service.create(
+            session, subscription_create, auth_subject
+        )
+        assert subscription.status == SubscriptionStatus.trialing
+        assert subscription.units == 5
+        assert subscription.amount == 5000
+
+    @pytest.mark.auth
+    async def test_units_not_unit_based(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        product_recurring_free_price: Product,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product_recurring_free_price.id,
+                    customer_id=customer.id,
+                    units=2,
+                ),
+                auth_subject,
+            )
+
+        errors = e.value.errors()
+        assert errors[0]["loc"] == ("body", "units")
+        assert errors[0]["msg"] == "Product is not unit-based."
+
+    @pytest.mark.auth
+    async def test_custom_field_data(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        organization: Organization,
+        customer: Customer,
+        user_organization: UserOrganization,
+    ) -> None:
+        text_field = await create_custom_field(
+            save_fixture,
+            type=CustomFieldType.text,
+            slug="company",
+            organization=organization,
+        )
+        number_field = await create_custom_field(
+            save_fixture,
+            type=CustomFieldType.number,
+            slug="employees",
+            organization=organization,
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(None, "usd")],
+            attached_custom_fields=[(text_field, True), (number_field, False)],
+        )
+
+        subscription = await subscription_service.create(
+            session,
+            SubscriptionCreateCustomer(
+                product_id=product.id,
+                customer_id=customer.id,
+                custom_field_data={"employees": 12},
+            ),
+            auth_subject,
+        )
+        assert subscription.custom_field_data == {"employees": 12}
+
+        with pytest.raises(PolarRequestValidationError) as e:
+            await subscription_service.create(
+                session,
+                SubscriptionCreateCustomer(
+                    product_id=product.id,
+                    customer_id=customer.id,
+                    custom_field_data={"employees": "a lot"},
+                ),
+                auth_subject,
+            )
+        errors = e.value.errors()
+        assert errors[0]["loc"] == ("body", "custom_field_data", "employees")
 
     @pytest.mark.auth
     async def test_customer_does_not_exist_by_id(

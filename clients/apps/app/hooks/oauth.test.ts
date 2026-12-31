@@ -1,6 +1,8 @@
 import * as Sentry from '@sentry/react-native'
 import type { AuthSessionResult } from 'expo-auth-session'
 import { exchangeCodeAsync } from 'expo-auth-session'
+import * as WebBrowser from 'expo-web-browser'
+import { useEffect } from 'react'
 import { useOAuth } from './oauth'
 
 const mockPromptAsync = jest.fn<Promise<AuthSessionResult>, [unknown]>()
@@ -80,5 +82,29 @@ describe('useOAuth authenticate', () => {
     )
     expect(exchangeCodeAsync).not.toHaveBeenCalled()
     expect(mockSetSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('useOAuth browser warm-up', () => {
+  it('handles a device without a Custom Tabs browser', async () => {
+    const onUnhandledRejection = jest.fn()
+    process.on('unhandledRejection', onUnhandledRejection)
+    jest
+      .mocked(WebBrowser.warmUpAsync)
+      .mockRejectedValueOnce(new Error('Cannot determine preferred package'))
+    jest
+      .mocked(WebBrowser.coolDownAsync)
+      .mockRejectedValueOnce(new Error('Cannot determine preferred package'))
+    jest.mocked(useEffect).mockClear()
+
+    useOAuth()
+    const cleanUp = jest.mocked(useEffect).mock.calls[0][0]()
+    cleanUp?.()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    process.off('unhandledRejection', onUnhandledRejection)
+
+    expect(WebBrowser.warmUpAsync).toHaveBeenCalledTimes(1)
+    expect(WebBrowser.coolDownAsync).toHaveBeenCalledTimes(1)
+    expect(onUnhandledRejection).not.toHaveBeenCalled()
   })
 })

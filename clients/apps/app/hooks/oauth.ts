@@ -21,10 +21,10 @@ export const useOAuth = () => {
   const { setSession } = useSession()
 
   useEffect(() => {
-    WebBrowser.warmUpAsync()
+    WebBrowser.warmUpAsync().catch(() => {})
 
     return () => {
-      WebBrowser.coolDownAsync()
+      WebBrowser.coolDownAsync().catch(() => {})
     }
   }, [])
 

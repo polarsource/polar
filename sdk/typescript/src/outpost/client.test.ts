@@ -1660,6 +1660,18 @@ it("keeps a hot-acked event when a stale snapshot advances cold_until", async ()
   expect((await outpost.meter(meter))?.consumed_units).toBe(10);
 });
 
+it("does not double count when retrying an event confirmed by snapshot", async () => {
+  const outpost = await warm();
+  const event = usage("retry-after-confirm", 10);
+  await outpost.track(event);
+  ingested = new Set(["retry-after-confirm"]);
+  snapshot = sealing(1, 10);
+  await deliver(outpost, snapshot);
+  await vi.waitFor(async () => expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull());
+  await outpost.track(event);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(10);
+});
+
 // The events in the Redis queue, as Polar ingests them.
 const queued = async (): Promise<unknown[]> =>
   (await redis.xrange("outpost:v1:org-1:queue", "-", "+")).map(([, fields]) =>

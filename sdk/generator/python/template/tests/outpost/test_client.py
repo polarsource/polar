@@ -2506,6 +2506,33 @@ async def test_on_ack_before_stale_snapshot_keeps_local_event(
         assert await _consumed(outpost) == 10
 
 
+@pytest.mark.anyio
+async def test_retry_after_snapshot_confirm_does_not_double_count(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+    ingested: set[str],
+) -> None:
+    url, redis = redis_connection
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        event = _usage("retry-after-confirm", 10)
+        await outpost.track(event)
+        ingested.add("retry-after-confirm")
+        sealing = _sealing(1, 10)
+        snapshots["external:alice:tokens"] = sealing
+        await _deliver(outpost, changes, sealing)
+
+        async def none_pending() -> bool:
+            return await _pending_count(redis) is None
+
+        await _wait_for(none_pending)
+        await outpost.track(event)
+        assert await _consumed(outpost) == 10
+
+
 async def _queued(redis: Redis) -> list[typing.Any]:
     entries = await redis.xrange("outpost:v1:org-1:queue") or []
     return [json.loads(fields[b"event"]) for _, fields in entries if fields]

@@ -19,12 +19,15 @@ export default async function Page(props: {
   searchParams: Promise<{
     error?: string
     return_to?: string
+    reauth?: string
     from?: string
   }>
 }) {
-  const api = await getServerSideAPI()
-  const authenticationSession = await checkAuthenticationSession(api)
   const searchParams = await props.searchParams
+  const authenticationSession =
+    searchParams.reauth === '1'
+      ? null
+      : await checkAuthenticationSession(await getServerSideAPI())
 
   const redirectPath = getAuthenticationSessionRedirectPath(
     authenticationSession,

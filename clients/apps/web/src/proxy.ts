@@ -11,7 +11,11 @@ import { getServerURL } from './utils/api'
 import { CONFIG } from './utils/config'
 import { POLAR_ENV_COOKIE } from './utils/cookies'
 import { POLAR_EMBED_ORIGIN_HEADER } from './utils/embed'
-import { getLoginPath, POLAR_REQUEST_PATH_HEADER } from './utils/login'
+import {
+  getLoginPath,
+  POLAR_REQUEST_PATH_HEADER,
+  POLAR_OAUTH_LOGIN_HEADER,
+} from './utils/login'
 
 const IS_SANDBOX =
   (process.env.NEXT_PUBLIC_ENVIRONMENT ||
@@ -95,8 +99,13 @@ const isForwardedRoute = (request: NextRequest): boolean => {
   return false
 }
 
+const oauthAuthorizePath = '/oauth2/authorize'
+
 const requiresAuthentication = (request: NextRequest): boolean => {
-  if (isForwardedRoute(request)) {
+  if (
+    request.nextUrl.pathname === oauthAuthorizePath ||
+    isForwardedRoute(request)
+  ) {
     return false
   }
 
@@ -223,10 +232,24 @@ const getLoginResponse = (request: NextRequest): NextResponse => {
   )
 }
 
+const getOAuthLogin = (request: NextRequest) => {
+  const { pathname, searchParams } = request.nextUrl
+  if (pathname !== oauthAuthorizePath || searchParams.get('prompt') === 'none')
+    return null
+
+  const resume = searchParams.get('polar_request')
+  const id = resume ?? nanoid()
+  if (!/^[\w-]{21}$/.test(id)) return null
+  const name = `polar_oauth_${id}`
+  const secret = resume ? request.cookies.get(name)?.value : nanoid(32)
+  return secret ? { id, name, secret, resume } : null
+}
+
 export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers)
   requestHeaders.delete(POLAR_EMBED_ORIGIN_HEADER)
   requestHeaders.delete(POLAR_REQUEST_PATH_HEADER)
+  requestHeaders.delete(POLAR_OAUTH_LOGIN_HEADER)
 
   // Do not run middleware for forwarded routes
   // @pieterbeulque added this because the `config.matcher` behavior below
@@ -392,6 +415,11 @@ export async function proxy(request: NextRequest) {
     requestHeaders.set(POLAR_EMBED_ORIGIN_HEADER, embedPolicy.embed_origin)
   }
 
+  const login = getOAuthLogin(request)
+  if (login) {
+    requestHeaders.set(POLAR_OAUTH_LOGIN_HEADER, `${login.id}.${login.secret}`)
+  }
+
   const response = NextResponse.next({
     request: {
       headers: requestHeaders,
@@ -403,6 +431,16 @@ export async function proxy(request: NextRequest) {
       'Content-Security-Policy',
       frameAncestorsCSP(embedPolicy.frame_ancestors.join(' ')),
     )
+  }
+
+  if (login) {
+    response.cookies.set(login.name, login.resume ? '' : login.secret, {
+      path: oauthAuthorizePath,
+      maxAge: login.resume ? 0 : 600,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+    })
   }
 
   if (isNewDistinctId) {

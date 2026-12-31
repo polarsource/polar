@@ -588,3 +588,56 @@ describe('payment method embed policy', () => {
     )
   })
 })
+
+describe('OAuth authorization', () => {
+  const authorize = 'https://polar.sh/oauth2/authorize'
+
+  it('lets Authlib answer anonymous silent requests without creating a login', async () => {
+    const response = await proxy(
+      new NextRequest(authorize + '?prompt=none', {
+        headers: { 'x-polar-oauth-login': 'forged' },
+      }),
+    )
+    expect(response.status).toBe(200)
+    expect(
+      getForwardedRequestHeader(response, 'x-polar-oauth-login'),
+    ).toBeNull()
+    expect(
+      response.cookies
+        .getAll()
+        .some(({ name }) => name.startsWith('polar_oauth_')),
+    ).toBe(false)
+  })
+
+  it('binds concurrent requests to independent cookies across login', async () => {
+    const start = () => proxy(new NextRequest(authorize + '?prompt=login'))
+    const [first, second] = await Promise.all([start(), start()])
+    const binding = getForwardedRequestHeader(first, 'x-polar-oauth-login')!
+    expect(binding).toBeTruthy()
+    expect(binding).not.toBe(
+      getForwardedRequestHeader(second, 'x-polar-oauth-login'),
+    )
+    const [id, secret] = binding.split('.')
+    const name = 'polar_oauth_' + id
+    expect(first.cookies.get(name)).toMatchObject({
+      httpOnly: true,
+      path: '/oauth2/authorize',
+      sameSite: 'lax',
+      value: secret,
+    })
+    const resume = new NextRequest(
+      authorize + '?prompt=login&polar_request=' + id,
+      {
+        headers: { 'x-polar-oauth-login': 'forged' },
+      },
+    )
+    const missing = await proxy(resume)
+    expect(getForwardedRequestHeader(missing, 'x-polar-oauth-login')).toBeNull()
+    resume.cookies.set(name, secret)
+    const result = await proxy(resume)
+    expect(getForwardedRequestHeader(result, 'x-polar-oauth-login')).toBe(
+      binding,
+    )
+    expect(result.cookies.get(name)?.maxAge).toBe(0)
+  })
+})

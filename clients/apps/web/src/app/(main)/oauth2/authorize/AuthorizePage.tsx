@@ -35,7 +35,9 @@ const AuthorizePage = ({
     requires_single_organization,
   },
   searchParams,
+  authorizationRequest,
 }: {
+  authorizationRequest: string
   authorizeResponse: schemas['AuthorizeResponseUser']
   searchParams: Record<string, string>
 }) => {
@@ -177,6 +179,11 @@ const AuthorizePage = ({
           if (step !== 'scopes' || !canSubmit) event.preventDefault()
         }}
       >
+        <input
+          type="hidden"
+          name="authorization_request"
+          value={authorizationRequest}
+        />
         {step === 'create' ? (
           <CreateOrganizationForm
             actionsContainer={createOrganizationActionsContainer}

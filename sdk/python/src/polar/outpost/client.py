@@ -471,8 +471,7 @@ local function settle(state, pending_key, start, ids, settled_key)
     local invalid = 'invalid:' .. start .. ':'
     local cutoff = tonumber(redis.call('HGET', state, 'cold_until'))
     local hot = not cutoff or tonumber(start) >= cutoff
-    -- A settled event tracked again counts nothing: a rejected one for as long as its pending
-    -- hash lives, an acknowledged one until its bucket ends and the seal had 5 minutes to count it.
+    -- A settled event tracked again counts nothing for as long as its pending hash can live.
     if settled_key then
         for offset = 1, #ids, BATCH do
             local fields = {}
@@ -482,19 +481,14 @@ local function settle(state, pending_key, start, ids, settled_key)
             end
             redis.call('HSET', settled_key, unpack(fields))
         end
-        if mode == 'reject' then
-            redis.call('EXPIRE', settled_key, 3900)
-        else
-            -- A bucket is 300 s, its start in microseconds. Never shortens a rejection's hour.
-            local until_seconds = math.floor(tonumber(start) / 1000000) + 600
-            redis.call('EXPIREAT', settled_key, until_seconds, 'NX')
-            redis.call('EXPIREAT', settled_key, until_seconds, 'GT')
-        end
+        redis.call('EXPIRE', settled_key, 3900)
     end
-    -- Polar received the events but no snapshot counts them yet: a cold bucket keeps them
-    -- pending for the snapshot that will, a hot one counts them whole either way.
-    if mode == 'ack' and not hot then
-        return redis.call('EXISTS', pending_key) == 1
+    -- Keep acknowledged events pending until a snapshot advances cold_until and confirms them,
+    -- so an older in-flight snapshot cannot drop them.
+    if mode == 'ack' then
+        redis.call('EXPIRE', pending_key, 3900)
+        redis.call('EXPIRE', state, 86400)
+        return not hot and redis.call('EXISTS', pending_key) == 1
     end
     local gone, seen, uniques = {}, {}, {}
     local removed, sum = 0, 0
@@ -569,19 +563,7 @@ local function settle(state, pending_key, start, ids, settled_key)
         if not max then redis.call('HDEL', state, pending .. 'max') end
         if not latest then redis.call('HDEL', state, pending .. 'last') end
     end
-    if mode == 'ack' then
-        redis.call('HINCRBY', state, confirmed .. 'count', removed)
-        if removed_min then
-            local accepted = redis.call('HMGET', state, confirmed .. 'min', confirmed .. 'max')
-            local low, high = tonumber(accepted[1]), tonumber(accepted[2])
-            redis.call('HSET', state,
-                confirmed .. 'min', low and math.min(low, removed_min) or removed_min,
-                confirmed .. 'max', high and math.max(high, removed_max) or removed_max)
-        end
-        if removed_last and is_after(removed_last, redis.call('HGET', state, confirmed .. 'last')) then
-            redis.call('HSET', state, confirmed .. 'last', removed_last)
-        end
-    elseif mode == 'reject' and hot then
+    if mode == 'reject' and hot then
         local remaining = tonumber(redis.call('HINCRBY', state, bucket .. 'count', -removed))
         if unique then take_off(state, bucket, uniques) end
         if remaining <= 0 then

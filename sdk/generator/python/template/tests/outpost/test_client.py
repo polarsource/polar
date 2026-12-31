@@ -2151,6 +2151,14 @@ async def test_independent_reducers_concurrent_statistics_and_meter_credits(
             *(f"bucket:{BUCKET}:{name}" for name in ("count", "sum", "min", "max")),
         ) == [b"20", b"100", b"2", b"8"]
         await first.on_ack(events)
+        event_ids = [typing.cast(str, event["external_id"]) for event in events]
+        await redis.register_script(CONFIRM_SCRIPT)(
+            keys=[
+                f"outpost:v1:org-1:state:{identity}",
+                f"outpost:v1:org-1:pending:{identity}:{BUCKET}",
+            ],
+            args=["", BUCKET, len(event_ids), *event_ids],
+        )
         await first.track(
             {
                 "name": "call",
@@ -2267,6 +2275,8 @@ async def test_counts_an_event_replayed_into_a_sealed_bucket_once_polar_acknowle
         sealing = _sealing(1, 10)
         snapshots["external:alice:tokens"] = sealing
         await _deliver(outpost, changes, sealing)
+        # Simulate settled TTL expiry before replay.
+        await redis.delete(f"outpost:v1:org-1:settled:external:alice:tokens:{BUCKET}")
         await outpost.track(event)
         assert await _consumed(outpost) == 20
         snapshots["external:alice:tokens"] = {**sealing, "version": sealing["version"] + 1}
@@ -2371,8 +2381,11 @@ async def test_settles_a_hot_buckets_events_on_polars_receipt(
             await outpost.track(event)
         await outpost.on_ack(events)
         assert await _consumed(outpost) == 20
-    assert await redis.hget(key, f"pending:{BUCKET}:count") is None
+    assert await redis.hget(key, f"pending:{BUCKET}:count") == b"2"
     assert await redis.hget(key, f"bucket:{BUCKET}:count") == b"2"
+    settled_key = f"outpost:v1:org-1:settled:external:alice:tokens:{BUCKET}"
+    assert await redis.hexists(settled_key, "event-0")
+    assert await redis.hexists(settled_key, "event-1")
 
 
 @pytest.mark.anyio
@@ -2471,6 +2484,26 @@ async def test_keeps_a_cold_buckets_events_pending_on_polars_receipt(
 
         await _wait_for(none_pending)
         assert await _consumed(outpost) == 20
+
+
+@pytest.mark.anyio
+async def test_on_ack_before_stale_snapshot_keeps_local_event(
+    redis_connection: tuple[str, Redis],
+    polar_client: httpx2.AsyncClient,
+    snapshots: dict[str, dict[str, typing.Any]],
+    changes: dict[str, typing.Any],
+) -> None:
+    url, redis = redis_connection
+    await _seal(redis, BUCKET)
+    async with Outpost(url, client=polar_client) as outpost:
+        await outpost.actor(external_customer_id="alice")
+        event = _usage("acked-hot", 10)
+        await outpost.track(event)
+        await outpost.on_ack([event])
+        stale = _sealing(0, 0)
+        snapshots["external:alice:tokens"] = stale
+        await _deliver(outpost, changes, stale)
+        assert await _consumed(outpost) == 10
 
 
 async def _queued(redis: Redis) -> list[typing.Any]:
@@ -2595,7 +2628,10 @@ async def test_metering_settles_the_events_polar_received(
         await polar.flush()
         assert ingest["requests"] == [events]
         key = "outpost:v1:org-1:state:external:alice:tokens"
-        assert await redis.hget(key, f"pending:{BUCKET}:count") is None
+        settled_key = f"outpost:v1:org-1:settled:external:alice:tokens:{BUCKET}"
+        assert await redis.hget(key, f"pending:{BUCKET}:count") == b"2"
+        assert await redis.hexists(settled_key, "event-0")
+        assert await redis.hexists(settled_key, "event-1")
         assert await _consumed(outpost) == 20
 
 
@@ -2641,7 +2677,10 @@ async def test_drops_only_the_events_polar_names_and_delivers_the_rest(
             ["event-0", "event-1"],
         ]
         assert await redis.xlen(QUEUE) == 0
-        assert await _pending_count(redis) is None
+        assert await _pending_count(redis) == b"2"
+        settled_key = f"outpost:v1:org-1:settled:external:alice:tokens:{BUCKET}"
+        for external_id in ("event-0", "refused", "event-1"):
+            assert await redis.hexists(settled_key, external_id)
 
 
 @pytest.mark.anyio

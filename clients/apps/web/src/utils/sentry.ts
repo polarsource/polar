@@ -1,4 +1,9 @@
-import type { BrowserOptions, ErrorEvent, Exception } from '@sentry/nextjs'
+import type {
+  BrowserOptions,
+  ErrorEvent,
+  Exception,
+  StackFrame,
+} from '@sentry/nextjs'
 
 const DENIED_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user']
 
@@ -21,12 +26,16 @@ export const dataCollection: BrowserOptions['dataCollection'] = {
 
 const INJECTED_SCRIPTS = [
   /^app:\/\/\/executors\//,
+  /^app:\/\/\/frame_ant\//,
   /^app:\/\/\/inpage\.js/,
   /^app:\/\/\/userscript\.html/,
   /^app:\/\/\/scripts\/injectedScript\.js/,
   /_injected[^/]*\.js/,
   /^pptr:/,
 ]
+
+const isInjectedFrame = ({ filename }: StackFrame) =>
+  INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename))
 
 // Sentry caps stacks at 50 frames. A capped stack has lost its outermost
 // frames, so its first frame is not the browser API wrapper.
@@ -52,11 +61,41 @@ const stripSentryWrapperFrame = (value: Exception) => {
 export const isInjectedScriptError = (event: ErrorEvent): boolean => {
   const frames = event.exception?.values?.flatMap(stripSentryWrapperFrame) ?? []
 
+  return frames.length > 0 && frames.every(isInjectedFrame)
+}
+
+// PostHog and Next.js RSC requests. Both libraries catch their own failures.
+const LIBRARY_REQUEST = /^https?:\/\/[^/]+\/ingest\/|[?&]_rsc=/
+
+// Extensions that wrap window.fetch can leave a second promise unhandled when a
+// request fails, even though the caller caught the failure. The stack still
+// starts in our bundle, so isInjectedScriptError keeps it. Drop it only for
+// library requests: our own API calls and server actions may really be unhandled.
+export const isInjectedFetchWrapperRejection = (event: ErrorEvent): boolean => {
+  const exception = event.exception?.values?.[0]
+  const isWrapped = exception?.stacktrace?.frames?.some(isInjectedFrame)
+  if (
+    !isWrapped ||
+    exception?.mechanism?.type !==
+      'auto.browser.global_handlers.onunhandledrejection'
+  ) {
+    return false
+  }
+
+  // Sentry appends the request host to the message. The rejection doesn't say
+  // which request failed, so require every failure on that host to be a library one.
+  const failedRequests =
+    event.breadcrumbs
+      ?.filter(
+        ({ category, level }) => category === 'fetch' && level === 'error',
+      )
+      .map(({ data }) => String(data?.url))
+      .filter(
+        (url) => exception.value === `Failed to fetch (${url.split('/')[2]})`,
+      ) ?? []
   return (
-    frames.length > 0 &&
-    frames.every(({ filename }) =>
-      INJECTED_SCRIPTS.some((pattern) => filename && pattern.test(filename)),
-    )
+    failedRequests.length > 0 &&
+    failedRequests.every((url) => LIBRARY_REQUEST.test(url))
   )
 }
 

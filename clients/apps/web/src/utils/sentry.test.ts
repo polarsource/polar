@@ -1,7 +1,8 @@
-import type { ErrorEvent } from '@sentry/nextjs'
+import type { Breadcrumb, ErrorEvent } from '@sentry/nextjs'
 import { describe, expect, it } from 'vitest'
 import {
   isExtensionTokenExpiredRejection,
+  isInjectedFetchWrapperRejection,
   isInjectedScriptError,
 } from './sentry'
 
@@ -95,6 +96,116 @@ describe('isInjectedScriptError', () => {
     expect(isInjectedScriptError(event(filenames, mechanismType))).toBe(
       expected,
     )
+  })
+})
+
+describe('isInjectedFetchWrapperRejection', () => {
+  const REJECTION_MECHANISM =
+    'auto.browser.global_handlers.onunhandledrejection'
+  const FETCH_WRAPPER = 'app:///frame_ant/frame_ant.js'
+  const PREFETCH_URL =
+    'https://polar.sh/dashboard/acme/analytics/events?source=system&_rsc=abc123'
+  const POSTHOG_URL = 'https://polar.sh/ingest/e'
+  const API_URL = 'https://api.polar.sh/v1/products/'
+  const SERVER_ACTION_URL = 'https://polar.sh/dashboard/ingest/products'
+
+  const wrappedStack = [OUR_CHUNK, OUR_CHUNK, FETCH_WRAPPER, FETCH_WRAPPER]
+
+  const fetchBreadcrumb = (
+    url: string,
+    level: Breadcrumb['level'] = 'error',
+  ): Breadcrumb => ({
+    category: 'fetch',
+    type: 'http',
+    level,
+    data: { method: 'GET', url },
+  })
+
+  const rejection = (
+    filenames: string[],
+    breadcrumbs: Breadcrumb[] | undefined,
+    {
+      message = 'Failed to fetch (polar.sh)',
+      mechanismType = REJECTION_MECHANISM,
+    } = {},
+  ): ErrorEvent => {
+    const base = event(filenames, mechanismType)
+    base.exception!.values![0].value = message
+    return { ...base, breadcrumbs }
+  }
+
+  it.each([
+    [
+      'Next.js prefetch',
+      rejection(wrappedStack, [fetchBreadcrumb(PREFETCH_URL)]),
+    ],
+    ['PostHog', rejection(wrappedStack, [fetchBreadcrumb(POSTHOG_URL)])],
+    [
+      'wrapper installed after Sentry',
+      rejection(
+        [OUR_CHUNK, FETCH_WRAPPER, FETCH_WRAPPER, OUR_CHUNK],
+        [fetchBreadcrumb(PREFETCH_URL)],
+      ),
+    ],
+    [
+      'later successful requests',
+      rejection(wrappedStack, [
+        fetchBreadcrumb(API_URL),
+        fetchBreadcrumb(PREFETCH_URL),
+        fetchBreadcrumb(API_URL, 'info'),
+      ]),
+    ],
+  ])('drops a wrapped request: %s', (_, event) => {
+    expect(isInjectedFetchWrapperRejection(event)).toBe(true)
+  })
+
+  it.each([
+    [
+      'failed fetch without an injected script',
+      rejection([OUR_CHUNK, OUR_CHUNK], [fetchBreadcrumb(PREFETCH_URL)]),
+    ],
+    [
+      'wrapped API request',
+      rejection(
+        wrappedStack,
+        [fetchBreadcrumb(PREFETCH_URL), fetchBreadcrumb(API_URL)],
+        { message: 'Failed to fetch (api.polar.sh)' },
+      ),
+    ],
+    [
+      'wrapped API request failing alongside a prefetch',
+      rejection(
+        wrappedStack,
+        [fetchBreadcrumb(API_URL), fetchBreadcrumb(PREFETCH_URL)],
+        { message: 'Failed to fetch (api.polar.sh)' },
+      ),
+    ],
+    [
+      'wrapped server action',
+      rejection(wrappedStack, [fetchBreadcrumb(SERVER_ACTION_URL)]),
+    ],
+    [
+      'wrapped server action failing alongside a prefetch',
+      rejection(wrappedStack, [
+        fetchBreadcrumb(SERVER_ACTION_URL),
+        fetchBreadcrumb(PREFETCH_URL),
+      ]),
+    ],
+    [
+      'wrapped fetch we captured ourselves',
+      rejection(wrappedStack, [fetchBreadcrumb(PREFETCH_URL)], {
+        mechanismType: 'generic',
+      }),
+    ],
+    [
+      'other error through an injected script',
+      rejection(wrappedStack, [fetchBreadcrumb(PREFETCH_URL)], {
+        message: 'x is not a function',
+      }),
+    ],
+    ['unknown request', rejection(wrappedStack, undefined)],
+  ])('reports: %s', (_, event) => {
+    expect(isInjectedFetchWrapperRejection(event)).toBe(false)
   })
 })
 

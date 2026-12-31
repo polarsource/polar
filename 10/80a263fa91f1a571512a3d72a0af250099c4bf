@@ -1,0 +1,21 @@
+adr/0017-oauth-authorization-requests.md
+  s_77d6de3b5d7386::t_9668d40f21ea41 5
+adr/README.md
+  s_77d6de3b5d7386::t_9668d40f21ea41 113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1080a263fa91f1a571512a3d72a0af250099c4bf",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

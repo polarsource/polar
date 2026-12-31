@@ -10,7 +10,10 @@ const EXECUTE_LIMITS = { cpuMs: 10_000, subRequests: 50 }
 
 const polarClient = (apiUrl: string) => `
 const polar = {
-  async request({ method = 'GET', path, query, body }) {
+  async request({ method = 'GET', path, query, body } = {}) {
+    if (typeof path !== 'string') {
+      throw new TypeError("polar.request takes an options object with a path, such as polar.request({ path: '/v1/products/' })")
+    }
     const url = new URL(path, ${JSON.stringify(apiUrl)})
     const append = (name, value) => {
       for (const item of Array.isArray(value) ? value : [value]) {

@@ -26,10 +26,13 @@ export class PolarApiOutbound extends WorkerEntrypoint<
       return forbidden('This connection is read-only: only GET is allowed')
     }
     if (!isAllowedOperation(request.method, url.pathname)) {
+      const hint = url.pathname.startsWith('/v1/')
+        ? 'Use the search tool to find it.'
+        : 'API paths start with /v1/, such as /v1/products/. Use the search tool to find it.'
       return Response.json(
         {
           error: 'NotFound',
-          detail: `${request.method} ${url.pathname} is not an operation exposed by this server. Use the search tool to find it.`,
+          detail: `${request.method} ${url.pathname} is not an operation exposed by this server. ${hint}`,
         },
         { status: 404 },
       )

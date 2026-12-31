@@ -1,0 +1,180 @@
+name: Specs
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "server/specs/**"
+      - "server/polar/reducer/**"
+      - "server/polar/billing_entry/**"
+      - "server/polar/billing_interval/**"
+      - "server/polar/event/**"
+      - "server/tests/reducer/test_state_machine.py"
+      - ".github/workflows/specs.yaml"
+  pull_request:
+    paths:
+      - "server/specs/**"
+      - "server/polar/reducer/**"
+      - "server/polar/billing_entry/**"
+      - "server/polar/billing_interval/**"
+      - "server/polar/event/**"
+      - "server/tests/reducer/test_state_machine.py"
+      - ".github/workflows/specs.yaml"
+  merge_group:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tlc:
+    name: "TLA+ model check"
+    timeout-minutes: 10
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check if specs-related files changed
+        id: merge-check
+        if: github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$BASE_SHA" ] && git fetch --depth=1 origin "$BASE_SHA" && [ -z "$(git diff --name-only "$BASE_SHA" HEAD -- server/specs/ server/polar/reducer/ server/polar/billing_entry/ server/polar/billing_interval/ server/polar/event/ server/tests/reducer/test_state_machine.py .github/workflows/specs.yaml)" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run TLC baseline specs
+        if: steps.merge-check.outputs.should_run != 'false'
+        working-directory: server
+        run: ./specs/run.sh
+
+      - name: Verify documented failure scenarios still violate invariants
+        if: steps.merge-check.outputs.should_run != 'false'
+        working-directory: server
+        run: ./specs/run.sh --expect-fail reducer_billing/scenarios/PaidOnCreation.cfg
+
+  trace-validation:
+    name: "TLA+ trace validation"
+    timeout-minutes: 15
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    env:
+      POLAR_ENV: testing
+      POLAR_EMAIL_RENDERER_BINARY_PATH: /tmp/email-renderer
+      POLAR_TEST_DATABASE_TEMPLATE: polar_test
+      POLAR_TEST_SKIP_DB_DROP: "true"
+
+    services:
+      postgres:
+        image: postgres:18.6-bookworm
+        env:
+          POSTGRES_USER: polar
+          POSTGRES_PASSWORD: polar
+          POSTGRES_DB: polar_test
+          POSTGRES_PORT: 5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 1s
+          --health-timeout 2s
+          --health-retries 30
+          --tmpfs /var/lib/postgresql/18/docker:rw,size=2g
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check if specs-related files changed
+        id: merge-check
+        if: github.event_name == 'merge_group'
+        env:
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [ -n "$BASE_SHA" ] && git fetch --depth=1 origin "$BASE_SHA" && [ -z "$(git diff --name-only "$BASE_SHA" HEAD -- server/specs/ server/polar/reducer/ server/polar/billing_entry/ server/polar/billing_interval/ server/polar/event/ server/tests/reducer/test_state_machine.py .github/workflows/specs.yaml)" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create mock email renderer binary
+        if: steps.merge-check.outputs.should_run != 'false'
+        run: touch /tmp/email-renderer
+
+      - name: Install uv
+        if: steps.merge-check.outputs.should_run != 'false'
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        id: python
+        if: steps.merge-check.outputs.should_run != 'false'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: "server/pyproject.toml"
+
+      - name: Mount server/.venv sticky disk
+        if: steps.merge-check.outputs.should_run != 'false'
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: ${{ github.repository }}-server-venv-${{ runner.os }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('server/uv.lock') }}
+          path: server/.venv
+          commit: "false"
+
+      - name: Install dependencies
+        if: steps.merge-check.outputs.should_run != 'false'
+        working-directory: server
+        run: |
+          if [ -d .venv/lost+found ]; then
+            sudo rmdir .venv/lost+found
+            sudo chown "$(id -u):$(id -g)" .venv
+          fi
+          uv sync --dev --frozen --compile-bytecode
+
+      - name: Restore migrated Postgres schema
+        id: schema-cache
+        if: steps.merge-check.outputs.should_run != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pg-schema
+          key: pg-schema-v1-pg18-${{ hashFiles('server/migrations/**/*.py') }}
+
+      - name: Prepare Postgres database
+        if: steps.merge-check.outputs.should_run != 'false'
+        run: |
+          PG_CONTAINER=$(docker ps -q --filter ancestor=postgres:18.6-bookworm | head -n 1)
+          if [ -n "$PG_CONTAINER" ]; then
+            docker exec "$PG_CONTAINER" psql -U polar -d postgres -v ON_ERROR_STOP=1 -q \
+              -c "ALTER SYSTEM SET synchronous_commit = off" \
+              -c "ALTER SYSTEM SET autovacuum = off" \
+              -c "ALTER SYSTEM SET work_mem = '16MB'" \
+              -c "SELECT pg_reload_conf()"
+          fi
+          if [ "${{ steps.schema-cache.outputs.cache-hit }}" = "true" ] && [ -n "$PG_CONTAINER" ] && [ -f "$RUNNER_TEMP/pg-schema/schema.sql" ]; then
+            docker exec -i "$PG_CONTAINER" psql -U polar -d polar_test -v ON_ERROR_STOP=1 -q < "$RUNNER_TEMP/pg-schema/schema.sql"
+          else
+            (cd server && uv run task db_migrate)
+          fi
+
+      - name: Run stateful tests and validate traces with TLC
+        if: steps.merge-check.outputs.should_run != 'false'
+        working-directory: server
+        run: ./specs/run.sh --trace

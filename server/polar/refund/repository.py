@@ -58,6 +58,14 @@ class RefundRepository(
         )
         return await self.get_one_or_none(statement)
 
+    async def count_by_order(self, order_id: UUID) -> int:
+        statement = (
+            self.get_base_statement()
+            .where(Refund.order_id == order_id)
+            .with_only_columns(func.count(Refund.id))
+        )
+        return (await self.session.execute(statement)).scalar_one()
+
     async def get_succeeded_by_order(self, order_id: UUID) -> Sequence[Refund]:
         statement = (
             self.get_base_statement()

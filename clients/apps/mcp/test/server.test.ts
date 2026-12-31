@@ -246,6 +246,30 @@ test('initialize returns instructions for the tool mode', async () => {
   expect(optedOut).not.toContain('feedback')
 })
 
+test('instructions say whether to pass organization_id, from the kind of token', async () => {
+  const instructionsFor = async (token: string) =>
+    (
+      await rpc(
+        'initialize',
+        {
+          protocolVersion: '2025-11-25',
+          capabilities: {},
+          clientInfo: { name: 'test', version: '1.0' },
+        },
+        '',
+        { Authorization: `Bearer ${token}` },
+      )
+    ).result.instructions
+  for (const token of ['polar_oat_test', 'polar_at_o_test']) {
+    const instructions = await instructionsFor(token)
+    expect(instructions).toContain('leave organization_id out')
+    expect(instructions).not.toContain('need organization_id')
+  }
+  const user = await instructionsFor('polar_at_u_test')
+  expect(user).toContain('need organization_id in the body')
+  expect(user).not.toContain('leave organization_id out')
+})
+
 test('search and execute preserve sandbox isolation, outbound credentials, and limits', async () => {
   const code = 'async () => 42'
   expect(

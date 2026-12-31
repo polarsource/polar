@@ -111,11 +111,24 @@ export class Polar extends Context.Service<Polar, PolarImpl>()('Polar') {
                 () =>
                   `Authentication rejected for ${environment}. Check POLAR_ACCESS_TOKEN or run ${loginCommand(environment)} --new-session.`,
               ),
-              Match.when(403, () =>
-                error.apiError === 'RequestedOrganizationNotAccessible'
-                  ? `Organization ${requestOptions.organizationId} is not accessible with this credential. Check --org or run ${orgCommand}.`
-                  : 'Access denied. Check the token permissions (organizations:read is required to list organizations).',
-              ),
+              Match.when(403, () => {
+                if (error.apiError === 'RequestedOrganizationNotAccessible') {
+                  return `Organization ${requestOptions.organizationId} is not accessible with this credential. Check --org or run ${orgCommand}.`
+                }
+                if (error.apiError === 'insufficient_scope') {
+                  const reason = sentence(
+                    error.errorDescription ??
+                      'The token is missing a scope this request needs',
+                  )
+                  return credential?.source === 'keyring'
+                    ? `${reason} Run ${loginCommand(environment)} --new-session to sign in again with every scope the CLI uses.`
+                    : `${reason} Set POLAR_ACCESS_TOKEN to a token with the required scope.`
+                }
+                return (
+                  error.detail ??
+                  'Access denied. Check the token permissions (organizations:read is required to list organizations).'
+                )
+              }),
               Match.when(404, () =>
                 error.apiError === 'InvoiceDoesNotExist'
                   ? `${error.detail ?? 'No invoice exists for this order.'} Run polar orders generate_invoice <id> to create it, then run polar orders invoice <id> again after a few seconds.`
@@ -185,6 +198,18 @@ const apiErrorOf = (body: unknown) =>
       Schema.Union([ApiErrorName, Schema.fromJsonString(ApiErrorName)]),
     )(body),
   )?.error
+
+const OAuthErrorDescription = Schema.Struct({ error_description: Schema.String })
+
+const errorDescriptionOf = (body: unknown) =>
+  Option.getOrUndefined(
+    Schema.decodeUnknownOption(
+      Schema.Union([
+        OAuthErrorDescription,
+        Schema.fromJsonString(OAuthErrorDescription),
+      ]),
+    )(body),
+  )?.error_description
 
 const ValidationIssue = Schema.Struct({
   loc: Schema.Array(Schema.Union([Schema.String, Schema.Finite])),
@@ -262,6 +287,10 @@ class ApiStatusError extends Data.TaggedError('ApiStatusError')<{
 
   get apiError() {
     return apiErrorOf(this.body)
+  }
+
+  get errorDescription() {
+    return errorDescriptionOf(this.body)
   }
 
   override get message() {

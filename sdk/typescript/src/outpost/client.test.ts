@@ -139,6 +139,7 @@ let reducerSnapshots: Record<string, Record<string, unknown> & { delay?: number 
 let ingested = new Set<string>();
 let answerConfirm = true;
 let confirmSnapshot: Record<string, unknown> | undefined;
+let onConfirm: ((body: Record<string, unknown>) => Promise<void> | void) | undefined;
 const confirmRequests: Record<string, unknown>[] = [];
 // Each identity asked for, and the size of each meter usage request.
 const meterUsageRequests: Record<string, unknown>[] = [];
@@ -324,6 +325,7 @@ const answer = async (request: IncomingMessage, response: ServerResponse): Promi
       confirmRequests.push(body);
       // Unanswered: the client gives up after its confirm timeout.
       if (!answerConfirm) return;
+      await onConfirm?.(body);
       const { ids, buckets, ...payload } = body;
       const { delay: _delay, ...override } = reducerSnapshots[payload.reducer_id] ?? {};
       if (Array.isArray(buckets)) {
@@ -441,6 +443,7 @@ beforeEach(async () => {
   ingested = new Set();
   answerConfirm = true;
   confirmSnapshot = undefined;
+  onConfirm = undefined;
   confirmRequests.length = 0;
   ingestRequests.length = 0;
   ingestStatuses = [];
@@ -1328,17 +1331,6 @@ it("keeps reducer cutoffs and meter credits independent under concurrent writes"
     ),
   ).toEqual(["20", "100", "2", "8"]);
   await first.onAck(events.flat());
-  const eventIds = events.flat().map((event) => event.external_id);
-  await redis.eval(
-    CONFIRM_SCRIPT,
-    2,
-    key,
-    `outpost:v1:${organization}:pending:external:alice:tokens:${bucket}`,
-    "",
-    bucket,
-    eventIds.length,
-    ...eventIds,
-  );
   await first.track({
     ...customer,
     name: "api",
@@ -1346,7 +1338,28 @@ it("keeps reducer cutoffs and meter credits independent under concurrent writes"
     timestamp: "2026-10-12T12:05:00Z",
     metadata: { tokens: 4 },
   });
-  await applySnapshot("external:alice:tokens", bucket + BUCKET_SIZE, 21, 22, 120, 2, 15);
+  const eventIds = events.flat().map((event) => event.external_id);
+  await redis.eval(
+    APPLY_SNAPSHOT_SCRIPT,
+    3,
+    key,
+    `outpost:v1:${organization}:pending:external:alice:tokens:${bucket}`,
+    `outpost:v1:${organization}:settled:external:alice:tokens:${bucket}`,
+    bucket + BUCKET_SIZE,
+    21,
+    22,
+    120,
+    2,
+    15,
+    "",
+    "",
+    "g",
+    bucket,
+    eventIds.length,
+    ...eventIds,
+    eventIds.length,
+    ...eventIds,
+  );
   await applySnapshot("external:alice:credits", 21, 21, 2, 150, 50, 100);
   // Every event in the bucket is confirmed: Polar counts it, the local copy is gone.
   expect(await redis.hget(key, `bucket:${bucket}:sum`)).toBeNull();
@@ -1747,6 +1760,48 @@ it("marks state unconfirmed and returns false when confirm retries are exhausted
   expect(attempts).toBe(5);
   expect(await redis.hget(key, "reset")).toBe("-1");
   expect(await redis.hget(key, "cold_until")).toBe(String(bucket));
+});
+
+it("does not double count a concurrent late event tracked during confirm", async () => {
+  const outpost = await warm();
+  await outpost.track(usage("first-event", 10));
+  ingested = new Set(["first-event"]);
+  snapshot = sealing(1, 10);
+  let fired = false;
+  onConfirm = async () => {
+    if (!fired) {
+      fired = true;
+      await outpost.track(usage("late-event", 20));
+      ingested.add("late-event");
+      confirmSnapshot = { ...sealing(2, 30), version: 1791807000000006 };
+    }
+  };
+  await deliver(outpost, snapshot);
+  expect((await outpost.meter(meter))?.consumed_units).toBe(30);
+  expect(await redis.hget(key, `pending:${bucket}:count`)).toBeNull();
+});
+
+it("does not mutate pending or settled when a confirm snapshot turns stale", async () => {
+  const outpost = await warm();
+  const settledKey = `outpost:v1:org-1:settled:external:alice:tokens:${bucket}`;
+  await outpost.track(usage("evt-1", 10));
+  ingested = new Set(["evt-1"]);
+  snapshot = sealing(1, 10);
+  onConfirm = async () => {
+    await applySnapshot(
+      "external:alice:tokens",
+      bucket + 2 * BUCKET_SIZE,
+      1791807000000999,
+      1,
+      10,
+      10,
+      10,
+    );
+  };
+  await deliver(outpost, snapshot);
+  expect(await redis.hget(key, `pending:${bucket}:count`)).toBe("1");
+  expect(await redis.hexists(settledKey, "evt-1")).toBe(0);
+  expect(await redis.hget(key, "snapshot_version")).toBe("1791807000000999");
 });
 
 // The events in the Redis queue, as Polar ingests them.
@@ -2513,8 +2568,8 @@ it.each([
   expect((await outpost.meter(meter))?.consumed_units).toBe(8);
   expect((await outpost.meter(meter))?.balance).toBe(92);
   expect(outpost.connected).toBe(true);
-  const [[failed]] = applySnapshot.mock.calls;
-  expect(applySnapshot.mock.calls.filter(([stateKey]) => stateKey === failed)).toHaveLength(2);
+  const [[, failed]] = applySnapshot.mock.calls;
+  expect(applySnapshot.mock.calls.filter(([, stateKey]) => stateKey === failed)).toHaveLength(2);
 });
 
 it.each([

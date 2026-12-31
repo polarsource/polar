@@ -1,6 +1,5 @@
 import jwt as pyjwt
 import pytest
-from authlib.jose import JsonWebKey
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from pytest_mock import MockerFixture
@@ -16,10 +15,8 @@ def test_local_signature_verifies_against_the_published_key() -> None:
 
     signature = local.sign(signing_input)
 
-    published = JsonWebKey.import_key(local.public_jwk())
-    published.get_public_key().verify(
-        signature, signing_input, padding.PKCS1v15(), hashes.SHA256()
-    )
+    published = pyjwt.PyJWK(local.public_jwk())
+    published.key.verify(signature, signing_input, padding.PKCS1v15(), hashes.SHA256())
 
 
 def test_local_signer_publishes_only_the_public_key() -> None:
@@ -34,9 +31,7 @@ def test_local_signer_publishes_only_the_public_key() -> None:
 
 @pytest.fixture
 def kms_rsa_public_key(mocker: MockerFixture) -> None:
-    public_key = JsonWebKey.import_key(
-        signer.get_signer().public_jwk()
-    ).get_public_key()
+    public_key = pyjwt.PyJWK(signer.get_signer().public_jwk()).key
     kms = mocker.patch("polar.kit.signer.boto3.client").return_value
     kms.get_public_key.return_value = {
         "PublicKey": public_key.public_bytes(

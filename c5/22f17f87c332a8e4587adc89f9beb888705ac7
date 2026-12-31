@@ -1,0 +1,20 @@
+server/tests/kit/test_signer.py
+  s_77d6de3b5d7386::t_b3d767f11e5b46 18-19
+  s_77d6de3b5d7386::t_6684ecb8cdb266 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c522f17f87c332a8e4587adc89f9beb888705ac7",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

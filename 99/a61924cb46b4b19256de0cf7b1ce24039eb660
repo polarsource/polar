@@ -1,0 +1,25 @@
+server/polar/auth/authentication_session.py
+  s_77d6de3b5d7386::t_8b5e6eb1882ea2 27,68-77,134,141-146
+server/polar/auth/service.py
+  s_77d6de3b5d7386::t_9743dc62213e52 40-41,50-51,139-140,150-151
+server/tests/auth/test_endpoints.py
+  s_77d6de3b5d7386::t_79393c56e2dac0 94,350-375
+server/tests/backoffice/impersonation/test_endpoints.py
+  s_77d6de3b5d7386::t_98e4832cf9f138 97-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "99a61924cb46b4b19256de0cf7b1ce24039eb660",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

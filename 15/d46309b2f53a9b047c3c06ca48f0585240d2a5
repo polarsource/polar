@@ -1,0 +1,47 @@
+server/polar/oauth2/grants/authorization_code.py
+  s_77d6de3b5d7386::t_6b7db782158e50 108,122-124
+  s_77d6de3b5d7386::t_22d211ff3092b3 161
+  s_77d6de3b5d7386::t_39fa0c3d7315bd 90,97,291
+  s_77d6de3b5d7386::t_1cdc62cca0fdc8 153-160,162
+server/polar/oauth2/requests.py
+  s_77d6de3b5d7386::t_39fa0c3d7315bd 74
+  s_77d6de3b5d7386::t_6b7db782158e50 75-77
+server/polar/oauth2/authorization_session.py
+  s_77d6de3b5d7386::t_39fa0c3d7315bd 16,108-109
+  s_77d6de3b5d7386::t_6b7db782158e50 1-5,7,10,12-14,20-27,30,33,38-63,69-74,79-84,88-95,101-103
+  s_77d6de3b5d7386::t_22d211ff3092b3 34-36,64-68,85-87,96-100
+  s_77d6de3b5d7386::t_07f1b036f6f653 104
+server/polar/oauth2/endpoints/oauth2.py
+  s_77d6de3b5d7386::t_39fa0c3d7315bd 6,206-208,231
+  s_77d6de3b5d7386::t_6b7db782158e50 19,168,172,178,180,190-193,205,241,247,249
+adr/0017-oauth-authorization-requests.md
+  s_77d6de3b5d7386::t_39fa0c3d7315bd 1-4,6-40
+server/tests/fixtures/auth.py
+  s_77d6de3b5d7386::t_6b7db782158e50 160
+  s_77d6de3b5d7386::t_449a18cab1d741 161-162
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_77d6de3b5d7386::t_22d211ff3092b3 6,680-701,704-713,715,717-725,729-764,767-774,776-816,818-832,834-859
+  s_77d6de3b5d7386::t_5a198ff0bd43d8 18,942-959,961-964,966-975,977-978
+  s_77d6de3b5d7386::t_6b7db782158e50 833,1200-1201
+  s_77d6de3b5d7386::t_449a18cab1d741 679,702-703,714,716,726-728,765-766,775,817,860-861
+  s_77d6de3b5d7386::t_34999222367130 960
+  s_77d6de3b5d7386::t_49651ea5d1a95c 965
+  s_77d6de3b5d7386::t_c971d55bdb1873 976
+  s_77d6de3b5d7386::t_e8da631704582b 979
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15d46309b2f53a9b047c3c06ca48f0585240d2a5",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

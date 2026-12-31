@@ -13,7 +13,7 @@ dependencies = [
   "sqlalchemy[asyncio]>=2.1.6",
   "greenlet>=3.5.5",
   "structlog>=26.1.0",
-  "githubkit==0.17.1",
+  "githubkit==0.18.0",
   "redis[hiredis]>=5.0.4",
   "sse-starlette>=3.4.5",
   "stripe>=17.1.0,<18",
@@ -32,7 +32,8 @@ dependencies = [
   "python-dateutil>=2.9.0.post0",
   "pydantic-extra-types>=2.9.0",
   "sqlalchemy-utils>=0.41.2",
-  "authlib>=1.7.2",
+  # Authlib 1.10 requires an issued_at migration and changes to the OAuth grants.
+  "authlib>=1.7.2,<1.10",
   "standardwebhooks>=1.0.0",
   "typer>=0.26.7",
   "logfire[fastapi,httpx,sqlalchemy,redis]>=6.3.0",

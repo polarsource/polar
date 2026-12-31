@@ -27,7 +27,7 @@ class OAuth2AuthorizationCode(
         Integer, default=lambda: int(time.time())
     )
 
-    issued_at: Mapped[int | None] = mapped_column(
+    issued_at: Mapped[int] = mapped_column(
         Integer, default=lambda context: context.get_current_parameters()["auth_time"]
     )
 

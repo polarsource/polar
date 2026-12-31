@@ -1,0 +1,47 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {"key": "service.name", "value": {"stringValue": "ai-gateway"}}
+        ]
+      },
+      "scopeSpans": [
+        {
+          "spans": [
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "a3ce929d0e0e4736",
+              "name": "ai_gateway.request",
+              "kind": 2,
+              "startTimeUnixNano": "1796163904277000000",
+              "endTimeUnixNano": "1796163904689000000",
+              "attributes": [
+                {"key": "vercel.ai_gateway.generation.id", "value": {"stringValue": "gen_example_1"}},
+                {"key": "vercel.ai_gateway.user.id", "value": {"stringValue": "user_456"}},
+                {"key": "vercel.ai_gateway.tags", "value": {"stringValue": "[\"polar_external_customer_id:customer_123\", \"feature:chat\", \"env:development\"]"}},
+                {"key": "gen_ai.operation.name", "value": {"stringValue": "chat"}},
+                {"key": "gen_ai.provider.name", "value": {"stringValue": "openai"}},
+                {"key": "gen_ai.request.model", "value": {"stringValue": "openai/gpt-5.4-nano"}},
+                {"key": "gen_ai.response.model", "value": {"stringValue": "openai/gpt-5.4-nano"}},
+                {"key": "gen_ai.usage.input_tokens", "value": {"intValue": 130}},
+                {"key": "gen_ai.usage.output_tokens", "value": {"intValue": 7}},
+                {"key": "gen_ai.usage.cache_read.input_tokens", "value": {"intValue": 2688}},
+                {"key": "gen_ai.usage.cache_creation.input_tokens", "value": {"intValue": 40}},
+                {"key": "gen_ai.usage.reasoning.output_tokens", "value": {"intValue": 205}},
+                {"key": "vercel.ai_gateway.cost.total", "value": {"stringValue": "0.00000885"}},
+                {"key": "vercel.ai_gateway.cost.currency", "value": {"stringValue": "USD"}},
+                {"key": "vercel.ai_gateway.cost.market", "value": {"stringValue": "0.00000885"}},
+                {"key": "vercel.ai_gateway.cost.market_currency", "value": {"stringValue": "USD"}},
+                {"key": "vercel.ai_gateway.credential.type", "value": {"stringValue": "system"}},
+                {"key": "http.response.status_code", "value": {"intValue": 200}},
+                {"key": "vercel.ai_gateway.api_key.name", "value": {"stringValue": "example-key"}},
+                {"key": "vercel.ai_gateway.environment", "value": {"stringValue": "production"}}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

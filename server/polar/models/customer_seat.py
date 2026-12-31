@@ -94,16 +94,6 @@ class CustomerSeat(RecordModel):
         String, nullable=False, default=SeatStatus.pending
     )
 
-    # Write-only: kept in sync so code deployed before the derived `customer_id`
-    # keeps working until the column is dropped.
-    legacy_customer_id: Mapped[UUID | None] = mapped_column(
-        "customer_id",
-        Uuid,
-        ForeignKey("customers.id", ondelete="set null"),
-        nullable=True,
-        index=True,
-    )
-
     member_id: Mapped[UUID | None] = mapped_column(
         Uuid,
         ForeignKey("members.id", ondelete="set null"),

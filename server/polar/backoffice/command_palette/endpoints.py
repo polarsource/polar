@@ -1,10 +1,10 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import Depends, Query, Request
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import joinedload, selectinload
 from tagflow import tag, text
 
@@ -20,7 +20,7 @@ from polar.support_case.repository import SupportCaseRepository
 from polar.user.repository import UserRepository
 
 from .. import formatters
-from ..components._command_palette import command_palette_item
+from ..components._command_palette import CommandPaletteSearchKind, command_palette_item
 from ..routing import BackofficeRouter
 from ..search import organization_ilike
 
@@ -217,63 +217,84 @@ async def _render_record(request: Request, session: AsyncReadSession, id: UUID) 
     return None
 
 
-async def _render_matches(
+async def _search_organizations(
     request: Request, session: AsyncReadSession, query: str
 ) -> None:
-    organization_repository = OrganizationRepository.from_session(session)
+    repository = OrganizationRepository.from_session(session)
     _render_organizations(
         request,
-        await organization_repository.get_all(
-            organization_repository.get_base_statement()
+        await repository.get_all(
+            repository.get_base_statement()
             .where(organization_ilike(f"%{query}%"))
             .order_by(func.length(Organization.slug))
             .limit(_RESULTS_PER_KIND)
         ),
     )
 
-    user_repository = UserRepository.from_session(session)
+
+async def _search_users(
+    request: Request, session: AsyncReadSession, query: str
+) -> None:
+    repository = UserRepository.from_session(session)
     await _render_users(
         request,
         session,
-        await user_repository.get_all(
-            user_repository.get_base_statement()
+        await repository.get_all(
+            repository.get_base_statement()
             .where(User.email.icontains(query, autoescape=True))
             .limit(_RESULTS_PER_KIND)
         ),
     )
 
-    customer_match = or_(
+
+def _customer_match(query: str) -> ColumnElement[bool]:
+    return or_(
         Customer.email.icontains(query, autoescape=True),
         Customer.name.icontains(query, autoescape=True),
     )
-    customer_repository = CustomerRepository.from_session(session)
+
+
+async def _search_customers(
+    request: Request, session: AsyncReadSession, query: str
+) -> None:
+    repository = CustomerRepository.from_session(session)
     _render_customers(
         request,
-        await customer_repository.get_all(
-            customer_repository.get_base_statement()
-            .where(customer_match)
+        await repository.get_all(
+            repository.get_base_statement()
+            .where(_customer_match(query))
             .options(joinedload(Customer.organization))
             .limit(_RESULTS_PER_KIND)
         ),
     )
 
-    order_repository = OrderRepository.from_session(session)
+
+async def _search_orders(
+    request: Request, session: AsyncReadSession, query: str
+) -> None:
+    repository = OrderRepository.from_session(session)
     _render_orders(
         request,
-        await order_repository.get_all(
-            order_repository.get_base_statement()
-            .where(Order.customer_id.in_(select(Customer.id).where(customer_match)))
+        await repository.get_all(
+            repository.get_base_statement()
+            .where(
+                Order.customer_id.in_(select(Customer.id).where(_customer_match(query)))
+            )
             .options(joinedload(Order.customer), joinedload(Order.organization))
             .order_by(Order.created_at.desc())
             .limit(_RESULTS_PER_KIND)
         ),
     )
 
-    payout_account_repository = PayoutAccountRepository.from_session(session)
+
+async def _search_payout_accounts(
+    request: Request, session: AsyncReadSession, query: str
+) -> None:
+    repository = PayoutAccountRepository.from_session(session)
     _render_payout_accounts(
         request,
-        await payout_account_repository.get_all(
-            payout_account_repository.get_base_statement()
+        await repository.get_all(
+            repository.get_base_statement()
             .where(
                 or_(
                     PayoutAccount.email.icontains(query, autoescape=True),
@@ -287,15 +308,32 @@ async def _render_matches(
     )
 
 
-@router.get("/search", name="command_palette:search")
+_TEXT_SEARCHES: dict[
+    CommandPaletteSearchKind,
+    Callable[[Request, AsyncReadSession, str], Awaitable[None]],
+] = {
+    CommandPaletteSearchKind.organizations: _search_organizations,
+    CommandPaletteSearchKind.users: _search_users,
+    CommandPaletteSearchKind.customers: _search_customers,
+    CommandPaletteSearchKind.orders: _search_orders,
+    CommandPaletteSearchKind.payout_accounts: _search_payout_accounts,
+}
+
+
+@router.get("/search/{kind}", name="command_palette:search")
 async def search(
     request: Request,
+    kind: CommandPaletteSearchKind,
     q: Annotated[str, Query()] = "",
     session: AsyncReadSession = Depends(get_db_read_session),
 ) -> None:
     query = q.strip()
     try:
-        await _render_record(request, session, UUID(query))
+        record_id = UUID(query)
     except ValueError:
-        if len(query) >= _MIN_TEXT_LENGTH:
-            await _render_matches(request, session, query)
+        if kind in _TEXT_SEARCHES and len(query) >= _MIN_TEXT_LENGTH:
+            await _TEXT_SEARCHES[kind](request, session, query)
+        return
+
+    if kind == CommandPaletteSearchKind.record:
+        await _render_record(request, session, record_id)

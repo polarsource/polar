@@ -1162,7 +1162,7 @@ lua = [
 
 [[package]]
 name = "fastapi"
-version = "0.165.2"
+version = "0.168.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -1173,9 +1173,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a4/c9/de721ad29209ed50c8a364d119462c02ff49e53c9116f31586f2b8443766/fastapi-0.165.2.tar.gz", hash = "sha256:ffafd88c235d7b710f37f4192ad1cb66ec893ca58dc4af7df7d40914ea703f16", size = 558982, upload-time = "2026-12-05T12:53:15.935Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/22/6c/d99381b3fdd5762e1bde4242d4a1e104be4c5914f0f1d2acd841febc50ab/fastapi-0.168.4.tar.gz", hash = "sha256:20f79c987662b83fffef28c71b4893335f5019638e05ab99d9da7c836bed107a", size = 569264, upload-time = "2026-12-21T14:34:56.817Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/8b/384714796410f3b953ecd5487ba70d0df8ee5dd9021dd9165e598f962e16/fastapi-0.165.2-py3-none-any.whl", hash = "sha256:152bb705f68001b485d84082cd542b33629515ec6c17038e4bc868581de8a8c1", size = 160295, upload-time = "2026-12-05T12:53:14.663Z" },
+    { url = "https://files.pythonhosted.org/packages/39/36/29dcafbb49f78f9aa9b421c2f3594de4490cff8e69edeb464cdf4ce4b2ae/fastapi-0.168.4-py3-none-any.whl", hash = "sha256:93a769d406576581ac037d6f4b6a16f065b6a010f4749175a11a20506cafaf66", size = 165487, upload-time = "2026-12-21T14:34:55.367Z" },
 ]
 
 [[package]]
@@ -2109,15 +2109,15 @@ wheels = [
 
 [[package]]
 name = "logfire"
-version = "6.2.0"
+version = "6.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "logfire-cli" },
     { name = "logfire-sdk", extra = ["rich"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d3/25/4573eacf6389bd62b2dbd20a030d408d6a987f8c5fde0516a54968f8eb76/logfire-6.2.0.tar.gz", hash = "sha256:ac8a8cbd218e9d9d4e8d63aa4478c4c1bd5e2c578e1ab13be8c5c427a2e5fa27", size = 3334, upload-time = "2026-12-05T18:35:28.344Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/e6/5ce1a06d57301ef256a746bf8633547560079c33b9b5844a3350098caebc/logfire-6.3.0.tar.gz", hash = "sha256:5abe7b560c67cfb70f7473b128ba31b136e69f4605bf1c57637d833204525b98", size = 3338, upload-time = "2026-12-19T15:32:12.62Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8b/66/8197c53f5a9598ac25013eebdc9f5ccced9fdd780ae35721467570b127e0/logfire-6.2.0-py3-none-any.whl", hash = "sha256:4578fd4c90962f24834844c2ced793619348668becf839696c7b6c659bf1f9fe", size = 3138, upload-time = "2026-12-05T18:35:23.684Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/d7/07d7e24d8b955b2e8db54ce668d72e43ec557c7d73505cc2c6b65019d846/logfire-6.3.0-py3-none-any.whl", hash = "sha256:1f75ec1982a35192045d6be40c0b2a21c186690444f8bc61a62d92ed6841c7e6", size = 3143, upload-time = "2026-12-19T15:32:08.501Z" },
 ]
 
 [package.optional-dependencies]
@@ -2169,7 +2169,7 @@ wheels = [
 
 [[package]]
 name = "logfire-sdk"
-version = "6.2.0"
+version = "6.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -2183,9 +2183,9 @@ dependencies = [
     { name = "requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/8b/b9/4d9beb0b348e27526ec25d65d55fbd30b5a869f7b0f5dcc281ea1fcdb1c8/logfire_sdk-6.2.0.tar.gz", hash = "sha256:b05676e5a81ba7196d5cb919f19b53531642887669b4928ded61e4e4e0504ee4", size = 1495919, upload-time = "2026-12-05T18:35:30.572Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/59/1e/671f43b131f843d6535eaf823f30bc69a83e607766569ed9c048136b27b5/logfire_sdk-6.3.0.tar.gz", hash = "sha256:931d65e6ee54d2098de501c275f95e1efe070ffbc128c5f1d582d280b016971d", size = 1503366, upload-time = "2026-12-19T15:32:14.726Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d9/47/7871eec32ea17e2474b462786dd795c348e921e7b2325128a077f5cf8bd3/logfire_sdk-6.2.0-py3-none-any.whl", hash = "sha256:9095f37c5ab7be2f4f819ef54077584287c0f47a2bfec5386be197135383147f", size = 994287, upload-time = "2026-12-05T18:35:26.815Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/d7/c26bb7095f4c6368e0ae282a790c01fde71921e38ab15930bcfaa967b90d/logfire_sdk-6.3.0-py3-none-any.whl", hash = "sha256:43189a16faf8ede8c32e367c732276d2bd14221dbbc7f832b3350dd28fc3b3a3", size = 1002025, upload-time = "2026-12-19T15:32:11.29Z" },
 ]
 
 [package.optional-dependencies]
@@ -3146,7 +3146,7 @@ requires-dist = [
     { name = "dramatiq", extras = ["redis"], specifier = ">=2.2.1" },
     { name = "email-validator", specifier = ">=2.1.0.post1" },
     { name = "exponent-server-sdk", specifier = ">=2.1.0" },
-    { name = "fastapi", specifier = "==0.165.2" },
+    { name = "fastapi", specifier = "==0.168.4" },
     { name = "firecrawl-py", specifier = ">=4.31.0" },
     { name = "fpdf2", specifier = ">=2.8.3" },
     { name = "genai-prices", specifier = ">=0.1.13" },
@@ -3161,7 +3161,7 @@ requires-dist = [
     { name = "itsdangerous", specifier = ">=2.2.0" },
     { name = "joserfc", specifier = ">=1.7.4" },
     { name = "langcodes", specifier = ">=3.5.1" },
-    { name = "logfire", extras = ["fastapi", "httpx", "sqlalchemy", "redis"], specifier = ">=5.2.0" },
+    { name = "logfire", extras = ["fastapi", "httpx", "sqlalchemy", "redis"], specifier = ">=6.3.0" },
     { name = "makefun", specifier = ">=1.15.6" },
     { name = "markdown-it-py", specifier = ">=4.2.0" },
     { name = "plain-client", specifier = ">=0.1.0" },

@@ -13,11 +13,12 @@ from polar.routing import APIRouter
 from . import stream
 from .auth import OutpostWriteOrganization
 from .schemas import (
+    AnyConfirmRequest,
     BenefitGrantsRequest,
+    BucketsConfirmation,
     Changes,
     Configuration,
     Confirmation,
-    ConfirmRequest,
     GrantsSnapshot,
     MeterUsageRequest,
     Snapshot,
@@ -90,14 +91,14 @@ async def benefit_grants(
 
 @router.post(
     "/confirm",
-    response_model=Confirmation,
+    response_model=Confirmation | BucketsConfirmation,
     responses={404: ReducerNotFound},
 )
 async def confirm(
-    payload: ConfirmRequest,
+    payload: AnyConfirmRequest,
     organization: OutpostWriteOrganization,
     sessionmaker: AsyncSessionMaker = Depends(get_db_sessionmaker),
-) -> Confirmation:
+) -> Confirmation | BucketsConfirmation:
     """The pending ids Polar counts, with the snapshot that counts them."""
     # Its own session in REPEATABLE READ (see comment in service.py)
     # so that the ids and the totals come from one snapshot.

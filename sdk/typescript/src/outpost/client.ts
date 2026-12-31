@@ -125,8 +125,12 @@ interface Snapshot {
   last?: number | null;
   last_at?: number | null;
 }
-interface Confirmed {
+interface ConfirmBucket {
+  bucket_start: number;
   ids: string[];
+}
+interface Confirmed {
+  buckets: ConfirmBucket[];
   // Read with the ids: it counts exactly those.
   snapshot: Snapshot;
 }
@@ -362,6 +366,7 @@ const reportLocalValue = (
 
 // The reset count of a state whose snapshot Polar did not confirm.
 const UNCONFIRMED = -1;
+const MAX_CONFIRM_ATTEMPTS = 5;
 
 export const TELEMETRY_ENV = "POLAR_OUTPOST_TELEMETRY";
 
@@ -1518,35 +1523,49 @@ export class Outpost {
     ])
       if (value != null && !Number.isFinite(value))
         throw new TypeError("Snapshot values must be finite");
-    const sealed = await this.requireRedis()
-      .outpostPrepareSnapshot(
-        key,
-        this.missingKey(identity),
-        pulled ? "1" : "",
-        snapshot.cold_until,
-      )
-      .catch((error: unknown) => {
-        throw redisUnavailable(error);
-      });
-    if (sealed === null) return false;
-    const [confirmation, answered] = await this.askConfirmation(
-      identity,
-      customer,
-      snapshot,
-      sealed.map(Number),
-      renew,
-    );
-    await this.applySnapshot(
-      identity,
-      customer,
-      confirmation?.snapshot ?? snapshot,
-      // Polar did not say which pending events the snapshot counts: no reset count matches, so
-      // the state asks again at its next read.
-      confirmation && !answered ? UNCONFIRMED : resets,
-      confirmation,
-      answered,
-    );
-    return true;
+    let current = snapshot;
+    for (let attempt = 0; attempt < MAX_CONFIRM_ATTEMPTS; attempt++) {
+      const sealed = await this.requireRedis()
+        .outpostPrepareSnapshot(
+          key,
+          this.missingKey(identity),
+          pulled ? "1" : "",
+          current.cold_until,
+        )
+        .catch((error: unknown) => {
+          throw redisUnavailable(error);
+        });
+      if (sealed === null) return false;
+      const [confirmation, answered, needsRetry] = await this.askConfirmation(
+        identity,
+        customer,
+        current,
+        sealed.map(Number),
+        renew,
+      );
+      if (
+        confirmation &&
+        (needsRetry || (answered && confirmation.snapshot.cold_until > current.cold_until))
+      ) {
+        current = confirmation.snapshot;
+        continue;
+      }
+      const target = confirmation?.snapshot ?? current;
+      await this.applySnapshot(
+        identity,
+        customer,
+        target,
+        // Polar did not say which pending events the snapshot counts: no reset count matches, so
+        // the state asks again at its next read.
+        confirmation && !answered ? UNCONFIRMED : resets,
+        confirmation,
+        answered,
+      );
+      return true;
+    }
+    if (await this.requireRedis().exists(key))
+      await this.requireRedis().hset(key, "reset", String(UNCONFIRMED));
+    return false;
   }
 
   // Asks Polar which of the pending events in the buckets the snapshot seals it counts. A
@@ -1558,49 +1577,81 @@ export class Outpost {
     // The buckets the snapshot seals that hold pending events.
     sealed: number[],
     renew?: () => Promise<unknown>,
-  ): Promise<[Confirmation | undefined, boolean]> {
+  ): Promise<[Confirmation | undefined, boolean, boolean]> {
     const started = performance.now();
-    if (!sealed.length) return [undefined, false];
+    if (!sealed.length) return [undefined, false, false];
+    const sortedSealed = [...sealed].sort((a, b) => a - b);
     const confirmation: Confirmation = {
       snapshot,
       started,
       // Seconds since the oldest bucket asked ended.
-      age: (Date.now() * 1_000 - Math.min(...sealed) - BUCKET_SIZE) / 1_000_000,
+      age: (Date.now() * 1_000 - sortedSealed[0] - BUCKET_SIZE) / 1_000_000,
       messages: 0,
       asked: 0,
       confirmed: new Map(),
     };
     const redis = this.requireRedis();
-    for (const bucketStart of sealed) {
+    const batches: ConfirmBucket[][] = [];
+    let batch: ConfirmBucket[] = [];
+    let batchSize = 0;
+    for (const bucketStart of sortedSealed) {
       const ids = await redis.hkeys(`${this.prefix}:pending:${identity}:${bucketStart}`);
-      for (let offset = 0; offset < ids.length; offset += CONFIRM_BATCH) {
-        const batch = ids.slice(offset, offset + CONFIRM_BATCH);
-        confirmation.messages += 1;
-        confirmation.asked += batch.length;
-        let answer: Confirmed;
-        await renew?.();
-        try {
-          answer = await this.request<Confirmed>("POST", "/v1/outpost/confirm", {
-            body: {
-              reducer_id: snapshot.reducer_id,
-              ...customerArguments(customer),
-              bucket_start: bucketStart,
-              ids: batch,
-            },
-            timeout: this.options.confirmTimeout ?? CONFIRM_TIMEOUT,
-          });
-        } catch (error) {
-          if (error instanceof RefusedError) throw error;
-          return [confirmation, false];
+      if (!ids.length) continue;
+      let offset = 0;
+      while (offset < ids.length) {
+        let remaining = CONFIRM_BATCH - batchSize;
+        if (remaining === 0) {
+          batches.push(batch);
+          batch = [];
+          batchSize = 0;
+          remaining = CONFIRM_BATCH;
         }
-        const confirmed = confirmation.confirmed.get(bucketStart) ?? [];
-        confirmed.push(...answer.ids);
-        confirmation.confirmed.set(bucketStart, confirmed);
-        if (answer.snapshot.version >= confirmation.snapshot.version)
-          confirmation.snapshot = answer.snapshot;
+        const chunk = ids.slice(offset, offset + remaining);
+        batch.push({ bucket_start: bucketStart, ids: chunk });
+        batchSize += chunk.length;
+        offset += chunk.length;
       }
     }
-    return [confirmation, true];
+    if (batch.length) batches.push(batch);
+    let firstVersion: number | undefined;
+    let hadUnconfirmed = false;
+    for (const requestBuckets of batches) {
+      const askedByBucket = new Map(
+        requestBuckets.map((item) => [item.bucket_start, item.ids.length]),
+      );
+      confirmation.messages += 1;
+      for (const count of askedByBucket.values()) confirmation.asked += count;
+      let answer: Confirmed;
+      await renew?.();
+      try {
+        answer = await this.request<Confirmed>("POST", "/v1/outpost/confirm", {
+          body: {
+            reducer_id: snapshot.reducer_id,
+            ...customerArguments(customer),
+            buckets: requestBuckets,
+          },
+          timeout: this.options.confirmTimeout ?? CONFIRM_TIMEOUT,
+        });
+      } catch (error) {
+        if (error instanceof RefusedError) throw error;
+        return [confirmation, false, false];
+      }
+      const answerVersion = answer.snapshot.version;
+      if (firstVersion !== undefined && hadUnconfirmed && answerVersion > firstVersion) {
+        confirmation.snapshot = answer.snapshot;
+        return [confirmation, true, true];
+      }
+      if (firstVersion === undefined) firstVersion = answerVersion;
+      for (const answeredBucket of answer.buckets) {
+        const confirmed = confirmation.confirmed.get(answeredBucket.bucket_start) ?? [];
+        confirmed.push(...answeredBucket.ids);
+        confirmation.confirmed.set(answeredBucket.bucket_start, confirmed);
+        if (answeredBucket.ids.length < (askedByBucket.get(answeredBucket.bucket_start) ?? 0))
+          hadUnconfirmed = true;
+      }
+      if (answerVersion >= confirmation.snapshot.version) confirmation.snapshot = answer.snapshot;
+    }
+    return [confirmation, true, false];
   }
 
   // Settles the confirmed events and applies the snapshot in one transaction: a read sees the

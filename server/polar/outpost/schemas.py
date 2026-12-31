@@ -10,6 +10,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    model_validator,
 )
 
 from polar.kit.metadata import MetadataOutputMixin
@@ -45,6 +46,7 @@ type EpochMicroseconds = typing.Annotated[
 ]
 
 CONFIRM_MAX_IDS = 1000
+CONFIRM_MAX_BUCKETS = 100
 METER_USAGE_MAX_IDENTITIES = 500
 
 
@@ -104,7 +106,43 @@ class ExternalCustomerConfirmRequest(ConfirmRequestBase):
     external_customer_id: str
 
 
+class ConfirmBucket(Schema):
+    bucket_start: EpochMicroseconds
+    ids: list[str]
+
+
+class ConfirmBucketRequest(Schema):
+    bucket_start: EpochMicroseconds
+    ids: list[str] = Field(min_length=1, max_length=CONFIRM_MAX_IDS)
+
+
+class BucketsConfirmRequestBase(Schema):
+    reducer_id: UUID4
+    buckets: list[ConfirmBucketRequest] = Field(
+        min_length=1, max_length=CONFIRM_MAX_BUCKETS
+    )
+
+    @model_validator(mode="after")
+    def validate_total_ids(self) -> typing.Self:
+        if sum(len(bucket.ids) for bucket in self.buckets) > CONFIRM_MAX_IDS:
+            raise ValueError(f"At most {CONFIRM_MAX_IDS} ids can be confirmed at once")
+        return self
+
+
+class CustomerBucketsConfirmRequest(BucketsConfirmRequestBase):
+    customer_id: UUID4
+
+
+class ExternalCustomerBucketsConfirmRequest(BucketsConfirmRequestBase):
+    external_customer_id: str
+
+
 type ConfirmRequest = CustomerConfirmRequest | ExternalCustomerConfirmRequest
+type AnyConfirmRequest = (
+    ConfirmRequest
+    | CustomerBucketsConfirmRequest
+    | ExternalCustomerBucketsConfirmRequest
+)
 
 
 class ConfigurationMeter(Schema):
@@ -185,6 +223,15 @@ class Confirmation(Schema):
     bucket_start: EpochMicroseconds
     # The requested ids the snapshot counts; the rest stay pending.
     ids: list[str]
+    # Read in the same transaction as the ids, so the two agree.
+    snapshot: Snapshot
+
+
+class BucketsConfirmation(Schema):
+    reducer_id: UUID4
+    customer_id: UUID4 | None
+    external_customer_id: str | None
+    buckets: list[ConfirmBucket]
     # Read in the same transaction as the ids, so the two agree.
     snapshot: Snapshot
 

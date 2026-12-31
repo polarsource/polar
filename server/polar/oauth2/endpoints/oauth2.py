@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from typing import Literal, cast
 
 from authlib.oauth2 import OAuth2Error
+from authlib.oauth2.rfc6749.errors import InvalidRequestError
 from fastapi import Depends, Form, HTTPException, Request, Response
 from fastapi.openapi.constants import REF_TEMPLATE
 
@@ -15,6 +16,7 @@ from polar.models import OAuth2Token, Organization
 from polar.openapi import APITag
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncSession, get_db_session
+from polar.redis import Redis, get_redis
 from polar.routing import APIRouter
 
 from ..authorization_server import (
@@ -163,16 +165,19 @@ async def delete(
 @router.get("/authorize", tags=[APITag.public], response_model=AuthorizeResponse)
 async def authorize(
     request: Request,
+    response: Response,
     auth_subject: WebUserOrAnonymous,
     authorization_server: AuthorizationServer = Depends(get_authorization_server),
     session: AsyncSession = Depends(get_db_session),
+    redis: Redis = Depends(get_redis),
 ) -> AuthorizeResponse | Response:
     request.state.auth_subject = auth_subject if is_user(auth_subject) else None
     await request.form()
     authorization_session = PolarAuthorizationSession(
         authorization_server.session,
-        auth_subject.subject if is_user(auth_subject) else None,
+        request.state.auth_subject,
     )
+    await authorization_session.resume(redis, request)
     try:
         grant = await asyncio.to_thread(
             authorization_server.get_consent_grant,
@@ -182,6 +187,10 @@ async def authorize(
     except OAuth2Error as error:
         return authorization_server.handle_error_response(request, error)
     if "login" in grant.interactions or "select_account" in grant.interactions:
+        if browser := request.headers.get("Polar-Login-Start"):
+            await authorization_session.save(redis, request, f"login:{browser}")
+        elif "Polar-Login-Resume" in request.headers:
+            raise InvalidRequestError("A new login is required.")
         raise HTTPException(status_code=401)
     assert isinstance(grant, AuthorizationCodeGrant)
     if not grant.interactions:
@@ -193,6 +202,10 @@ async def authorize(
             grant_user=authorization_session.get_user(),
         )
 
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Polar-Consent"] = await authorization_session.start_consent(
+        redis, request
+    )
     organizations: Sequence[Organization] = []
     if is_user(auth_subject):
         # Any organization the user belongs to can be a down-scope target (the
@@ -215,7 +228,7 @@ async def authorize(
             "sub_type": SubType.user,
             "sub": authorization_session.user,
             "organizations": organizations,
-            "requires_single_organization": grant.requires_single_organization,
+            "requires_single_organization": grant.request.requires_single_organization,
         }
     )
 
@@ -225,13 +238,15 @@ async def consent(
     request: Request,
     auth_subject: AuthorizeWebUserWrite,
     action: Literal["allow", "deny"] = Form(...),
+    redis: Redis = Depends(get_redis),
     authorization_server: AuthorizationServer = Depends(get_authorization_server),
 ) -> Response:
     await request.form()
     request.state.auth_subject = auth_subject
     authorization_session = PolarAuthorizationSession(
-        authorization_server.session, auth_subject.subject
+        authorization_server.session, auth_subject
     )
+    await authorization_session.resume(redis, request)
     try:
         grant = await asyncio.to_thread(
             authorization_server.get_consent_grant,

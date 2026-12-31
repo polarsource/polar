@@ -65,7 +65,6 @@ class AuthorizationCodeGrant(
     TOKEN_ENDPOINT_AUTH_METHODS = ["client_secret_basic", "client_secret_post", "none"]
     organization_ids: list[uuid.UUID] | None = None
     consent_grant: OAuth2Grant | None = None
-    requires_single_organization = False
 
     def __init__(
         self, request: StarletteOAuth2Request, server: "AuthorizationServer"
@@ -88,14 +87,14 @@ class AuthorizationCodeGrant(
         )
         if requested not in (SubType.organization, SubType.user):
             raise InvalidRequestError("Invalid sub_type")
-        self.requires_single_organization = requested == SubType.organization
+        self.request.requires_single_organization = requested == SubType.organization
         return redirect_uri
 
     def validate_interactions(self) -> None:
         super().validate_interactions()
         if (
             self.client.first_party
-            and not self.requires_single_organization
+            and not self.request.requires_single_organization
             and "consent" in self.interactions
         ):
             self.interactions.remove("consent")
@@ -106,8 +105,8 @@ class AuthorizationCodeGrant(
     def save_authorization_code(
         self, code: str, request: OAuth2Request[OAuth2Client, SubTypeValue]
     ) -> OAuth2AuthorizationCode:
+        assert isinstance(request, StarletteOAuth2Request)
         payload = request.payload
-        assert isinstance(payload, StarletteOAuth2Payload)
 
         nonce = payload.data.get("nonce")
         code_challenge = payload.data.get("code_challenge")
@@ -116,14 +115,13 @@ class AuthorizationCodeGrant(
         assert self.organization_ids is not None
         assert request.scope
         _, user = request.user
-        # Authlib 1.9 readers still expire codes using auth_time during rollout.
-        issued_at = int(time.time())
         authorization_code = OAuth2AuthorizationCode(
             code=get_token_hash(code),
             client_id=payload.client_id,
             sub_type=SubType.user,
-            issued_at=issued_at,
-            auth_time=issued_at,
+            auth_time=request.auth_time,
+            amr=" ".join(request.amr) if request.amr else None,
+            acr=request.acr,
             scope=request.scope,
             redirect_uri=payload.redirect_uri,
             nonce=nonce,
@@ -152,10 +150,16 @@ class AuthorizationCodeGrant(
     def query_authorization_code(
         self, code: str, client: OAuth2Client
     ) -> OAuth2AuthorizationCode | None:
-        statement = select(OAuth2AuthorizationCode).where(
-            OAuth2AuthorizationCode.code.in_(get_token_hash_candidates(code).values()),
-            OAuth2AuthorizationCode.client_id == client.client_id,
-            OAuth2AuthorizationCode.deleted_at.is_(None),
+        statement = (
+            select(OAuth2AuthorizationCode)
+            .where(
+                OAuth2AuthorizationCode.code.in_(
+                    get_token_hash_candidates(code).values()
+                ),
+                OAuth2AuthorizationCode.client_id == client.client_id,
+                OAuth2AuthorizationCode.deleted_at.is_(None),
+            )
+            .with_for_update(of=OAuth2AuthorizationCode)
         )
         result = self.server.session.execute(statement)
         authorization_code = result.unique().scalar_one_or_none()
@@ -284,7 +288,7 @@ class ValidateOrganizationScope:
         # sub_type=organization must yield exactly one org. The radio UI enforces
         # this client-side; defend it server-side too rather than silently
         # widening (empty) or picking arbitrarily (>1).
-        if grant.requires_single_organization:
+        if grant.request.requires_single_organization:
             if not result:
                 raise InvalidRequestError(
                     "sub_type=organization requires selecting an organization"

@@ -71,6 +71,10 @@ class StarletteOAuth2Payload(OAuth2Payload):
 class StarletteOAuth2Request(OAuth2Request[OAuth2Client, SubTypeValue]):
     payload: StarletteOAuth2Payload
     organization_ids: list[UUID] | None = None
+    requires_single_organization = False
+    auth_time: int | None
+    amr: list[str] | None
+    acr: str | None
 
     def __init__(self, request: Request):
         super().__init__(request.method, str(request.url), headers=request.headers)

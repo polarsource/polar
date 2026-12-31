@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterator
 from datetime import timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 import jwt
 import pytest
@@ -14,7 +15,7 @@ from httpx2 import AsyncClient
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
-from polar.auth.models import AuthSubject
+from polar.auth.models import AuthSubject, Subject
 from polar.auth.scope import (
     CLAIMED_AGENT_SCOPES,
     DEFAULT_CLIENT_SCOPES,
@@ -677,6 +678,189 @@ def test_identity_token_scope_is_reserved() -> None:
 class TestOAuth2Authorize:
     @pytest.mark.auth
     @pytest.mark.parametrize(
+        ("prompt", "age", "elapsed", "expected"),
+        [
+            ("login", None, 0, 401),
+            ("select_account", None, 0, 401),
+            (None, 0, 0, 401),
+            (None, 60, 30, 303),
+            (None, 60, 120, 401),
+            ("none", 60, 120, 303),
+            ("none", 60, None, 303),
+            ("none", 0, 0, 303),
+        ],
+    )
+    async def test_login_requirements(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[User],
+        first_party_oauth2_client: OAuth2Client,
+        prompt: str | None,
+        age: int | None,
+        elapsed: int | None,
+        expected: int,
+    ) -> None:
+        assert isinstance(auth_subject.session, UserSession)
+        auth_subject.session.authenticated_at = (
+            utc_now() - timedelta(seconds=elapsed) if elapsed is not None else None
+        )
+        params = {
+            "client_id": first_party_oauth2_client.client_id,
+            "redirect_uri": first_party_oauth2_client.redirect_uris[0],
+            "response_type": "code",
+            "scope": "openid",
+            "state": "login",
+        }
+        if prompt:
+            params["prompt"] = prompt
+        if age is not None:
+            params["max_age"] = str(age)
+        result = await client.get("/v1/oauth2/authorize", params=params)
+        assert result.status_code == expected
+        if expected == 303:
+            query = parse_qs(urlparse(result.headers["location"]).query)
+            assert query["state"] == ["login"]
+            assert query["iss"] == [settings.BASE_URL]
+            if prompt == "none":
+                assert query["error"] == ["login_required"]
+                assert "code" not in query
+            else:
+                assert "code" in query
+
+    @pytest.mark.auth
+    async def test_code_expires_from_issuance(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[User],
+        first_party_oauth2_client: OAuth2Client,
+        sync_session: Session,
+    ) -> None:
+        assert isinstance(auth_subject.session, UserSession)
+        login = utc_now() - timedelta(hours=2)
+        auth_subject.session.authenticated_at = login
+        params = {
+            "client_id": first_party_oauth2_client.client_id,
+            "redirect_uri": first_party_oauth2_client.redirect_uris[0],
+            "response_type": "code",
+            "scope": "openid",
+        }
+        result = await client.get("/v1/oauth2/authorize", params=params)
+        code = parse_qs(urlparse(result.headers["location"]).query)["code"][0]
+        saved = sync_session.scalars(select(OAuth2AuthorizationCode)).unique().one()
+        assert saved.auth_time == int(login.timestamp())
+        assert not saved.is_expired()
+        saved.issued_at -= 301
+        sync_session.flush()
+        expired = await client.post(
+            "/v1/oauth2/token",
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "client_id": params["client_id"],
+                "client_secret": "polar_cs_123",
+                "redirect_uri": params["redirect_uri"],
+            },
+        )
+        assert expired.json()["error"] == "invalid_grant"
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize("prompt", ["login", "select_account", "login consent"])
+    async def test_resume_after_login(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[User],
+        oauth2_client: OAuth2Client,
+        prompt: str,
+        sync_session: Session,
+    ) -> None:
+        params = {
+            "client_id": oauth2_client.client_id,
+            "redirect_uri": oauth2_client.redirect_uris[0],
+            "response_type": "code",
+            "scope": "openid",
+            "sub_type": "user",
+            "prompt": prompt,
+            "nonce": "nonce",
+        }
+        for browser in ("tab-one", "tab-two"):
+            start = await client.get(
+                "/v1/oauth2/authorize",
+                params=params,
+                headers={"Polar-Login-Start": browser},
+            )
+            assert start.status_code == 401
+
+        auth_subject.session = UserSession(
+            id=uuid4(),
+            user=auth_subject.subject,
+            authenticated_at=utc_now(),
+            amr=["otp"],
+        )
+        headers = {"Polar-Login-Resume": "tab-one"}
+        changed = await client.get(
+            "/v1/oauth2/authorize",
+            params={**params, "scope": "openid email"},
+            headers=headers,
+        )
+        assert changed.status_code == 400
+        first = await client.get("/v1/oauth2/authorize", params=params, headers=headers)
+        assert first.status_code == 200
+        assert (
+            await client.get("/v1/oauth2/authorize", params=params, headers=headers)
+        ).status_code == 400
+        second = await client.get(
+            "/v1/oauth2/authorize",
+            params=params,
+            headers={"Polar-Login-Resume": "tab-two"},
+        )
+        assert second.status_code == 200
+        assert first.headers["Polar-Consent"] != second.headers["Polar-Consent"]
+        form = {
+            "action": "allow",
+            "authorization_request": first.headers["Polar-Consent"],
+        }
+        session_id = auth_subject.session.id
+        auth_subject.session.id = uuid4()
+        wrong_session = await client.post(
+            "/v1/oauth2/consent", params=params, data=form
+        )
+        assert wrong_session.status_code == 400
+        auth_subject.session.id = session_id
+        approved = await client.post("/v1/oauth2/consent", params=params, data=form)
+        assert approved.status_code == 303
+        code = parse_qs(urlparse(approved.headers["location"]).query)["code"][0]
+        saved = sync_session.scalars(select(OAuth2AuthorizationCode)).unique().one()
+        assert auth_subject.session.authenticated_at is not None
+        assert saved.auth_time == int(auth_subject.session.authenticated_at.timestamp())
+        assert saved.amr == "otp"
+        assert (
+            await client.post("/v1/oauth2/consent", params=params, data=form)
+        ).status_code == 400
+        exchange = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": oauth2_client.client_id,
+            "client_secret": "polar_cs_123",
+            "redirect_uri": params["redirect_uri"],
+        }
+        token = await client.post("/v1/oauth2/token", data=exchange)
+        replay = await client.post("/v1/oauth2/token", data=exchange)
+        assert replay.json()["error"] == "invalid_grant"
+        id_token = token.json()["id_token"]
+        jwks = await client.get("/.well-known/jwks.json")
+        key = jwt.PyJWKSet.from_dict(jwks.json())[
+            jwt.get_unverified_header(id_token)["kid"]
+        ]
+        claims = jwt.decode(
+            id_token, key.key, algorithms=["RS256"], audience=oauth2_client.client_id
+        )
+        assert claims["nonce"] == "nonce"
+        assert claims["auth_time"] == saved.auth_time
+        assert claims["amr"] == ["otp"]
+        assert "acr" not in claims
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
         "client_scope", ["user:read", "user:read identity_tokens:write"]
     )
     async def test_cli_identity_token_scope(
@@ -754,6 +938,44 @@ class TestOAuth2Authorize:
         response = await client.get("/v1/oauth2/authorize", params=params)
 
         assert response.status_code == 401
+
+    async def test_anonymous_login_continuation(
+        self,
+        client: AsyncClient,
+        auth_subject: AuthSubject[Subject],
+        user: User,
+        oauth2_client: OAuth2Client,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        params = {
+            "client_id": oauth2_client.client_id,
+            "redirect_uri": oauth2_client.redirect_uris[0],
+            "response_type": "code",
+            "scope": "openid",
+            "max_age": "0",
+        }
+        for browser in ("expired", "active"):
+            monkeypatch.setattr(
+                "polar.oauth2.authorization_session.REQUEST_TTL",
+                0 if browser == "expired" else 600,
+            )
+            result = await client.get(
+                "/v1/oauth2/authorize",
+                params=params,
+                headers={"Polar-Login-Start": browser},
+            )
+            assert result.status_code == 401
+        auth_subject.subject = user
+        auth_subject.session = UserSession(
+            id=uuid4(), user=user, authenticated_at=utc_now()
+        )
+        for browser, status in (("expired", 400), ("active", 200)):
+            result = await client.get(
+                "/v1/oauth2/authorize",
+                params=params,
+                headers={"Polar-Login-Resume": browser},
+            )
+            assert result.status_code == status
 
     async def test_unauthenticated_prompt_none(
         self, client: AsyncClient, oauth2_client: OAuth2Client
@@ -975,7 +1197,8 @@ class TestOAuth2Authorize:
             .scalar_one()
         )
         assert authorization_code.scope == "openid profile email"
-        assert authorization_code.issued_at == authorization_code.auth_time
+        assert authorization_code.auth_time is None
+        assert not authorization_code.is_expired()
 
         token_response = await client.post(
             "/v1/oauth2/token",

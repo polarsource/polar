@@ -157,6 +157,9 @@ def auth_subject(request: pytest.FixtureRequest) -> AuthSubject[Subject]:
     if isinstance(subject, User):
         session = MagicMock(spec=UserSession)
         session.created_at = utc_now()
+        session.id = uuid4()
+        session.authenticated_at = None
+        session.amr = None
 
     return AuthSubject(subject, auth_subject_fixture.scopes, session)
 

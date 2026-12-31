@@ -12,11 +12,16 @@ from sqlalchemy.orm import contains_eager, joinedload
 
 from polar.models import Agent, OAuth2Client, User
 
+from ..sub_type import SubTypeValue
+
 if typing.TYPE_CHECKING:
     from ..authorization_server import AuthorizationServer
 
 
-class AgentGrant(BaseGrant, TokenEndpointMixin):
+class AgentGrant(
+    BaseGrant[OAuth2Client, SubTypeValue],
+    TokenEndpointMixin[OAuth2Client, SubTypeValue],
+):
     """Base for the grants that authenticate an agent by its own credential, not
     by OAuth client credentials.
 

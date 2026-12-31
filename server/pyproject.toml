@@ -33,7 +33,7 @@ dependencies = [
   "pydantic-extra-types>=2.9.0",
   "sqlalchemy-utils>=0.41.2",
   # Authlib 1.10 requires an issued_at migration and changes to the OAuth grants.
-  "authlib>=1.7.2,<1.10",
+  "authlib>=1.10,<1.11",
   "standardwebhooks>=1.0.0",
   "typer>=0.26.7",
   "logfire[fastapi,httpx,sqlalchemy,redis]>=6.3.0",

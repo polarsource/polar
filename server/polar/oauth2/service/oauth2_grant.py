@@ -75,28 +75,6 @@ class OAuth2GrantService(ResourceServiceReader[OAuth2Grant]):
         session.expire(grant, ["organization_scopes"])
         return grant
 
-    def has_granted_scope(
-        self,
-        session: SyncSession,
-        *,
-        sub_type: SubType,
-        sub_id: uuid.UUID,
-        client_id: str,
-        scope: str,
-        requires_single_organization: bool = False,
-    ) -> bool:
-        grant = self.get_by_sub_and_client_id(
-            session, sub_type=sub_type, sub_id=sub_id, client_id=client_id
-        )
-        if grant is None:
-            return False
-
-        if requires_single_organization and len(grant.organization_scopes) != 1:
-            return False
-
-        scopes = set(scope.strip().split())
-        return scopes.issubset(grant.scopes)
-
     def get_by_sub_and_client_id(
         self,
         session: SyncSession,

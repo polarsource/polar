@@ -443,7 +443,8 @@ class TestOAuth2ConfigureGet:
     ) -> None:
         response = await client.get(f"/v1/oauth2/register/{oauth2_client.client_id}")
 
-        assert response.status_code == 400
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"].startswith("Bearer")
 
     async def test_token_not_existing_client(self, client: AsyncClient) -> None:
         response = await client.get(
@@ -766,7 +767,7 @@ class TestOAuth2Authorize:
         }
         response = await client.get("/v1/oauth2/authorize", params=params)
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         assert "error=login_required" in location
 
@@ -895,7 +896,7 @@ class TestOAuth2Authorize:
             params["prompt"] = prompt
         response = await client.get("/v1/oauth2/authorize", params=params)
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         assert location.startswith(params["redirect_uri"])
         assert "code=" in location
@@ -952,7 +953,7 @@ class TestOAuth2Authorize:
         consent = await client.post(
             "/v1/oauth2/consent", params=params, data={"action": "allow"}
         )
-        assert consent.status_code == 302
+        assert consent.status_code == 303
         code = parse_qs(urlparse(consent.headers["location"]).query)["code"][0]
 
         grant = oauth2_grant_service.get_by_sub_and_client_id(
@@ -974,6 +975,7 @@ class TestOAuth2Authorize:
             .scalar_one()
         )
         assert authorization_code.scope == "openid profile email"
+        assert authorization_code.issued_at == authorization_code.auth_time
 
         token_response = await client.post(
             "/v1/oauth2/token",
@@ -1017,7 +1019,7 @@ class TestOAuth2Authorize:
             params["prompt"] = prompt
         response = await client.get("/v1/oauth2/authorize", params=params)
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         query = parse_qs(urlparse(response.headers["location"]).query)
         assert query["error"] == ["invalid_scope"]
         assert query["state"] == ["xyz123"]
@@ -1026,7 +1028,7 @@ class TestOAuth2Authorize:
         consent = await client.post(
             "/v1/oauth2/consent", params=params, data={"action": "allow"}
         )
-        assert consent.status_code == 302
+        assert consent.status_code == 303
         query = parse_qs(urlparse(consent.headers["location"]).query)
         assert query["error"] == ["invalid_scope"]
         assert "code" not in query
@@ -1066,7 +1068,7 @@ class TestOAuth2Authorize:
             params["prompt"] = prompt
         response = await client.get("/v1/oauth2/authorize", params=params)
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         assert location.startswith(params["redirect_uri"])
         assert "code=" in location
@@ -1102,7 +1104,7 @@ class TestOAuth2Authorize:
         }
         response = await client.get("/v1/oauth2/authorize", params=params)
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         assert location.startswith(params["redirect_uri"])
         assert "code=" in location
@@ -1147,7 +1149,7 @@ class TestOAuth2Authorize:
                 ],
             },
         )
-        assert consent.status_code == 302
+        assert consent.status_code == 303
         assert "code=" in consent.headers["location"]
 
         saved_grant = oauth2_grant_service.get_by_sub_and_client_id(
@@ -1171,7 +1173,7 @@ class TestOAuth2Authorize:
             params=params,
             data={"organizations": str(organization_second.id)},
         )
-        assert response.status_code == 302
+        assert response.status_code == 303
         code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
         authorization_code = (
             sync_session.scalars(
@@ -1266,7 +1268,7 @@ class TestOAuth2Authorize:
             assert response.status_code == 400
             assert response.json()["error"] == "invalid_request"
         else:
-            assert response.status_code == 302
+            assert response.status_code == 303
             code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
             authorization_code = (
                 sync_session.scalars(
@@ -1395,7 +1397,7 @@ class TestOAuth2Authorize:
         response = await client.get(
             "/v1/oauth2/authorize", params={**params, "prompt": "none"}
         )
-        assert response.status_code == 302
+        assert response.status_code == 303
         assert "error=consent_required" in response.headers["location"]
 
     @pytest.mark.auth
@@ -1430,7 +1432,7 @@ class TestOAuth2Authorize:
                 "sub_type": "organization",
             },
         )
-        assert response.status_code == 302
+        assert response.status_code == 303
         code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
         authorization_code = (
             sync_session.scalars(
@@ -1472,7 +1474,7 @@ class TestOAuth2Authorize:
         }
         response = await client.get("/v1/oauth2/authorize", params=params)
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         assert "error=consent_required" in location
 
@@ -1513,13 +1515,18 @@ class TestOAuth2Consent:
             "redirect_uri": "http://127.0.0.1:8000/docs/oauth2-redirect",
             "scope": "openid profile email",
             "sub_type": "user",
+            "state": "deny-state",
         }
         response = await client.post(
             "/v1/oauth2/consent", params=params, data={"action": "deny"}
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
+        assert response.next_request is not None
+        assert response.next_request.method == "GET"
+        assert not response.next_request.content
+        assert parse_qs(urlparse(location).query)["state"] == ["deny-state"]
         assert "error=access_denied" in location
         assert parse_qs(urlparse(location).query)["iss"] == [settings.BASE_URL]
 
@@ -1554,7 +1561,7 @@ class TestOAuth2Consent:
             "/v1/oauth2/consent", params=params, data={"action": "allow"}
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         assert location.startswith(params["redirect_uri"])
         assert "code=" in location
@@ -1601,7 +1608,7 @@ class TestOAuth2Consent:
             data={"action": "allow", "organizations": str(organization.id)},
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         code = parse_qs(urlparse(location).query)["code"][0]
 
@@ -1656,7 +1663,7 @@ class TestOAuth2Consent:
                     "organizations": [str(org.id) for org in selected],
                 },
             )
-            assert response.status_code == 302
+            assert response.status_code == 303
             assert "code=" in response.headers["location"]
             grant = oauth2_grant_service.get_by_sub_and_client_id(
                 sync_session,
@@ -1707,7 +1714,7 @@ class TestOAuth2Consent:
             },
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         code = parse_qs(urlparse(location).query)["code"][0]
 
@@ -1756,7 +1763,7 @@ class TestOAuth2Consent:
             data={"action": "allow", "organizations": str(organization.id)},
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
 
         authorization_code = (
@@ -1808,7 +1815,7 @@ class TestOAuth2Consent:
             },
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
 
         authorization_code = (
@@ -1862,7 +1869,7 @@ class TestOAuth2Consent:
             "/v1/oauth2/consent", params=params, data={"action": "allow"}
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         query = parse_qs(urlparse(location).query)
         assert query["error"] == ["invalid_scope"]
@@ -1885,7 +1892,7 @@ class TestOAuth2Consent:
             "/v1/oauth2/consent", params=params, data={"action": "allow"}
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         query = parse_qs(urlparse(location).query)
         assert query["error"] == ["unsupported_response_type"]
@@ -1933,7 +1940,7 @@ class TestOAuth2Consent:
             "/v1/oauth2/consent", params=params, data={"action": "deny"}
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         location = response.headers["location"]
         assert "error=access_denied" in location
 
@@ -2001,7 +2008,7 @@ class TestOAuth2Consent:
             "/v1/oauth2/consent", params=params, data={"action": "allow"}
         )
 
-        assert response.status_code == 302
+        assert response.status_code == 303
         code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]
 
         authorization_code = (
@@ -3560,6 +3567,38 @@ class TestOAuth2Revoke:
 
 @pytest.mark.anyio
 class TestOAuth2Introspect:
+    async def test_hint_cannot_change_expiry(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        oauth2_client: OAuth2Client,
+        user: User,
+    ) -> None:
+        await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="expired-access",
+            refresh_token="active-refresh",
+            scopes=["openid"],
+            user=user,
+            issued_at=int(utc_now().timestamp()) - 7200,
+            expires_in=3600,
+        )
+        for token, hint, active in [
+            ("expired-access", "refresh_token", False),
+            ("active-refresh", "access_token", True),
+        ]:
+            response = await client.post(
+                "/v1/oauth2/introspect",
+                data={
+                    "client_id": oauth2_client.client_id,
+                    "client_secret": "polar_cs_123",
+                    "token": token,
+                    "token_type_hint": hint,
+                },
+            )
+            assert response.json()["active"] is active
+
     @pytest.mark.parametrize("token_type", ["access_token", "refresh_token"])
     @pytest.mark.parametrize("hint", ["access_token", "refresh_token", None])
     async def test_finds_token_regardless_of_hint(

@@ -1,27 +1,35 @@
+import typing
 import uuid
-from collections.abc import Iterable
-from typing import Any
 
-from authlib.oauth2.rfc6749 import ClientMixin
+from authlib.oauth2.rfc6749 import JsonResponse
 from authlib.oauth2.rfc6749.errors import (
     InvalidGrantError,
     InvalidRequestError,
+    InvalidScopeError,
     UnauthorizedClientError,
 )
 from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
-from authlib.oauth2.rfc6749.hooks import hooked
 from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
 from polar.authz.repository import select_accessible_org_ids
 from polar.kit.crypto import get_current_secret_id, get_token_hash_candidates
 from polar.kit.utils import utc_now
-from polar.models import User, UserSession
+from polar.models import OAuth2Client, User, UserSession
 
+from ..requests import StarletteOAuth2Request
 from ..sub_type import SubType, SubTypeValue
 
+if typing.TYPE_CHECKING:
+    from ..authorization_server import AuthorizationServer
 
-class WebGrant(BaseGrant, TokenEndpointMixin):
+
+class WebGrant(
+    BaseGrant[OAuth2Client, SubTypeValue],
+    TokenEndpointMixin[OAuth2Client, SubTypeValue],
+):
+    server: "AuthorizationServer"
+    request: StarletteOAuth2Request
     GRANT_TYPE = "web"
     TOKEN_ENDPOINT_AUTH_METHODS = ["client_secret_basic", "client_secret_post"]
 
@@ -31,20 +39,21 @@ class WebGrant(BaseGrant, TokenEndpointMixin):
         sub_type_value = self._validate_request_token(client)
         self.request.user = sub_type_value
 
-    @hooked
-    def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
+    def create_token_response(self) -> JsonResponse:
         client = self.request.client
         sub_type_value = self.request.user
-        scope = self.request.payload.scope or client.scope
+        scope = self.resolve_scope(self.request.payload.scope or client.scope)
+        if not scope:
+            raise InvalidScopeError()
 
         token = self.generate_token(
             user=sub_type_value, scope=scope, include_refresh_token=False
         )
         self.save_token(token)
 
-        return 200, token, self.TOKEN_RESPONSE_HEADER
+        return JsonResponse(token)
 
-    def _validate_request_client(self) -> ClientMixin:
+    def _validate_request_client(self) -> OAuth2Client:
         client = self.authenticate_token_endpoint_client()
 
         if not client.check_grant_type(self.GRANT_TYPE):
@@ -54,7 +63,7 @@ class WebGrant(BaseGrant, TokenEndpointMixin):
 
         return client
 
-    def _validate_request_token(self, client: ClientMixin) -> SubTypeValue:
+    def _validate_request_token(self, client: OAuth2Client) -> SubTypeValue:
         payload = self.request.payload
         if payload is None:
             raise InvalidRequestError("Missing request payload.")

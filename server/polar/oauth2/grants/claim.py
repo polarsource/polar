@@ -1,9 +1,7 @@
-from collections.abc import Iterable
 from datetime import timedelta
-from typing import Any
 
+from authlib.oauth2.rfc6749 import JsonResponse
 from authlib.oauth2.rfc6749.errors import InvalidGrantError, InvalidRequestError
-from authlib.oauth2.rfc6749.hooks import hooked
 from authlib.oauth2.rfc8628 import (
     AuthorizationPendingError,
     ExpiredTokenError,
@@ -65,27 +63,24 @@ class ClaimGrant(AgentGrant):
         self.request.client = client
         self.request.user = SubType.user, self._get_claiming_user(agent)
 
-    @hooked
-    def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
+    def create_token_response(self) -> JsonResponse:
         self.agent.claim_token_hash = None
         self.agent.claim_token_expires_at = None
 
         token = self.generate_token(
             user=self.request.user,
-            scope=" ".join(sorted(CLAIMED_AGENT_SCOPES)),
+            scope=self.resolve_scope(" ".join(sorted(CLAIMED_AGENT_SCOPES))),
             include_refresh_token=False,
         )
         self.save_token(token)
 
         identity_assertion = create_identity_assertion(self.agent.id)
-        return (
-            200,
+        return JsonResponse(
             {
                 **token,
                 "identity_assertion": identity_assertion.token,
                 "assertion_expires": identity_assertion.expires_at.isoformat(),
             },
-            self.TOKEN_RESPONSE_HEADER,
         )
 
     def _get_agent(self, claim_token: str) -> Agent | None:

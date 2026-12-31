@@ -32,10 +32,10 @@ class OAuth2TokenService(ResourceServiceReader[OAuth2Token]):
         if token.client is None or token.client.is_deleted:
             return None
 
-        if cast(bool, token.is_revoked()):
+        if token.is_revoked():
             return None
 
-        if cast(bool, token.is_expired()):
+        if token.is_expired():
             return None
 
         if not token.sub.can_authenticate:
@@ -86,12 +86,12 @@ class OAuth2TokenService(ResourceServiceReader[OAuth2Token]):
             if not revoked:
                 return True
         else:
-            if cast(bool, oauth2_token.is_revoked()):
+            if oauth2_token.is_revoked():
                 return True
 
             now = int(time.time())
-            oauth2_token.access_token_revoked_at = now  # pyright: ignore
-            oauth2_token.refresh_token_revoked_at = now  # pyright: ignore
+            oauth2_token.access_token_revoked_at = now
+            oauth2_token.refresh_token_revoked_at = now
             session.add(oauth2_token)
 
         # Notify

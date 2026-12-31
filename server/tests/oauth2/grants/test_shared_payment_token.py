@@ -412,7 +412,8 @@ def exchange_proof(session: Session) -> str:
         MagicMock(form=_data()), AuthorizationServer.build(session)
     )
     grant.validate_token_request()
-    _, body, _ = grant.create_token_response()
+    body = grant.create_token_response().body
+    assert isinstance(body, dict)
     return str(body["access_token"])
 
 

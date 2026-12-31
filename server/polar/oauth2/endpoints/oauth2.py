@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Sequence
 from typing import Literal, cast
 
+from authlib.oauth2 import OAuth2Error
 from fastapi import Depends, Form, HTTPException, Request, Response
 from fastapi.openapi.constants import REF_TEMPLATE
 
@@ -23,6 +24,7 @@ from ..authorization_server import (
     IntrospectionEndpoint,
     RevocationEndpoint,
 )
+from ..authorization_session import PolarAuthorizationSession
 from ..dependencies import get_authorization_server, get_token
 from ..grants import AuthorizationCodeGrant
 from ..schemas import (
@@ -39,6 +41,7 @@ from ..schemas import (
     UserInfo as UserInfoSchema,
 )
 from ..service.oauth2_client import oauth2_client as oauth2_client_service
+from ..sub_type import SubType
 from ..userinfo import UserInfo, generate_user_info
 
 router = APIRouter(prefix="/oauth2", tags=["oauth2"])
@@ -157,28 +160,37 @@ async def delete(
     )
 
 
-@router.get("/authorize", tags=[APITag.public])
+@router.get("/authorize", tags=[APITag.public], response_model=AuthorizeResponse)
 async def authorize(
     request: Request,
     auth_subject: WebUserOrAnonymous,
     authorization_server: AuthorizationServer = Depends(get_authorization_server),
     session: AsyncSession = Depends(get_db_session),
-) -> AuthorizeResponse:
-    user = auth_subject.subject if is_user(auth_subject) else None
+) -> AuthorizeResponse | Response:
+    request.state.auth_subject = auth_subject if is_user(auth_subject) else None
     await request.form()
-    grant: AuthorizationCodeGrant = await asyncio.to_thread(
-        authorization_server.get_consent_grant, request=request, end_user=user
+    authorization_session = PolarAuthorizationSession(
+        authorization_server.session,
+        auth_subject.subject if is_user(auth_subject) else None,
     )
-
-    if grant.prompt == "login":
+    try:
+        grant = await asyncio.to_thread(
+            authorization_server.get_consent_grant,
+            request=request,
+            session=authorization_session,
+        )
+    except OAuth2Error as error:
+        return authorization_server.handle_error_response(request, error)
+    if "login" in grant.interactions or "select_account" in grant.interactions:
         raise HTTPException(status_code=401)
-    elif grant.prompt == "none":
-        request.state.auth_subject = auth_subject if is_user(auth_subject) else None
+    assert isinstance(grant, AuthorizationCodeGrant)
+    if not grant.interactions:
+        grant.consent_grant = authorization_session.consent
         return await asyncio.to_thread(
             authorization_server.create_authorization_response,
-            request=request,
-            grant_user=user,
-            save_consent=False,
+            request=grant.request,
+            grant=grant,
+            grant_user=authorization_session.get_user(),
         )
 
     organizations: Sequence[Organization] = []
@@ -200,8 +212,8 @@ async def authorize(
         {
             "client": grant.client,
             "scopes": grant.request.scope,
-            "sub_type": grant.sub_type,
-            "sub": grant.sub,
+            "sub_type": SubType.user,
+            "sub": authorization_session.user,
             "organizations": organizations,
             "requires_single_organization": grant.requires_single_organization,
         }
@@ -217,12 +229,24 @@ async def consent(
 ) -> Response:
     await request.form()
     request.state.auth_subject = auth_subject
-    grant_user = auth_subject.subject if action == "allow" else None
+    authorization_session = PolarAuthorizationSession(
+        authorization_server.session, auth_subject.subject
+    )
+    try:
+        grant = await asyncio.to_thread(
+            authorization_server.get_consent_grant,
+            request=request,
+            session=authorization_session,
+        )
+    except OAuth2Error as error:
+        return authorization_server.handle_error_response(request, error)
+    if action == "allow" and any(step != "consent" for step in grant.interactions):
+        raise HTTPException(status_code=401)
     return await asyncio.to_thread(
         authorization_server.create_authorization_response,
-        request=request,
-        grant_user=grant_user,
-        save_consent=True,
+        request=grant.request,
+        grant=grant,
+        grant_user=authorization_session.get_user() if action == "allow" else None,
     )
 
 

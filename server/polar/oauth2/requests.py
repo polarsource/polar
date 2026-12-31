@@ -1,6 +1,7 @@
 import typing
 from collections import defaultdict
 from dataclasses import dataclass
+from uuid import UUID
 
 from authlib.oauth2.rfc6749 import (
     JsonPayload,
@@ -14,14 +15,14 @@ from starlette.requests import Request
 from polar.auth.models import AuthSubject
 from polar.models import OAuth2Client, User
 
+from .sub_type import SubTypeValue
+
 
 @dataclass
 class ClientConfigurationCredential:
-    value: User | str
+    value: str
 
     def check_client(self, client: OAuth2Client) -> bool:
-        if isinstance(self.value, User):
-            return client.user_id == self.value.id
         return client.check_registration_access_token(self.value)
 
 
@@ -67,7 +68,10 @@ class StarletteOAuth2Payload(OAuth2Payload):
         return dict(datalist)
 
 
-class StarletteOAuth2Request(RequestPathParamsMixin, OAuth2Request):
+class StarletteOAuth2Request(OAuth2Request[OAuth2Client, SubTypeValue]):
+    payload: StarletteOAuth2Payload
+    organization_ids: list[UUID] | None = None
+
     def __init__(self, request: Request):
         super().__init__(request.method, str(request.url), headers=request.headers)
         self.user = getattr(request.state, "user", None)
@@ -76,15 +80,14 @@ class StarletteOAuth2Request(RequestPathParamsMixin, OAuth2Request):
         )
         self.payload = StarletteOAuth2Payload(request)
         self._args = dict(request.query_params)
-        self._form = dict(request._form) if request._form else {}
 
     @property
-    def args(self) -> dict[str, str | None]:
-        return typing.cast(dict[str, str | None], self._args)
+    def args(self) -> dict[str, str]:
+        return self._args
 
     @property
     def form(self) -> dict[str, str]:
-        return typing.cast(dict[str, str], self._form)
+        return {k: values[-1] for k, values in self.payload.form_datalist.items()}
 
 
 class StarletteJsonPayload(JsonPayload):
@@ -97,7 +100,7 @@ class StarletteJsonPayload(JsonPayload):
 
 
 class StarletteJsonRequest(RequestPathParamsMixin, JsonRequest):
-    credential: ClientConfigurationCredential | None = None
+    user: User | None
 
     def __init__(self, request: Request):
         super().__init__(request.method, str(request.url), request.headers)

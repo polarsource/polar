@@ -1,23 +1,20 @@
 import hashlib
 import typing
-from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
-from typing import Any
 from uuid import UUID
 
 import jwt
 import stripe as stripe_lib
-from authlib.oauth2.rfc6749 import OAuth2Request
+from authlib.oauth2.rfc6749 import JsonResponse, OAuth2Request
 from authlib.oauth2.rfc6749.errors import InvalidRequestError
 from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
-from authlib.oauth2.rfc6749.hooks import hooked
 from sqlalchemy.exc import IntegrityError
 
 from polar.config import settings
 from polar.integrations.stripe.service import stripe as stripe_service
 from polar.kit.crypto import generate_token_hash_pair
 from polar.kit.utils import utc_now
-from polar.models import PaymentRecoverySession
+from polar.models import OAuth2Client, PaymentRecoverySession
 from polar.models.payment_recovery_session import PAYMENT_RECOVERY_SESSION_TOKEN_PREFIX
 from polar.oauth2.constants import (
     ACCESS_TOKEN_TYPE,
@@ -29,6 +26,8 @@ from polar.shared_payment_token.service import (
     SharedPaymentTokenGrantError,
     get_public_key,
 )
+
+from ..sub_type import SubTypeValue
 
 if typing.TYPE_CHECKING:
     from polar.oauth2.authorization_server import AuthorizationServer
@@ -44,7 +43,10 @@ class UnverifiedProofError(InvalidRequestError):
         super().__init__("The subject token could not be verified.")
 
 
-class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
+class SharedPaymentTokenProofGrant(
+    BaseGrant[OAuth2Client, SubTypeValue],
+    TokenEndpointMixin[OAuth2Client, SubTypeValue],
+):
     """Trades a proof, signed with the key of the shared payment token it names,
     for a recovery token bound to that payment method (RFC 8693).
     """
@@ -78,8 +80,7 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
         if not self._verify_proof(subject_token):
             raise UnverifiedProofError()
 
-    @hooked
-    def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
+    def create_token_response(self) -> JsonResponse:
         token, token_hash = generate_token_hash_pair(
             prefix=PAYMENT_RECOVERY_SESSION_TOKEN_PREFIX
         )
@@ -98,15 +99,13 @@ class SharedPaymentTokenProofGrant(BaseGrant, TokenEndpointMixin):
                 )
         except IntegrityError as e:
             raise UnverifiedProofError() from e
-        return (
-            200,
+        return JsonResponse(
             {
                 "access_token": token,
                 "token_type": "Bearer",
                 "expires_in": int(settings.CUSTOMER_SESSION_TTL.total_seconds()),
                 "issued_token_type": ACCESS_TOKEN_TYPE,
             },
-            self.TOKEN_RESPONSE_HEADER,
         )
 
     def _verify_proof(self, subject_token: str) -> bool:

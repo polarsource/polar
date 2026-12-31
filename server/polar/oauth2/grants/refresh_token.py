@@ -6,9 +6,10 @@ import structlog
 from authlib.oauth2.rfc6749.grants import RefreshTokenGrant as _RefreshTokenGrant
 from sqlalchemy import select
 
-from polar.models import OAuth2Token, User, UserOrganization
+from polar.models import OAuth2Client, OAuth2Token, User, UserOrganization
 
 from ..repository import lock_refresh_token, revoke_refresh_token_family
+from ..requests import StarletteOAuth2Request
 from ..sub_type import SubType, SubTypeValue
 
 if typing.TYPE_CHECKING:
@@ -17,7 +18,8 @@ if typing.TYPE_CHECKING:
 log = structlog.get_logger()
 
 
-class RefreshTokenGrant(_RefreshTokenGrant):
+class RefreshTokenGrant(_RefreshTokenGrant[OAuth2Client, SubTypeValue, OAuth2Token]):
+    request: StarletteOAuth2Request
     server: "AuthorizationServer"
 
     INCLUDE_NEW_REFRESH_TOKEN = True
@@ -81,6 +83,6 @@ class RefreshTokenGrant(_RefreshTokenGrant):
         return None
 
     def revoke_old_credential(self, refresh_token: OAuth2Token) -> None:
-        refresh_token.refresh_token_revoked_at = int(time.time())  # pyright: ignore
+        refresh_token.refresh_token_revoked_at = int(time.time())
         self.server.session.add(refresh_token)
         self.server.session.flush()

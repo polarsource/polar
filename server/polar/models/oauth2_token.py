@@ -66,7 +66,7 @@ class OAuth2Token(RecordModel, OAuth2TokenMixin, SubTypeModelMixin):
 
     @property
     def expires_at(self) -> int:
-        return cast(int, self.issued_at) + cast(int, self.expires_in)
+        return self.issued_at + self.expires_in
 
     @property
     def scopes(self) -> set[Scope]:
@@ -88,8 +88,6 @@ class OAuth2Token(RecordModel, OAuth2TokenMixin, SubTypeModelMixin):
 
     def get_introspection_data(self, issuer: str) -> dict[str, Any]:
         return {
-            "active": not cast(bool, self.is_revoked())
-            and not cast(bool, self.is_expired()),
             "client_id": self.client_id,
             "token_type": self.token_type,
             "scope": self.get_scope(),

@@ -2,19 +2,19 @@ import asyncio
 import hashlib
 import time
 import typing
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
 import httpx2
 import jwt
 from authlib.oauth2 import OAuth2Error
+from authlib.oauth2.rfc6749 import JsonResponse
 from authlib.oauth2.rfc6749.errors import (
     InvalidRequestError,
     InvalidScopeError,
 )
 from authlib.oauth2.rfc6749.grants import BaseGrant, TokenEndpointMixin
-from authlib.oauth2.rfc6749.hooks import hooked
 
 from polar.auth.scope import PLATFORM_WEBHOOK_SCOPES
 from polar.config import settings
@@ -25,7 +25,7 @@ from polar.federation_policy.repository import (
 )
 from polar.kit import jwt as polar_jwt
 from polar.kit.http import TLS13_CONTEXT, SSRFBlockedError, SSRFSafeTransport
-from polar.models import FederationPolicy, Organization, Platform
+from polar.models import FederationPolicy, OAuth2Client, Organization, Platform
 from polar.oauth2.constants import (
     ACCESS_TOKEN_TYPE,
     CLI_CLIENT_IDS,
@@ -107,7 +107,10 @@ def _get_signing_key(issuer: str, kid: str) -> jwt.PyJWK:
         return _get_jwks(issuer, max_age=JWKS_MIN_REFRESH)[kid]
 
 
-class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
+class TokenExchangeGrant(
+    BaseGrant[OAuth2Client, SubTypeValue],
+    TokenEndpointMixin[OAuth2Client, SubTypeValue],
+):
     """Trades a workload's OIDC ID token for an organization access token
     (RFC 8693), when a federation policy of that organization trusts it.
     """
@@ -142,11 +145,10 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
         self.request.client = policy.oauth2_client
         self.request.user = sub
 
-    @hooked
-    def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
+    def create_token_response(self) -> JsonResponse:
         token = self.generate_token(
             user=self.request.user,
-            scope=self.scope,
+            scope=self.resolve_scope(self.scope),
             expires_in=TOKEN_EXCHANGE_EXPIRES_IN,
             include_refresh_token=False,
         )
@@ -157,10 +159,8 @@ class TokenExchangeGrant(BaseGrant, TokenEndpointMixin):
                 "subject_token_expires_at": self.subject_token_expires_at,
             }
         )
-        return (
-            200,
+        return JsonResponse(
             {**token, "issued_token_type": ACCESS_TOKEN_TYPE},
-            self.TOKEN_RESPONSE_HEADER,
         )
 
     def _get_target(self, resource: str | None) -> tuple[SubType, UUID, str | None]:

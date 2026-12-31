@@ -5,7 +5,6 @@ from .authorization_code import (
     CodeChallenge,
     OpenIDCode,
     ValidateOrganizationScope,
-    ValidateSubAndPrompt,
 )
 from .claim import ClaimGrant
 from .jwt_bearer import JWTBearerGrant
@@ -24,7 +23,6 @@ def register_grants(server: "AuthorizationServer") -> None:
         [
             CodeChallenge(),
             OpenIDCode(server.session, require_nonce=False),
-            ValidateSubAndPrompt(server.session),
             ValidateOrganizationScope(server.session),
         ],
     )

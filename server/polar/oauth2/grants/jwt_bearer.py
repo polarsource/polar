@@ -1,10 +1,8 @@
-from collections.abc import Iterable
 from datetime import datetime
-from typing import Any
 from uuid import UUID
 
+from authlib.oauth2.rfc6749 import JsonResponse
 from authlib.oauth2.rfc6749.errors import InvalidGrantError, InvalidRequestError
-from authlib.oauth2.rfc6749.hooks import hooked
 from authlib.oauth2.rfc7523.jwt_bearer import JWT_BEARER_GRANT_TYPE
 
 from polar.agent.identity_assertion import decode_identity_assertion
@@ -45,8 +43,7 @@ class JWTBearerGrant(AgentGrant):
         self.request.client = client
         self.request.user = self._authenticate_agent(agent, claims.issued_at)
 
-    @hooked
-    def create_token_response(self) -> tuple[int, Any, Iterable[tuple[str, str]]]:
+    def create_token_response(self) -> JsonResponse:
         sub_type, _ = self.request.user
         scopes = (
             UNCLAIMED_AGENT_SCOPES
@@ -55,11 +52,11 @@ class JWTBearerGrant(AgentGrant):
         )
         token = self.generate_token(
             user=self.request.user,
-            scope=" ".join(sorted(scopes)),
+            scope=self.resolve_scope(" ".join(sorted(scopes))),
             include_refresh_token=False,
         )
         self.save_token(token)
-        return 200, token, self.TOKEN_RESPONSE_HEADER
+        return JsonResponse(token)
 
     def _get_agent(self, agent_id: UUID) -> Agent | None:
         statement = (

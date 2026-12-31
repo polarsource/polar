@@ -84,12 +84,15 @@ class OAuth2Client(RateLimitGroupMixin, RecordModel, OAuth2ClientMixin):
 
     @property
     def client_info(self) -> dict[str, Any]:
-        return {
-            "client_id": self.client_id,
-            "client_secret": self.get_client_secret_sync(),
-            "client_id_issued_at": self.client_id_issued_at,
-            "client_secret_expires_at": self.client_secret_expires_at,
-        }
+        info = super().client_info
+        if self.token_endpoint_auth_method != "none" and (
+            secret := self.get_client_secret_sync()
+        ):
+            info.update(
+                client_secret=secret,
+                client_secret_expires_at=self.client_secret_expires_at,
+            )
+        return info
 
     def check_client_secret(self, client_secret: str) -> bool:
         if self.client_secret_hash is None:

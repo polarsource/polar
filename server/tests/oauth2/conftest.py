@@ -9,7 +9,7 @@ state that's managed by the async database session.
 
 import os
 from collections.abc import Iterator
-from typing import Literal, cast
+from typing import Literal
 
 import pytest
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
@@ -182,14 +182,11 @@ async def create_oauth2_authorization_code(
         ]
     if code_challenge_method is not None:
         assert code_verifier is not None, "code_verifier must be provided"
-        authorization_code.code_challenge_method = code_challenge_method  # pyright: ignore
-        authorization_code.code_challenge = cast(  # pyright: ignore
-            str,
-            (
-                create_s256_code_challenge(code_verifier)
-                if code_challenge_method == "S256"
-                else code_verifier
-            ),
+        authorization_code.code_challenge_method = code_challenge_method
+        authorization_code.code_challenge = (
+            create_s256_code_challenge(code_verifier)
+            if code_challenge_method == "S256"
+            else code_verifier
         )
     if user is not None:
         authorization_code.user_id = user.id

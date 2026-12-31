@@ -4,18 +4,14 @@ import uuid
 
 import structlog
 from authlib.oauth2.rfc6749.errors import (
-    AccessDeniedError,
     InvalidRequestError,
     InvalidScopeError,
-    OAuth2Error,
 )
 from authlib.oauth2.rfc6749.grants import (
     AuthorizationCodeGrant as _AuthorizationCodeGrant,
 )
-from authlib.oauth2.rfc6749.hooks import hooked
 from authlib.oauth2.rfc6749.requests import OAuth2Request
 from authlib.oauth2.rfc7636 import CodeChallenge as _CodeChallenge
-from authlib.oidc.core.errors import ConsentRequiredError, LoginRequiredError
 from authlib.oidc.core.grants import OpenIDCode as _OpenIDCode
 from authlib.oidc.core.grants import OpenIDToken as _OpenIDToken
 from authlib.oidc.core.util import create_half_hash
@@ -34,8 +30,6 @@ from polar.models import (
     OAuth2AuthorizationCodeOrganization,
     OAuth2Client,
     OAuth2Grant,
-    Organization,
-    User,
 )
 
 from ..constants import (
@@ -54,90 +48,63 @@ if typing.TYPE_CHECKING:
 log = structlog.get_logger()
 
 
-def _exists_nonce(
-    session: Session, nonce: str, request: StarletteOAuth2Request
-) -> bool:
+def _exists_nonce(session: Session, nonce: str, request: OAuth2Request) -> bool:
     statement = select(OAuth2AuthorizationCode).where(
-        OAuth2AuthorizationCode.client_id == request.client_id,
+        OAuth2AuthorizationCode.client_id == request.payload.client_id,
         OAuth2AuthorizationCode.nonce == nonce,
     )
     result = session.execute(statement)
     return result.unique().scalar_one_or_none() is not None
 
 
-class SubTypeGrantMixin:
-    sub_type: SubType | None = None
-    sub: User | Organization | None = None
-    # The OAuth server only issues user tokens now. ``sub_type=organization``
-    # is kept as a hint that forces the token to a single org down-scope.
-    requires_single_organization: bool = False
-
-
-class OrganizationScopeGrantMixin:
-    consent_grant: OAuth2Grant | None = None
-    organization_ids: list[uuid.UUID] | None = None
-
-
 class AuthorizationCodeGrant(
-    SubTypeGrantMixin, OrganizationScopeGrantMixin, _AuthorizationCodeGrant
+    _AuthorizationCodeGrant[OAuth2Client, SubTypeValue, OAuth2AuthorizationCode]
 ):
     server: "AuthorizationServer"
+    request: StarletteOAuth2Request
     TOKEN_ENDPOINT_AUTH_METHODS = ["client_secret_basic", "client_secret_post", "none"]
+    organization_ids: list[uuid.UUID] | None = None
+    consent_grant: OAuth2Grant | None = None
+    requires_single_organization = False
 
-    def __init__(self, request: OAuth2Request, server: "AuthorizationServer") -> None:
+    def __init__(
+        self, request: StarletteOAuth2Request, server: "AuthorizationServer"
+    ) -> None:
         super().__init__(request, server)
-        self._hooks["before_create_authorization_response"] = set()
-        self._hooks["before_validate_authorization_request_payload"] = {
-            self.before_validate_authorization_request_payload
-        }
-        self._hooks["after_validate_authorization_request_payload"] = {
-            self.after_validate_authorization_request_payload
-        }
+        self.register_authorization_parameters({"sub_type": str})
+        # OpenIDCode chooses its hooks from the scope at registration time.
+        if request.payload.response_type == "code" and request.payload.scope is None:
+            request.payload.data["scope"] = self.query_authorization_client().scope
 
-    def before_validate_authorization_request_payload(
-        self, grant: "typing.Self", redirect_uri: str
-    ) -> None:
-        """
-        If no scope is provided in the authorization request,
-        default to the client's scope.
-        """
-        payload = self.request.payload
-        scope: str | None = payload.data.get("scope")
-        if scope is None:
-            self.request.payload.data["scope"] = self.request.client.scope
-
-    def after_validate_authorization_request_payload(
-        self, grant: "typing.Self", result: None
-    ) -> None:
-        """
-        Reject requests whose scope resolves to nothing once filtered
-        by the client's allowed scope: authlib only rejects `None`.
-        """
+    def validate_authorization_request_payload(self, redirect_uri: str) -> None:
+        super().validate_authorization_request_payload(redirect_uri)
         if not self.request.scope:
             raise InvalidScopeError()
 
-    def create_authorization_response(
-        self, redirect_uri: str, grant_user: User | None
-    ) -> tuple[int, str | dict[str, typing.Any], list[tuple[str, str]]]:
-        payload = self.request.payload
-        assert payload is not None
-
-        if not grant_user:
-            raise AccessDeniedError(state=payload.state, redirect_uri=redirect_uri)
-
-        self.request.user = grant_user  # pyright: ignore
-
-        self.execute_hook(
-            "before_create_authorization_response", redirect_uri, grant_user
+    def validate_consent_request(self) -> str:
+        redirect_uri = super().validate_consent_request()
+        requested = (
+            self.request.payload.data.get("sub_type") or self.client.default_sub_type
         )
-        return super().create_authorization_response(redirect_uri, grant_user)  # pyright: ignore
+        if requested not in (SubType.organization, SubType.user):
+            raise InvalidRequestError("Invalid sub_type")
+        self.requires_single_organization = requested == SubType.organization
+        return redirect_uri
+
+    def validate_interactions(self) -> None:
+        super().validate_interactions()
+        if (
+            self.client.first_party
+            and not self.requires_single_organization
+            and "consent" in self.interactions
+        ):
+            self.interactions.remove("consent")
 
     def generate_authorization_code(self) -> str:
         return generate_token(prefix=AUTHORIZATION_CODE_PREFIX)
 
-    @hooked
     def save_authorization_code(
-        self, code: str, request: StarletteOAuth2Request
+        self, code: str, request: OAuth2Request[OAuth2Client, SubTypeValue]
     ) -> OAuth2AuthorizationCode:
         payload = request.payload
         assert isinstance(payload, StarletteOAuth2Payload)
@@ -146,27 +113,37 @@ class AuthorizationCodeGrant(
         code_challenge = payload.data.get("code_challenge")
         code_challenge_method = payload.data.get("code_challenge_method")
 
-        assert self.sub_type is not None
-        assert self.sub is not None
-
+        assert self.organization_ids is not None
+        assert request.scope
+        _, user = request.user
+        # Authlib 1.9 readers still expire codes using auth_time during rollout.
+        issued_at = int(time.time())
         authorization_code = OAuth2AuthorizationCode(
             code=get_token_hash(code),
             client_id=payload.client_id,
-            sub_type=self.sub_type,
+            sub_type=SubType.user,
+            issued_at=issued_at,
+            auth_time=issued_at,
             scope=request.scope,
             redirect_uri=payload.redirect_uri,
             nonce=nonce,
             code_challenge=code_challenge,
             code_challenge_method=code_challenge_method,
         )
-        authorization_code.sub = self.sub
-
-        if self.sub_type == SubType.user:
-            assert self.organization_ids is not None
-            authorization_code.organization_scopes = [
-                OAuth2AuthorizationCodeOrganization(organization_id=organization_id)
-                for organization_id in self.organization_ids
-            ]
+        authorization_code.sub = user
+        authorization_code.organization_scopes = [
+            OAuth2AuthorizationCodeOrganization(organization_id=organization_id)
+            for organization_id in self.organization_ids
+        ]
+        if self.consent_grant is None:
+            oauth2_grant_service.create_or_update_grant(
+                self.server.session,
+                sub_type=SubType.user,
+                sub_id=user.id,
+                client_id=self.client.client_id,
+                scope=self.client.scope if self.client.first_party else request.scope,
+                organization_ids=self.organization_ids,
+            )
 
         self.server.session.add(authorization_code)
         self.server.session.flush()
@@ -182,9 +159,7 @@ class AuthorizationCodeGrant(
         )
         result = self.server.session.execute(statement)
         authorization_code = result.unique().scalar_one_or_none()
-        if authorization_code is not None and not typing.cast(
-            bool, authorization_code.is_expired()
-        ):
+        if authorization_code is not None and not authorization_code.is_expired():
             return authorization_code
         return None
 
@@ -207,7 +182,7 @@ class CodeChallenge(_CodeChallenge):
     pass
 
 
-class IDTokenSigning(_OpenIDToken):
+class IDTokenSigning(_OpenIDToken[OAuth2Client, SubTypeValue, OAuth2AuthorizationCode]):
     """The claims are a copy of authlib's; only the signing changes (ADR-0010)."""
 
     def get_client_claims(self, client: OAuth2Client) -> dict[str, typing.Any]:
@@ -222,6 +197,7 @@ class IDTokenSigning(_OpenIDToken):
             raise RuntimeError(f"No ID token signer configured for {algorithm}")
         claims = self.get_compatible_claims(request)
         if request.authorization_code:
+            claims.pop("auth_time", None)
             claims.update(
                 self.get_authorization_code_claims(request.authorization_code)
             )
@@ -229,138 +205,27 @@ class IDTokenSigning(_OpenIDToken):
             at_hash = create_half_hash(access_token, signer.algorithm)
             if at_hash is not None:
                 claims["at_hash"] = at_hash.decode("utf-8")
-        claims.update(self.generate_user_info(request.user, token["scope"]))
+        claims = {
+            **self.generate_user_info(request.user, token["scope"], None),
+            **claims,
+        }
         return sign_jws(claims, signer)
 
 
-class OpenIDCode(IDTokenSigning, _OpenIDCode):
+class OpenIDCode(
+    IDTokenSigning, _OpenIDCode[OAuth2Client, SubTypeValue, OAuth2AuthorizationCode]
+):
     def __init__(self, session: Session, require_nonce: bool = False):
         super().__init__(require_nonce)
         self._session = session
 
-    def exists_nonce(self, nonce: str, request: StarletteOAuth2Request) -> bool:
+    def exists_nonce(self, nonce: str, request: OAuth2Request) -> bool:
         return _exists_nonce(self._session, nonce, request)
 
-    def generate_user_info(self, user: SubTypeValue, scope: str) -> UserInfo:
+    def generate_user_info(
+        self, user: SubTypeValue, scope: str, claims: dict[str, typing.Any] | None
+    ) -> UserInfo:
         return generate_user_info(user, scope)
-
-
-class InvalidSubError(OAuth2Error):
-    error = "invalid_sub"
-
-
-class ValidateSubAndPrompt:
-    def __init__(self, session: Session) -> None:
-        self._session = session
-
-    def __call__(self, grant: AuthorizationCodeGrant) -> None:
-        grant.register_hook("after_validate_consent_request", self._validate)
-        grant.register_hook(
-            "before_create_authorization_response", self._validate_resolved_sub
-        )
-
-    def _validate(
-        self,
-        grant: AuthorizationCodeGrant,
-        redirect_uri: str,
-        redirect_fragment: bool = False,
-    ) -> None:
-        self._validate_sub(grant, redirect_uri, redirect_fragment)
-        self._validate_scope_consent(grant, redirect_uri, redirect_fragment)
-
-    def _validate_sub(
-        self,
-        grant: AuthorizationCodeGrant,
-        redirect_uri: str,
-        redirect_fragment: bool = False,
-    ) -> None:
-        payload = grant.request.payload
-        assert payload is not None
-
-        sub_type: str | None = payload.data.get("sub_type")
-        if sub_type:
-            try:
-                requested_sub_type = SubType(sub_type)
-            except ValueError as e:
-                raise InvalidRequestError("Invalid sub_type") from e
-            if requested_sub_type in (SubType.agent, SubType.platform):
-                raise InvalidRequestError("Invalid sub_type")
-        else:
-            client: OAuth2Client = typing.cast(OAuth2Client, grant.client)
-            requested_sub_type = client.default_sub_type
-
-        # The OAuth server only issues user tokens now; sub_type=organization
-        # just forces a single-org down-scope (resolved from `organizations` at
-        # consent). The legacy `sub` param is ignored.
-        grant.requires_single_organization = requested_sub_type == SubType.organization
-        grant.sub_type = SubType.user
-        grant.sub = grant.request.user
-
-    def _validate_scope_consent(
-        self,
-        grant: AuthorizationCodeGrant,
-        redirect_uri: str,
-        redirect_fragment: bool = False,
-    ) -> None:
-        # First party clients always skip consent
-        client = grant.client
-        assert client is not None
-        first_party: bool = client.first_party
-        if first_party and grant.sub_type is not None and grant.sub is not None:
-            grant.prompt = "none"
-            # Implicitly save the grant to all the scopes
-            oauth2_grant_service.create_or_update_grant(
-                self._session,
-                sub_type=grant.sub_type,
-                sub_id=grant.sub.id,
-                client_id=grant.client.client_id,
-                scope=client.scope,
-                organization_ids=[],
-            )
-            return
-
-        payload = grant.request.payload
-        assert payload is not None
-
-        prompt = payload.data.get("prompt")
-
-        # Check if the sub has granted the requested scope or a subset of it
-        has_granted_scope = False
-        if grant.sub is not None:
-            assert grant.client is not None
-            assert grant.sub_type is not None
-            has_granted_scope = oauth2_grant_service.has_granted_scope(
-                self._session,
-                sub_type=grant.sub_type,
-                sub_id=grant.sub.id,
-                client_id=grant.client.client_id,
-                scope=grant.request.scope,
-                requires_single_organization=grant.requires_single_organization,
-            )
-
-        # If the prompt is "none", the sub must be authenticated and have granted the requested scope
-        if prompt == "none":
-            if grant.sub is None:
-                raise LoginRequiredError(
-                    redirect_uri=redirect_uri, redirect_fragment=redirect_fragment
-                )
-            if not has_granted_scope:
-                raise ConsentRequiredError(
-                    redirect_uri=redirect_uri, redirect_fragment=redirect_fragment
-                )
-
-        if prompt in (None, "none") and has_granted_scope:
-            grant.prompt = "none"
-
-    def _validate_resolved_sub(
-        self,
-        grant: AuthorizationCodeGrant,
-        redirect_uri: str,
-        redirect_fragment: bool = False,
-    ) -> None:
-        self._validate_sub(grant, redirect_uri, redirect_fragment)
-        if grant.sub is None:
-            raise InvalidSubError()
 
 
 class ValidateOrganizationScope:
@@ -368,14 +233,11 @@ class ValidateOrganizationScope:
         self._session = session
 
     def __call__(self, grant: AuthorizationCodeGrant) -> None:
-        grant.register_hook("before_save_authorization_code", self._validate)
+        grant.register_hook(self._validate, before=grant.save_authorization_code)
 
     def _validate(
         self, grant: AuthorizationCodeGrant, code: str, request: StarletteOAuth2Request
     ) -> None:
-        if grant.sub_type != SubType.user:
-            return
-
         auth_subject = request.auth_subject
         assert auth_subject is not None
         payload = request.payload

@@ -1,0 +1,28 @@
+server/polar/oauth2/endpoints/oauth2.py
+  s_77d6de3b5d7386::t_15a44bed7ada91 246,260
+  s_77d6de3b5d7386::t_49ec526e4e42f8 193-195,261-263
+server/tests/oauth2/endpoints/test_oauth2.py
+  s_77d6de3b5d7386::t_15a44bed7ada91 14,677-684,686-688,899-900,1188-1191,1382-1383,1799,1837,1880-1881,1927-1928,1933-1934,1984-1985,2036-2037,2085-2086,2125,2211,2242-2243,2277
+  s_77d6de3b5d7386::t_f51ceaaf4e9dbb 1751-1759,1761-1772,1774-1776,1778-1782,1784-1788
+  s_77d6de3b5d7386::t_49ec526e4e42f8 1760,2187
+  s_77d6de3b5d7386::t_f35163c5b45db6 685,1192-1193,1750,1773,1777,1783
+server/polar/oauth2/authorization_session.py
+  s_77d6de3b5d7386::t_49ec526e4e42f8 41,45-46,48,63-65
+  s_77d6de3b5d7386::t_2cc3083e31ce95 44,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5c947f71cc9d820ade54423bf8e1b555da1a6515",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

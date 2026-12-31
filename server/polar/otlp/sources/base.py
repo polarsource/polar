@@ -13,6 +13,7 @@ from ..decoder import AttributeValue
 
 class Gateway(StrEnum):
     openrouter = "openrouter"
+    cloudflare = "cloudflare"
     vercel = "vercel"
 
 

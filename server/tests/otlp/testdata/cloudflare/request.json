@@ -1,0 +1,42 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {"key": "service.name", "value": {"stringValue": "ai-gateway"}}
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {"name": "ai"},
+          "spans": [
+            {
+              "traceId": "5f0c1d2e3a4b59687786a5b4c3d2e1f0",
+              "spanId": "1a2b3c4d5e6f7081",
+              "name": "cf.aig.request",
+              "kind": 1,
+              "startTimeUnixNano": "1796163904277000000",
+              "endTimeUnixNano": "1796163904689000000",
+              "attributes": [
+                {"key": "gen_ai.operation.name", "value": {"stringValue": "chat"}},
+                {"key": "gen_ai.request.model", "value": {"stringValue": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"}},
+                {"key": "gen_ai.provider.name", "value": {"stringValue": "internal-workers-ai"}},
+                {"key": "gen_ai.usage.input_tokens", "value": {"intValue": 40}},
+                {"key": "gen_ai.usage.output_tokens", "value": {"intValue": 6}},
+                {"key": "gen_ai.input.messages", "value": {"stringValue": "{\"messages\": [{\"role\": \"user\", \"content\": \"Name a color.\"}]}"}},
+                {"key": "gen_ai.output.messages", "value": {"stringValue": "{\"choices\": [{\"index\": 0, \"message\": {\"role\": \"assistant\", \"content\": \"Teal\"}}]}"}},
+                {"key": "gen_ai.usage.cost", "value": {"doubleValue": 2.5e-05}},
+                {"key": "polar_external_customer_id", "value": {"stringValue": "customer_123"}},
+                {"key": "polar_event_name", "value": {"stringValue": "chat_message"}},
+                {"key": "feature", "value": {"stringValue": "chat"}}
+              ],
+              "events": [],
+              "links": [],
+              "status": {"code": 0}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

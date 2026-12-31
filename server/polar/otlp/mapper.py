@@ -12,7 +12,7 @@ from polar.kit.metadata import EventMetadataValue
 from polar.logging import Logger
 
 from .decoder import AttributeValue, Span
-from .sources import openrouter, vercel
+from .sources import cloudflare, openrouter, vercel
 from .sources.base import GatewayRequest
 
 log: Logger = structlog.get_logger()
@@ -28,6 +28,7 @@ _METADATA_VALUE: TypeAdapter[EventMetadataValue] = TypeAdapter(EventMetadataValu
 
 _SOURCES: Sequence[Callable[[Span], GatewayRequest | None]] = (
     openrouter.map_span,
+    cloudflare.map_span,
     vercel.map_span,
 )
 

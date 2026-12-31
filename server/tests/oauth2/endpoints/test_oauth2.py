@@ -11,7 +11,7 @@ from authlib.oauth2.rfc6749.errors import InvalidScopeError
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from httpx2 import AsyncClient
+from httpx2 import AsyncClient, Response
 from pytest_mock import MockerFixture
 from sqlalchemy import select
 
@@ -674,6 +674,18 @@ def test_identity_token_scope_is_reserved() -> None:
     assert scope.value not in AvailableScope
 
 
+async def submit_consent(
+    client: AsyncClient, *, params: dict[str, str], data: dict[str, Any]
+) -> Response:
+    pending = await client.get("/v1/oauth2/authorize", params=params)
+    assert pending.status_code == 200
+    return await client.post(
+        "/v1/oauth2/consent",
+        params=params,
+        data={**data, "authorization_request": pending.headers["Polar-Consent"]},
+    )
+
+
 @pytest.mark.anyio
 class TestOAuth2Authorize:
     @pytest.mark.auth
@@ -884,8 +896,8 @@ class TestOAuth2Authorize:
         )
         await save_fixture(oauth_client)
         verifier = "A" * 43
-        response = await client.post(
-            "/v1/oauth2/consent",
+        response = await submit_consent(
+            client,
             params={
                 "client_id": client_id,
                 "redirect_uri": redirect_uri,
@@ -1173,7 +1185,12 @@ class TestOAuth2Authorize:
         assert set(response.json()["scopes"]) == {"openid", "profile", "email"}
 
         consent = await client.post(
-            "/v1/oauth2/consent", params=params, data={"action": "allow"}
+            "/v1/oauth2/consent",
+            params=params,
+            data={
+                "action": "allow",
+                "authorization_request": response.headers["Polar-Consent"],
+            },
         )
         assert consent.status_code == 303
         code = parse_qs(urlparse(consent.headers["location"]).query)["code"][0]
@@ -1362,8 +1379,8 @@ class TestOAuth2Authorize:
             "scope": "openid profile email",
             "sub_type": "user",
         }
-        consent = await client.post(
-            "/v1/oauth2/consent",
+        consent = await submit_consent(
+            client,
             params=params,
             data={
                 "action": "allow",
@@ -1731,6 +1748,45 @@ class TestOAuth2Consent:
         assert response.status_code == 401
 
     @pytest.mark.auth
+    async def test_requires_pending_consent(
+        self, client: AsyncClient, oauth2_client: OAuth2Client, sync_session: Session
+    ) -> None:
+        params = {
+            "client_id": oauth2_client.client_id,
+            "redirect_uri": oauth2_client.redirect_uris[0],
+            "response_type": "code",
+            "scope": "openid",
+            "sub_type": "user",
+            "state": "consent",
+        }
+        pending = await client.get("/v1/oauth2/authorize", params=params)
+        handle = pending.headers["Polar-Consent"]
+        for query, form in (
+            (params, {}),
+            ({**params, "scope": "openid email"}, {"authorization_request": handle}),
+            (params, {"authorization_request": handle, "scope": "openid email"}),
+        ):
+            invalid = await client.post(
+                "/v1/oauth2/consent", params=query, data={"action": "allow", **form}
+            )
+            assert invalid.status_code == 400
+            assert invalid.json()["state"] == "consent"
+        denied = await client.post(
+            "/v1/oauth2/consent",
+            params=params,
+            data={"action": "deny", "authorization_request": handle},
+        )
+        assert "error=access_denied" in denied.headers["location"]
+        replay = await client.post(
+            "/v1/oauth2/consent",
+            params=params,
+            data={"action": "allow", "authorization_request": handle},
+        )
+        assert replay.status_code == 400
+        assert sync_session.scalar(select(OAuth2AuthorizationCode)) is None
+        assert sync_session.scalar(select(OAuth2Grant)) is None
+
+    @pytest.mark.auth
     async def test_deny(self, client: AsyncClient, oauth2_client: OAuth2Client) -> None:
         params = {
             "client_id": oauth2_client.client_id,
@@ -1740,9 +1796,7 @@ class TestOAuth2Consent:
             "sub_type": "user",
             "state": "deny-state",
         }
-        response = await client.post(
-            "/v1/oauth2/consent", params=params, data={"action": "deny"}
-        )
+        response = await submit_consent(client, params=params, data={"action": "deny"})
 
         assert response.status_code == 303
         location = response.headers["location"]
@@ -1780,9 +1834,7 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "user",
         }
-        response = await client.post(
-            "/v1/oauth2/consent", params=params, data={"action": "allow"}
-        )
+        response = await submit_consent(client, params=params, data={"action": "allow"})
 
         assert response.status_code == 303
         location = response.headers["location"]
@@ -1825,8 +1877,8 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "user",
         }
-        response = await client.post(
-            "/v1/oauth2/consent",
+        response = await submit_consent(
+            client,
             params=params,
             data={"action": "allow", "organizations": str(organization.id)},
         )
@@ -1872,13 +1924,14 @@ class TestOAuth2Consent:
             [organization_second],
             [],
         ):
-            response = await client.post(
-                "/v1/oauth2/consent",
+            response = await submit_consent(
+                client,
                 params={
                     "client_id": oauth2_client.client_id,
                     "response_type": "code",
                     "redirect_uri": "http://127.0.0.1:8000/docs/oauth2-redirect",
-                    "scope": "profile",
+                    "scope": "openid profile",
+                    "prompt": "consent",
                     "sub_type": "user",
                 },
                 data={
@@ -1928,8 +1981,8 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "user",
         }
-        response = await client.post(
-            "/v1/oauth2/consent",
+        response = await submit_consent(
+            client,
             params=params,
             data={
                 "action": "allow",
@@ -1980,8 +2033,8 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "organization",
         }
-        response = await client.post(
-            "/v1/oauth2/consent",
+        response = await submit_consent(
+            client,
             params=params,
             data={"action": "allow", "organizations": str(organization.id)},
         )
@@ -2029,8 +2082,8 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "organization",
         }
-        response = await client.post(
-            "/v1/oauth2/consent",
+        response = await submit_consent(
+            client,
             params=params,
             data={
                 "action": "allow",
@@ -2069,9 +2122,7 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "organization",
         }
-        response = await client.post(
-            "/v1/oauth2/consent", params=params, data={"action": "allow"}
-        )
+        response = await submit_consent(client, params=params, data={"action": "allow"})
 
         assert response.status_code == 400
         assert response.json()["error"] == "invalid_request"
@@ -2133,9 +2184,7 @@ class TestOAuth2Consent:
             "sub_type": "organization",
             "state": "jsonstate",
         }
-        response = await client.post(
-            "/v1/oauth2/consent", params=params, data={"action": "allow"}
-        )
+        response = await submit_consent(client, params=params, data={"action": "allow"})
 
         assert response.status_code == 400
         body = response.json()
@@ -2159,9 +2208,7 @@ class TestOAuth2Consent:
             "sub_type": "organization",
             "sub": str(organization.id),
         }
-        response = await client.post(
-            "/v1/oauth2/consent", params=params, data={"action": "deny"}
-        )
+        response = await submit_consent(client, params=params, data={"action": "deny"})
 
         assert response.status_code == 303
         location = response.headers["location"]
@@ -2192,8 +2239,8 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "user",
         }
-        response = await client.post(
-            "/v1/oauth2/consent",
+        response = await submit_consent(
+            client,
             params=params,
             data={"action": "allow", "organizations": str(organization.id)},
         )
@@ -2227,9 +2274,7 @@ class TestOAuth2Consent:
             "scope": "openid profile email",
             "sub_type": "user",
         }
-        response = await client.post(
-            "/v1/oauth2/consent", params=params, data={"action": "allow"}
-        )
+        response = await submit_consent(client, params=params, data={"action": "allow"})
 
         assert response.status_code == 303
         code = parse_qs(urlparse(response.headers["location"]).query)["code"][0]

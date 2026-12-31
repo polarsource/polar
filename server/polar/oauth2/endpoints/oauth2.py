@@ -190,7 +190,9 @@ async def authorize(
         if browser := request.headers.get("Polar-Login-Start"):
             await authorization_session.save(redis, request, f"login:{browser}")
         elif "Polar-Login-Resume" in request.headers:
-            raise InvalidRequestError("A new login is required.")
+            raise InvalidRequestError(
+                "A new login is required.", state=request.query_params.get("state")
+            )
         raise HTTPException(status_code=401)
     assert isinstance(grant, AuthorizationCodeGrant)
     if not grant.interactions:
@@ -241,7 +243,7 @@ async def consent(
     redis: Redis = Depends(get_redis),
     authorization_server: AuthorizationServer = Depends(get_authorization_server),
 ) -> Response:
-    await request.form()
+    form = await request.form()
     request.state.auth_subject = auth_subject
     authorization_session = PolarAuthorizationSession(
         authorization_server.session, auth_subject
@@ -255,6 +257,10 @@ async def consent(
         )
     except OAuth2Error as error:
         return authorization_server.handle_error_response(request, error)
+    if not form.get("authorization_request"):
+        raise InvalidRequestError(
+            "Missing authorization request.", state=request.query_params.get("state")
+        )
     if action == "allow" and any(step != "consent" for step in grant.interactions):
         raise HTTPException(status_code=401)
     return await asyncio.to_thread(

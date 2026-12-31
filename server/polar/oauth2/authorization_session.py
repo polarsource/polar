@@ -38,10 +38,14 @@ class PolarAuthorizationSession(AuthorizationSessionMixin):
         self.started_at: float | None = time.time()
 
     async def resume(self, redis: Redis, request: Request) -> None:
+        state = request.query_params.get("state")
         if request.method == "POST":
             form = await request.form()
-            if set(form) - {"action", "organizations", "authorization_request"}:
-                raise InvalidRequestError()
+            if (
+                set(form) - {"action", "organizations", "authorization_request"}
+                or len(form.getlist("authorization_request")) > 1
+            ):
+                raise InvalidRequestError(state=state)
             handle = form.get("authorization_request")
             if handle is None:
                 return
@@ -56,7 +60,9 @@ class PolarAuthorizationSession(AuthorizationSessionMixin):
         # Claim before validation so two concurrent submissions cannot both succeed.
         started = await redis.getdel(_key(request, binding))
         if started is None:
-            raise InvalidRequestError("Authorization request expired or already used.")
+            raise InvalidRequestError(
+                "Authorization request expired or already used.", state=state
+            )
         self.started_at = float(started)
 
     async def save(self, redis: Redis, request: Request, binding: str) -> None:

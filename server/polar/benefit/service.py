@@ -443,6 +443,14 @@ class BenefitService:
         )
         enqueue_outpost_event(benefit.organization_id, {"type": "configuration"})
 
+        if (
+            properties_update is not MISSING
+            and not declarative_config
+            and benefit.organization.is_catalog_versioning_enabled
+        ):
+            # Swap a credited live meter for the draft's version of it.
+            await catalog_service.add_to_draft(session, benefit.organization, benefit)
+
         await webhook_service.send(
             session,
             benefit.organization,

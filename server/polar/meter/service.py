@@ -31,6 +31,9 @@ from polar.authz.service import (
     assert_resource_permission,
     get_accessible_org_ids,
 )
+from polar.catalog.copy import omitted_columns
+from polar.catalog.repository import CatalogRepository
+from polar.catalog.service import catalog as catalog_service
 from polar.config import settings
 from polar.customer.repository import CustomerRepository
 from polar.declarative_config.guard import (
@@ -46,6 +49,7 @@ from polar.exceptions import (
     ValidationError,
 )
 from polar.kit.concurrency import create_task_group
+from polar.kit.external_id import require_external_id
 from polar.kit.metadata import MetadataQuery, apply_metadata_clause, get_metadata_clause
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
@@ -251,26 +255,53 @@ class MeterService:
         )
         if organization.is_config_as_code_enabled:
             raise DeclarativeConfigManaged()
+        in_draft = organization.is_catalog_versioning_enabled
+        if in_draft:
+            require_external_id(meter_create)
+            await CatalogRepository.from_session(session).lock(organization.id)
 
         repository = MeterRepository.from_session(session)
-        if (
-            meter_create.external_id is not MISSING
-            and await repository.get_by_external_id_and_organization(
+        live: Meter | None = None
+        if meter_create.external_id is not MISSING:
+            if in_draft:
+                await catalog_service.assert_not_in_draft(
+                    session, organization, Meter, meter_create.external_id
+                )
+            live = await repository.get_by_external_id_and_organization(
                 meter_create.external_id, organization.id
             )
-        ):
-            raise PolarRequestValidationError(
-                [
-                    {
-                        "type": "value_error",
-                        "loc": ("body", "external_id"),
-                        "msg": "A meter with this external ID already exists.",
-                        "input": meter_create.external_id,
-                    }
-                ]
-            )
+            if live is not None and not in_draft:
+                raise PolarRequestValidationError(
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("body", "external_id"),
+                            "msg": "A meter with this external ID already exists.",
+                            "input": meter_create.external_id,
+                        }
+                    ]
+                )
 
-        return await self.create_for_organization(session, organization, meter_create)
+        meter = await self.create_for_organization(
+            session, organization, meter_create, draft=in_draft
+        )
+        if live is not None:
+            meter = await repository.update(
+                meter, update_dict=self._inherited_values(live, meter_create)
+            )
+        if in_draft:
+            await catalog_service.add_to_draft(session, organization, meter)
+        return meter
+
+    def _inherited_values(
+        self, live: Meter, meter_create: MeterCreate
+    ) -> dict[str, Any]:
+        """What the next version of `live` takes from it: everything the request
+        doesn't set, except its billing state."""
+        exclude = {"last_billed_event_id", "archived_at"}
+        if "unit" in meter_create.model_fields_set and meter_create.unit != live.unit:
+            exclude |= {"custom_label", "custom_multiplier"}
+        return omitted_columns(live, meter_create, exclude=exclude)
 
     async def create_for_organization(
         self,
@@ -347,6 +378,30 @@ class MeterService:
         )
         if not declarative_config:
             await assert_catalog_editable(session, meter.organization_id)
+            await session.refresh(meter, {"organization"})
+        in_draft = (
+            not declarative_config and meter.organization.is_catalog_versioning_enabled
+        )
+        if in_draft:
+            if meter_update.is_archived is True:
+                if meter_update.model_dump(exclude_unset=True, exclude={"is_archived"}):
+                    raise PolarRequestValidationError(
+                        [
+                            {
+                                "type": "value_error",
+                                "loc": ("body", "is_archived"),
+                                "msg": "A meter can't be changed and archived in the "
+                                "same request when catalog versioning is enabled.",
+                                "input": True,
+                            }
+                        ]
+                    )
+                # The meter leaves the next version instead of being archived.
+                await catalog_service.remove_from_draft(
+                    session, meter.organization, meter
+                )
+                return meter
+            await catalog_service.assert_in_draft(session, meter.organization, meter)
         repository = MeterRepository.from_session(session)
 
         errors: list[ValidationError] = []
@@ -366,6 +421,20 @@ class MeterService:
                     )
 
         if (
+            in_draft
+            and meter_update.external_id is not MISSING
+            and meter_update.external_id != meter.external_id
+        ):
+            errors.append(
+                {
+                    "type": "value_error",
+                    "loc": ("body", "external_id"),
+                    "msg": "The external ID of a meter can't be changed when "
+                    "catalog versioning is enabled.",
+                    "input": meter_update.external_id,
+                }
+            )
+        elif (
             isinstance(meter_update.external_id, str)
             and meter_update.external_id != meter.external_id
             and await repository.get_by_external_id_and_organization(

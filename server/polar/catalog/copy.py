@@ -6,11 +6,14 @@ from sqlalchemy import Column, inspect
 
 from polar.kit.db.models import RecordModel
 from polar.models import (
+    Benefit,
+    Organization,
     Product,
     ProductBenefit,
     ProductCustomField,
     ProductMedia,
 )
+from polar.models.product_price import MeteredPrice
 
 # Identity, catalog membership and derived columns belong to the version itself.
 _NOT_COPIED = frozenset(
@@ -56,7 +59,12 @@ def omitted_columns(
 
 def copy_product(product: Product) -> Product:
     """A new version of `product`."""
-    prices = [type(price)(**_copied_columns(price)) for price in product.prices]
+    prices = []
+    for price in product.prices:
+        values = _copied_columns(price)
+        if isinstance(price, MeteredPrice):
+            values["meter"] = price.meter
+        prices.append(type(price)(**values))
     return Product(
         **_copied_columns(product),
         external_id=product.external_id,
@@ -80,4 +88,14 @@ def copy_product(product: Product) -> Product:
             )
             for attached in product.attached_custom_fields
         ],
+    )
+
+
+def copy_benefit(benefit: Benefit, organization: Organization) -> Benefit:
+    """A new version of `benefit`."""
+    return Benefit(
+        **_copied_columns(benefit),
+        external_id=benefit.external_id,
+        is_current=False,
+        organization=organization,
     )

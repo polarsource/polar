@@ -1,0 +1,41 @@
+clients/apps/web/src/proxy.ts
+  s_77d6de3b5d7386::t_b2085d4007de88 236-247,252,418-422,436-440
+  s_77d6de3b5d7386::t_d75cab82d61660 102-103,105
+  s_77d6de3b5d7386::t_1a9b8f7cf34bfb 14-18,235
+  s_77d6de3b5d7386::t_619ab87f9aa33b 106-108,441-445
+clients/apps/web/src/utils/login.ts
+  s_77d6de3b5d7386::t_b2085d4007de88 1
+clients/apps/web/src/app/(main)/oauth2/authorize/page.test.ts
+  s_77d6de3b5d7386::t_b8dca4aef3ade1 1-28,35-37,39-84
+  s_77d6de3b5d7386::t_d9d85570a9ab92 29-34,38
+clients/apps/web/src/app/(main)/auth/page.tsx
+  s_77d6de3b5d7386::t_1a9b8f7cf34bfb 27-30
+  s_77d6de3b5d7386::t_b2085d4007de88 22
+clients/apps/web/src/app/(main)/oauth2/authorize/AuthorizePage.tsx
+  s_77d6de3b5d7386::t_1a9b8f7cf34bfb 182-186
+  s_77d6de3b5d7386::t_b2085d4007de88 38,40
+clients/apps/web/vitest.config.ts
+  s_77d6de3b5d7386::t_d9d85570a9ab92 24-28,47
+clients/apps/web/src/proxy.test.ts
+  s_77d6de3b5d7386::t_1a9b8f7cf34bfb 596-600,602-609,617-619,623-626,628-633,638-640
+  s_77d6de3b5d7386::t_1637d6d4bc2c5e 591-595,601,610-616,620-622,627,634-637,641-643
+clients/apps/web/src/app/(main)/oauth2/authorize/page.tsx
+  s_77d6de3b5d7386::t_b2085d4007de88 3,5,17-23,27-32,37,52-55,57-58,80-81,90
+  s_77d6de3b5d7386::t_1a9b8f7cf34bfb 24-26,33-36,38-45,83-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "70ddfab64f8c756643a012eca075ddc48128b416",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

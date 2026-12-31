@@ -67,6 +67,12 @@ _AUTHENTICATION_RULES: dict[str, Sequence[Rule]] = {
     "^/v1/customer-portal/customer-session/(start|email-otp|select)": [
         Rule(minute=6, hour=12, block_time=900, zone="customer-session-login"),
     ],
+    # Each sign-up creates an OAuth client and an agent. Limited by IP because a new
+    # agent's token would otherwise bring its own budget. No `block_time`: it would
+    # block logins from the same IP.
+    "^/v1/agent/identity/?$": [
+        Rule(day=5, zone="agent-sign-up"),
+    ],
 }
 
 _BASE_RULES: dict[str, Sequence[Rule]] = {
@@ -164,10 +170,6 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
             hour=500,
             zone="product-name-check",
         ),
-    ],
-    # Each sign-up creates an OAuth client and an agent.
-    "^/v1/agent/identity/?$": [
-        Rule(minute=5, hour=20, block_time=3600, zone="agent-sign-up"),
     ],
     # The claim code is three words, so wrong guesses are capped like login codes.
     # Only confirming counts: loading the claim page is `/v1/agent/claim/{token}`.

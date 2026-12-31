@@ -133,6 +133,49 @@ class TestAuthenticationMiddleware:
         assert other_ip.status_code == 204
         assert api.status_code == 204
 
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "environment", [Environment.production, Environment.sandbox]
+    )
+    async def test_agent_sign_ups_share_ip_limit_across_credentials(
+        self,
+        mocker: MockerFixture,
+        redis: Redis,
+        auth_subject: AuthSubject[Subject],
+        environment: Environment,
+    ) -> None:
+        mocker.patch.object(settings, "ENV", environment)
+
+        async def endpoint(scope: Scope, receive: Receive, send: Send) -> None:
+            await Response(status_code=204)(scope, receive, send)
+
+        limiter = get_authentication_middleware(get_middleware(endpoint, redis), redis)
+
+        async def app(scope: Scope, receive: Receive, send: Send) -> None:
+            scope["state"] = {"auth_subject": auth_subject}
+            await limiter(scope, receive, send)
+
+        async with _client(app, "1.1.1.1") as client:
+            statuses = []
+            for index in range(6):
+                group = list(RateLimitGroup)[index % len(RateLimitGroup)]
+                mocker.patch.object(
+                    auth_subject, "rate_limit_key", (f"credential:{index}", group)
+                )
+                path = "/v1/agent/identity" + "/" * (index % 2)
+                response = await client.post(path)
+                statuses.append(response.status_code)
+            claim = await client.post("/v1/agent/identity/claim")
+            login = await client.post("/v1/login-code/request")
+        async with _client(app, "2.2.2.2") as other_client:
+            other_ip = await other_client.post("/v1/agent/identity")
+
+        assert statuses == [204] * 5 + [429]
+        assert response.headers["retry-after"] == "86400"
+        assert claim.status_code == 204
+        assert login.status_code == 204
+        assert other_ip.status_code == 204
+
     async def test_authentication_block_skips_database_and_authentication(
         self, mocker: MockerFixture, redis: Redis
     ) -> None:
@@ -446,12 +489,6 @@ class TestEndpointRules:
                     "GET",
                     [RateLimitGroup.default, RateLimitGroup.web],
                     "api",
-                ),
-                (
-                    ["/v1/agent/identity", "/v1/agent/identity/"],
-                    "POST",
-                    [RateLimitGroup.default],
-                    "agent-sign-up",
                 ),
             ]
             for path in paths

@@ -30,9 +30,21 @@ const suggestGuessed = (error: CliError.CliError) => {
       })
 }
 
+const suggestPositionalId = (error: CliError.CliError) =>
+  error._tag === 'UnrecognizedOption' &&
+  error.option === '--id' &&
+  error.suggestions.length === 0
+    ? new CliError.UnrecognizedOption({
+        option: error.option,
+        command: error.command,
+        suggestions: [[...(error.command ?? []), '<id>'].join(' ')],
+      })
+    : error
+
 const base = CliOutput.defaultFormatter()
 
 export const formatter: CliOutput.Formatter = {
   ...base,
-  formatErrors: (errors) => base.formatErrors(errors.map(suggestGuessed)),
+  formatErrors: (errors) =>
+    base.formatErrors(errors.map(suggestGuessed).map(suggestPositionalId)),
 }

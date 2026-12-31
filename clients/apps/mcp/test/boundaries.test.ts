@@ -48,6 +48,13 @@ test('outbound rejects other origins, writes in read-only mode, and unexposed op
       'NotFound',
       'GET /v1/oauth2/userinfo is not an operation exposed by this server. Use the search tool to find it.',
     ],
+    [
+      'https://api.polar.test/v1/products',
+      'GET',
+      404,
+      'NotFound',
+      'GET /v1/products is not an operation exposed by this server. Use GET /v1/products/ instead.',
+    ],
   ] as const) {
     const response = await outbound.fetch(new Request(url, { method }))
     expect(response.status).toBe(status)

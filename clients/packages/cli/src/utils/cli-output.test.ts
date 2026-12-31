@@ -37,4 +37,26 @@ describe('formatErrors', () => {
     expect(unknown('listen', ['polar', 'config'])).not.toContain('Did you mean')
     expect(unknown('nope', ['polar'])).not.toContain('Did you mean')
   })
+
+  test('suggests passing the ID as an argument for --id', () => {
+    const output = stripAnsi(
+      formatter.formatErrors([
+        new CliError.UnrecognizedOption({
+          option: '--id',
+          command: ['polar', 'organizations', 'get'],
+          suggestions: [],
+        }),
+      ]),
+    )
+    expect(output).toContain('polar organizations get <id>')
+  })
+
+  test('leaves other unrecognized flags alone', () => {
+    const output = stripAnsi(
+      formatter.formatErrors([
+        new CliError.UnrecognizedOption({ option: '--bogus', suggestions: [] }),
+      ]),
+    )
+    expect(output).not.toContain('Did you mean')
+  })
 })

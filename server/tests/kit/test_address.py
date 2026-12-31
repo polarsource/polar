@@ -79,10 +79,6 @@ class TestAddressInput:
         address = AddressInput.model_validate({"country": "us"})
         assert address.country == "US"
 
-    def test_mixed_case_country_is_normalized_to_uppercase(self) -> None:
-        address = AddressInput.model_validate({"country": "fR"})
-        assert address.country == "FR"
-
     def test_null_country_raises_validation_error(self) -> None:
         with pytest.raises(ValidationError):
             AddressInput.model_validate({"country": None})

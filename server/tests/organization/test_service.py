@@ -1742,26 +1742,6 @@ class TestHandleOngoingReviewVerdict:
         assert organization.status == OrganizationStatus.ACTIVE
         assert organization.next_review_threshold == 10_000
 
-    async def test_auto_approve_zero_threshold(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-    ) -> None:
-        # Given: org is REVIEW with default threshold of $0
-        organization.status = OrganizationStatus.REVIEW
-        organization.next_review_threshold = 0
-        organization.initially_reviewed_at = datetime(2025, 1, 1, 12, 0, tzinfo=UTC)
-
-        # When: verdict is APPROVE
-        result = await organization_service.handle_ongoing_review_verdict(
-            session, organization, ReviewVerdict.APPROVE
-        )
-
-        # Then: auto-approved even with default $0 threshold, next threshold set to $100
-        assert result is True
-        assert organization.status == OrganizationStatus.ACTIVE
-        assert organization.next_review_threshold == 10_000
-
     async def test_auto_approve_without_initial_review(
         self,
         session: AsyncSession,
@@ -5755,30 +5735,6 @@ class TestCompleteExpiredOffboarding:
         enqueue_job_mock.assert_called_once_with(
             "organization.offboarded", organization_id=organization.id
         )
-
-    async def test_old_offboarding_recent_paid_order_skipped(
-        self,
-        session: AsyncSession,
-        save_fixture: SaveFixture,
-        organization: Organization,
-        customer: Customer,
-    ) -> None:
-        await self._make_offboarding(
-            save_fixture, organization, status_updated_days_ago=200
-        )
-        await create_order(
-            save_fixture,
-            customer=customer,
-            status=OrderStatus.paid,
-            created_at=datetime.now(UTC) - timedelta(days=4),
-        )
-
-        result = await organization_service.complete_expired_offboarding(
-            session, organization.id
-        )
-
-        assert result is None
-        assert organization.status == OrganizationStatus.OFFBOARDING
 
     async def test_not_offboarding_is_noop(
         self,

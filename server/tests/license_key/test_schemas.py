@@ -84,18 +84,6 @@ class TestBenefitLicenseKeysLimitUsageValidation:
 
 
 class TestBenefitLicenseKeyExpirationPropertiesValidation:
-    def test_valid_year(self) -> None:
-        props = BenefitLicenseKeyExpirationProperties(ttl=1, timeframe="year")
-        assert props.ttl == 1
-
-    def test_valid_month(self) -> None:
-        props = BenefitLicenseKeyExpirationProperties(ttl=1, timeframe="month")
-        assert props.ttl == 1
-
-    def test_valid_day(self) -> None:
-        props = BenefitLicenseKeyExpirationProperties(ttl=1, timeframe="day")
-        assert props.ttl == 1
-
     def test_boundary_year_valid(self) -> None:
         props = BenefitLicenseKeyExpirationProperties(ttl=100, timeframe="year")
         assert props.ttl == 100

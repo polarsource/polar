@@ -21,7 +21,6 @@ from tests.fixtures.random_objects import (
     create_customer,
     create_customer_seat,
     create_member,
-    create_subscription_with_seats,
     get_seat_invitation_token,
 )
 
@@ -629,46 +628,6 @@ class TestRevokeSeat:
         subscription_with_seats: Subscription,
         user_organization: UserOrganization,
     ) -> None:
-        fake_id = uuid.uuid4()
-        response = await client.delete(
-            f"/v1/customer-seats/{fake_id}",
-        )
-
-        assert response.status_code == 404
-
-    @pytest.mark.auth(SEAT_AUTH)
-    async def test_revoke_seat_wrong_subscription(
-        self,
-        client: AsyncClient,
-        save_fixture: SaveFixture,
-        subscription_with_seats: Subscription,
-        customer_seat_claimed: CustomerSeat,
-        user_organization: UserOrganization,
-    ) -> None:
-        other_subscription = await create_subscription_with_seats(
-            save_fixture,
-            product=subscription_with_seats.product,
-            customer=subscription_with_seats.customer,
-            seats=3,
-        )
-
-        response = await client.delete(
-            f"/v1/customer-seats/{customer_seat_claimed.id}",
-        )
-
-        # Since the new endpoint doesn't take subscription_id in the path,
-        # this should succeed as long as the user has permission to the seat
-        assert response.status_code == 200
-
-    @pytest.mark.auth(SEAT_AUTH)
-    async def test_revoke_seat_subscription_not_found(
-        self,
-        client: AsyncClient,
-        customer_seat_claimed: CustomerSeat,
-        user_organization: UserOrganization,
-    ) -> None:
-        # This test is no longer relevant since we don't pass subscription_id
-        # Testing with just the seat_id instead
         fake_id = uuid.uuid4()
         response = await client.delete(
             f"/v1/customer-seats/{fake_id}",

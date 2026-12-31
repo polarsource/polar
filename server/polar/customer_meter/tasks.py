@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 from typing import Annotated
 
 from opentelemetry import trace
@@ -8,6 +9,7 @@ from polar.customer.repository import CustomerRepository
 from polar.exceptions import PolarTaskError
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
+    TASK_TIME_LIMIT_DEFAULT_MS,
     RedisMiddleware,
     SQLAlchemyMiddleware,
     TaskPriority,
@@ -16,6 +18,10 @@ from polar.worker import (
 )
 
 from .service import customer_meter as customer_meter_service
+
+# A transaction that read the customer before its deletion enqueues its jobs when it
+# commits, so slightly after `deleted_at`. The default task time limit bounds that delay.
+CONCURRENT_DELETION_WINDOW = timedelta(milliseconds=TASK_TIME_LIMIT_DEFAULT_MS)
 
 
 class CustomerMeterTaskError(PolarTaskError): ...
@@ -54,8 +60,8 @@ async def update_customer(customer_id: Annotated[uuid.UUID, LoggableField]) -> N
 
     if customer.is_deleted:
         assert customer.deleted_at is not None
-        # If the message was enqueued after the customer was deleted, it's a bug
-        if get_message_timestamp() > customer.deleted_at:
+        # If the message was enqueued well after the customer was deleted, it's a bug
+        if get_message_timestamp() > customer.deleted_at + CONCURRENT_DELETION_WINDOW:
             raise CustomerDoesNotExist(customer_id)
         # Otherwise, just discard.
         # It can happen under normal circumstances with race conditions or retries

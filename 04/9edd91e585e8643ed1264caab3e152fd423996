@@ -1,0 +1,22 @@
+server/migrations/versions/2026-12-31-1334_require_issuance_time_on_oauth_codes.py
+  s_77d6de3b5d7386::t_5a3aaeb0b01c2d 26-29,38,55
+  s_77d6de3b5d7386::t_df67892304abf3 1-25,30-37,39-54,56
+server/polar/models/oauth2_authorization_code.py
+  s_77d6de3b5d7386::t_62e488719dba00 26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "049edd91e585e8643ed1264caab3e152fd423996",
+  "prompts": {},
+  "sessions": {
+    "s_77d6de3b5d7386": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc15-1219-7363-88d1-1a55b466d0d8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

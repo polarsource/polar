@@ -12,6 +12,7 @@ from ..decoder import AttributeValue
 
 
 class Gateway(StrEnum):
+    openrouter = "openrouter"
     vercel = "vercel"
 
 

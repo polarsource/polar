@@ -495,7 +495,6 @@ class TestRevokeSeat:
         # Create a seat
         seat = CustomerSeat(
             subscription=subscription,
-            customer=customer_second,
             status="pending",
         )
         await save_fixture(seat)
@@ -534,7 +533,6 @@ class TestRevokeSeat:
         # Create a seat
         seat = CustomerSeat(
             subscription=subscription,
-            customer=customer,
             status="pending",
         )
         await save_fixture(seat)
@@ -585,7 +583,6 @@ class TestResendInvitation:
         # Create a pending seat
         seat = CustomerSeat(
             subscription=subscription,
-            customer=customer_second,
             status="pending",
         )
         await save_fixture(seat)
@@ -624,7 +621,6 @@ class TestResendInvitation:
         # Create a claimed seat
         seat = CustomerSeat(
             subscription=subscription,
-            customer=customer,
             status="claimed",
         )
         await save_fixture(seat)
@@ -663,7 +659,6 @@ class TestResendInvitation:
         # Create a pending seat with invitation token
         seat = CustomerSeat(
             subscription=subscription,
-            customer=customer,
             status="pending",
             invitation_token_hash=get_token_hash("test-token-123"),
         )
@@ -705,7 +700,6 @@ class TestListClaimedSubscriptions:
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
-        customer_second: Customer,
     ) -> None:
         """Verify only subscriptions with claimed seats are returned."""
         # Create a seat-based product
@@ -716,18 +710,15 @@ class TestListClaimedSubscriptions:
             prices=[("seat", 1000, "usd")],
         )
 
-        # Create subscription owned by different customer
         subscription = await create_subscription_with_seats(
             save_fixture,
             product=product,
-            customer=customer_second,
+            customer=customer,
             seats=5,
         )
 
-        # Create a claimed seat for the authenticated customer
         claimed_seat = CustomerSeat(
             subscription=subscription,
-            customer=customer,
             status="claimed",
         )
         await save_fixture(claimed_seat)
@@ -808,7 +799,6 @@ class TestListClaimedSubscriptions:
         # Create a revoked seat
         revoked_seat = CustomerSeat(
             subscription=subscription,
-            customer=customer,
             status="revoked",
         )
         await save_fixture(revoked_seat)
@@ -826,7 +816,6 @@ class TestListClaimedSubscriptions:
         save_fixture: SaveFixture,
         organization: Organization,
         customer: Customer,
-        customer_second: Customer,
     ) -> None:
         """Verify multiple claimed subscriptions are all returned."""
         # Create two seat-based products
@@ -844,32 +833,29 @@ class TestListClaimedSubscriptions:
             prices=[("seat", 1000, "usd")],
         )
 
-        # Create subscriptions owned by different customer
         subscription1 = await create_subscription_with_seats(
             save_fixture,
             product=product1,
-            customer=customer_second,
+            customer=customer,
             seats=5,
         )
 
         subscription2 = await create_subscription_with_seats(
             save_fixture,
             product=product2,
-            customer=customer_second,
+            customer=customer,
             seats=3,
         )
 
         # Create claimed seats for both subscriptions
         claimed_seat1 = CustomerSeat(
             subscription=subscription1,
-            customer=customer,
             status="claimed",
         )
         await save_fixture(claimed_seat1)
 
         claimed_seat2 = CustomerSeat(
             subscription=subscription2,
-            customer=customer,
             status="claimed",
         )
         await save_fixture(claimed_seat2)
@@ -996,7 +982,6 @@ class TestRevokeSeatForOrder:
 
         seat = CustomerSeat(
             order=order,
-            customer=customer,
             status="pending",
         )
         await save_fixture(seat)

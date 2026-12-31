@@ -7868,13 +7868,9 @@ class TestUpdateProduct:
             seats=3,
         )
 
-        seat_holder = await create_customer(
-            save_fixture, organization=organization, email="member@test.com"
-        )
         await create_customer_seat(
             save_fixture,
             subscription=subscription,
-            customer=seat_holder,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
         )
@@ -7908,7 +7904,7 @@ class TestUpdateProduct:
         assert len(benefit_grant_calls) == 1
         call_kwargs = benefit_grant_calls[0].kwargs
         assert call_kwargs["task"] == "grant"
-        assert call_kwargs["customer_id"] == seat_holder.id
+        assert call_kwargs["customer_id"] == customer.id
         plan_change = await SubscriptionUpdateRepository.from_session(
             session
         ).get_by_id(call_kwargs["plan_change_id"])
@@ -8602,7 +8598,6 @@ class TestUpdateProduct:
             seats = await seat_repository.list_by_subscription_id(updated.id)
         claimed = [s for s in seats if s.status == SeatStatus.claimed]
         assert len(claimed) == 1
-        assert claimed[0].customer_id == customer.id
 
     async def test_non_seat_to_seat_upgrade_promotes_customer_to_team(
         self,
@@ -10521,16 +10516,11 @@ class TestUpdateSeats:
         )
 
         # Create 7 assigned seats (mix of claimed and pending)
-        for i in range(5):
+        for _ in range(5):
             await create_customer_seat(
                 save_fixture,
                 subscription=subscription,
                 status=SeatStatus.claimed,
-                customer=await create_customer(
-                    save_fixture,
-                    organization=organization,
-                    email=f"customer-{i}@example.com",
-                ),
             )
         for i in range(2):
             await create_customer_seat(
@@ -10579,16 +10569,11 @@ class TestUpdateSeats:
         )
 
         # Create only 3 assigned seats
-        for i in range(3):
+        for _ in range(3):
             await create_customer_seat(
                 save_fixture,
                 subscription=subscription,
                 status=SeatStatus.claimed,
-                customer=await create_customer(
-                    save_fixture,
-                    organization=organization,
-                    email=f"customer-{i}@example.com",
-                ),
             )
 
         # When: Decrease to 5 seats (above assigned count)

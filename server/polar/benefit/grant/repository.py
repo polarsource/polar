@@ -123,7 +123,7 @@ class BenefitGrantRepository(
 
         claimed_seat = exists().where(
             seat_scope,
-            CustomerSeat.customer_id == customer_id,
+            purchase.customer_id == customer_id,
             CustomerSeat.member_id == member_id,
             CustomerSeat.status == SeatStatus.claimed,
             ~CustomerSeat.is_deleted,

@@ -1045,7 +1045,6 @@ class TestProrateMeterCredit:
         await create_customer_seat(
             save_fixture,
             subscription=subscription,
-            customer=seat_holder,
             status=SeatStatus.claimed,
             claimed_at=now,
         )

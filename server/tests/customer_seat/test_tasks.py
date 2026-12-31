@@ -97,7 +97,6 @@ class TestRevokeSeatForMember:
         seat = await create_customer_seat(
             save_fixture,
             subscription=subscription,
-            customer=billing_customer,
             status=SeatStatus.claimed,
             claimed_at=utc_now(),
             member=member,

@@ -1,9 +1,10 @@
+import time
 from typing import TYPE_CHECKING
 
 from authlib.integrations.sqla_oauth2 import (
     OAuth2AuthorizationCodeMixin,
 )
-from sqlalchemy import String
+from sqlalchemy import Integer, String
 from sqlalchemy.orm import Mapped, declared_attr, mapped_column, relationship
 
 from polar.kit.db.models import RecordModel
@@ -21,6 +22,14 @@ class OAuth2AuthorizationCode(
     __tablename__ = "oauth2_authorization_codes"
 
     client_id: Mapped[str] = mapped_column(String(52), nullable=False)
+
+    auth_time: Mapped[int | None] = mapped_column(
+        Integer, default=lambda: int(time.time())
+    )
+
+    issued_at: Mapped[int | None] = mapped_column(
+        Integer, default=lambda context: context.get_current_parameters()["auth_time"]
+    )
 
     @declared_attr
     def organization_scopes(

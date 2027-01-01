@@ -1,0 +1,40 @@
+name: Rust
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rust/**'
+      - '.github/workflows/test_rust.yaml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - '.github/workflows/test_rust.yaml'
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +stable fmt --all --check
+      - name: Lint with Clippy
+        run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
+      - name: Run workspace tests
+        run: cargo +stable test --workspace --locked
+      - name: Build workspace
+        run: cargo +stable build --workspace --locked

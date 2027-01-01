@@ -50,7 +50,10 @@ type TurnstileResult =
   | { type: 'interaction_required' }
   | { type: 'failed' }
 
-export const useTurnstile = (action: string) => {
+export const useTurnstile = (
+  action: string,
+  { startOnRender = false }: { startOnRender?: boolean } = {},
+) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const widgetIdRef = useRef<string | null>(null)
   const executedRef = useRef(false)
@@ -112,8 +115,8 @@ export const useTurnstile = (action: string) => {
       sitekey: TURNSTILE_SITE_KEY,
       action,
       appearance: 'interaction-only',
-      // Hold the challenge until execute() is called (on first email focus)
-      // rather than running it eagerly at render.
+      // Even with startOnRender we call execute() ourselves: with 'render',
+      // the reset after a failure would restart the challenge in a loop.
       execution: 'execute',
       size: 'flexible',
       callback: (token) => {
@@ -138,11 +141,15 @@ export const useTurnstile = (action: string) => {
     })
 
     // A submit before the script loaded is already waiting on a token.
-    if (waitersRef.current.length > 0) {
+    if (startOnRender || waitersRef.current.length > 0) {
       executedRef.current = true
-      turnstile.execute(widgetIdRef.current)
+      try {
+        turnstile.execute(widgetIdRef.current)
+      } catch {
+        fail('error')
+      }
     }
-  }, [action, settle, fail, reset])
+  }, [action, startOnRender, settle, fail, reset])
 
   useEffect(() => {
     render()

@@ -74,7 +74,7 @@ stripe_risk_client = stripe_lib.StripeClient(
 log: Logger = structlog.get_logger()
 
 
-StripeAccountRejectReason = Literal["fraud", "terms_of_service", "other"]
+StripeAccountRejectReason = Literal["fraud_other", "terms_of_service", "other"]
 
 
 class StripeService:

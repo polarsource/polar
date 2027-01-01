@@ -455,6 +455,14 @@ class Subscription(CustomFieldDataMixin, MetadataMixin, RecordModel):
     def _canceled_expression(cls) -> ColumnElement[bool]:
         return cls.canceled_at.is_not(None)
 
+    def is_discount_expired(self, applied_at: datetime, period_start: datetime) -> bool:
+        return self.discount is not None and self.discount.is_repetition_expired(
+            applied_at,
+            period_start,
+            recurring_interval=self.recurring_interval,
+            anchor_day=self.anchor_day,
+        )
+
     def initialize_meter_period(
         self, start: datetime | None, *, containing: datetime | None = None
     ) -> None:

@@ -1699,7 +1699,7 @@ class SubscriptionService:
         # that boundary so calendar-month discounts expire on time even when
         # the billing period hasn't rolled over yet.
         check_period_start = period_start or subscription.current_period_start
-        if subscription.discount.is_repetition_expired(
+        if subscription.is_discount_expired(
             subscription.discount_applied_at,
             check_period_start,
         ):
@@ -3703,6 +3703,7 @@ class SubscriptionService:
         order: Order | None = None,
     ) -> Subscription:
         subscription.current_period_start = now
+        self._clear_expired_discount(subscription)
         subscription.anchor_day = now.day
         subscription.current_period_end = (
             subscription.recurring_interval.get_next_period(
@@ -3715,8 +3716,6 @@ class SubscriptionService:
         # period, which this fresh one supersedes.
         if subscription.pending_update is not None:
             subscription = await self.clear_pending_update(session, ctx, subscription)
-
-        self._clear_expired_discount(subscription)
 
         await self.reset_meters(session, subscription, reset_at=now)
         await self.enqueue_benefits_grants(session, subscription)
@@ -4025,7 +4024,7 @@ class SubscriptionService:
         if subscription.discount is not None:
             # If discount hasn't been applied yet, it will be applied at the next cycle
             discount_applied_at = subscription.discount_applied_at or next_period_start
-            if not subscription.discount.is_repetition_expired(
+            if not subscription.is_discount_expired(
                 discount_applied_at,
                 next_period_start,
             ):
@@ -4070,7 +4069,7 @@ class SubscriptionService:
         assert meter_period_end is not None
 
         discount = subscription.discount
-        if discount is not None and discount.is_repetition_expired(
+        if subscription.is_discount_expired(
             subscription.discount_applied_at or subscription.current_period_start,
             meter_period_end,
         ):

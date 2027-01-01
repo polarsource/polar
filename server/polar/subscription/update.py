@@ -507,9 +507,8 @@ def generate_subscription_update(
         discount is None
         and proration_behavior != SubscriptionProrationBehavior.next_period
         and subscription_update.resets_cycle()
-        and subscription.discount is not None
         and subscription.discount_applied_at is not None
-        and subscription.discount.is_repetition_expired(
+        and subscription.is_discount_expired(
             subscription.discount_applied_at, applies_at
         )
     ):

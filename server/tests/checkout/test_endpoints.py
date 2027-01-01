@@ -1548,6 +1548,7 @@ class TestClientGet:
         assert response.status_code == 200
         organization = response.json()["organization"]
         assert "has_hosted_portal" not in organization
+        assert "checkout_localization_enabled" not in organization
         assert "payment_ready" not in organization
         assert "payment_unavailable_reason" not in organization
 
@@ -1585,6 +1586,36 @@ class TestClientGet:
         assert json["has_hosted_portal"] is True
         assert json["payment_ready"] is payment_ready
         assert json["payment_unavailable_reason"] == payment_unavailable_reason
+
+    @pytest.mark.api_version(V2027_01)
+    @pytest.mark.parametrize(
+        ("feature_settings", "expected"),
+        [
+            ({}, False),
+            ({"checkout_localization_enabled": False}, False),
+            ({"checkout_localization_enabled": True}, True),
+        ],
+    )
+    async def test_checkout_localization_enabled(
+        self,
+        feature_settings: dict[str, bool],
+        expected: bool,
+        api_prefix: str,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        checkout_open: Checkout,
+    ) -> None:
+        organization = checkout_open.organization
+        organization.feature_settings = feature_settings
+        await save_fixture(organization)
+
+        response = await client.get(
+            f"{api_prefix}/client/{checkout_open.client_secret}"
+        )
+
+        assert response.status_code == 200
+        json = response.json()["organization"]
+        assert json["checkout_localization_enabled"] is expected
 
     async def test_excludes_non_public_benefits(
         self,

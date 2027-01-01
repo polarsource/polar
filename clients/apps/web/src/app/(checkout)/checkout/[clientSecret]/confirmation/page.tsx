@@ -4,7 +4,7 @@ import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
 import { getServerURL } from '@/utils/api'
 import { getLocaleDirection } from '@polar-sh/i18n'
 import { getSSRHeaders } from '@/utils/client'
-import { resolveLocale } from '@/utils/i18n'
+import { resolveCheckoutLocale } from '@/utils/i18n'
 import {
   ClientResponseError,
   NotFoundResponseError,
@@ -83,7 +83,7 @@ export default async function Page(props: {
     }
   }
 
-  const locale = await resolveLocale(_locale, checkout.locale)
+  const locale = await resolveCheckoutLocale(checkout, _locale)
 
   return (
     <CheckoutLayout

@@ -23,6 +23,7 @@ import {
   findMatchingLocaleInAcceptLanguageHeader,
   getBrowserLocale,
   parseAcceptLanguageHeader,
+  resolveCheckoutLocale,
   resolveLocale,
 } from './index'
 
@@ -137,5 +138,33 @@ describe('resolveLocale', () => {
   it('returns a region-only header locale', async () => {
     headerGet.mockReturnValue('zh-CN,zh-TW;q=0.9,fr;q=0.8')
     await expect(resolveLocale()).resolves.toBe('zh-TW')
+  })
+})
+
+describe('resolveCheckoutLocale', () => {
+  beforeEach(() => {
+    headerGet.mockReset()
+    headerGet.mockReturnValue('nl')
+  })
+
+  it('uses searchParamLocale when localization is enabled', async () => {
+    await expect(
+      resolveCheckoutLocale(
+        { locale: 'en', organization: { checkout_localization_enabled: true } },
+        'fr',
+      ),
+    ).resolves.toBe('fr')
+  })
+
+  it('ignores searchParamLocale when localization is disabled', async () => {
+    await expect(
+      resolveCheckoutLocale(
+        {
+          locale: 'en',
+          organization: { checkout_localization_enabled: false },
+        },
+        'fr',
+      ),
+    ).resolves.toBe('en')
   })
 })

@@ -828,6 +828,11 @@ class CheckoutOrganization(OrganizationPublicBase):
     has_hosted_portal: Annotated[bool, Version(starting_from=V2027_01)] = Field(
         description="Whether this organization has a Polar-hosted customer portal."
     )
+    checkout_localization_enabled: Annotated[bool, Version(starting_from=V2027_01)] = (
+        Field(
+            description="Whether this organization has checkout localization enabled."
+        )
+    )
     payment_ready: Annotated[bool, Version(starting_from=V2027_01)] = Field(
         validation_alias="can_accept_payments",
         description="Whether the organization can accept payments.",

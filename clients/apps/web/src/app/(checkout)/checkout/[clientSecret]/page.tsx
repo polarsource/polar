@@ -1,6 +1,6 @@
 import { getPublicServerURL, getServerURL } from '@/utils/api'
 import { getSSRHeaders } from '@/utils/client'
-import { resolveLocale } from '@/utils/i18n'
+import { resolveCheckoutLocale } from '@/utils/i18n'
 import {
   CheckoutFormProvider,
   CheckoutProvider,
@@ -84,7 +84,7 @@ export default async function Page(props: {
     redirect(`/checkout/${checkout.client_secret}/confirmation`)
   }
 
-  const locale = await resolveLocale(_locale, checkout.locale)
+  const locale = await resolveCheckoutLocale(checkout, _locale)
 
   return (
     <>

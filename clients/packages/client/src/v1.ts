@@ -16916,6 +16916,11 @@ export interface components {
        */
       has_hosted_portal: boolean
       /**
+       * Checkout Localization Enabled
+       * @description Whether this organization has checkout localization enabled.
+       */
+      checkout_localization_enabled: boolean
+      /**
        * Payment Ready
        * @description Whether the organization can accept payments.
        */

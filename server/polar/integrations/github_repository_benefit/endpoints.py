@@ -19,6 +19,7 @@ from polar.integrations.github_repository_benefit.schemas import (
 from polar.kit import jwt
 from polar.kit.http import ReturnTo, add_query_parameters, get_safe_return_url
 from polar.logging import Logger
+from polar.models.user import OAuthPlatform
 from polar.openapi import APITag
 from polar.postgres import AsyncSession, get_db_session
 from polar.redis import Redis, get_redis
@@ -84,7 +85,9 @@ async def user_authorize(
         state=encoded_state,
         scope=["user", "user.email"],
     )
-    return RedirectResponse(authorization_url, 303)
+    return RedirectResponse(
+        add_query_parameters(authorization_url, prompt="select_account"), 303
+    )
 
 
 @router.get(
@@ -113,16 +116,28 @@ async def user_callback(
         )
         return RedirectResponse(redirect_url, 303)
 
+    previous_account = auth_subject.subject.get_oauth_account(
+        OAuthPlatform.github_repository_benefit
+    )
+    previous_account_id = previous_account.account_id if previous_account else None
+    previous_username = previous_account.account_username if previous_account else None
+
     try:
-        await github_repository_benefit_user_service.create_oauth_account(
+        account = await github_repository_benefit_user_service.create_oauth_account(
             session,
             auth_subject.subject,
             token_data,
         )
     except ResourceAlreadyExists:
-        await github_repository_benefit_user_service.update_oauth_account(
+        account = await github_repository_benefit_user_service.update_oauth_account(
             session, auth_subject.subject, token_data
         )
+
+    if previous_account_id is not None and previous_account_id != account.account_id:
+        status = f"Now connected as @{account.account_username}"
+        if previous_username is not None:
+            status += f" (was @{previous_username})"
+        return_to = add_query_parameters(return_to, toast="true", status=status)
 
     redirect_url = get_safe_return_url(add_query_parameters(return_to))
 

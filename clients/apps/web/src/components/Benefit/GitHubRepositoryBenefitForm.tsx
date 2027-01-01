@@ -246,8 +246,11 @@ export const GitHubRepositoryBenefitForm = ({
           }}
           className="h-fit p-0"
         >
-          Reconnect
+          Reconnect or switch account
         </Button>
+        <br />
+        Polar uses one GitHub account at a time. Existing benefits keep working
+        if you switch.
       </FormDescription>
 
       <FormField

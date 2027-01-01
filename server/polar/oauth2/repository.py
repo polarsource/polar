@@ -9,6 +9,7 @@ from sqlalchemy import (
     delete,
     false,
     func,
+    literal,
     or_,
     select,
     tuple_,
@@ -162,6 +163,18 @@ class OAuth2TokenRepository(
             ),
         )
 
+    @staticmethod
+    def _live_refresh_token_clause(
+        token: type[OAuth2Token], cutoff: datetime
+    ) -> ColumnElement[bool]:
+        return and_(
+            token.refresh_token.is_not(None),
+            or_(
+                token.refresh_token_revoked_at == 0,
+                token.refresh_token_revoked_at > int(cutoff.timestamp()),
+            ),
+        )
+
     @classmethod
     def expired_clause(cls, cutoff: datetime) -> ColumnElement[bool]:
         member = aliased(OAuth2Token)
@@ -169,15 +182,22 @@ class OAuth2TokenRepository(
             select(member.id)
             .where(
                 member.refresh_token_family_id == OAuth2Token.refresh_token_family_id,
-                member.refresh_token.is_not(None),
-                or_(
-                    member.refresh_token_revoked_at == 0,
-                    member.refresh_token_revoked_at > int(cutoff.timestamp()),
-                ),
+                cls._live_refresh_token_clause(member, cutoff),
             )
             .exists()
         )
         return and_(cls._expiry_candidate_clause(cutoff), ~live_family)
+
+    @classmethod
+    def overdue_statement(cls, cutoff: datetime) -> Select[int]:
+        family_id = OAuth2Token.refresh_token_family_id
+        candidates = select(family_id).where(cls._expiry_candidate_clause(cutoff))
+        # EXCEPT treats NULLs as equal. An ungrouped token cannot protect another.
+        live_families = select(family_id).where(
+            family_id.is_not(None), cls._live_refresh_token_clause(OAuth2Token, cutoff)
+        )
+        overdue = candidates.except_(live_families).subquery()
+        return select(literal(1)).select_from(overdue).limit(1)
 
     async def get_by_access_token(self, access_token: str) -> OAuth2Token | None:
         statement = (

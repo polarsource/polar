@@ -2,6 +2,7 @@ import contextlib
 import time
 from collections.abc import AsyncIterator
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from pytest_mock import MockerFixture
@@ -122,38 +123,69 @@ class TestOAuth2TokenDeleteExpired:
         assert set(await session.scalars(select(OAuth2Token.id))) == {valid.id}
         assert expired.id not in set(await session.scalars(select(OAuth2Token.id)))
 
-    async def test_deletes_in_batches(
+    async def test_advances_past_a_protected_batch_with_equal_expirations(
         self,
         session: AsyncSession,
         save_fixture: SaveFixture,
         oauth2_client: OAuth2Client,
         user: User,
     ) -> None:
-        for i in range(3):
+        issued_at = int(time.time()) - 7200
+        candidates = [
             await create_oauth2_token(
                 save_fixture,
                 client=oauth2_client,
                 access_token=f"polar_at_u_expired_{i}",
-                refresh_token=None,
+                refresh_token=f"polar_rt_u_expired_{i}",
+                refresh_token_revoked_at=issued_at + 1,
                 scopes=["openid"],
                 user=user,
-                issued_at=int(time.time()) - 7200,
+                issued_at=issued_at,
                 expires_in=3600,
             )
+            for i in range(4)
+        ]
+        candidates.sort(key=lambda token: token.id)
+        live = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_live",
+            refresh_token="polar_rt_u_live",
+            scopes=["openid"],
+            user=user,
+        )
+        for token in [*candidates[:2], live]:
+            token.refresh_token_family_id = candidates[0].id
+            await save_fixture(token)
 
         repository = OAuth2TokenRepository.from_session(session)
         cutoff = utc_now()
-        assert await repository.delete_expired(cutoff, limit=2) == 2
-        assert await repository.delete_expired(cutoff, limit=2) == 1
-        assert await repository.delete_expired(cutoff, limit=2) == 0
+        cursor = await repository.delete_expired(cutoff, limit=2)
+        assert cursor == (issued_at + 3600, candidates[1].id)
+        assert set(await session.scalars(select(OAuth2Token.id))) == {
+            token.id for token in [*candidates, live]
+        }
 
-    async def test_keeps_batching_until_nothing_is_expired(
+        cursor = await repository.delete_expired(cutoff, after=cursor, limit=2)
+        assert cursor == (issued_at + 3600, candidates[3].id)
+        assert set(await session.scalars(select(OAuth2Token.id))) == {
+            candidates[0].id,
+            candidates[1].id,
+            live.id,
+        }
+        assert await repository.delete_expired(cutoff, after=cursor, limit=2) is None
+
+    async def test_reuses_cutoff_and_advances_cursor(
         self, mocker: MockerFixture
     ) -> None:
+        cursor = (int(time.time()), uuid4())
         delete_expired_mock = mocker.patch.object(
-            OAuth2TokenRepository, "delete_expired", side_effect=[1000, 1000, 42, 0]
+            OAuth2TokenRepository, "delete_expired", side_effect=[cursor, None]
         )
 
         await oauth2_token_delete_expired()
 
-        assert delete_expired_mock.await_count == 4
+        first, second = delete_expired_mock.await_args_list
+        assert first.kwargs["after"] is None
+        assert second.kwargs["after"] == cursor
+        assert first.args[0] == second.args[0]

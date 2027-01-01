@@ -6,6 +6,7 @@ from pytest_mock import MockerFixture
 
 from polar.email.schemas import OAuth2LeakedTokenEmail
 from polar.enums import TokenType
+from polar.kit.utils import utc_now
 from polar.models import (
     Agent,
     OAuth2Client,
@@ -459,13 +460,30 @@ class TestDeleteExpired:
         await save_fixture(expired)
         await save_fixture(active)
 
-        await oauth2_token_service.delete_expired(session)
+        unrelated = await create_oauth2_token(
+            save_fixture,
+            client=oauth2_client,
+            access_token="polar_at_u_unrelated",
+            refresh_token=None,
+            scopes=["openid"],
+            user=user,
+            issued_at=int(time.time()) - 7200,
+            expires_in=3600,
+        )
+        cutoff = utc_now()
+        await oauth2_token_service.delete_expired(session, cutoff)
+        assert await session.get(OAuth2Token, unrelated.id) is None
         assert await session.get(OAuth2Token, expired.id) is not None
 
-        active.refresh_token_revoked_at = int(time.time())  # pyright: ignore
+        active.refresh_token_revoked_at = int(cutoff.timestamp()) + 1
         await save_fixture(active)
 
-        await oauth2_token_service.delete_expired(session)
+        await oauth2_token_service.delete_expired(session, cutoff)
+        assert await session.get(OAuth2Token, expired.id) is not None
+
+        active.refresh_token_revoked_at = int(cutoff.timestamp())
+        await save_fixture(active)
+        await oauth2_token_service.delete_expired(session, cutoff)
 
         deleted = await session.get(OAuth2Token, expired.id)
         assert deleted is None

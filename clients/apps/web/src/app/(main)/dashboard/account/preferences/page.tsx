@@ -1,7 +1,7 @@
 import AuthenticationSettings from '@/components/Settings/AuthenticationSettings'
 import GeneralSettings from '@/components/Settings/GeneralSettings'
 import IdentityVerificationSettings from '@/components/Settings/IdentityVerificationSettings'
-import { NotificationRecipientsSettings } from '@/components/Settings/NotificationRecipientsSettings'
+import { NotificationDevicesSettings } from '@/components/Settings/NotificationDevicesSettings'
 import PersonalInformationSettings from '@/components/Settings/PersonalInformationSettings'
 import { Section, SectionDescription } from '@/components/Settings/Section'
 import TwoFactorSettings from '@/components/Settings/TwoFactorSettings'
@@ -44,7 +44,7 @@ export default function Page() {
           title="Notification Recipients"
           description="Manage the devices which receive notifications"
         />
-        <NotificationRecipientsSettings />
+        <NotificationDevicesSettings />
       </Section>
       <UserDeleteSettings />
     </>

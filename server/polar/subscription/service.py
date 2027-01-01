@@ -1699,11 +1699,9 @@ class SubscriptionService:
         # that boundary so calendar-month discounts expire on time even when
         # the billing period hasn't rolled over yet.
         check_period_start = period_start or subscription.current_period_start
-        if subscription.discount.is_repetition_expired(
+        if subscription.is_discount_expired(
             subscription.discount_applied_at,
             check_period_start,
-            recurring_interval=subscription.recurring_interval,
-            anchor_day=subscription.anchor_day,
         ):
             subscription.discount = None
 
@@ -4026,11 +4024,9 @@ class SubscriptionService:
         if subscription.discount is not None:
             # If discount hasn't been applied yet, it will be applied at the next cycle
             discount_applied_at = subscription.discount_applied_at or next_period_start
-            if not subscription.discount.is_repetition_expired(
+            if not subscription.is_discount_expired(
                 discount_applied_at,
                 next_period_start,
-                recurring_interval=subscription.recurring_interval,
-                anchor_day=subscription.anchor_day,
             ):
                 applicable_discount = subscription.discount
 
@@ -4073,11 +4069,9 @@ class SubscriptionService:
         assert meter_period_end is not None
 
         discount = subscription.discount
-        if discount is not None and discount.is_repetition_expired(
+        if subscription.is_discount_expired(
             subscription.discount_applied_at or subscription.current_period_start,
             meter_period_end,
-            recurring_interval=subscription.recurring_interval,
-            anchor_day=subscription.anchor_day,
         ):
             discount = None
 

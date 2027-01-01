@@ -728,11 +728,8 @@ class OrderService:
         customer = subscription.customer
         discount = subscription.discount
         now = utc_now()
-        if discount is not None and discount.is_repetition_expired(
-            subscription.discount_applied_at or now,
-            now,
-            recurring_interval=subscription.recurring_interval,
-            anchor_day=subscription.anchor_day,
+        if subscription.is_discount_expired(
+            subscription.discount_applied_at or now, now
         ):
             discount = None
 

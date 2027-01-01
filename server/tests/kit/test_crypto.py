@@ -57,6 +57,15 @@ def test_a_hash_written_under_a_retired_secret_is_still_a_candidate(
 
 
 @pytest.mark.parametrize(
+    "token", ["héllo", "日本語トークン", "polar_at_\u2502", "lone\ud800surrogate"], ids=repr
+)
+def test_non_ascii_token_does_not_raise(current_secret: None, token: str) -> None:
+    hash = get_token_hash(token)
+    assert hash != get_token_hash("polar_at_xxx")
+    assert get_token_hash_candidates(token).keys() == {"k1", "k2", None}
+
+
+@pytest.mark.parametrize(
     "secret_id", ["", "sixteen_char_id_", "has$separator"], ids=repr
 )
 def test_config_rejects_an_unusable_secret_id(secret_id: str) -> None:

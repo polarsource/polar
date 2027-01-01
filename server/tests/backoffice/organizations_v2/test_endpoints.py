@@ -695,6 +695,10 @@ class TestDetailReviews:
         assert "model-1" in second_page.text
         assert "model-2" not in second_page.text
 
+        past_the_end = await backoffice_client.get(f"{url}&page=3")
+        assert past_the_end.status_code == 200
+        assert "No reviews to show" in past_the_end.text
+
 
 @pytest.mark.anyio
 class TestDetailMetadata:

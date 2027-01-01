@@ -57,9 +57,9 @@ class ReviewsSection:
                     with tag.span(classes="text-sm text-base-content/60"):
                         text(f"{self.agent_reviews_count} review(s)")
 
-                if self.agent_reviews_count == 0:
+                if not self.agent_reviews:
                     with tag.div(classes="text-center py-8 text-base-content/60"):
-                        text("No reviews recorded yet")
+                        text("No reviews to show")
                 else:
                     with tag.div(classes="space-y-4"):
                         for review in self.agent_reviews:

@@ -128,9 +128,7 @@ from polar.notifications.notification import (
     MaintainerNewPaidSubscriptionNotificationPayload,
     MaintainerNewTrialNotificationPayload,
     MaintainerSubscriptionCancellationNotificationPayload,
-    NotificationType,
 )
-from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.order.repository import OrderRepository
 from polar.organization.repository import (
@@ -4688,6 +4686,7 @@ class SubscriptionService:
                     subscription,
                     product=subscription.product,
                     organization=subscription.product.organization,
+                    dedup_key=f"{subscription.id}:{subscription.started_at.isoformat()}",
                 )
 
         if reactivated:
@@ -4928,25 +4927,24 @@ class SubscriptionService:
     async def _send_new_trial_notification(
         self, session: AsyncSession, subscription: Subscription
     ) -> None:
+        assert subscription.trial_start is not None
         product = subscription.product
         organization = product.organization
 
-        await notifications_service.send_to_org_members(
+        await notifications_service.notify(
             session,
-            org_id=organization.id,
-            is_free_product=all(price.is_free for price in subscription.prices),
-            notif=PartialNotification(
-                type=NotificationType.maintainer_new_trial,
-                payload=MaintainerNewTrialNotificationPayload(
-                    subscriber_name=subscription.customer.display_name,
-                    subscriber_email=subscription.customer.email,
-                    product_name=product.name,
-                    organization_name=organization.display_name,
-                    organization_slug=organization.dashboard_slug,
-                    subscription_id=str(subscription.id),
-                    trial_end=subscription.trial_end,
-                ),
+            organization,
+            MaintainerNewTrialNotificationPayload(
+                subscriber_name=subscription.customer.display_name,
+                subscriber_email=subscription.customer.email,
+                product_name=product.name,
+                organization_name=organization.display_name,
+                organization_slug=organization.dashboard_slug,
+                subscription_id=str(subscription.id),
+                trial_end=subscription.trial_end,
             ),
+            dedup_key=f"{subscription.id}:{subscription.trial_start.isoformat()}",
+            is_free_product=all(price.is_free for price in subscription.prices),
         )
 
     async def _send_cancellation_notification(
@@ -4955,27 +4953,26 @@ class SubscriptionService:
         product_repository = ProductRepository.from_session(session)
         product = await product_repository.get_by_id(subscription.product_id)
         assert product is not None
+        assert subscription.canceled_at is not None
         organization = subscription.organization
 
-        await notifications_service.send_to_org_members(
+        await notifications_service.notify(
             session,
-            org_id=organization.id,
-            is_free_product=all(price.is_free for price in subscription.prices),
-            notif=PartialNotification(
-                type=NotificationType.maintainer_subscription_cancellation,
-                payload=MaintainerSubscriptionCancellationNotificationPayload(
-                    subscriber_name=subscription.customer.display_name,
-                    subscriber_email=subscription.customer.email,
-                    product_name=product.name,
-                    organization_name=organization.display_name,
-                    organization_slug=organization.dashboard_slug,
-                    subscription_id=str(subscription.id),
-                    cancellation_reason=subscription.customer_cancellation_reason,
-                    cancellation_comment=subscription.customer_cancellation_comment,
-                    cancel_at_period_end=subscription.cancel_at_period_end,
-                    ends_at=subscription.ends_at,
-                ),
+            organization,
+            MaintainerSubscriptionCancellationNotificationPayload(
+                subscriber_name=subscription.customer.display_name,
+                subscriber_email=subscription.customer.email,
+                product_name=product.name,
+                organization_name=organization.display_name,
+                organization_slug=organization.dashboard_slug,
+                subscription_id=str(subscription.id),
+                cancellation_reason=subscription.customer_cancellation_reason,
+                cancellation_comment=subscription.customer_cancellation_comment,
+                cancel_at_period_end=subscription.cancel_at_period_end,
+                ends_at=subscription.ends_at,
             ),
+            dedup_key=f"{subscription.id}:{subscription.canceled_at.isoformat()}",
+            is_free_product=all(price.is_free for price in subscription.prices),
         )
 
     async def send_new_subscription_notification(
@@ -4985,26 +4982,25 @@ class SubscriptionService:
         *,
         product: Product,
         organization: Organization,
+        dedup_key: str,
     ) -> None:
-        await notifications_service.send_to_org_members(
+        await notifications_service.notify(
             session,
-            org_id=organization.id,
-            is_free_product=all(price.is_free for price in subscription.prices),
-            notif=PartialNotification(
-                type=NotificationType.maintainer_new_paid_subscription,
-                payload=MaintainerNewPaidSubscriptionNotificationPayload(
-                    subscriber_name=subscription.customer.display_name,
-                    subscriber_email=subscription.customer.email,
-                    tier_name=product.name,
-                    tier_price_amount=subscription.amount,
-                    tier_price_recurring_interval=subscription.recurring_interval,
-                    tier_price_recurring_interval_count=subscription.recurring_interval_count,
-                    tier_organization_name=organization.display_name,
-                    tier_organization_slug=organization.dashboard_slug,
-                    subscription_id=str(subscription.id),
-                    currency=subscription.currency,
-                ),
+            organization,
+            MaintainerNewPaidSubscriptionNotificationPayload(
+                subscriber_name=subscription.customer.display_name,
+                subscriber_email=subscription.customer.email,
+                tier_name=product.name,
+                tier_price_amount=subscription.amount,
+                tier_price_recurring_interval=subscription.recurring_interval,
+                tier_price_recurring_interval_count=subscription.recurring_interval_count,
+                tier_organization_name=organization.display_name,
+                tier_organization_slug=organization.dashboard_slug,
+                subscription_id=str(subscription.id),
+                currency=subscription.currency,
             ),
+            dedup_key=dedup_key,
+            is_free_product=all(price.is_free for price in subscription.prices),
         )
 
     async def _send_webhook(

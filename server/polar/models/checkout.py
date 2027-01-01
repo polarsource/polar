@@ -40,6 +40,7 @@ from polar.kit.extensions.sqlalchemy.types import StringEnum
 from polar.kit.metadata import MetadataColumn, MetadataMixin
 from polar.kit.trial import TrialConfigurationMixin, TrialInterval
 from polar.kit.utils import utc_now
+from polar.models.email_lookup import email_lookup_index
 from polar.product.guard import (
     has_future_charges,
     is_discount_applicable,
@@ -141,6 +142,7 @@ class Checkout(
 ):
     __tablename__ = "checkouts"
     __table_args__ = (
+        email_lookup_index("ix_checkouts_customer_email_lookup", "customer_email"),
         Index(
             "ix_checkouts_created_at_pending_anonymization",
             "created_at",

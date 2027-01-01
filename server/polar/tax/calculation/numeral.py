@@ -7,7 +7,7 @@ import logfire
 import structlog
 from opentelemetry import trace
 
-from polar.config import settings
+from polar.config import Environment, settings
 from polar.enums import TaxBehavior
 from polar.kit.address import Address
 from polar.logging import Logger
@@ -240,6 +240,7 @@ class NumeralTaxService(TaxServiceProtocol):
                     for value, format in tax_ids
                     if format.is_numeral_supported()
                 ],
+                "skip_tax_id_validation": settings.ENV == Environment.sandbox,
             },
             "order_details": {
                 "automatic_tax": "auto",

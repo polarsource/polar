@@ -5,7 +5,9 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
+from pytest_mock import MockerFixture
 
+from polar.config import Environment, settings
 from polar.enums import TaxBehavior
 from polar.kit.address import Address, CountryAlpha2
 from polar.tax.calculation import TaxCode
@@ -131,6 +133,48 @@ class TestNumeralCalculateTax:
         assert payload["order_details"]["line_items"][0]["product_category"] == (
             "EXEMPT" if customer_exempt else "SAAS_GENERAL"
         )
+
+    @pytest.mark.parametrize(
+        ("environment", "expected"),
+        [
+            (Environment.sandbox, True),
+            (Environment.test, False),
+            (Environment.production, False),
+        ],
+    )
+    async def test_skip_tax_id_validation(
+        self,
+        sample_address: Address,
+        http_mocks: dict[tuple[str, str], Mock],
+        mocker: MockerFixture,
+        environment: Environment,
+        expected: bool,
+    ) -> None:
+        mocker.patch.object(settings, "ENV", environment)
+        route = http_mocks["POST", "https://api.numeralhq.com/tax/calculations"] = Mock(
+            return_value=httpx2.Response(
+                200,
+                json={
+                    "id": "taxcalc_123",
+                    "total_tax_amount": 0,
+                    "line_items": [{"tax_jurisdictions": []}],
+                },
+            )
+        )
+
+        await numeral_tax_service.calculate(
+            identifier=uuid.uuid4(),
+            currency="usd",
+            amount=100_00,
+            tax_behavior=TaxBehavior.exclusive,
+            tax_code=TaxCode.general_electronically_supplied_services,
+            address=sample_address,
+            tax_ids=[("FR40303265045", TaxIDFormat.eu_vat)],
+            customer_exempt=False,
+        )
+
+        payload = json.loads(route.call_args.args[0].content)
+        assert payload["customer"]["skip_tax_id_validation"] is expected
 
     @pytest.mark.parametrize(
         "rate_type",

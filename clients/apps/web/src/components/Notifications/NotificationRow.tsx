@@ -1,82 +1,138 @@
 import {
+  useMarkInboxNotification,
+  type InboxNotification,
+} from '@/hooks/queries/notifications'
+import { Button, Text } from '@polar-sh/orbit'
+import { Box } from '@polar-sh/orbit/Box'
+import {
+  ArrowLeftRight,
   AutorenewOutlined,
+  Ban,
+  Bell,
   BoltOutlined,
+  Check,
+  Circle,
+  CodeOutlined,
+  Gavel,
+  Globe,
   GppMaybeOutlined,
   HourglassEmptyOutlined,
-  InsertDriveFileOutlined,
+  KeyRound,
+  Mail,
+  MessageCircle,
   PersonAddAltOutlined,
   PersonRemoveOutlined,
+  Shield,
   ShoppingBagOutlined,
+  ShoppingCart,
+  Wallet,
 } from '@polar-sh/orbit/icons'
-import { schemas } from '@polar-sh/client'
-import { formatCurrency } from '@polar-sh/currency'
-import { DEFAULT_LOCALE } from '@polar-sh/i18n'
-import { formatDate } from '@polar-sh/i18n/formatters/date'
-import { Avatar, Text } from '@polar-sh/orbit'
-import { Box } from '@polar-sh/orbit/Box'
 import PolarTimeAgo from '@polar-sh/ui/components/atoms/PolarTimeAgo'
 import { PopoverClose } from '@polar-sh/ui/components/ui/popover'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import type { ElementType } from 'react'
 
-type Notification = schemas['NotificationsList']['notifications'][number]
+const TYPE_ICONS: Partial<Record<InboxNotification['type'], ElementType>> = {
+  MaintainerNewProductSaleNotification: ShoppingBagOutlined,
+  MaintainerNewPaidSubscriptionNotification: PersonAddAltOutlined,
+  MaintainerSubscriptionRenewalNotification: AutorenewOutlined,
+  MaintainerNewTrialNotification: HourglassEmptyOutlined,
+  MaintainerSubscriptionCancellationNotification: PersonRemoveOutlined,
+  MaintainerAccountCreditsGrantedNotification: BoltOutlined,
+  MaintainerFileFlaggedMaliciousNotification: GppMaybeOutlined,
+  organization_access_token_leaked: KeyRound,
+  oauth2_leaked_token: KeyRound,
+  domain_verification_lost: Globe,
+  support_case_organization_new_message: MessageCircle,
+  merchant_migration_switch_ready: ArrowLeftRight,
+  organization_offboarded: Ban,
+}
 
-const Row = ({
-  icon,
-  avatar,
-  title,
-  subtitle,
-  href,
-  date,
-  unread,
+const CATEGORY_ICONS: Partial<Record<string, ElementType>> = {
+  sales: ShoppingCart,
+  disputes: Gavel,
+  account: Wallet,
+  security: Shield,
+  developers: CodeOutlined,
+}
+
+const TARGET_PATHS: Partial<Record<string, (id: string) => string>> = {
+  order: (id) => `sales/${id}`,
+  subscription: (id) => `sales/subscriptions/${id}`,
+  dispute: (id) => `sales/disputes/${id}`,
+  webhook_endpoint: (id) => `settings/webhooks/endpoints/${id}`,
+  merchant_migration: (id) => `settings/migrations/${id}`,
+  support_case: () => 'finance/account',
+  organization_domain: () => 'settings/domains',
+}
+
+const getHref = ({ target, organization }: InboxNotification) => {
+  const path = target && TARGET_PATHS[target.kind]?.(target.id)
+  return path && organization.slug
+    ? `/dashboard/${organization.slug}/${path}`
+    : undefined
+}
+
+export const NotificationRow = ({
+  notification,
+  showOrganization,
 }: {
-  icon: ReactNode
-  avatar: string | null
-  title: string
-  subtitle: string
-  href: string | null
-  date: string
-  unread: boolean
+  notification: InboxNotification
+  showOrganization: boolean
 }) => {
+  const mark = useMarkInboxNotification()
+  const { id, title, subtitle, organization } = notification
+  const unread = notification.read_at === null
+  const href = getHref(notification)
+  const organizationName = showOrganization
+    ? (organization.name ?? organization.slug)
+    : null
+  const detail = [subtitle, organizationName].filter(Boolean).join(' · ')
+  const Icon =
+    TYPE_ICONS[notification.type] ??
+    CATEGORY_ICONS[notification.category] ??
+    Bell
+  const toggleRead = () => {
+    if (!mark.isPending) {
+      mark.mutate({ id, read: unread })
+    }
+  }
+  const toggleLabel = unread ? 'Mark as read' : 'Mark as unread'
+
   const content = (
     <Box alignItems="center" columnGap="m" padding="s">
-      {avatar ? (
-        <Avatar className="h-8 w-8 shrink-0" avatar_url={null} name={avatar} />
-      ) : (
-        <Box
-          width={32}
-          height={32}
-          flexShrink={0}
-          alignItems="center"
-          justifyContent="center"
-          borderRadius="full"
-          borderWidth={1}
-          borderStyle="solid"
-          borderColor="border-primary"
-          color="text-secondary"
-        >
-          <InsertDriveFileOutlined sx={{ fontSize: 16 }} />
-        </Box>
-      )}
+      <Box
+        width={32}
+        height={32}
+        flexShrink={0}
+        alignItems="center"
+        justifyContent="center"
+        borderRadius="full"
+        borderWidth={1}
+        borderStyle="solid"
+        borderColor="border-primary"
+        color="text-secondary"
+      >
+        <Icon style={{ width: 16, height: 16 }} aria-hidden="true" />
+      </Box>
       <Box flexDirection="column" flex={1} minWidth={0}>
-        <Box alignItems="center" justifyContent="between" columnGap="s">
-          <Box alignItems="center" columnGap="s" minWidth={0}>
-            {unread && (
-              <span
-                aria-label="Unread"
-                className="size-1.5 shrink-0 rounded-full bg-blue-500"
-              />
-            )}
+        <Box alignItems="center" columnGap="s">
+          {unread && (
+            <Box flexShrink={0} color="text-accent">
+              <Circle size={6} fill="currentColor" aria-hidden="true" />
+              <span className="sr-only">Unread</span>
+            </Box>
+          )}
+          <Box display="block" flex={1} minWidth={0}>
             <Text truncate>{title}</Text>
           </Box>
-          {icon}
-        </Box>
-        <Box alignItems="center" justifyContent="between" columnGap="s">
-          <Text truncate variant="caption" color="muted">
-            {subtitle}
-          </Text>
           <Text variant="caption" color="muted" wrap="nowrap">
-            <PolarTimeAgo date={new Date(date)} />
+            <PolarTimeAgo date={new Date(notification.created_at)} />
+          </Text>
+        </Box>
+        <Box display="block" minHeight={16} paddingRight="xl">
+          <Text variant="caption" color="muted" truncate>
+            {detail}
           </Text>
         </Box>
       </Box>
@@ -84,184 +140,38 @@ const Row = ({
   )
 
   return (
-    <li>
-      {href ? (
-        <PopoverClose asChild>
-          <Link
-            href={href}
-            className="dark:hover:bg-polar-800 block rounded-lg hover:bg-gray-100"
+    <li className="group">
+      <Box
+        display="block"
+        position="relative"
+        borderRadius="m"
+        backgroundColor={href ? { hover: 'background-card' } : undefined}
+      >
+        {href ? (
+          <PopoverClose asChild>
+            <Link href={href} onClick={unread ? toggleRead : undefined}>
+              {content}
+            </Link>
+          </PopoverClose>
+        ) : (
+          content
+        )}
+        <Box position="absolute" right={2} bottom={2}>
+          <Button
+            className="size-7! p-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:ring-offset-0 pointer-coarse:opacity-100"
+            variant="ghost"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            onClick={toggleRead}
           >
-            {content}
-          </Link>
-        </PopoverClose>
-      ) : (
-        content
-      )}
+            {unread ? (
+              <Check size={16} aria-hidden="true" />
+            ) : (
+              <Mail size={16} aria-hidden="true" />
+            )}
+          </Button>
+        </Box>
+      </Box>
     </li>
   )
-}
-
-export const NotificationRow = ({
-  notification: n,
-  unread,
-}: {
-  notification: Notification
-  unread: boolean
-}) => {
-  switch (n.type) {
-    case 'MaintainerNewPaidSubscriptionNotification': {
-      const p = n.payload
-      return (
-        <Row
-          date={n.created_at}
-          unread={unread}
-          icon={
-            <PersonAddAltOutlined
-              className="text-emerald-500"
-              sx={{ fontSize: 16 }}
-            />
-          }
-          avatar={p.subscriber_name}
-          title={`${p.subscriber_name} subscribed`}
-          subtitle={`${p.tier_name} · ${p.formatted_price_with_interval}`}
-          href={
-            p.tier_organization_slug && p.subscription_id
-              ? `/dashboard/${p.tier_organization_slug}/sales/subscriptions/${p.subscription_id}`
-              : null
-          }
-        />
-      )
-    }
-    case 'MaintainerNewTrialNotification': {
-      const p = n.payload
-      const ends = p.trial_end
-        ? ` · ends ${formatDate(p.trial_end, DEFAULT_LOCALE, { month: 'short', day: 'numeric' })}`
-        : ''
-      return (
-        <Row
-          date={n.created_at}
-          unread={unread}
-          icon={
-            <HourglassEmptyOutlined
-              className="text-indigo-500"
-              sx={{ fontSize: 16 }}
-            />
-          }
-          avatar={p.subscriber_name}
-          title={`${p.subscriber_name} started a trial`}
-          subtitle={`${p.product_name}${ends}`}
-          href={
-            p.organization_slug && p.subscription_id
-              ? `/dashboard/${p.organization_slug}/sales/subscriptions/${p.subscription_id}`
-              : null
-          }
-        />
-      )
-    }
-    case 'MaintainerSubscriptionCancellationNotification': {
-      const p = n.payload
-      const ends =
-        p.cancel_at_period_end && p.ends_at
-          ? `, ends ${new Date(p.ends_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
-          : ''
-      return (
-        <Row
-          date={n.created_at}
-          unread={unread}
-          icon={
-            <PersonRemoveOutlined
-              className="text-red-500"
-              sx={{ fontSize: 16 }}
-            />
-          }
-          avatar={p.subscriber_name}
-          title={`${p.subscriber_name} canceled`}
-          subtitle={`${p.product_name}${ends}`}
-          href={
-            p.organization_slug && p.subscription_id
-              ? `/dashboard/${p.organization_slug}/sales/subscriptions/${p.subscription_id}`
-              : null
-          }
-        />
-      )
-    }
-    case 'MaintainerNewProductSaleNotification': {
-      const p = n.payload
-      const customer = p.customer_name || 'A customer'
-      return (
-        <Row
-          date={n.created_at}
-          unread={unread}
-          icon={
-            <ShoppingBagOutlined
-              className="text-emerald-500"
-              sx={{ fontSize: 16 }}
-            />
-          }
-          avatar={customer}
-          title={`${customer} purchased`}
-          subtitle={`${p.product_name} · ${formatCurrency('compact')(p.product_price_amount, p.currency)}`}
-          href={
-            p.organization_slug && p.order_id
-              ? `/dashboard/${p.organization_slug}/sales/${p.order_id}`
-              : null
-          }
-        />
-      )
-    }
-    case 'MaintainerSubscriptionRenewalNotification': {
-      const p = n.payload
-      const customer = p.customer_name || 'A customer'
-      return (
-        <Row
-          date={n.created_at}
-          unread={unread}
-          icon={
-            <AutorenewOutlined
-              className="text-emerald-500"
-              sx={{ fontSize: 16 }}
-            />
-          }
-          avatar={customer}
-          title={`${customer} renewed`}
-          subtitle={`${p.product_name} · ${formatCurrency('compact')(p.product_price_amount, p.currency)} ${p.formatted_recurring_interval}`}
-          href={
-            p.organization_slug && p.subscription_id
-              ? `/dashboard/${p.organization_slug}/sales/subscriptions/${p.subscription_id}`
-              : null
-          }
-        />
-      )
-    }
-    case 'MaintainerAccountCreditsGrantedNotification': {
-      const p = n.payload
-      return (
-        <Row
-          date={n.created_at}
-          unread={unread}
-          icon={
-            <BoltOutlined className="text-indigo-500" sx={{ fontSize: 16 }} />
-          }
-          avatar={p.organization_name}
-          title="Fee credits granted"
-          subtitle={`${p.organization_name} · ${formatCurrency('compact')(p.amount, p.currency)}`}
-          href={null}
-        />
-      )
-    }
-    case 'MaintainerFileFlaggedMaliciousNotification':
-      return (
-        <Row
-          date={n.created_at}
-          unread={unread}
-          icon={
-            <GppMaybeOutlined className="text-red-500" sx={{ fontSize: 16 }} />
-          }
-          avatar={null}
-          title="File flagged as malicious"
-          subtitle={n.payload.file_name}
-          href={null}
-        />
-      )
-  }
 }

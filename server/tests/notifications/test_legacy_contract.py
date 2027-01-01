@@ -27,7 +27,7 @@ from polar.models import (
     UserOrganization,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
-from polar.notifications.service import PartialNotification, preferences_from_legacy
+from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -42,17 +42,14 @@ FROZEN_PAYLOADS: dict[str, dict[str, Any]] = json.loads(
 async def member(
     save_fixture: SaveFixture, user_organization: UserOrganization
 ) -> UserOrganization:
-    user_organization.notification_settings = {
-        "new_order": True,
-        "new_subscription": True,
-        "new_trial": True,
-        "chargeback_prevention": True,
-        "subscription_renewal": True,
-        "subscription_cancellation": True,
+    every_channel = ["email", "inbox", "push"]
+    user_organization.notification_preferences = {
+        "types": {
+            NotificationType.maintainer_subscription_renewal: every_channel,
+            NotificationType.maintainer_subscription_cancellation: every_channel,
+        },
+        "exclude_free_products": False,
     }
-    user_organization.notification_preferences = preferences_from_legacy(
-        user_organization.notification_settings
-    )
     await save_fixture(user_organization)
     return user_organization
 

@@ -13,13 +13,22 @@ from polar.models.user_organization import (
     OrganizationNotificationSettings,
     OrganizationRole,
 )
-from polar.notifications.service import preferences_from_legacy
+from polar.notifications.notification import NotificationType
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
     notifications_dispatched,
 )
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
+
+SETTING_TYPES = (
+    NotificationType.maintainer_new_product_sale,
+    NotificationType.maintainer_new_paid_subscription,
+    NotificationType.maintainer_new_trial,
+    NotificationType.maintainer_subscription_renewal,
+    NotificationType.maintainer_subscription_cancellation,
+    NotificationType.chargeback_prevention_refund,
+)
 
 OPTIONAL_SETTINGS = ("new_trial", "subscription_cancellation", "exclude_free_products")
 
@@ -124,23 +133,16 @@ async def member_by_role_settings_off(
 ) -> dict[OrganizationRole, User]:
     """One member per role, with every notification setting turned off."""
     members = {role: await create_user(save_fixture) for role in OrganizationRole}
-    settings: OrganizationNotificationSettings = {
-        "new_order": False,
-        "new_subscription": False,
-        "new_trial": False,
-        "subscription_renewal": False,
-        "subscription_cancellation": False,
-        "chargeback_prevention": False,
-        "exclude_free_products": True,
-    }
     for role, user in members.items():
         await save_fixture(
             UserOrganization(
                 user=user,
                 organization=organization,
                 role=role,
-                notification_settings=settings,
-                notification_preferences=preferences_from_legacy(settings),
+                notification_preferences={
+                    "types": {type: [] for type in SETTING_TYPES},
+                    "exclude_free_products": True,
+                },
             )
         )
     return members

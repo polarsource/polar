@@ -1,5 +1,5 @@
 from collections.abc import Collection, Iterable, Sequence
-from typing import Literal, LiteralString
+from typing import LiteralString
 from uuid import UUID
 
 import structlog
@@ -65,18 +65,17 @@ def _legacy_channels(
     """Channels chosen through the legacy settings, `None` if they don't cover `type`."""
     match type:
         case NotificationType.maintainer_new_product_sale:
-            enabled = settings.get("new_order", False)
+            enabled = settings["new_order"]
         case NotificationType.maintainer_new_paid_subscription:
-            enabled = settings.get("new_subscription", False)
+            enabled = settings["new_subscription"]
         case NotificationType.maintainer_subscription_renewal:
-            enabled = settings.get("subscription_renewal", False)
+            enabled = settings["subscription_renewal"]
         case NotificationType.maintainer_new_trial:
-            enabled = settings.get("new_trial", settings.get("new_subscription", False))
+            enabled = settings["new_trial"]
         case NotificationType.maintainer_subscription_cancellation:
-            enabled = settings.get("subscription_cancellation", False)
+            enabled = settings["subscription_cancellation"]
         case NotificationType.chargeback_prevention_refund:
-            enabled = settings.get("chargeback_prevention", False)
-            return INBOX_AND_EMAIL if enabled else frozenset()
+            return INBOX_AND_EMAIL if settings["chargeback_prevention"] else frozenset()
         case _:
             return None
     return ALL_CHANNELS if enabled else frozenset()
@@ -106,38 +105,15 @@ def effective_channels(
 ) -> frozenset[NotificationChannel]:
     """Channels `member` gets `definition` on. Empty: the member gets nothing."""
     preferences = member.notification_preferences
-    if preferences is None:
-        settings = member.notification_settings
-        if is_free_product and settings.get("exclude_free_products", False):
-            return frozenset()
-        chosen = _legacy_channels(settings, definition.type)
-        channels = definition.default_channels if chosen is None else chosen
-    else:
-        if is_free_product and preferences["exclude_free_products"]:
-            return frozenset()
-        channels = _chosen_channels(preferences, definition)
-
-    channels |= definition.required_channels
-    return _with_inbox(channels)
+    if is_free_product and preferences["exclude_free_products"]:
+        return frozenset()
+    return _with_inbox(
+        _chosen_channels(preferences, definition) | definition.required_channels
+    )
 
 
 def _stored(channels: Iterable[NotificationChannel]) -> list[str]:
     return sorted({channel.value for channel in channels})
-
-
-def preferences_from_legacy(
-    settings: OrganizationNotificationSettings,
-) -> NotificationPreferences:
-    """Preferences that deliver exactly what the legacy `settings` deliver."""
-    types = {}
-    for definition in NOTIFICATIONS.values():
-        chosen = _legacy_channels(settings, definition.type)
-        if chosen is not None and chosen != definition.default_channels:
-            types[definition.type.value] = _stored(chosen)
-    return {
-        "types": types,
-        "exclude_free_products": settings.get("exclude_free_products", False),
-    }
 
 
 def legacy_from_preferences(
@@ -161,13 +137,6 @@ def legacy_from_preferences(
         ),
         "exclude_free_products": preferences["exclude_free_products"],
     }
-
-
-def _member_preferences(member: UserOrganization) -> NotificationPreferences:
-    preferences = member.notification_preferences
-    if preferences is None:
-        return preferences_from_legacy(member.notification_settings)
-    return preferences
 
 
 def _member_definitions(member: UserOrganization) -> list[NotificationDefinition]:
@@ -297,34 +266,13 @@ class NotificationsService:
         *,
         is_free_product: bool = False,
     ) -> None:
-        _SETTING_KEY: dict[
-            NotificationType,
-            Literal["new_order", "new_subscription", "subscription_renewal"],
-        ] = {
-            NotificationType.maintainer_new_product_sale: "new_order",
-            NotificationType.maintainer_new_paid_subscription: "new_subscription",
-            NotificationType.maintainer_subscription_renewal: "subscription_renewal",
-        }
-        key = _SETTING_KEY.get(notif.type)
+        definition = NOTIFICATIONS[notif.type]
         members = await user_organization_service.list_by_org(session, org_id)
 
         for member in members:
-            settings = member.notification_settings
-            if key is not None and not settings[key]:
-                continue
-
-            if notif.type == NotificationType.maintainer_new_trial and not settings.get(
-                "new_trial", settings["new_subscription"]
+            if not effective_channels(
+                member, definition, is_free_product=is_free_product
             ):
-                continue
-
-            if (
-                notif.type == NotificationType.maintainer_subscription_cancellation
-                and not settings.get("subscription_cancellation", False)
-            ):
-                continue
-
-            if is_free_product and settings.get("exclude_free_products", False):
                 continue
 
             await self.send_to_user(
@@ -443,7 +391,9 @@ class NotificationsService:
                 )
                 for definition in _member_definitions(member)
             ],
-            exclude_free_products=_member_preferences(member)["exclude_free_products"],
+            exclude_free_products=member.notification_preferences[
+                "exclude_free_products"
+            ],
         )
 
     def update_preferences(
@@ -451,7 +401,7 @@ class NotificationsService:
         member: UserOrganization,
         update: UserOrganizationNotificationPreferencesUpdate,
     ) -> None:
-        preferences = _member_preferences(member)
+        preferences = member.notification_preferences
         types = dict(preferences["types"])
         if update.types is not MISSING:
             receivable = _member_definitions(member)
@@ -489,30 +439,23 @@ class NotificationsService:
                 else update.exclude_free_products
             ),
         }
-        member.notification_settings = legacy_from_preferences(
-            member.notification_preferences
-        )
 
     def get_legacy_settings(
         self, member: UserOrganization
     ) -> OrganizationNotificationSettings:
-        return legacy_from_preferences(_member_preferences(member))
+        return legacy_from_preferences(member.notification_preferences)
 
     def update_legacy_settings(
         self, member: UserOrganization, settings: OrganizationNotificationSettings
     ) -> None:
         """
-        Write the legacy `settings` and bring the preferences in line with them.
+        Bring the preferences in line with the legacy `settings`.
 
         A setting turned off turns its type off. A setting turned on gives its type
         the legacy channels only if the type was off: channels chosen one by one
         survive an update from a client that only knows the settings.
         """
         preferences = member.notification_preferences
-        if preferences is None:
-            preferences = preferences_from_legacy(
-                {**member.notification_settings, **settings}
-            )
         merged: OrganizationNotificationSettings = {
             **legacy_from_preferences(preferences),
             **settings,
@@ -525,10 +468,9 @@ class NotificationsService:
             ):
                 types[definition.type.value] = _stored(legacy)
 
-        member.notification_settings = merged
         member.notification_preferences = {
             "types": types,
-            "exclude_free_products": merged.get("exclude_free_products", False),
+            "exclude_free_products": merged["exclude_free_products"],
         }
 
     def parse_payload(self, n: Notification) -> NotificationPayloadBase:

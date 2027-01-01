@@ -16,12 +16,11 @@ from polar.models import (
 )
 from polar.models.refund import RefundReason
 from polar.models.user_organization import (
-    OrganizationNotificationSettings,
+    NotificationPreferences,
     OrganizationRole,
     UserOrganization,
 )
 from polar.notifications.notification import NotificationType
-from polar.notifications.service import preferences_from_legacy
 from polar.postgres import AsyncSession
 from polar.refund.tasks import send_chargeback_prevention_notice
 from tests.fixtures.database import SaveFixture
@@ -38,18 +37,15 @@ async def _add_member(
     organization: Organization,
     user: User,
     role: OrganizationRole,
-    notification_settings: OrganizationNotificationSettings | None = None,
+    notification_preferences: NotificationPreferences | None = None,
 ) -> None:
     user_organization = UserOrganization(
         user_id=user.id,
         organization_id=organization.id,
         role=role,
     )
-    if notification_settings is not None:
-        user_organization.notification_settings = notification_settings
-        user_organization.notification_preferences = preferences_from_legacy(
-            notification_settings
-        )
+    if notification_preferences is not None:
+        user_organization.notification_preferences = notification_preferences
     await save_fixture(user_organization)
 
 
@@ -279,12 +275,10 @@ class TestSendChargebackPreventionNotice:
             organization,
             owner,
             OrganizationRole.owner,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=False,
-                subscription_renewal=False,
-            ),
+            notification_preferences={
+                "types": {NotificationType.chargeback_prevention_refund: []},
+                "exclude_free_products": False,
+            },
         )
 
         order, payment, _ = await create_order_and_payment(
@@ -322,24 +316,17 @@ class TestSendChargebackPreventionNotice:
             organization,
             opted_out_owner,
             OrganizationRole.owner,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=False,
-                subscription_renewal=False,
-            ),
+            notification_preferences={
+                "types": {NotificationType.chargeback_prevention_refund: []},
+                "exclude_free_products": False,
+            },
         )
         await _add_member(
             save_fixture,
             organization,
             opted_in_admin,
             OrganizationRole.admin,
-            notification_settings=OrganizationNotificationSettings(
-                new_order=True,
-                new_subscription=True,
-                chargeback_prevention=True,
-                subscription_renewal=False,
-            ),
+            notification_preferences={"types": {}, "exclude_free_products": False},
         )
 
         order, payment, _ = await create_order_and_payment(

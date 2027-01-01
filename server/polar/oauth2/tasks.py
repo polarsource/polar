@@ -10,10 +10,15 @@ from .service.oauth2_token import oauth2_token as oauth2_token_service
     cron_trigger=CronTrigger(hour=0, minute=0),
     priority=TaskPriority.LOW,
     max_retries=0,
+    time_limit=600_000,
 )
 async def oauth2_token_delete_expired() -> None:
-    session = SQLAlchemyMiddleware.get()
-    await oauth2_token_service.delete_expired(session)
+    cutoff = utc_now()
+    while True:
+        async with SQLAlchemyMiddleware.transaction() as session:
+            deleted = await oauth2_token_service.delete_expired(session, cutoff)
+        if deleted == 0:
+            break
 
 
 @actor(

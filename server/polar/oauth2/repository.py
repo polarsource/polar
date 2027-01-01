@@ -19,7 +19,6 @@ from polar.config import settings
 from polar.enums import TokenType
 from polar.kit.crypto import get_token_hash_candidates
 from polar.kit.repository import RepositoryBase, RepositoryTokenHashMixin
-from polar.kit.utils import utc_now
 from polar.models import (
     FederationPolicy,
     OAuth2AuthorizationCode,
@@ -256,9 +255,17 @@ class OAuth2TokenRepository(
         )
         await self.session.execute(statement)
 
-    async def delete_expired(self) -> None:
-        statement = delete(OAuth2Token).where(self.expired_clause(utc_now()))
-        await self.session.execute(statement)
+    async def delete_expired(self, cutoff: datetime, limit: int = 1000) -> int:
+        """Delete at most `limit` expired tokens and return how many were deleted."""
+        token_ids = (
+            select(OAuth2Token.id).where(self.expired_clause(cutoff)).limit(limit)
+        )
+        statement = (
+            delete(OAuth2Token)
+            .where(OAuth2Token.id.in_(token_ids))
+            .returning(OAuth2Token.id)
+        )
+        return len((await self.session.scalars(statement)).all())
 
 
 class OAuth2AuthorizationCodeRepository(

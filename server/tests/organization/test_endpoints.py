@@ -402,6 +402,23 @@ class TestGetOrganization:
             assert data["name"] is None
             assert data["slug"] is None
 
+    @pytest.mark.api_version(V2026_10, V2027_01)
+    @pytest.mark.auth
+    async def test_snoozed_reported_as_review(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        organization.status = OrganizationStatus.SNOOZED
+        await save_fixture(organization)
+
+        response = await client.get(f"/v1/organizations/{organization.id}")
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "review"
+
     async def test_anonymous(
         self, client: AsyncClient, organization: Organization
     ) -> None:
@@ -2164,6 +2181,21 @@ class TestGetPaymentStatus:
         assert json["onboarding_resubmission_requested_at"].startswith(
             "2026-07-28T12:00:00"
         )
+
+    async def test_snoozed_reported_as_review(
+        self,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+    ) -> None:
+        organization.status = OrganizationStatus.SNOOZED
+        await save_fixture(organization)
+
+        response = await client.get(
+            f"/v1/organizations/{organization.id}/payment-status"
+        )
+        assert response.status_code == 200
+        assert response.json()["organization_status"] == "review"
 
 
 @pytest.mark.anyio

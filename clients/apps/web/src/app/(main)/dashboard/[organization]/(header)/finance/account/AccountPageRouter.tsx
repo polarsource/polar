@@ -45,12 +45,9 @@ export const AccountPageRouter = ({
   const isDenied = organization.status === 'denied'
   // Statuses that retain payout/account access. Includes the terminal
   // `offboarded` state, where the merchant withdraws their remaining balance.
-  const hasAccountAccess = [
-    'active',
-    'review',
-    'snoozed',
-    'offboarded',
-  ].includes(organization.status)
+  const hasAccountAccess = ['active', 'review', 'offboarded'].includes(
+    organization.status,
+  )
   const hasSubmittedDetails = !!organization.details_submitted_at
 
   const requireDetails =

@@ -37,6 +37,7 @@ from polar.kit.schemas import (
 from polar.kit.versioning import (
     _ACTIVE_API_VERSION,
     Omissible,
+    OmitEnumValues,
     QuerySchema,
     Version,
     VersionedJsonSchema,
@@ -631,6 +632,19 @@ class OrganizationBase(IDSchema, TimestampedSchema):
     ] = Field(None, deprecated=True)
 
 
+def _hide_snoozed_status(status: OrganizationStatus) -> OrganizationStatus:
+    if status == OrganizationStatus.SNOOZED:
+        return OrganizationStatus.REVIEW
+    return status
+
+
+MerchantOrganizationStatus = Annotated[
+    OrganizationStatus,
+    AfterValidator(_hide_snoozed_status),
+    OmitEnumValues(OrganizationStatus.SNOOZED, starting_from=V2027_01),
+]
+
+
 class LegacyOrganizationStatus(StrEnum):
     """
     Legacy organization status values kept for backward compatibility in schemas
@@ -696,7 +710,9 @@ class Organization(OrganizationBase):
         deprecated="Social links are no longer collected.",
         description="Links to social profiles.",
     )
-    status: OrganizationStatus = Field(description="Current organization status")
+    status: MerchantOrganizationStatus = Field(
+        description="Current organization status"
+    )
     details_submitted_at: datetime | None = Field(
         description="When the business details were submitted for review.",
     )
@@ -992,7 +1008,7 @@ class OrganizationPaymentStatus(Schema):
     payment_ready: bool = Field(
         description="Whether the organization is ready to accept payments"
     )
-    organization_status: OrganizationStatus = Field(
+    organization_status: MerchantOrganizationStatus = Field(
         description="Current organization status"
     )
     onboarding_resubmission_requested_at: datetime | None = Field(

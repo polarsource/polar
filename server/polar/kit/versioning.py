@@ -266,6 +266,29 @@ class VersionedJsonSchema:
         return schema
 
 
+class OmitEnumValues:
+    """Leave values out of an enum's schema, from an API version.
+
+    The values stay in the schema of earlier versions.
+    """
+
+    def __init__(self, *values: str, starting_from: APIVersion) -> None:
+        self.values = frozenset(values)
+        self.version_range = _VersionRange(starting_from=starting_from)
+
+    def __get_pydantic_json_schema__(
+        self, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        json_schema = handler(core_schema)
+        version = _ACTIVE_API_VERSION.get()
+        if version is not None and self.version_range.includes(version):
+            enum_schema = handler.resolve_ref_schema(json_schema)
+            enum_schema["enum"] = [
+                value for value in enum_schema["enum"] if value not in self.values
+            ]
+        return json_schema
+
+
 class IntegerUpTo:
     """A number serialized as an integer, truncated, up to an API version.
 

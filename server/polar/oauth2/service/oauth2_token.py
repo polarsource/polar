@@ -1,4 +1,5 @@
 import time
+from datetime import datetime
 from typing import cast
 from uuid import UUID
 
@@ -8,6 +9,7 @@ from polar.email.schemas import OAuth2LeakedTokenEmail, OAuth2LeakedTokenProps
 from polar.email.sender import enqueue_email_template
 from polar.enums import TokenType
 from polar.kit.services import ResourceServiceReader
+from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import Agent, OAuth2Token, Organization, User
 from polar.oauth2.repository import OAuth2TokenRepository, revoke_refresh_token_family
@@ -43,9 +45,15 @@ class OAuth2TokenService(ResourceServiceReader[OAuth2Token]):
 
         return token
 
-    async def delete_expired(self, session: AsyncSession) -> None:
+    async def delete_expired(
+        self, session: AsyncSession, cutoff: datetime | None = None
+    ) -> int:
+        """Delete a batch of expired tokens and return how many were deleted.
+
+        Call it repeatedly until it returns 0 to delete all of them.
+        """
         repository = OAuth2TokenRepository.from_session(session)
-        await repository.delete_expired()
+        return await repository.delete_expired(cutoff or utc_now())
 
     async def revoke_for_sso_enforcement(
         self, session: AsyncSession, organization_id: UUID

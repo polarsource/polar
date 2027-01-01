@@ -32,13 +32,13 @@ from polar.organization_review.schemas import AUPSection, DecisionType
 from polar.payout_account.repository import PayoutAccountRepository
 from polar.postgres import AsyncSession, get_db_session
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.organization_review import make_agent_report
 from tests.fixtures.random_objects import (
     create_account,
     create_organization,
     create_organization_review,
     create_payout_account,
 )
-from tests.organization_review.test_repository import _make_typed_report
 
 
 async def _notes(session: AsyncSession, organization: Organization) -> str:
@@ -677,7 +677,7 @@ class TestDetailReviews:
         for day in (1, 2, 3):
             await repository.save_agent_review(
                 organization_id=organization.id,
-                report=_make_typed_report(model_used=f"model-{day}"),
+                report=make_agent_report(model_used=f"model-{day}"),
                 reviewed_at=datetime(2024, 1, day, tzinfo=UTC),
             )
 

@@ -64,11 +64,10 @@ class ReviewsSection:
                     with tag.div(classes="space-y-4"):
                         for review in self.agent_reviews:
                             self._render_review_card(review)
-                        if self.agent_reviews_count > self.pagination.limit:
-                            with datatable.pagination(
-                                request, self.pagination, self.agent_reviews_count
-                            ):
-                                pass
+                        with datatable.pagination(
+                            request, self.pagination, self.agent_reviews_count
+                        ):
+                            pass
 
             yield
 

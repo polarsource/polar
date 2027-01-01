@@ -1261,7 +1261,7 @@ async def get_organization_detail(
                     agent_reviews,
                     agent_reviews_count,
                 ) = await review_repo.paginate_agent_reviews(
-                    organization_id, limit=pagination.limit, page=pagination.page
+                    organization_id, pagination=pagination
                 )
                 reviews_section = ReviewsSection(
                     organization,

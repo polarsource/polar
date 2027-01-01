@@ -1,0 +1,30 @@
+sdk/e2e/package.json
+  s_ff8341b5b7accc::t_2d8d8672d8ccc3 16
+clients/pnpm-workspace.yaml
+  s_ff8341b5b7accc::t_566eb42f29fc1b 106-107
+  s_ff8341b5b7accc::t_2d8d8672d8ccc3 96
+docs/pnpm-lock.yaml
+  s_ff8341b5b7accc::t_84fdf8f5856de6 696-697,1038,1223
+sdk/e2e/pnpm-lock.yaml
+  s_ff8341b5b7accc::t_f8fb0dc30db629 179-180,526-527,746
+clients/pnpm-lock.yaml
+  s_ff8341b5b7accc::t_9b44d29b4aac6a 372,382-383,1008,1554,3562,10842-10844,11537-11538,11541-11542,12743,12956-12958,15484-15485,15495-15496,15507-15508,16567,16795,17239,17567,17585,17605,17635,17653,17674,17688,17823,18011,18013,18019,18312,18468,20282,20293,21147,21319,21444,21953,23347,24840,25781,26180,26183,26744,27003,27197,27202,27257,28191,28236,28280,28607,29263,29268,29552,29968,30193,30239,31344,32497,32501,32503,32538
+server/emails/pnpm-lock.yaml
+  s_ff8341b5b7accc::t_cd41986d61fa06 1702-1703,2283-2284,2837,3283,3426,3834,4089
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c8beced2801f4255a2ffb8d78137bb395207f131",
+  "prompts": {},
+  "sessions": {
+    "s_ff8341b5b7accc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a8c6-0f52-75f3-b836-95890d166277",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

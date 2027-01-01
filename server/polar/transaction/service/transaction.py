@@ -1,11 +1,9 @@
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
 from enum import StrEnum
-from typing import Any, cast
+from typing import Any
 
-from sqlalchemy import Select, UnaryExpression, asc, desc, func, or_, select
-from sqlalchemy.exc import NoResultFound
+from sqlalchemy import Select, UnaryExpression, asc, desc, func, select
 from sqlalchemy.orm import joinedload, selectinload
 from sqlalchemy.sql.elements import OrderByList
 
@@ -22,9 +20,10 @@ from polar.models import (
     User,
 )
 from polar.models.organization import Organization
-from polar.models.transaction import PlatformFeeType, TransactionType
+from polar.models.transaction import TransactionType
 from polar.postgres import AsyncReadSession, AsyncSession
 
+from ..repository import TransactionRepository
 from ..schemas import (
     TransactionsBalance,
     TransactionsHeldBalance,
@@ -97,87 +96,12 @@ class TransactionService(BaseTransactionService):
     async def get_summary(
         self, session: AsyncReadSession, account: Account
     ) -> TransactionsSummary:
-        statement = (
-            select(
-                # Total balance (all transactions)
-                cast(type[int], func.coalesce(func.sum(Transaction.amount), 0)),
-                # Payout balance
-                cast(
-                    type[int],
-                    func.coalesce(
-                        func.sum(Transaction.amount).filter(
-                            Transaction.type == TransactionType.payout
-                        ),
-                        0,
-                    ),
-                ),
-                # Available balance (payouts + aged non-payouts)
-                cast(
-                    type[int],
-                    func.coalesce(
-                        func.sum(Transaction.amount).filter(
-                            or_(
-                                Transaction.type.in_(
-                                    (
-                                        TransactionType.payout,
-                                        TransactionType.payout_reversal,
-                                    )
-                                ),
-                                Transaction.platform_fee_type.in_(
-                                    PlatformFeeType.payout_fee_types()
-                                ),
-                                Transaction.created_at
-                                + Account.payout_transaction_delay
-                                <= func.now(),
-                            )
-                        ),
-                        0,
-                    ),
-                ),
-            )
-            .join(Account, Account.id == Transaction.account_id)
-            .where(Transaction.account_id == account.id)
+        repository = TransactionRepository.from_session(session)
+        amount, payout_amount, available_amount = await repository.get_balance_totals(
+            account.id
         )
-
-        result = await session.execute(statement)
-
-        currency = "usd"  # FIXME: Main Polar currency
-
-        try:
-            amount, payout_amount, available_amount = result.one()._tuple()
-        except NoResultFound:
-            amount = 0
-            payout_amount = 0
-            available_amount = 0
-
-        released_at = Transaction.created_at + Account.payout_transaction_delay
-        release_day = func.date_trunc("day", released_at)
-        held_statement = (
-            select(
-                cast(type[datetime], func.max(released_at)),
-                cast(type[int], func.sum(Transaction.amount)),
-                cast(type[int], func.sum(Transaction.account_amount)),
-            )
-            .join(Account, Account.id == Transaction.account_id)
-            .where(
-                Transaction.account_id == account.id,
-                Transaction.type.not_in(
-                    (TransactionType.payout, TransactionType.payout_reversal)
-                ),
-                or_(
-                    Transaction.platform_fee_type.is_(None),
-                    Transaction.platform_fee_type.not_in(
-                        PlatformFeeType.payout_fee_types()
-                    ),
-                ),
-                released_at > func.now(),
-            )
-            .group_by(release_day)
-            .order_by(release_day)
-        )
-
-        held_result = await session.execute(held_statement)
-        held_releases = held_result.tuples().all()
+        held_releases = await repository.get_held_releases(account.id)
+        currency = "usd"
 
         held_amount = sum(amount for _, amount, _ in held_releases)
         fully_available_at = held_releases[-1][0] if held_releases else None

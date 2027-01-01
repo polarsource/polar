@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -6,10 +7,13 @@ from sqlalchemy.orm import joinedload
 
 from polar.event.system import SystemEvent
 from polar.integrations.stripe.service import StripeService
+from polar.kit.utils import utc_now
+from polar.locker import Locker
 from polar.models import (
     Account,
     Customer,
     Order,
+    Organization,
     Payment,
     Product,
     Refund,
@@ -18,9 +22,12 @@ from polar.models import (
 )
 from polar.models.refund import RefundStatus
 from polar.models.transaction import Processor, TransactionType
+from polar.payout.service import InsufficientBalance
+from polar.payout.service import payout as payout_service
 from polar.postgres import AsyncSession
 from polar.transaction.repository import BalanceTransactionRepository
 from polar.transaction.service.balance import BalanceTransactionService
+from polar.transaction.service.balance import balance_transaction as balance_service
 from polar.transaction.service.processor_fee import ProcessorFeeTransactionService
 from polar.transaction.service.refund import (  # type: ignore[attr-defined]
     NotCanceledRefundError,
@@ -34,7 +41,14 @@ from polar.transaction.service.refund import (
 )
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.events import get_all_by_name
-from tests.fixtures.random_objects import create_order, create_payment, create_refund
+from tests.fixtures.random_objects import (
+    create_order,
+    create_payment,
+    create_payment_transaction,
+    create_payout_account,
+    create_refund,
+    create_verified_organization_email,
+)
 from tests.fixtures.stripe import (
     build_stripe_balance_transaction,
     build_stripe_charge,
@@ -112,6 +126,50 @@ async def create_order_and_refund(
 
 @pytest.mark.anyio
 class TestCreate:
+    async def test_refund_of_released_sale_blocks_payout(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        account: Account,
+        organization: Organization,
+        user: User,
+        customer: Customer,
+        locker: Locker,
+        stripe_service_mock: MagicMock,
+    ) -> None:
+        await create_verified_organization_email(
+            save_fixture, organization, "support@example.com"
+        )
+        await create_payout_account(save_fixture, organization, user)
+        refund, order, _ = await create_order_and_refund(
+            save_fixture, customer, subtotal_amount=10000
+        )
+        payment = await create_payment_transaction(
+            save_fixture, order=order, amount=10000
+        )
+        balances = await balance_service.create_balance(
+            session,
+            source_account=None,
+            destination_account=account,
+            amount=10000,
+            payment_transaction=payment,
+            order=order,
+        )
+        for balance in balances:
+            balance.created_at = utc_now() - timedelta(days=8)
+        await session.flush()
+        estimate = await payout_service.estimate(session, organization)
+        assert estimate.gross_amount == 10000
+
+        stripe_service_mock.get_balance_transaction.return_value = (
+            build_stripe_balance_transaction(amount=-10000)
+        )
+        await refund_transaction_service.create(session, refund)
+
+        with pytest.raises(InsufficientBalance) as exc:
+            await payout_service.create(session, locker, organization)
+        assert exc.value.balance == 0
+
     @pytest.mark.parametrize("status", [RefundStatus.pending, RefundStatus.failed])
     async def test_not_succeeded_refund(
         self,

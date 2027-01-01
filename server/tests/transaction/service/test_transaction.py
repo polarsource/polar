@@ -8,6 +8,7 @@ from polar.kit.utils import utc_now
 from polar.models import Account, Transaction, User, UserOrganization
 from polar.models.transaction import PlatformFeeType, TransactionType
 from polar.postgres import AsyncSession
+from polar.transaction.repository import TransactionRepository
 from polar.transaction.service.transaction import transaction as transaction_service
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
@@ -117,6 +118,116 @@ class TestSearch:
 
 @pytest.mark.anyio
 class TestGetSummary:
+    @pytest.mark.parametrize("reversed_amount", [400, 1000])
+    async def test_reversal_follows_sale_across_payouts(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        account: Account,
+        reversed_amount: int,
+    ) -> None:
+        now = utc_now()
+        repository = TransactionRepository.from_session(session)
+        aged = await create_transaction(
+            save_fixture,
+            account=account,
+            amount=5000,
+            created_at=now - timedelta(days=10),
+        )
+        sale = await create_transaction(
+            save_fixture,
+            account=account,
+            amount=1000,
+            created_at=now - timedelta(days=3),
+        )
+        reversal = await create_transaction(
+            save_fixture, account=account, amount=-reversed_amount
+        )
+        reversal.balance_reversal_transaction = sale
+        await session.flush()
+
+        net = 1000 - reversed_amount
+        summary = await transaction_service.get_summary(session, account)
+        assert summary.available_balance.amount == 5000
+        assert summary.held_balance.amount == net
+        assert summary.held_balance.next_release_amount == net
+        assert summary.held_balance.next_release_at == (
+            now + timedelta(days=4) if net else None
+        )
+
+        assert (
+            summary.held_balance.fully_available_at
+            == summary.held_balance.next_release_at
+        )
+
+        first = await create_transaction(
+            save_fixture, account=account, type=TransactionType.payout, amount=-5000
+        )
+        await repository.set_unpaid_transactions_payout(account.id, first.id)
+        assert [
+            row.id
+            for row in await repository.get_all_paid_transactions_by_payout(first.id)
+        ] == [aged.id]
+
+        account.payout_transaction_delay = timedelta(days=2)
+        other = await create_transaction(
+            save_fixture,
+            account=account,
+            amount=2000,
+            created_at=now - timedelta(days=8),
+        )
+        await session.flush()
+        summary = await transaction_service.get_summary(session, account)
+        assert summary.available_balance.amount == 2000 + net
+        assert summary.held_balance.amount == 0
+
+        second = await create_transaction(
+            save_fixture,
+            account=account,
+            type=TransactionType.payout,
+            amount=-(2000 + net),
+        )
+        await repository.set_unpaid_transactions_payout(account.id, second.id)
+        assert {
+            row.id
+            for row in await repository.get_all_paid_transactions_by_payout(second.id)
+        } == {sale.id, reversal.id, other.id}
+        summary = await transaction_service.get_summary(session, account)
+        assert summary.available_balance.amount == summary.balance.amount == 0
+
+    async def test_dispute_fee_is_available_while_principal_is_held(
+        self, session: AsyncSession, save_fixture: SaveFixture, account: Account
+    ) -> None:
+        sale = await create_transaction(save_fixture, account=account, amount=1000)
+        fee = await create_transaction(
+            save_fixture,
+            account=account,
+            amount=-150,
+            platform_fee_type=PlatformFeeType.dispute,
+        )
+        fee.balance_reversal_transaction = sale
+        await session.flush()
+
+        summary = await transaction_service.get_summary(session, account)
+        assert summary.available_balance.amount == -150
+        assert summary.held_balance.amount == 1000
+
+    async def test_reversal_of_paid_sale_after_delay_increase(
+        self, session: AsyncSession, save_fixture: SaveFixture, account: Account
+    ) -> None:
+        payout = await create_transaction(
+            save_fixture, account=account, type=TransactionType.payout, amount=-1000
+        )
+        sale = await create_transaction(
+            save_fixture, account=account, amount=1000, payout_transaction=payout
+        )
+        reversal = await create_transaction(save_fixture, account=account, amount=-1000)
+        reversal.balance_reversal_transaction = sale
+        await session.flush()
+        summary = await transaction_service.get_summary(session, account)
+        assert summary.available_balance.amount == -1000
+        assert summary.held_balance.amount == 0
+
     async def test_no_transaction(
         self, session: AsyncSession, account: Account
     ) -> None:

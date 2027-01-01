@@ -50,6 +50,10 @@ class NotificationPreferences(TypedDict):
     exclude_free_products: bool
 
 
+def _default_notification_preferences() -> NotificationPreferences:
+    return {"types": {}, "exclude_free_products": False}
+
+
 class UserOrganization(TimestampedModel):
     __tablename__ = "user_organizations"
     __table_args__ = (
@@ -86,7 +90,9 @@ class UserOrganization(TimestampedModel):
     )
 
     notification_preferences: Mapped[NotificationPreferences | None] = mapped_column(
-        JSONB(none_as_null=True), nullable=True, default=None
+        JSONB(none_as_null=True),
+        nullable=True,
+        default=_default_notification_preferences,
     )
 
     @declared_attr

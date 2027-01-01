@@ -1,4 +1,5 @@
 from dataclasses import replace
+from itertools import product
 from typing import cast
 from unittest.mock import call
 from uuid import uuid4
@@ -15,7 +16,10 @@ from polar.models import (
     User,
     UserOrganization,
 )
-from polar.models.user_organization import OrganizationNotificationSettings
+from polar.models.user_organization import (
+    OrganizationNotificationSettings,
+    OrganizationRole,
+)
 from polar.notifications.notification import (
     ALL_CHANNELS,
     NOTIFICATIONS,
@@ -27,12 +31,25 @@ from polar.notifications.notification import (
     NotificationChannel,
     NotificationType,
 )
-from polar.notifications.service import PartialNotification, effective_channels
+from polar.notifications.service import (
+    PartialNotification,
+    effective_channels,
+    preferences_from_legacy,
+)
 from polar.notifications.service import notifications as notifications_service
+from polar.organization.service import organization as organization_service
 from polar.postgres import AsyncSession
+from polar.user_organization.schemas import (
+    UserOrganizationNotificationPreferencesUpdate,
+)
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import EVERY_LEGACY_SETTINGS
 from tests.fixtures.random_objects import create_user
 from tests.notifications.payloads import ALL_PAYLOADS, PAYLOADS
+
+NEWER_TYPES = [
+    type for type, definition in NOTIFICATIONS.items() if not definition.legacy
+]
 
 
 def _new_order_notif() -> PartialNotification:
@@ -535,6 +552,289 @@ class TestEffectiveChannels:
         )
 
         assert channels == expected
+
+
+class TestEffectiveChannelsWithPreferences:
+    @pytest.mark.parametrize(
+        ("types", "expected"),
+        [
+            ({}, ALL_CHANNELS),
+            (
+                {NotificationType.maintainer_new_product_sale: ["inbox"]},
+                {NotificationChannel.inbox},
+            ),
+            (
+                {NotificationType.maintainer_new_product_sale: ["push"]},
+                {NotificationChannel.inbox, NotificationChannel.push},
+            ),
+            ({NotificationType.maintainer_new_product_sale: []}, frozenset()),
+        ],
+        ids=["absent: defaults", "chosen", "any channel implies inbox", "off"],
+    )
+    def test_preferences_win_over_legacy_settings(
+        self,
+        types: dict[str, list[str]],
+        expected: frozenset[NotificationChannel],
+    ) -> None:
+        member = _member(new_order=False)
+        member.notification_preferences = {
+            "types": types,
+            "exclude_free_products": False,
+        }
+
+        channels = effective_channels(
+            member,
+            NOTIFICATIONS[NotificationType.maintainer_new_product_sale],
+            is_free_product=False,
+        )
+
+        assert channels == expected
+
+    def test_required_channel_is_added_to_a_type_turned_off(self) -> None:
+        member = _member()
+        member.notification_preferences = {
+            "types": {NotificationType.dispute_opened: []},
+            "exclude_free_products": False,
+        }
+
+        channels = effective_channels(
+            member,
+            NOTIFICATIONS[NotificationType.dispute_opened],
+            is_free_product=False,
+        )
+
+        assert channels == {NotificationChannel.inbox, NotificationChannel.email}
+
+    @pytest.mark.parametrize(
+        ("exclude_free_products", "expected"),
+        [(True, frozenset()), (False, ALL_CHANNELS)],
+    )
+    def test_free_product_follows_the_preferences(
+        self, exclude_free_products: bool, expected: frozenset[NotificationChannel]
+    ) -> None:
+        member = _member(exclude_free_products=not exclude_free_products)
+        member.notification_preferences = {
+            "types": {},
+            "exclude_free_products": exclude_free_products,
+        }
+
+        channels = effective_channels(
+            member,
+            NOTIFICATIONS[NotificationType.maintainer_new_product_sale],
+            is_free_product=True,
+        )
+
+        assert channels == expected
+
+
+class TestPreferencesFromLegacy:
+    @pytest.mark.parametrize("is_free_product", [False, True])
+    @pytest.mark.parametrize("type", NotificationType)
+    def test_delivers_what_the_legacy_settings_deliver(
+        self, type: NotificationType, is_free_product: bool
+    ) -> None:
+        for settings in EVERY_LEGACY_SETTINGS:
+            legacy = UserOrganization(notification_settings=settings)
+            converted = UserOrganization(
+                notification_preferences=preferences_from_legacy(settings)
+            )
+
+            assert effective_channels(
+                converted, NOTIFICATIONS[type], is_free_product=is_free_product
+            ) == effective_channels(
+                legacy, NOTIFICATIONS[type], is_free_product=is_free_product
+            ), settings
+
+    @pytest.mark.parametrize("type", NEWER_TYPES)
+    def test_newer_type_sends_no_push(self, type: NotificationType) -> None:
+        for settings in EVERY_LEGACY_SETTINGS:
+            converted = UserOrganization(
+                notification_preferences=preferences_from_legacy(settings)
+            )
+
+            channels = effective_channels(
+                converted, NOTIFICATIONS[type], is_free_product=False
+            )
+
+            assert NotificationChannel.push not in channels, settings
+
+    def test_writes_the_entries_that_differ_from_the_defaults(self) -> None:
+        preferences = preferences_from_legacy(
+            {
+                "new_order": False,
+                "new_subscription": False,
+                "chargeback_prevention": False,
+                "subscription_renewal": True,
+                "subscription_cancellation": True,
+                "exclude_free_products": True,
+            }
+        )
+
+        assert preferences == {
+            "types": {
+                NotificationType.maintainer_new_product_sale: [],
+                NotificationType.maintainer_new_paid_subscription: [],
+                NotificationType.maintainer_new_trial: [],
+                NotificationType.maintainer_subscription_renewal: [
+                    "email",
+                    "inbox",
+                    "push",
+                ],
+                NotificationType.maintainer_subscription_cancellation: [
+                    "email",
+                    "inbox",
+                    "push",
+                ],
+                NotificationType.chargeback_prevention_refund: [],
+            },
+            "exclude_free_products": True,
+        }
+
+
+class TestUnsetPreferences:
+    def test_read_follows_the_legacy_settings(self) -> None:
+        member = _member(new_order=False, exclude_free_products=True)
+        member.role = OrganizationRole.owner
+
+        preferences = notifications_service.get_preferences(member)
+
+        channels = {type.type: type.channels for type in preferences.types}
+        assert channels[NotificationType.maintainer_new_product_sale] == []
+        assert channels[NotificationType.maintainer_subscription_renewal] == [
+            "email",
+            "inbox",
+            "push",
+        ]
+        assert preferences.exclude_free_products is True
+        assert member.notification_preferences is None
+
+    def test_update_starts_from_the_legacy_settings(self) -> None:
+        member = _member(new_order=False)
+        member.role = OrganizationRole.owner
+        trial = NotificationType.maintainer_new_trial
+
+        notifications_service.update_preferences(
+            member,
+            UserOrganizationNotificationPreferencesUpdate(
+                types={trial: [NotificationChannel.inbox]}
+            ),
+        )
+
+        preferences = notifications_service.get_preferences(member)
+        channels = {type.type: type.channels for type in preferences.types}
+        assert channels[NotificationType.maintainer_new_product_sale] == []
+        assert channels[trial] == ["inbox"]
+
+
+@pytest.mark.anyio
+class TestNewMember:
+    async def test_preferences_deliver_what_the_default_settings_deliver(
+        self, session: AsyncSession, organization: Organization, user: User
+    ) -> None:
+        await organization_service.add_user(session, organization, user)
+
+        member = await session.get_one(UserOrganization, (user.id, organization.id))
+        assert member.notification_preferences == {
+            "types": {},
+            "exclude_free_products": False,
+        }
+        assert member.notification_preferences == preferences_from_legacy(
+            member.notification_settings
+        )
+
+    @pytest.mark.parametrize("type", NEWER_TYPES)
+    async def test_newer_type_sends_no_push(
+        self,
+        type: NotificationType,
+        session: AsyncSession,
+        organization: Organization,
+        user: User,
+    ) -> None:
+        await organization_service.add_user(session, organization, user)
+
+        member = await session.get_one(UserOrganization, (user.id, organization.id))
+        channels = effective_channels(
+            member, NOTIFICATIONS[type], is_free_product=False
+        )
+        assert channels == {NotificationChannel.inbox, NotificationChannel.email}
+
+
+class TestUpdateLegacySettings:
+    @pytest.mark.parametrize("backfilled", [False, True])
+    def test_delivers_what_the_settings_deliver(self, backfilled: bool) -> None:
+        for settings in EVERY_LEGACY_SETTINGS:
+            member = _member()
+            if backfilled:
+                member.notification_preferences = preferences_from_legacy(
+                    member.notification_settings
+                )
+
+            notifications_service.update_legacy_settings(member, settings)
+
+            assert member.notification_preferences is not None
+            legacy = UserOrganization(
+                notification_settings=member.notification_settings
+            )
+            for definition, is_free_product in product(
+                NOTIFICATIONS.values(), [False, True]
+            ):
+                assert effective_channels(
+                    member, definition, is_free_product=is_free_product
+                ) == effective_channels(
+                    legacy, definition, is_free_product=is_free_product
+                ), (settings, definition.type)
+
+
+class TestPreferencesWithoutSettings:
+    def test_settings_are_read_from_the_preferences(self) -> None:
+        member = UserOrganization(
+            role=OrganizationRole.owner,
+            notification_settings=None,
+            notification_preferences={
+                "types": {NotificationType.maintainer_new_product_sale: []},
+                "exclude_free_products": True,
+            },
+        )
+        settings: OrganizationNotificationSettings = {
+            "new_order": False,
+            "new_subscription": True,
+            "new_trial": True,
+            "chargeback_prevention": True,
+            "subscription_renewal": False,
+            "subscription_cancellation": False,
+            "exclude_free_products": True,
+        }
+        assert notifications_service.get_legacy_settings(member) == settings
+
+        notifications_service.update_legacy_settings(
+            member,
+            {
+                "new_order": False,
+                "new_subscription": True,
+                "chargeback_prevention": False,
+                "subscription_renewal": False,
+            },
+        )
+
+        settings["chargeback_prevention"] = False
+        assert member.notification_settings == settings
+        assert notifications_service.get_legacy_settings(member) == settings
+
+    def test_preferences_update_writes_the_settings(self) -> None:
+        member = UserOrganization(
+            role=OrganizationRole.owner,
+            notification_settings=None,
+            notification_preferences={"types": {}, "exclude_free_products": False},
+        )
+
+        notifications_service.update_preferences(
+            member,
+            UserOrganizationNotificationPreferencesUpdate(
+                types={NotificationType.maintainer_new_trial: []}
+            ),
+        )
+
+        assert member.notification_settings["new_trial"] is False
 
 
 @pytest.mark.parametrize("type", NotificationType)

@@ -21,6 +21,7 @@ from polar.models.user_organization import (
     UserOrganization,
 )
 from polar.notifications.notification import NotificationType
+from polar.notifications.service import preferences_from_legacy
 from polar.postgres import AsyncSession
 from polar.refund.tasks import send_chargeback_prevention_notice
 from tests.fixtures.database import SaveFixture
@@ -46,6 +47,9 @@ async def _add_member(
     )
     if notification_settings is not None:
         user_organization.notification_settings = notification_settings
+        user_organization.notification_preferences = preferences_from_legacy(
+            notification_settings
+        )
     await save_fixture(user_organization)
 
 

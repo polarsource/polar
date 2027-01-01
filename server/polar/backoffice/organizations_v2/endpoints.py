@@ -47,7 +47,7 @@ from polar.integrations.plain.service import (
 from polar.integrations.plain.service import plain as plain_service
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.integrations.stripe.service import stripe as stripe_service
-from polar.kit.pagination import count_subquery
+from polar.kit.pagination import PaginationParams, count_subquery
 from polar.kit.schemas import empty_str_to_none
 from polar.kit.sorting import Sorting
 from polar.models import (
@@ -433,6 +433,9 @@ async def count_test_sales(
 
 # Defensive cap on the Review-tab in-memory cohort when sorting by priority.
 REVIEW_TAB_MAX_COHORT = 2000
+
+# Agent reviews embed a full data snapshot, so keep pages small.
+REVIEWS_PAGE_SIZE = 10
 
 
 async def _orgs_with_open_cases(
@@ -1062,6 +1065,7 @@ async def get_organization_detail(
     section: str = Query("overview"),
     files_page: int = Query(1, ge=1),
     files_limit: int = Query(10, ge=1, le=100),
+    page: int = Query(1, ge=1),
     session: AsyncSession = Depends(get_db_session),
     user_session: BackofficeUserSession = Depends(get_admin),
 ) -> None:
@@ -1252,10 +1256,18 @@ async def get_organization_detail(
                 with files_section.render(request):
                     pass
             elif section == "reviews":
-                agent_reviews = await review_repo.get_all_agent_reviews(organization_id)
+                pagination = PaginationParams(page=page, limit=REVIEWS_PAGE_SIZE)
+                (
+                    agent_reviews,
+                    agent_reviews_count,
+                ) = await review_repo.paginate_agent_reviews(
+                    organization_id, pagination=pagination
+                )
                 reviews_section = ReviewsSection(
                     organization,
                     agent_reviews=agent_reviews,
+                    agent_reviews_count=agent_reviews_count,
+                    pagination=pagination,
                     risk_signals=risk_signals,
                     flagged_names=flagged_names,
                 )

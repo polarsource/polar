@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from polar.kit.pagination import PaginationParams
 from polar.models.account import Account
 from polar.models.backoffice_user import BackofficeUser
 from polar.models.dispute import DisputeStatus
@@ -12,31 +13,20 @@ from polar.models.product_price import ProductPriceSource
 from polar.models.webhook_endpoint import WebhookEndpoint, WebhookFormat
 from polar.organization_review.report import (
     AgentReportV2,
-    AnyAgentReport,
 )
 from polar.organization_review.repository import OrganizationReviewRepository
 from polar.organization_review.schemas import (
     AUP_SECTION_LABELS,
     ActorType,
     AUPSection,
-    DataSnapshot,
     DecisionType,
-    DimensionAssessment,
-    HistoryData,
-    IdentityData,
-    OrganizationData,
-    PaymentMetrics,
-    PayoutAccountData,
-    ProductsData,
-    ReviewAgentReport,
     ReviewContext,
-    ReviewDimension,
     ReviewVerdict,
     RiskLevel,
-    UsageInfo,
 )
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.organization_review import make_agent_report
 from tests.fixtures.random_objects import (
     create_checkout,
     create_checkout_link,
@@ -54,48 +44,6 @@ from tests.fixtures.random_objects import (
 )
 
 
-def _make_typed_report(
-    *,
-    review_type: str = "submission",
-    verdict: ReviewVerdict = ReviewVerdict.APPROVE,
-    risk_level: RiskLevel = RiskLevel.LOW,
-    model_used: str = "test-model",
-) -> AnyAgentReport:
-    """Build a minimal typed agent report for tests."""
-    return AgentReportV2(
-        review_type=review_type,
-        report=ReviewAgentReport(
-            verdict=verdict,
-            summary="Test summary",
-            violated_sections=[],
-            dimensions=[
-                DimensionAssessment(
-                    dimension=ReviewDimension.POLICY_COMPLIANCE,
-                    risk_level=risk_level,
-                    confidence=0.9,
-                    findings=[],
-                    recommendation="OK",
-                )
-            ],
-            overall_risk_level=risk_level,
-            recommended_action="Approve",
-        ),
-        data_snapshot=DataSnapshot(
-            context=ReviewContext.SUBMISSION,
-            organization=OrganizationData(name="Test", slug="test"),
-            products=ProductsData(),
-            identity=IdentityData(),
-            account=PayoutAccountData(),
-            metrics=PaymentMetrics(),
-            history=HistoryData(),
-            collected_at=datetime(2026, 1, 1, tzinfo=UTC),
-        ),
-        model_used=model_used,
-        duration_seconds=1.0,
-        usage=UsageInfo(),
-    )
-
-
 @pytest.mark.anyio
 class TestSaveAgentReview:
     async def test_stores_version_and_review_type(
@@ -104,7 +52,7 @@ class TestSaveAgentReview:
         organization: Organization,
     ) -> None:
         repo = OrganizationReviewRepository.from_session(session)
-        typed_report = _make_typed_report(review_type="submission")
+        typed_report = make_agent_report(review_type="submission")
         review = await repo.save_agent_review(
             organization_id=organization.id,
             report=typed_report,
@@ -121,7 +69,7 @@ class TestSaveAgentReview:
         organization: Organization,
     ) -> None:
         repo = OrganizationReviewRepository.from_session(session)
-        typed_report = _make_typed_report(model_used="gpt-4o-mini")
+        typed_report = make_agent_report(model_used="gpt-4o-mini")
         review = await repo.save_agent_review(
             organization_id=organization.id,
             report=typed_report,
@@ -137,7 +85,7 @@ class TestSaveAgentReview:
         organization: Organization,
     ) -> None:
         repo = OrganizationReviewRepository.from_session(session)
-        typed_report = _make_typed_report(
+        typed_report = make_agent_report(
             review_type="threshold",
             verdict=ReviewVerdict.DENY,
             risk_level=RiskLevel.HIGH,
@@ -161,7 +109,7 @@ class TestSaveAgentReview:
     ) -> None:
         """saved report can be parsed back into a typed schema."""
         repo = OrganizationReviewRepository.from_session(session)
-        typed_report = _make_typed_report(review_type="manual")
+        typed_report = make_agent_report(review_type="manual")
         review = await repo.save_agent_review(
             organization_id=organization.id,
             report=typed_report,
@@ -188,12 +136,12 @@ class TestGetLatestAgentReview:
 
         await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(review_type="submission", model_used="model-a"),
+            report=make_agent_report(review_type="submission", model_used="model-a"),
             reviewed_at=datetime(2024, 1, 1, tzinfo=UTC),
         )
         await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(
+            report=make_agent_report(
                 review_type="threshold",
                 model_used="model-b",
                 verdict=ReviewVerdict.DENY,
@@ -211,6 +159,31 @@ class TestGetLatestAgentReview:
 
 
 @pytest.mark.anyio
+class TestPaginateAgentReviews:
+    async def test_pages_newest_first(
+        self, session: AsyncSession, organization: Organization
+    ) -> None:
+        repo = OrganizationReviewRepository.from_session(session)
+        for day in (1, 2, 3):
+            await repo.save_agent_review(
+                organization_id=organization.id,
+                report=make_agent_report(model_used=f"model-{day}"),
+                reviewed_at=datetime(2024, 1, day, tzinfo=UTC),
+            )
+
+        first_page, count = await repo.paginate_agent_reviews(
+            organization.id, pagination=PaginationParams(page=1, limit=2)
+        )
+        second_page, _ = await repo.paginate_agent_reviews(
+            organization.id, pagination=PaginationParams(page=2, limit=2)
+        )
+
+        assert count == 3
+        assert [r.model_used for r in first_page] == ["model-3", "model-2"]
+        assert [r.model_used for r in second_page] == ["model-1"]
+
+
+@pytest.mark.anyio
 class TestGetLatestHumanFeedback:
     async def test_returns_latest_human_decision(
         self,
@@ -221,7 +194,7 @@ class TestGetLatestHumanFeedback:
         repo = OrganizationReviewRepository.from_session(session)
         agent_review = await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(verdict=ReviewVerdict.DENY),
+            report=make_agent_report(verdict=ReviewVerdict.DENY),
             reviewed_at=datetime.now(UTC),
         )
         await session.flush()
@@ -260,7 +233,7 @@ class TestGetLatestHumanFeedback:
         repo = OrganizationReviewRepository.from_session(session)
         agent_review = await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(),
+            report=make_agent_report(),
             reviewed_at=datetime.now(UTC),
         )
         await session.flush()
@@ -289,7 +262,7 @@ class TestRecordHumanDecision:
         repo = OrganizationReviewRepository.from_session(session)
         await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(
+            report=make_agent_report(
                 review_type="submission",
                 verdict=ReviewVerdict.APPROVE,
                 risk_level=RiskLevel.LOW,
@@ -328,7 +301,7 @@ class TestRecordHumanDecision:
         repo = OrganizationReviewRepository.from_session(session)
         await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(
+            report=make_agent_report(
                 review_type="threshold",
                 verdict=ReviewVerdict.DENY,
                 risk_level=RiskLevel.HIGH,
@@ -360,7 +333,7 @@ class TestRecordHumanDecision:
         repo = OrganizationReviewRepository.from_session(session)
         await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(
+            report=make_agent_report(
                 review_type="submission",
                 verdict=ReviewVerdict.DENY,
                 risk_level=RiskLevel.HIGH,
@@ -505,7 +478,7 @@ class TestSaveReviewDecision:
         # Create an agent review first
         agent_review = await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(
+            report=make_agent_report(
                 review_type="submission",
                 verdict=ReviewVerdict.DENY,
                 risk_level=RiskLevel.HIGH,
@@ -701,7 +674,7 @@ class TestRecordAgentDecision:
         repo = OrganizationReviewRepository.from_session(session)
         agent_review = await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(
+            report=make_agent_report(
                 review_type="threshold",
                 verdict=ReviewVerdict.APPROVE,
                 risk_level=RiskLevel.LOW,
@@ -737,7 +710,7 @@ class TestRecordAgentDecision:
         repo = OrganizationReviewRepository.from_session(session)
         agent_review = await repo.save_agent_review(
             organization_id=organization.id,
-            report=_make_typed_report(
+            report=make_agent_report(
                 review_type="threshold",
                 verdict=ReviewVerdict.APPROVE,
                 risk_level=RiskLevel.LOW,

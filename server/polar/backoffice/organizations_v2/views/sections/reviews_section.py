@@ -7,12 +7,13 @@ from collections.abc import Generator, Sequence
 from fastapi import Request
 from tagflow import tag, text
 
+from polar.kit.pagination import PaginationParams
 from polar.models import Organization
 from polar.models.organization_agent_review import OrganizationAgentReview
 from polar.models.organization_risk_signal import OrganizationRiskSignal
 from polar.organization_review.schemas import AUP_SECTION_LABELS, ActorType
 
-from ....components import card
+from ....components import card, datatable
 from ._shared import (
     DECISION_BADGE,
     RISK_LEVEL_BADGE,
@@ -30,12 +31,16 @@ class ReviewsSection:
         self,
         organization: Organization,
         agent_reviews: Sequence[OrganizationAgentReview],
+        agent_reviews_count: int,
+        pagination: PaginationParams,
         risk_signals: Sequence[OrganizationRiskSignal],
         flagged_names: Sequence[OrganizationRiskSignal] = (),
     ) -> None:
         self.org = organization
         self.flagged_names = flagged_names
         self.agent_reviews = agent_reviews
+        self.agent_reviews_count = agent_reviews_count
+        self.pagination = pagination
         self.risk_signals = risk_signals
 
     @contextlib.contextmanager
@@ -50,15 +55,19 @@ class ReviewsSection:
                     with tag.h2(classes="text-lg font-bold"):
                         text("Review History")
                     with tag.span(classes="text-sm text-base-content/60"):
-                        text(f"{len(self.agent_reviews)} review(s)")
+                        text(f"{self.agent_reviews_count} review(s)")
 
                 if not self.agent_reviews:
                     with tag.div(classes="text-center py-8 text-base-content/60"):
-                        text("No reviews recorded yet")
+                        text("No reviews to show")
                 else:
                     with tag.div(classes="space-y-4"):
                         for review in self.agent_reviews:
                             self._render_review_card(review)
+                        with datatable.pagination(
+                            request, self.pagination, self.agent_reviews_count
+                        ):
+                            pass
 
             yield
 

@@ -1,9 +1,11 @@
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import BigInteger, NotNullable, Numeric, cast, func, select, update
 from sqlalchemy.orm import joinedload, selectinload
 
+from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.repository.base import (
     RepositoryBase,
     RepositorySoftDeletionIDMixin,
@@ -89,10 +91,10 @@ class OrganizationReviewRepository(
         result = await self.session.execute(statement)
         return result.scalar_one_or_none()
 
-    async def get_all_agent_reviews(
-        self, organization_id: UUID
-    ) -> list[OrganizationAgentReview]:
-        """Get all agent reviews for an organization, newest first.
+    async def paginate_agent_reviews(
+        self, organization_id: UUID, *, pagination: PaginationParams
+    ) -> tuple[Sequence[OrganizationAgentReview], int]:
+        """Get a page of agent reviews for an organization, newest first.
 
         Eagerly loads associated review_feedbacks (and their reviewers)
         so they can be displayed together.
@@ -108,10 +110,12 @@ class OrganizationReviewRepository(
                     OrganizationReviewFeedback.backoffice_reviewer
                 ),
             )
-            .order_by(OrganizationAgentReview.reviewed_at.desc())
+            .order_by(
+                OrganizationAgentReview.reviewed_at.desc(),
+                OrganizationAgentReview.id,
+            )
         )
-        result = await self.session.execute(statement)
-        return list(result.scalars().unique().all())
+        return await paginate(self.session, statement, pagination=pagination)
 
     async def get_payout_account_with_admin(
         self, organization_id: UUID

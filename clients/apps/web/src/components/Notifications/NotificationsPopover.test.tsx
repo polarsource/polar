@@ -1,56 +1,18 @@
-import { renderWithProviders } from '@/test-utils/render'
-import { API_URL, apiError, server } from '@/test-utils/server'
-import type { schemas } from '@polar-sh/client'
+import {
+  createNotification,
+  INBOX_URL,
+  renderInbox,
+  serveInbox,
+} from '@/test-utils/inbox'
+import { apiError, server } from '@/test-utils/server'
+import { setViewport } from '@/test-utils/viewport'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { expect, it } from 'vitest'
 import { NotificationsPopover } from './NotificationsPopover'
 
-const INBOX_URL = `${API_URL}/v1/notifications/inbox`
-
-type InboxNotification = schemas['InboxNotification']
-
-const createNotification = (
-  overrides: Record<string, unknown> = {},
-): InboxNotification =>
-  ({
-    id: 'notification_1',
-    created_at: '2026-12-01T10:00:00Z',
-    read_at: null,
-    type: 'MaintainerNewProductSaleNotification',
-    category: 'sales',
-    title: 'Ada Byron purchased',
-    subtitle: 'Pro license · $49.00',
-    organization: { id: 'org_1', name: 'Acme', slug: 'acme', avatar_url: null },
-    target: { kind: 'order', id: 'order_1' },
-    payload: {},
-    ...overrides,
-  }) as InboxNotification
-
-const serveInbox = (
-  notifications: InboxNotification[],
-  unreadCount = notifications.filter((n) => !n.read_at).length,
-) => {
-  const reads: string[] = []
-  server.use(
-    http.get(INBOX_URL, ({ request }) => {
-      reads.push(request.url)
-      const unread = new URL(request.url).searchParams.get('unread') === 'true'
-      return HttpResponse.json({
-        items: notifications.filter((n) => !unread || !n.read_at),
-        pagination: { has_next_page: false },
-      })
-    }),
-    http.get(`${INBOX_URL}/unread-count`, ({ request }) => {
-      reads.push(request.url)
-      return HttpResponse.json({ count: unreadCount })
-    }),
-  )
-  return reads
-}
-
 const openPopover = async (bellName: string) => {
-  const rendered = renderWithProviders(<NotificationsPopover />)
+  const rendered = renderInbox(<NotificationsPopover />)
   fireEvent.click(await screen.findByRole('button', { name: bellName }))
   return rendered
 }
@@ -71,7 +33,9 @@ it('renders the title, subtitle and target the API serves', async () => {
   const [order, unknownTarget] = await screen.findAllByRole('listitem')
 
   expect(within(order).getByText('Ada Byron purchased')).toBeInTheDocument()
-  expect(within(order).getByText('Pro license · $49.00')).toBeInTheDocument()
+  expect(
+    within(order).getByText('Pro license · $49.00 · Acme'),
+  ).toBeInTheDocument()
   expect(within(order).getByText('Unread')).toBeInTheDocument()
   expect(within(order).getByRole('link')).toHaveAttribute(
     'href',
@@ -118,24 +82,18 @@ it.each([
   [3, 'Notifications, 3 unread', '3'],
   [100, 'Notifications, 99+ unread', '99+'],
 ])('shows %i unread notifications on the bell', async (count, name, text) => {
-  serveInbox([], count)
-  const { queryClient } = renderWithProviders(<NotificationsPopover />)
+  serveInbox([], { unreadCount: count })
+  const { queryClient } = renderInbox(<NotificationsPopover />)
   await waitFor(() => expect(queryClient.isFetching()).toBe(0))
 
   expect(screen.getByRole('button', { name }).textContent).toBe(text)
 })
 
 it('marks a row read without reading the inbox again', async () => {
-  const notification = createNotification()
   const reads = serveInbox([
-    notification,
+    createNotification(),
     createNotification({ id: 'notification_2', title: 'Second sale' }),
   ])
-  server.use(
-    http.patch(`${INBOX_URL}/${notification.id}`, () =>
-      HttpResponse.json({ ...notification, read_at: '2026-12-01T11:00:00Z' }),
-    ),
-  )
   await openPopover('Notifications, 2 unread')
   const [row] = await screen.findAllByRole('listitem')
   const readsBefore = reads.length
@@ -148,29 +106,62 @@ it('marks a row read without reading the inbox again', async () => {
   expect(reads).toHaveLength(readsBefore)
 })
 
-it('brings a row marked as unread back to the unread list', async () => {
-  const notification = createNotification({ read_at: '2026-12-01T11:00:00Z' })
-  serveInbox([notification])
-  server.use(
-    http.patch(`${INBOX_URL}/${notification.id}`, () => {
-      notification.read_at = null
-      return HttpResponse.json(notification)
+it('puts a row marked as unread back in its place in the unread list', async () => {
+  serveInbox([
+    createNotification({
+      id: '3',
+      title: 'Third sale',
+      created_at: '2026-12-03T10:00:00Z',
     }),
-  )
-  await openPopover('Notifications')
-  await screen.findByText("You're all caught up")
+    createNotification({
+      id: '2',
+      title: 'Second sale',
+      created_at: '2026-12-02T10:00:00Z',
+      read_at: '2026-12-02T11:00:00Z',
+    }),
+    createNotification({ id: '1', title: 'First sale' }),
+  ])
+  await openPopover('Notifications, 2 unread')
+  expect(await screen.findAllByRole('listitem')).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'All' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Mark as unread' }))
-  expect(await bell('Notifications, 1 unread')).toBeInTheDocument()
+  expect(await bell('Notifications, 3 unread')).toBeInTheDocument()
 
   fireEvent.click(screen.getByRole('button', { name: 'Unread' }))
 
-  expect(screen.queryByText("You're all caught up")).not.toBeInTheDocument()
-  expect(await screen.findByRole('listitem')).toBeInTheDocument()
+  expect(
+    screen.getAllByText(/sale$/).map((title) => title.textContent),
+  ).toEqual(['Third sale', 'Second sale', 'First sale'])
+})
+
+it('puts back the row the next page starts after', async () => {
+  serveInbox(
+    [3, 2, 1].map((day) =>
+      createNotification({
+        id: `${day}`,
+        title: `Sale ${day}`,
+        created_at: `2026-12-0${day}T10:00:00Z`,
+      }),
+    ),
+    { pageSize: 2 },
+  )
+  await openPopover('Notifications, 3 unread')
+  const [, last] = await screen.findAllByRole('listitem')
+  fireEvent.click(within(last).getByRole('button', { name: 'Mark as read' }))
+  await bell('Notifications, 2 unread')
+  fireEvent.click(screen.getByRole('button', { name: 'All' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mark as unread' }))
+  await bell('Notifications, 3 unread')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Unread' }))
+
+  expect(
+    screen.getAllByText(/^Sale/).map((title) => title.textContent),
+  ).toEqual(['Sale 3', 'Sale 2'])
 })
 
 it('marks every row read without reading the inbox again', async () => {
-  const reads = serveInbox([createNotification()], 100)
+  const reads = serveInbox([createNotification()], { unreadCount: 100 })
   server.use(
     http.post(
       `${INBOX_URL}/read-all`,
@@ -218,24 +209,57 @@ it('goes from the loading state to the empty states', async () => {
   )
   expect(await screen.findByText("You're all caught up")).toBeInTheDocument()
 
-  fireEvent.click(screen.getByRole('button', { name: 'View all' }))
+  fireEvent.click(screen.getByRole('button', { name: 'All' }))
 
   expect(await screen.findByText('No notifications yet')).toBeInTheDocument()
 })
 
 it('retries after an error', async () => {
   serveInbox([createNotification()])
-  server.use(
-    http.get(INBOX_URL, () => apiError(404, 'ResourceNotFound'), {
-      once: true,
-    }),
-  )
+  server.use(http.get(INBOX_URL, () => apiError(404, 'ResourceNotFound')))
   await openPopover('Notifications, 1 unread')
   expect(
     await screen.findByText("Couldn't load notifications."),
   ).toBeInTheDocument()
 
+  serveInbox([createNotification()])
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
 
   expect(await screen.findByRole('listitem')).toBeInTheDocument()
+})
+
+it('leads to the page instead of loading more', async () => {
+  serveInbox(
+    ['1', '2'].map((id) => createNotification({ id })),
+    { pageSize: 1 },
+  )
+  await openPopover('Notifications, 2 unread')
+  await screen.findByRole('listitem')
+
+  expect(screen.getByRole('link', { name: 'View all' })).toHaveAttribute(
+    'href',
+    '/dashboard/acme/notifications?organization_id=all',
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Load more' }),
+  ).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('link', { name: 'View all' }))
+
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  )
+})
+
+it('opens the page from the bell on a small screen', async () => {
+  setViewport({ width: 375 })
+  serveInbox([createNotification()])
+  renderInbox(<NotificationsPopover />)
+
+  expect(
+    await screen.findByRole('link', { name: 'Notifications, 1 unread' }),
+  ).toHaveAttribute(
+    'href',
+    '/dashboard/acme/notifications?status=unread&organization_id=all',
+  )
 })

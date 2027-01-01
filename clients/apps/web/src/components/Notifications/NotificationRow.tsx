@@ -28,7 +28,6 @@ import {
   Wallet,
 } from '@polar-sh/orbit/icons'
 import PolarTimeAgo from '@polar-sh/ui/components/atoms/PolarTimeAgo'
-import { PopoverClose } from '@polar-sh/ui/components/ui/popover'
 import Link from 'next/link'
 import type { ElementType } from 'react'
 
@@ -76,9 +75,11 @@ const getHref = ({ target, organization }: InboxNotification) => {
 export const NotificationRow = ({
   notification,
   showOrganization,
+  onNavigate,
 }: {
   notification: InboxNotification
   showOrganization: boolean
+  onNavigate?: () => void
 }) => {
   const mark = useMarkInboxNotification()
   const { id, title, subtitle, organization } = notification
@@ -148,11 +149,17 @@ export const NotificationRow = ({
         backgroundColor={href ? { hover: 'background-card' } : undefined}
       >
         {href ? (
-          <PopoverClose asChild>
-            <Link href={href} onClick={unread ? toggleRead : undefined}>
-              {content}
-            </Link>
-          </PopoverClose>
+          <Link
+            href={href}
+            onClick={() => {
+              if (unread) {
+                toggleRead()
+              }
+              onNavigate?.()
+            }}
+          >
+            {content}
+          </Link>
         ) : (
           content
         )}

@@ -49,7 +49,7 @@ const ClientPage = ({
     execute: executeTurnstile,
     getToken: getTurnstileToken,
     reset: resetTurnstile,
-  } = useTurnstile(TURNSTILE_ACTION)
+  } = useTurnstile(TURNSTILE_ACTION, { startOnRender: true })
 
   const [loading, setLoading] = useState(false)
   const onSubmit = async ({ email }: { email: string }) => {

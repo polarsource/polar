@@ -35,8 +35,8 @@ type Turnstile = ReturnType<typeof useTurnstile>
 
 let turnstile: Turnstile
 
-const Harness = () => {
-  const hook = useTurnstile('test-action')
+const Harness = ({ startOnRender }: { startOnRender?: boolean }) => {
+  const hook = useTurnstile('test-action', { startOnRender })
   const { containerRef } = hook
   useEffect(() => {
     turnstile = hook
@@ -178,6 +178,44 @@ describe('useTurnstile', () => {
       }
     },
   )
+
+  describe('when the challenge starts on render', () => {
+    it('has a token ready without a focus', async () => {
+      render(<Harness startOnRender />)
+      expect(turnstileMock.execute).toHaveBeenCalledExactlyOnceWith(WIDGET_ID)
+
+      act(() => turnstile.execute())
+      act(() => renderOptions.callback!('token-1'))
+
+      await expect(turnstile.getToken()).resolves.toEqual({
+        type: 'token',
+        token: 'token-1',
+      })
+      expect(turnstileMock.execute).toHaveBeenCalledTimes(1)
+    })
+
+    it('waits for the visitor before retrying a failed challenge', () => {
+      render(<Harness startOnRender />)
+
+      act(() => renderOptions['error-callback']!('600010'))
+      expect(turnstileMock.execute).toHaveBeenCalledTimes(1)
+
+      act(() => turnstile.execute())
+      expect(turnstileMock.execute).toHaveBeenCalledTimes(2)
+    })
+
+    it('recovers when Turnstile throws', async () => {
+      turnstileMock.execute.mockImplementationOnce(() => {
+        throw new Error('execute failed')
+      })
+      render(<Harness startOnRender />)
+
+      const token = turnstile.getToken()
+      expect(turnstileMock.execute).toHaveBeenCalledTimes(2)
+      act(() => renderOptions.callback!('token-1'))
+      await expect(token).resolves.toEqual({ type: 'token', token: 'token-1' })
+    })
+  })
 
   it('records no timeout once the form is gone', async () => {
     vi.useFakeTimers()

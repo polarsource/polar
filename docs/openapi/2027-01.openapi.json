@@ -72758,7 +72758,6 @@
         "enum": [
           "created",
           "review",
-          "snoozed",
           "denied",
           "active",
           "blocked",

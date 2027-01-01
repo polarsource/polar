@@ -8,7 +8,6 @@ import { defaultRetry } from './retry'
 export const PLAN_CHANGE_STATUSES: schemas['OrganizationStatus'][] = [
   'active',
   'review',
-  'snoozed',
 ]
 
 export type OrganizationPaymentMethodCard =

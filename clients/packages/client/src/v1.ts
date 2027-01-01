@@ -36381,7 +36381,6 @@ export interface components {
     OrganizationStatus:
       | 'created'
       | 'review'
-      | 'snoozed'
       | 'denied'
       | 'active'
       | 'blocked'
@@ -82520,7 +82519,6 @@ export const organizationStatusValues: ReadonlyArray<
 > = [
   'created',
   'review',
-  'snoozed',
   'denied',
   'active',
   'blocked',

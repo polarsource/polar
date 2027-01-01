@@ -192,6 +192,23 @@ class MergeJSONSchema:
         return hash(type(self.mode))
 
 
+class OmitEnumValues:
+    """Leave values out of an enum's JSON schema."""
+
+    def __init__(self, *values: str) -> None:
+        self.values = frozenset(values)
+
+    def __get_pydantic_json_schema__(
+        self, core_schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        json_schema = handler(core_schema)
+        enum_schema = handler.resolve_ref_schema(json_schema)
+        enum_schema["enum"] = [
+            value for value in enum_schema["enum"] if value not in self.values
+        ]
+        return json_schema
+
+
 @dataclasses.dataclass(slots=True)
 class SetSchemaReference:
     ref_name: str

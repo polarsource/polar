@@ -1702,6 +1702,8 @@ class SubscriptionService:
         if subscription.discount.is_repetition_expired(
             subscription.discount_applied_at,
             check_period_start,
+            recurring_interval=subscription.recurring_interval,
+            anchor_day=subscription.anchor_day,
         ):
             subscription.discount = None
 
@@ -3703,6 +3705,7 @@ class SubscriptionService:
         order: Order | None = None,
     ) -> Subscription:
         subscription.current_period_start = now
+        self._clear_expired_discount(subscription)
         subscription.anchor_day = now.day
         subscription.current_period_end = (
             subscription.recurring_interval.get_next_period(
@@ -3715,8 +3718,6 @@ class SubscriptionService:
         # period, which this fresh one supersedes.
         if subscription.pending_update is not None:
             subscription = await self.clear_pending_update(session, ctx, subscription)
-
-        self._clear_expired_discount(subscription)
 
         await self.reset_meters(session, subscription, reset_at=now)
         await self.enqueue_benefits_grants(session, subscription)
@@ -4028,6 +4029,8 @@ class SubscriptionService:
             if not subscription.discount.is_repetition_expired(
                 discount_applied_at,
                 next_period_start,
+                recurring_interval=subscription.recurring_interval,
+                anchor_day=subscription.anchor_day,
             ):
                 applicable_discount = subscription.discount
 
@@ -4073,6 +4076,8 @@ class SubscriptionService:
         if discount is not None and discount.is_repetition_expired(
             subscription.discount_applied_at or subscription.current_period_start,
             meter_period_end,
+            recurring_interval=subscription.recurring_interval,
+            anchor_day=subscription.anchor_day,
         ):
             discount = None
 

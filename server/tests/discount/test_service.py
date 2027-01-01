@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from unittest.mock import AsyncMock
 
@@ -18,6 +18,7 @@ from polar.discount.legacy_schemas import (
 from polar.discount.repository import DiscountRepository
 from polar.discount.service import DiscountNotRedeemableError
 from polar.discount.service import discount as discount_service
+from polar.enums import RecurringInterval
 from polar.exceptions import PolarRequestValidationError
 from polar.kit.utils import utc_now
 from polar.models import (
@@ -852,9 +853,22 @@ class TestIsRepetitionExpired:
         next_month = now + timedelta(days=30)
         # 'once' discount should apply when discount_applied_at equals current_period_start
         # (this is the first cycle where the discount is used)
-        assert discount.is_repetition_expired(now, now) is False
+        assert (
+            discount.is_repetition_expired(
+                now, now, recurring_interval=RecurringInterval.month, anchor_day=now.day
+            )
+            is False
+        )
         # 'once' discount should expire for subsequent cycles
-        assert discount.is_repetition_expired(now, next_month) is True
+        assert (
+            discount.is_repetition_expired(
+                now,
+                next_month,
+                recurring_interval=RecurringInterval.month,
+                anchor_day=now.day,
+            )
+            is True
+        )
 
     async def test_forever_never_expires(
         self,
@@ -873,7 +887,15 @@ class TestIsRepetitionExpired:
         now = utc_now()
         future = now + timedelta(days=365)
         # Forever discounts never expire, regardless of when applied or current period
-        assert discount.is_repetition_expired(now, future) is False
+        assert (
+            discount.is_repetition_expired(
+                now,
+                future,
+                recurring_interval=RecurringInterval.month,
+                anchor_day=now.day,
+            )
+            is False
+        )
 
     async def test_repeating_expires_after_duration(
         self,
@@ -895,9 +917,102 @@ class TestIsRepetitionExpired:
         after_duration = now + timedelta(days=120)  # ~4 months
 
         # Should not expire within duration (from when discount was first applied)
-        assert discount.is_repetition_expired(now, within_duration) is False
+        assert (
+            discount.is_repetition_expired(
+                now,
+                within_duration,
+                recurring_interval=RecurringInterval.month,
+                anchor_day=now.day,
+            )
+            is False
+        )
         # Should expire after duration
-        assert discount.is_repetition_expired(now, after_duration) is True
+        assert (
+            discount.is_repetition_expired(
+                now,
+                after_duration,
+                recurring_interval=RecurringInterval.month,
+                anchor_day=now.day,
+            )
+            is True
+        )
+
+    @pytest.mark.parametrize(
+        ("interval", "anchor_day", "applied_at", "months", "last", "following"),
+        [
+            pytest.param(
+                RecurringInterval.month,
+                31,
+                datetime(2026, 2, 28, tzinfo=UTC),
+                3,
+                datetime(2026, 4, 30, tzinfo=UTC),
+                datetime(2026, 5, 31, tzinfo=UTC),
+                id="monthly from february",
+            ),
+            pytest.param(
+                RecurringInterval.month,
+                31,
+                datetime(2026, 6, 30, tzinfo=UTC),
+                3,
+                datetime(2026, 8, 31, tzinfo=UTC),
+                datetime(2026, 9, 30, tzinfo=UTC),
+                id="monthly from june",
+            ),
+            pytest.param(
+                RecurringInterval.year,
+                29,
+                datetime(2027, 2, 28, tzinfo=UTC),
+                13,
+                datetime(2028, 2, 29, tzinfo=UTC),
+                datetime(2029, 2, 28, tzinfo=UTC),
+                id="yearly from february 29",
+            ),
+            pytest.param(
+                RecurringInterval.month,
+                31,
+                datetime(2026, 2, 15, tzinfo=UTC),
+                3,
+                datetime(2026, 4, 15, tzinfo=UTC),
+                datetime(2026, 4, 30, tzinfo=UTC),
+                id="applied outside month end",
+            ),
+            pytest.param(
+                RecurringInterval.week,
+                31,
+                datetime(2026, 2, 28, tzinfo=UTC),
+                3,
+                datetime(2026, 4, 28, tzinfo=UTC),
+                datetime(2026, 4, 29, tzinfo=UTC),
+                id="weekly",
+            ),
+        ],
+    )
+    async def test_repeating_month_end_anchor(
+        self,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        interval: RecurringInterval,
+        anchor_day: int,
+        applied_at: datetime,
+        months: int,
+        last: datetime,
+        following: datetime,
+    ) -> None:
+        discount = await create_discount(
+            save_fixture,
+            type=DiscountType.percentage,
+            basis_points=5_000,
+            duration=DiscountDuration.repeating,
+            duration_in_months=months,
+            organization=organization,
+        )
+
+        assert not discount.is_repetition_expired(
+            applied_at, last, recurring_interval=interval, anchor_day=anchor_day
+        )
+        assert discount.is_repetition_expired(
+            applied_at, following, recurring_interval=interval, anchor_day=anchor_day
+        )
 
 
 @pytest.mark.anyio

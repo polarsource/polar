@@ -1,3 +1,4 @@
+import calendar
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -26,6 +27,7 @@ from sqlalchemy.orm import (
     relationship,
 )
 
+from polar.enums import RecurringInterval
 from polar.kit.db.models import RecordModel
 from polar.kit.math import polar_round
 from polar.kit.metadata import MetadataMixin
@@ -126,6 +128,9 @@ class Discount(MetadataMixin, RecordModel):
         self,
         discount_applied_at: datetime,
         current_period_start: datetime,
+        *,
+        recurring_interval: RecurringInterval,
+        anchor_day: int,
     ) -> bool:
         """
         Check if a discount's repetition has expired for the current cycle.
@@ -140,6 +145,10 @@ class Discount(MetadataMixin, RecordModel):
             current_period_start: The start date of the period being checked
                 (billing period for billing cycles, meter boundary for meter
                 cycles).
+            recurring_interval: The billing interval of the subscription.
+            anchor_day: The day of the month the subscription renews on. Month and
+                year periods starting in a shorter month are clamped to its last
+                day, so the expiration is realigned with the anchor day.
 
         Returns:
             True if the discount should no longer apply to this cycle.
@@ -156,6 +165,13 @@ class Discount(MetadataMixin, RecordModel):
         # For repeating discounts, calculate expiration from when discount was first applied
         # -1 because the first month counts as a first repetition
         end_at = discount_applied_at + relativedelta(months=self.duration_in_months - 1)
+        if recurring_interval in {RecurringInterval.month, RecurringInterval.year}:
+            _, applied_month_days = calendar.monthrange(
+                discount_applied_at.year, discount_applied_at.month
+            )
+            if discount_applied_at.day == applied_month_days < anchor_day:
+                _, end_month_days = calendar.monthrange(end_at.year, end_at.month)
+                end_at = end_at.replace(day=min(anchor_day, end_month_days))
         return current_period_start > end_at
 
     __table_args__ = (

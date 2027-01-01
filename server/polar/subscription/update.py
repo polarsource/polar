@@ -510,7 +510,10 @@ def generate_subscription_update(
         and subscription.discount is not None
         and subscription.discount_applied_at is not None
         and subscription.discount.is_repetition_expired(
-            subscription.discount_applied_at, applies_at
+            subscription.discount_applied_at,
+            applies_at,
+            recurring_interval=subscription.recurring_interval,
+            anchor_day=subscription.anchor_day,
         )
     ):
         subscription_update.discount_unset = True

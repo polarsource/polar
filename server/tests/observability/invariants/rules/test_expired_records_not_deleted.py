@@ -21,6 +21,7 @@ from polar.models import (
     MerchantMigration,
     MerchantMigrationSourcePlatform,
     MerchantMigrationStep,
+    NotificationEvent,
     OAuth2Client,
     OAuth2State,
     OAuth2Token,
@@ -245,6 +246,16 @@ async def create_deletable_records(
     await create_email_log(
         save_fixture,
         created_at=deletable_at - settings.EMAIL_LOG_RETENTION_PERIOD,
+    )
+    await save_fixture(
+        NotificationEvent(
+            organization=organization,
+            type="MaintainerNewProductSaleNotification",
+            payload={},
+            dedup_key="order",
+            is_free_product=False,
+            created_at=deletable_at - settings.NOTIFICATION_RETENTION_PERIOD,
+        )
     )
     await create_webhook_event(
         save_fixture,

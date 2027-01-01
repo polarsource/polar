@@ -89,29 +89,41 @@ class OrganizationReviewRepository(
         result = await self.session.execute(statement)
         return result.scalar_one_or_none()
 
-    async def get_all_agent_reviews(
-        self, organization_id: UUID
-    ) -> list[OrganizationAgentReview]:
-        """Get all agent reviews for an organization, newest first.
+    async def paginate_agent_reviews(
+        self, organization_id: UUID, *, limit: int, page: int
+    ) -> tuple[list[OrganizationAgentReview], int]:
+        """Get a page of agent reviews for an organization, newest first.
+
+        Each report embeds a full data snapshot, so loading an organization's
+        whole history at once can exhaust the process memory.
 
         Eagerly loads associated review_feedbacks (and their reviewers)
         so they can be displayed together.
         """
+        filters = (
+            OrganizationAgentReview.organization_id == organization_id,
+            ~OrganizationAgentReview.is_deleted,
+        )
+        count_result = await self.session.execute(
+            select(func.count(OrganizationAgentReview.id)).where(*filters)
+        )
         statement = (
             select(OrganizationAgentReview)
-            .where(
-                OrganizationAgentReview.organization_id == organization_id,
-                ~OrganizationAgentReview.is_deleted,
-            )
+            .where(*filters)
             .options(
                 selectinload(OrganizationAgentReview.review_feedbacks).joinedload(
                     OrganizationReviewFeedback.backoffice_reviewer
                 ),
             )
-            .order_by(OrganizationAgentReview.reviewed_at.desc())
+            .order_by(
+                OrganizationAgentReview.reviewed_at.desc(),
+                OrganizationAgentReview.id,
+            )
+            .limit(limit)
+            .offset((page - 1) * limit)
         )
         result = await self.session.execute(statement)
-        return list(result.scalars().unique().all())
+        return list(result.scalars().unique().all()), count_result.scalar_one()
 
     async def get_payout_account_with_admin(
         self, organization_id: UUID

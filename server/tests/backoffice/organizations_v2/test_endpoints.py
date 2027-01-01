@@ -38,6 +38,7 @@ from tests.fixtures.random_objects import (
     create_organization_review,
     create_payout_account,
 )
+from tests.organization_review.test_repository import _make_typed_report
 
 
 async def _notes(session: AsyncSession, organization: Organization) -> str:
@@ -660,6 +661,39 @@ class TestFlaggedProductNames:
         assert response.status_code == 200
         assert organization.display_name in response.text
         assert organization_second.display_name not in response.text
+
+
+@pytest.mark.anyio
+class TestDetailReviews:
+    async def test_paginates_the_review_history(
+        self,
+        mocker: MockerFixture,
+        backoffice_client: httpx2.AsyncClient,
+        session: AsyncSession,
+        organization: Organization,
+    ) -> None:
+        mocker.patch("polar.backoffice.organizations_v2.endpoints.REVIEWS_PAGE_SIZE", 2)
+        repository = OrganizationReviewRepository.from_session(session)
+        for day in (1, 2, 3):
+            await repository.save_agent_review(
+                organization_id=organization.id,
+                report=_make_typed_report(model_used=f"model-{day}"),
+                reviewed_at=datetime(2024, 1, day, tzinfo=UTC),
+            )
+
+        url = f"/organizations/{organization.id}?section=reviews"
+        first_page = await backoffice_client.get(url)
+        second_page = await backoffice_client.get(f"{url}&page=2")
+
+        assert first_page.status_code == 200
+        assert "3 review(s)" in first_page.text
+        assert "model-3" in first_page.text
+        assert "model-2" in first_page.text
+        assert "model-1" not in first_page.text
+        assert "section=reviews&page=2" in html.unescape(first_page.text)
+        assert second_page.status_code == 200
+        assert "model-1" in second_page.text
+        assert "model-2" not in second_page.text
 
 
 @pytest.mark.anyio

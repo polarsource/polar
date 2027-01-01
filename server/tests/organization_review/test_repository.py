@@ -211,6 +211,31 @@ class TestGetLatestAgentReview:
 
 
 @pytest.mark.anyio
+class TestPaginateAgentReviews:
+    async def test_pages_newest_first(
+        self, session: AsyncSession, organization: Organization
+    ) -> None:
+        repo = OrganizationReviewRepository.from_session(session)
+        for day in (1, 2, 3):
+            await repo.save_agent_review(
+                organization_id=organization.id,
+                report=_make_typed_report(model_used=f"model-{day}"),
+                reviewed_at=datetime(2024, 1, day, tzinfo=UTC),
+            )
+
+        first_page, count = await repo.paginate_agent_reviews(
+            organization.id, limit=2, page=1
+        )
+        second_page, _ = await repo.paginate_agent_reviews(
+            organization.id, limit=2, page=2
+        )
+
+        assert count == 3
+        assert [r.model_used for r in first_page] == ["model-3", "model-2"]
+        assert [r.model_used for r in second_page] == ["model-1"]
+
+
+@pytest.mark.anyio
 class TestGetLatestHumanFeedback:
     async def test_returns_latest_human_decision(
         self,

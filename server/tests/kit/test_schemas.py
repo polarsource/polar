@@ -1,11 +1,12 @@
 from datetime import datetime
-from typing import Any
+from enum import StrEnum
+from typing import Annotated, Any
 
 import pytest
 from pydantic import Field, ValidationError
 from pydantic.json_schema import JsonSchemaMode
 
-from polar.kit.schemas import Schema, TimestampedSchema
+from polar.kit.schemas import OmitEnumValues, Schema, TimestampedSchema
 
 
 class StringSchema(Schema):
@@ -107,3 +108,16 @@ def test_rejects_nul_character_in_circular_collection() -> None:
 
     with pytest.raises(ValidationError, match="This value contains invalid characters"):
         AnySchema(value=circular_dict)
+
+
+class Color(StrEnum):
+    RED = "red"
+    GREEN = "green"
+
+
+def test_omit_enum_values() -> None:
+    class Resource(Schema):
+        color: Annotated[Color, OmitEnumValues(Color.GREEN)]
+
+    schema = Resource.model_json_schema(mode="serialization")
+    assert schema["$defs"]["Color"]["enum"] == ["red"]

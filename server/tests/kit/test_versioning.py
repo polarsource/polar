@@ -1,5 +1,4 @@
 import dataclasses
-from enum import StrEnum
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 import pytest
@@ -28,7 +27,6 @@ from polar.kit.versioning import (
     DescriptionSuffix,
     IntegerUpTo,
     MutuallyExclusive,
-    OmitEnumValues,
     QuerySchema,
     Version,
     VersionedJsonSchema,
@@ -525,27 +523,6 @@ def test_versioned_json_schema(
         assert schema["required"] == ["value"]
         assert schema["properties"]["value"] == {**expected, "title": "Value"}
         assert Resource(value="present").model_dump() == {"value": "present"}
-
-
-class Color(StrEnum):
-    RED = "red"
-    GREEN = "green"
-
-
-@pytest.mark.parametrize(
-    ("api_version", "expected"),
-    [
-        (CURRENT_VERSION, ["red", "green"]),
-        (NEXT_VERSION, ["red"]),
-    ],
-)
-def test_omit_enum_values(api_version: APIVersion, expected: list[str]) -> None:
-    class Resource(BaseModel):
-        color: Annotated[Color, OmitEnumValues(Color.GREEN, starting_from=NEXT_VERSION)]
-
-    with api_version_context(api_version):
-        schema = Resource.model_json_schema(mode="serialization")
-        assert schema["$defs"]["Color"]["enum"] == expected
 
 
 class Credits(BaseModel):

@@ -3,7 +3,7 @@ from typing import Literal
 from uuid import UUID
 
 import structlog
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
@@ -25,6 +25,7 @@ from polar.worker import enqueue_job
 
 from .notification import (
     ALL_CHANNELS,
+    INBOX_AND_EMAIL,
     NOTIFICATIONS,
     NOTIFICATIONS_BY_PAYLOAD,
     NotificationCategory,
@@ -34,16 +35,11 @@ from .notification import (
     NotificationPayloadBase,
     NotificationType,
 )
-from .notification import Notification as NotificationSchema
 from .repository import NotificationEventRepository, NotificationRepository
 
 log: Logger = structlog.get_logger()
 
 INBOX_UNREAD_COUNT_MAX = 100
-
-_notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
-    NotificationSchema
-)
 
 
 class PartialNotification(BaseModel):
@@ -66,6 +62,9 @@ def _legacy_channels(
             enabled = settings.get("new_trial", settings.get("new_subscription", False))
         case NotificationType.maintainer_subscription_cancellation:
             enabled = settings.get("subscription_cancellation", False)
+        case NotificationType.chargeback_prevention_refund:
+            enabled = settings.get("chargeback_prevention", False)
+            return INBOX_AND_EMAIL if enabled else frozenset()
         case _:
             return None
     return ALL_CHANNELS if enabled else frozenset()
@@ -308,10 +307,11 @@ class NotificationsService:
             member, channels = recipients[user_id]
             if NotificationChannel.email in channels:
                 enqueue_email_template(
-                    payload.to_email(),
+                    payload.to_email(member.user.email),
                     to_email_addr=member.user.email,
                     subject=payload.subject(),
                     deduplication_key=event.dedup_key,
+                    **payload.email_options(),
                 )
                 emails += 1
         for user_id, notification_id in rows.items():
@@ -335,9 +335,9 @@ class NotificationsService:
         if event is not None and event.dispatched_at is None:
             await repository.update(event, update_dict={"dispatched_at": utc_now()})
 
-    def parse_payload(self, n: Notification) -> NotificationPayload:
-        notification = _notification_type_adapter.validate_python(n)
-        return notification.payload
+    def parse_payload(self, n: Notification) -> NotificationPayloadBase:
+        definition = NOTIFICATIONS[NotificationType(n.type)]
+        return definition.payload.model_validate(n.payload)
 
     async def get_user_last_read(
         self,

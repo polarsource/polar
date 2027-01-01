@@ -300,7 +300,7 @@ class TestNotificationsDispatch:
         assert len(enqueued_jobs(enqueue_job_mock, "notifications.push")) == 3
 
     @pytest.mark.parametrize("is_free_product", [False, True])
-    @pytest.mark.parametrize("type", NotificationType)
+    @pytest.mark.parametrize("type", PAYLOADS)
     async def test_delivers_what_send_to_org_members_delivers(
         self,
         type: NotificationType,

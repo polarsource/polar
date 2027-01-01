@@ -1,8 +1,8 @@
 from abc import abstractmethod
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self, TypedDict
 
 import pycountry
 from polar_currency import format_currency
@@ -35,6 +35,10 @@ class NotificationType(StrEnum):
     maintainer_subscription_renewal = "MaintainerSubscriptionRenewalNotification"
     maintainer_account_credits_granted = "MaintainerAccountCreditsGrantedNotification"
     maintainer_file_flagged_malicious = "MaintainerFileFlaggedMaliciousNotification"
+    dispute_opened = "dispute_opened"
+    dispute_response_reminder = "dispute_response_reminder"
+    dispute_status_changed = "dispute_status_changed"
+    chargeback_prevention_refund = "chargeback_prevention_refund"
 
 
 class NotificationChannel(StrEnum):
@@ -45,6 +49,7 @@ class NotificationChannel(StrEnum):
 
 class NotificationCategory(StrEnum):
     sales = "sales"
+    disputes = "disputes"
     account = "account"
     security = "security"
 
@@ -52,6 +57,7 @@ class NotificationCategory(StrEnum):
 class NotificationTargetKind(StrEnum):
     order = "order"
     subscription = "subscription"
+    dispute = "dispute"
 
 
 class NotificationTarget(Schema):
@@ -61,6 +67,12 @@ class NotificationTarget(Schema):
     @classmethod
     def from_id(cls, kind: NotificationTargetKind, id: str | None) -> Self | None:
         return cls(kind=kind, id=id) if id else None
+
+
+class EmailOptions(TypedDict, total=False):
+    from_email_addr: str
+    reply_to_name: str | None
+    reply_to_email_addr: str | None
 
 
 class NotificationPayloadBase(BaseModel):
@@ -84,13 +96,18 @@ class NotificationPayloadBase(BaseModel):
     def template_name(cls) -> str:
         pass
 
-    def to_email(self) -> Email:
+    def email_options(self) -> EmailOptions:
+        """Sender and reply-to of the email, where they differ from the default."""
+        return {}
+
+    def to_email(self, recipient: str | None = None) -> Email:
+        """`recipient` is required by the templates that print the address."""
         from polar.email.schemas import EmailAdapter
 
         return EmailAdapter.validate_python(
             {
                 "template": self.template_name(),
-                "props": self,
+                "props": {**self.model_dump(), "email": recipient},
             }
         )
 
@@ -432,6 +449,129 @@ class MaintainerFileFlaggedMaliciousNotification(NotificationBase):
     payload: MaintainerFileFlaggedMaliciousNotificationPayload
 
 
+def _format_date(value: str) -> str:
+    """Same format and timezone as the emails."""
+    date = datetime.fromisoformat(value).astimezone(UTC)
+    return f"{date:%B} {date.day}, {date.year}"
+
+
+class DisputeNotificationPayloadBase(NotificationPayloadBase):
+    dispute_id: str
+    organization_name: str
+    amount: str
+    url: str
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.dispute, self.dispute_id
+        )
+
+    def email_options(self) -> EmailOptions:
+        return {
+            "from_email_addr": f"noreply@{settings.EMAIL_FROM_DOMAIN}",
+            "reply_to_name": None,
+            "reply_to_email_addr": None,
+        }
+
+
+class DisputeOpenedNotificationPayload(DisputeNotificationPayloadBase):
+    respond_by: str | None
+    auto_accept_at: str | None
+
+    def title(self) -> str:
+        return "Dispute opened"
+
+    def subtitle(self) -> str | None:
+        if self.respond_by is None:
+            return self.amount
+        return f"{self.amount} · Respond by {_format_date(self.respond_by)}"
+
+    def subject(self) -> str:
+        return (
+            f"[Action required] A {self.amount} payment was disputed · "
+            f"{self.organization_name}"
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "dispute_opened"
+
+
+class DisputeResponseReminderNotificationPayload(DisputeNotificationPayloadBase):
+    respond_by: str
+
+    def title(self) -> str:
+        return "Dispute needs your response"
+
+    def subtitle(self) -> str | None:
+        return f"{self.amount} · Respond by {_format_date(self.respond_by)}"
+
+    def subject(self) -> str:
+        return (
+            f"[Action required] A {self.amount} dispute still needs your response · "
+            f"{self.organization_name}"
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "dispute_response_reminder"
+
+
+_DISPUTE_UPDATE_SUBJECTS = {
+    "under_review": "is under review",
+    "won": "was won",
+    "lost": "was lost",
+    "accepted": "was accepted",
+    "accepted_automatically": "was accepted automatically",
+}
+
+
+class DisputeStatusChangedNotificationPayload(DisputeNotificationPayloadBase):
+    update: Literal["under_review", "won", "lost", "accepted", "accepted_automatically"]
+
+    def title(self) -> str:
+        return f"Dispute {self.update.replace('_', ' ')}"
+
+    def subtitle(self) -> str | None:
+        return self.amount
+
+    def subject(self) -> str:
+        return (
+            f"A {self.amount} dispute {_DISPUTE_UPDATE_SUBJECTS[self.update]} · "
+            f"{self.organization_name}"
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "dispute_status_changed"
+
+
+class ChargebackPreventionRefundNotificationPayload(NotificationPayloadBase):
+    order_id: str
+    order_number: str
+    customer_name: str
+    amount: int
+    currency: str
+    refund_date: str
+
+    def title(self) -> str:
+        return "Chargeback prevented"
+
+    def subtitle(self) -> str | None:
+        amount = format_currency(self.amount, self.currency)
+        return f"{amount} · Order {self.order_number}"
+
+    def subject(self) -> str:
+        return f"Chargeback prevented for order {self.order_number}"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(NotificationTargetKind.order, self.order_id)
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "chargeback_prevention_refund"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -468,6 +608,7 @@ class NotificationDefinition:
 
 
 ALL_CHANNELS = frozenset(NotificationChannel)
+INBOX_AND_EMAIL = frozenset({NotificationChannel.inbox, NotificationChannel.email})
 
 NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
     definition.type: definition
@@ -528,6 +669,37 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             default_channels=ALL_CHANNELS,
             required_channels=frozenset({NotificationChannel.email}),
             legacy=True,
+        ),
+        NotificationDefinition(
+            type=NotificationType.dispute_opened,
+            payload=DisputeOpenedNotificationPayload,
+            category=NotificationCategory.disputes,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.dispute_response_reminder,
+            payload=DisputeResponseReminderNotificationPayload,
+            category=NotificationCategory.disputes,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.dispute_status_changed,
+            payload=DisputeStatusChangedNotificationPayload,
+            category=NotificationCategory.disputes,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.chargeback_prevention_refund,
+            payload=ChargebackPreventionRefundNotificationPayload,
+            category=NotificationCategory.disputes,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
         ),
     )
 }

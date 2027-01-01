@@ -32192,7 +32192,7 @@ export interface components {
      * NotificationCategory
      * @enum {string}
      */
-    NotificationCategory: 'sales' | 'account' | 'security'
+    NotificationCategory: 'sales' | 'disputes' | 'account' | 'security'
     /** NotificationRecipientCreate */
     NotificationRecipientCreate: {
       /** @description Platform of the notification recipient. */
@@ -32255,7 +32255,7 @@ export interface components {
      * NotificationTargetKind
      * @enum {string}
      */
-    NotificationTargetKind: 'order' | 'subscription'
+    NotificationTargetKind: 'order' | 'subscription' | 'dispute'
     /**
      * NotificationType
      * @enum {string}
@@ -32268,6 +32268,10 @@ export interface components {
       | 'MaintainerSubscriptionRenewalNotification'
       | 'MaintainerAccountCreditsGrantedNotification'
       | 'MaintainerFileFlaggedMaliciousNotification'
+      | 'dispute_opened'
+      | 'dispute_response_reminder'
+      | 'dispute_status_changed'
+      | 'chargeback_prevention_refund'
     /** NotificationsList */
     NotificationsList: {
       /** Notifications */
@@ -81868,13 +81872,13 @@ export const metricTypeValues: ReadonlyArray<
 > = ['scalar', 'currency', 'currency_sub_cent', 'percentage']
 export const notificationCategoryValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationCategory']
-> = ['sales', 'account', 'security']
+> = ['sales', 'disputes', 'account', 'security']
 export const notificationRecipientPlatformValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationRecipientPlatform']
 > = ['ios', 'android']
 export const notificationTargetKindValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationTargetKind']
-> = ['order', 'subscription']
+> = ['order', 'subscription', 'dispute']
 export const notificationTypeValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['NotificationType']
 > = [
@@ -81885,6 +81889,10 @@ export const notificationTypeValues: ReadonlyArray<
   'MaintainerSubscriptionRenewalNotification',
   'MaintainerAccountCreditsGrantedNotification',
   'MaintainerFileFlaggedMaliciousNotification',
+  'dispute_opened',
+  'dispute_response_reminder',
+  'dispute_status_changed',
+  'chargeback_prevention_refund',
 ]
 export const oAuth2ClientToken_endpoint_auth_methodValues: ReadonlyArray<
   FlattenedDeepRequired<components>['schemas']['OAuth2Client']['token_endpoint_auth_method']

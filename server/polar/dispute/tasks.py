@@ -1,5 +1,4 @@
 import uuid
-from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Annotated
 from urllib.parse import urlencode
@@ -9,21 +8,10 @@ from sqlalchemy.orm import joinedload
 
 from polar.config import settings
 from polar.email.deduplication import dispute_response_reminder_key
-from polar.email.schemas import (
-    DisputeOpenedEmail,
-    DisputeOpenedProps,
-    DisputeResponseReminderEmail,
-    DisputeResponseReminderProps,
-    DisputeStatusChangedEmail,
-    DisputeStatusChangedProps,
-    DisputeStatusUpdate,
-    Email,
-    EmailTemplate,
-)
-from polar.email.sender import enqueue_email_template
+from polar.email.schemas import DisputeStatusUpdate, EmailTemplate
 from polar.kit.utils import utc_now
 from polar.locker import Locker
-from polar.models import Dispute, Organization
+from polar.models import Dispute
 from polar.models.dispute import DisputeStatus
 from polar.models.support_case import (
     DisputeSupportCase,
@@ -31,6 +19,12 @@ from polar.models.support_case import (
     SupportCaseMessageAuthorKind,
     SupportCaseMessageType,
 )
+from polar.notifications.notification import (
+    DisputeOpenedNotificationPayload,
+    DisputeResponseReminderNotificationPayload,
+    DisputeStatusChangedNotificationPayload,
+)
+from polar.notifications.service import notifications as notifications_service
 from polar.observability.task_logging import LoggableField
 from polar.order.repository import OrderRepository
 from polar.postgres import AsyncReadSession
@@ -42,9 +36,6 @@ from polar.support_case.repository import (
 )
 from polar.support_case.service import support_case as support_case_service
 from polar.support_case.tasks import SupportCaseDoesNotExist, store_case_file
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
-)
 from polar.worker import (
     CronTrigger,
     RedisMiddleware,
@@ -52,6 +43,7 @@ from polar.worker import (
     TaskPriority,
     actor,
     enqueue_job,
+    get_message_timestamp,
 )
 
 from .dispute_case import DISPUTE_GREETING
@@ -134,8 +126,11 @@ async def auto_accept(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None:
     actor_name="dispute.notify_opened",
     priority=TaskPriority.LOW,
 )
-async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None:
-    """Email the organization's managers that a dispute needs their response."""
+async def notify_opened(
+    dispute_id: Annotated[uuid.UUID, LoggableField],
+    changed_at: Annotated[str | None, LoggableField] = None,
+) -> None:
+    """Notify the organization's managers that a dispute needs their response."""
     session = SQLAlchemyMiddleware.get()
     repository = DisputeRepository.from_session(session)
     dispute = await repository.get_by_id(
@@ -144,8 +139,9 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
     if dispute is None:
         return
 
+    # Jobs enqueued before `changed_at` was an argument don't carry it.
+    changed_at = changed_at or get_message_timestamp().isoformat()
     organization = dispute.order.organization
-    amount = format_currency(dispute.amount, dispute.currency)
     respond_by = dispute.merchant_evidence_due_by
 
     auto_accept_at = None
@@ -164,23 +160,18 @@ async def notify_opened(dispute_id: Annotated[uuid.UUID, LoggableField]) -> None
             None,
         )
 
-    await _email_managers(
+    await notifications_service.notify(
         session,
         organization,
-        subject=(
-            f"[Action required] A {amount} payment was disputed · "
-            f"{organization.display_name}"
+        DisputeOpenedNotificationPayload(
+            dispute_id=str(dispute.id),
+            organization_name=organization.display_name,
+            amount=format_currency(dispute.amount, dispute.currency),
+            respond_by=respond_by.isoformat() if respond_by else None,
+            auto_accept_at=auto_accept_at.isoformat() if auto_accept_at else None,
+            url=_dispute_url(dispute, campaign=EmailTemplate.dispute_opened),
         ),
-        build_email=lambda email: DisputeOpenedEmail(
-            props=DisputeOpenedProps(
-                email=email,
-                organization_name=organization.display_name,
-                amount=amount,
-                respond_by=respond_by.isoformat() if respond_by else None,
-                auto_accept_at=(auto_accept_at.isoformat() if auto_accept_at else None),
-                url=_dispute_url(dispute, campaign=EmailTemplate.dispute_opened),
-            )
-        ),
+        dedup_key=f"{dispute.id}:{changed_at}",
     )
 
 
@@ -242,38 +233,22 @@ async def send_response_reminder(
         return
 
     organization = dispute.order.organization
-    amount = format_currency(dispute.amount, dispute.currency)
-    await _email_managers(
+    await notifications_service.notify(
         session,
         organization,
-        subject=(
-            f"[Action required] A {amount} dispute still needs your response · "
-            f"{organization.display_name}"
+        DisputeResponseReminderNotificationPayload(
+            dispute_id=str(dispute.id),
+            organization_name=organization.display_name,
+            amount=format_currency(dispute.amount, dispute.currency),
+            respond_by=respond_by.isoformat(),
+            url=_dispute_url(
+                dispute,
+                campaign=EmailTemplate.dispute_response_reminder,
+                content=reminder,
+            ),
         ),
-        build_email=lambda email: DisputeResponseReminderEmail(
-            props=DisputeResponseReminderProps(
-                email=email,
-                organization_name=organization.display_name,
-                amount=amount,
-                respond_by=respond_by.isoformat(),
-                url=_dispute_url(
-                    dispute,
-                    campaign=EmailTemplate.dispute_response_reminder,
-                    content=reminder,
-                ),
-            )
-        ),
-        deduplication_key=dispute_response_reminder_key(dispute.id, reminder),
+        dedup_key=dispute_response_reminder_key(dispute.id, reminder),
     )
-
-
-_STATUS_UPDATE_SUBJECTS: dict[DisputeStatusUpdate, str] = {
-    "under_review": "is under review",
-    "won": "was won",
-    "lost": "was lost",
-    "accepted": "was accepted",
-    "accepted_automatically": "was accepted automatically",
-}
 
 
 @actor(
@@ -283,8 +258,9 @@ _STATUS_UPDATE_SUBJECTS: dict[DisputeStatusUpdate, str] = {
 async def notify_status_changed(
     dispute_id: Annotated[uuid.UUID, LoggableField],
     status: Annotated[str, LoggableField],
+    changed_at: Annotated[str | None, LoggableField] = None,
 ) -> None:
-    """Email the organization's managers the dispute's new status, unless it
+    """Notify the organization's managers of the dispute's new status, unless it
     has changed again since."""
     session = SQLAlchemyMiddleware.get()
     repository = DisputeRepository.from_session(session)
@@ -297,28 +273,23 @@ async def notify_status_changed(
     if update is None:
         return
 
+    changed_at = changed_at or get_message_timestamp().isoformat()
     organization = dispute.order.organization
-    amount = format_currency(dispute.amount, dispute.currency)
-    await _email_managers(
+    await notifications_service.notify(
         session,
         organization,
-        subject=(
-            f"A {amount} dispute {_STATUS_UPDATE_SUBJECTS[update]} · "
-            f"{organization.display_name}"
+        DisputeStatusChangedNotificationPayload(
+            dispute_id=str(dispute.id),
+            organization_name=organization.display_name,
+            amount=format_currency(dispute.amount, dispute.currency),
+            update=update,
+            url=_dispute_url(
+                dispute,
+                campaign=EmailTemplate.dispute_status_changed,
+                content=update,
+            ),
         ),
-        build_email=lambda email: DisputeStatusChangedEmail(
-            props=DisputeStatusChangedProps(
-                email=email,
-                organization_name=organization.display_name,
-                amount=amount,
-                update=update,
-                url=_dispute_url(
-                    dispute,
-                    campaign=EmailTemplate.dispute_status_changed,
-                    content=update,
-                ),
-            )
-        ),
+        dedup_key=f"{dispute.id}:{status}:{changed_at}",
     )
 
 
@@ -358,27 +329,6 @@ def _dispute_url(
     if content is not None:
         query["utm_content"] = content
     return f"{url}?{urlencode(query)}"
-
-
-async def _email_managers(
-    session: AsyncReadSession,
-    organization: Organization,
-    *,
-    subject: str,
-    build_email: Callable[[str], Email],
-    deduplication_key: str | None = None,
-) -> None:
-    members = await user_organization_service.list_managers(session, organization.id)
-    for member in members:
-        enqueue_email_template(
-            build_email(member.user.email),
-            to_email_addr=member.user.email,
-            subject=subject,
-            from_email_addr=f"noreply@{settings.EMAIL_FROM_DOMAIN}",
-            reply_to_name=None,
-            reply_to_email_addr=None,
-            deduplication_key=deduplication_key,
-        )
 
 
 @actor(

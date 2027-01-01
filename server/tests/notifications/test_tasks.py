@@ -3,7 +3,6 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, call
-from uuid import UUID
 
 import pytest
 from httpx2 import AsyncClient
@@ -26,13 +25,11 @@ from polar.models.user_organization import (
     OrganizationRole,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
-from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.notifications.tasks.dispatch import (
     notifications_dispatch,
     notifications_dispatched,
 )
-from polar.notifications.tasks.email import notifications_send
 from polar.notifications.tasks.prune import notifications_prune
 from polar.notifications.tasks.push import notifications_push
 from polar.postgres import AsyncSession
@@ -52,33 +49,6 @@ def enqueued_jobs(enqueue_job_mock: MagicMock, actor: str) -> list[Mapping[str, 
     return [
         call.kwargs for call in enqueue_job_mock.call_args_list if call.args == (actor,)
     ]
-
-
-async def deliveries(
-    session: AsyncSession, enqueue_job_mock: MagicMock, *, from_event: bool
-) -> tuple[dict[UUID, Any], set[UUID], dict[str, Any]]:
-    """Inbox rows and pushes by user id, emails by address."""
-    rows = (
-        await session.scalars(
-            select(Notification).where(
-                Notification.event_id.is_not(None)
-                if from_event
-                else Notification.event_id.is_(None)
-            )
-        )
-    ).all()
-    user_ids = {row.id: row.user_id for row in rows}
-    return (
-        {row.user_id: (row.organization_id, row.type, row.payload) for row in rows},
-        {
-            user_ids[job["notification_id"]]
-            for job in enqueued_jobs(enqueue_job_mock, "notifications.push")
-        },
-        {
-            email["to_email_addr"]: {**email, "deduplication_key": None}
-            for email in enqueued_jobs(enqueue_job_mock, "email.send")
-        },
-    )
 
 
 async def notify(
@@ -319,52 +289,54 @@ class TestNotificationsDispatch:
         assert len(enqueued_jobs(enqueue_job_mock, "email.send")) == 3
         assert len(enqueued_jobs(enqueue_job_mock, "notifications.push")) == 3
 
-    @pytest.mark.parametrize("is_free_product", [False, True])
-    @pytest.mark.parametrize("type", PAYLOADS)
-    async def test_delivers_what_send_to_org_members_delivers(
+    async def test_sends_only_on_the_channels_a_member_chose(
         self,
-        type: NotificationType,
-        is_free_product: bool,
         enqueue_job_mock: MagicMock,
         session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
     ) -> None:
-        choices = [["email", "inbox", "push"]]
-        if not NOTIFICATIONS[type].required_channels:
-            choices.append([])
-        members = [
-            UserOrganization(
-                user=await create_user(save_fixture),
-                organization=organization,
-                notification_preferences={
-                    "types": {type: channels},
-                    "exclude_free_products": exclude_free_products,
-                },
+        type = NotificationType.maintainer_new_product_sale
+
+        async def create_member(channels: list[str]) -> User:
+            user = await create_user(save_fixture)
+            await save_fixture(
+                UserOrganization(
+                    user=user,
+                    organization=organization,
+                    notification_preferences={
+                        "types": {type: channels},
+                        "exclude_free_products": False,
+                    },
+                )
             )
-            for channels in choices
-            for exclude_free_products in (False, True)
-        ]
-        session.add_all(members)
-        await session.flush()
+            return user
 
-        await notifications_service.send_to_org_members(
-            session,
-            organization.id,
-            PartialNotification(type=type, payload=PAYLOADS[type]),
-            is_free_product=is_free_product,
-        )
-        for job in enqueued_jobs(enqueue_job_mock, "notifications.send"):
-            await notifications_send(**job)
-        expected = await deliveries(session, enqueue_job_mock, from_event=False)
-        enqueue_job_mock.reset_mock()
+        every_channel = await create_member(["email", "inbox", "push"])
+        inbox_and_email = await create_member(["email", "inbox"])
+        inbox_and_push = await create_member(["inbox", "push"])
+        inbox_only = await create_member(["inbox"])
+        await create_member([])
+        event = await notify(session, organization, type)
 
-        await notify(session, organization, type, is_free_product=is_free_product)
-        await notifications_dispatch(
-            **enqueued_jobs(enqueue_job_mock, "notifications.dispatch")[0]
-        )
+        await notifications_dispatch(event_id=event.id)
 
-        assert await deliveries(session, enqueue_job_mock, from_event=True) == expected
+        rows = (await session.scalars(select(Notification))).all()
+        user_ids = {row.id: row.user_id for row in rows}
+        assert set(user_ids.values()) == {
+            every_channel.id,
+            inbox_and_email.id,
+            inbox_and_push.id,
+            inbox_only.id,
+        }
+        assert {
+            email["to_email_addr"]
+            for email in enqueued_jobs(enqueue_job_mock, "email.send")
+        } == {every_channel.email, inbox_and_email.email}
+        assert {
+            user_ids[push["notification_id"]]
+            for push in enqueued_jobs(enqueue_job_mock, "notifications.push")
+        } == {every_channel.id, inbox_and_push.id}
 
     async def test_repeated_notify_keeps_the_first_free_product_flag(
         self,

@@ -17,7 +17,6 @@ from polar.notifications.notification import (
     MaintainerSubscriptionCancellationNotificationPayload,
     MaintainerSubscriptionRenewalNotificationPayload,
     MerchantMigrationSwitchReadyNotificationPayload,
-    NotificationPayload,
     NotificationPayloadBase,
     NotificationType,
     OAuth2LeakedTokenNotificationPayload,
@@ -29,7 +28,7 @@ from polar.notifications.notification import (
 )
 
 # The types the installed mobile app knows.
-PAYLOADS: dict[NotificationType, NotificationPayload] = {
+PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
     NotificationType.maintainer_new_paid_subscription: (
         MaintainerNewPaidSubscriptionNotificationPayload(
             subscriber_name="John Doe",

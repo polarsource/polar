@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy.dialects import postgresql
 
 from polar.config import settings
 from polar.kit.utils import utc_now
@@ -49,11 +51,11 @@ from tests.fixtures.random_objects import (
     create_webhook_endpoint,
 )
 
-OVERDUE = (
+RETENTION = (
     ExpiredRecordsNotDeletedInvariant.CLEANUP_INTERVAL
     + ExpiredRecordsNotDeletedInvariant.LEEWAY
-    + timedelta(hours=1)
 )
+OVERDUE = RETENTION + timedelta(hours=1)
 
 
 async def create_webhook_event(
@@ -278,6 +280,77 @@ async def create_deletable_records(
 
 @pytest.mark.anyio
 class TestCheck:
+    def test_oauth2_checks_families_as_sets(self) -> None:
+        task = next(
+            t for t in CLEANUP_TASKS if t.actor_name == "oauth2_token.delete_expired"
+        )
+        sql = str(task.statement(utc_now()).compile(dialect=postgresql.dialect()))
+        assert "EXCEPT" in sql
+        assert "EXISTS" not in sql
+
+    @pytest.mark.time_machine("2027-01-01T12:00:00Z", tick=False)
+    @pytest.mark.parametrize(
+        ("with_family", "revocation_offset", "overdue"),
+        [
+            pytest.param(True, None, False, id="live-family"),
+            pytest.param(True, 1, False, id="revoked-after-cutoff"),
+            pytest.param(True, 0, True, id="revoked-at-cutoff"),
+            pytest.param(False, None, True, id="unrelated-tokens-without-family"),
+        ],
+    )
+    async def test_oauth2_refresh_token_family(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+        with_family: bool,
+        revocation_offset: int | None,
+        overdue: bool,
+    ) -> None:
+        family_id = uuid4() if with_family else None
+        now = utc_now()
+        cutoff = int((now - RETENTION).timestamp())
+        expired = OAuth2Token(
+            client_id="polar_ci_client",
+            token_type="bearer",
+            access_token="expired",
+            refresh_token="revoked",
+            refresh_token_revoked_at=cutoff - 1,
+            refresh_token_family_id=family_id,
+            scope="openid",
+            sub_type=SubType.user,
+            user_id=user.id,
+            issued_at=cutoff - 7200,
+            expires_in=3600,
+        )
+        successor = OAuth2Token(
+            client_id="polar_ci_client",
+            token_type="bearer",
+            access_token="active",
+            refresh_token="current",
+            refresh_token_revoked_at=(
+                0 if revocation_offset is None else cutoff + revocation_offset
+            ),
+            refresh_token_family_id=family_id,
+            scope="openid",
+            sub_type=SubType.user,
+            user_id=user.id,
+            issued_at=int(now.timestamp()),
+            expires_in=3600,
+        )
+        await save_fixture(expired)
+        await save_fixture(successor)
+
+        invariant = ExpiredRecordsNotDeletedInvariant(session)
+        if overdue:
+            with pytest.raises(ExpiredRecordsNotDeletedInvariantError) as exc_info:
+                await invariant.check()
+            assert exc_info.value.context["cleanup_tasks"] == [
+                "oauth2_token.delete_expired"
+            ]
+        else:
+            await invariant.check()
+
     @pytest.mark.parametrize(
         "deletable_for", [-timedelta(hours=1), timedelta(minutes=5)]
     )

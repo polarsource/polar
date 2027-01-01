@@ -1,8 +1,9 @@
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from uuid import UUID
 
-from sqlalchemy import Column, ColumnElement, and_, func, select
+from sqlalchemy import Column, ColumnElement, Select, and_, func, select
 from sqlalchemy.sql.visitors import iterate
 
 from polar.checkout.repository import expired_pending_anonymization
@@ -24,7 +25,6 @@ from polar.models import (
     MerchantMigration,
     OAuth2Client,
     OAuth2State,
-    OAuth2Token,
     UserSession,
     WebhookDelivery,
     WebhookEvent,
@@ -41,8 +41,26 @@ class CleanupTask:
     model: type[RecordModel]
     deletable_clause: Callable[[datetime], ColumnElement[bool]]
 
+    def statement(self, cutoff: datetime) -> Select[UUID]:
+        clause = self.deletable_clause(cutoff)
+        statement = select(self.model.id).where(clause).limit(1)
+        # Steer created_at-bounded queries to their (partial) created_at index;
+        # without it the planner may pick a seq scan over the whole table.
+        if any(
+            isinstance(element, Column) and element.key == "created_at"
+            for element in iterate(clause)
+        ):
+            statement = statement.order_by(self.model.created_at)
+        return statement
 
-CLEANUP_TASKS: tuple[CleanupTask, ...] = (
+
+@dataclass(frozen=True)
+class CleanupQuery:
+    actor_name: str
+    statement: Callable[[datetime], Select[int]]
+
+
+CLEANUP_TASKS: tuple[CleanupTask | CleanupQuery, ...] = (
     CleanupTask(
         "authentication_session.delete_expired",
         AuthenticationSession,
@@ -90,10 +108,9 @@ CLEANUP_TASKS: tuple[CleanupTask, ...] = (
         MemberSession,
         lambda cutoff: MemberSession.expires_at < cutoff,
     ),
-    CleanupTask(
+    CleanupQuery(
         "oauth2_token.delete_expired",
-        OAuth2Token,
-        OAuth2TokenRepository.expired_clause,
+        OAuth2TokenRepository.overdue_statement,
     ),
     CleanupTask(
         "oauth2_client.delete_stale",
@@ -186,18 +203,8 @@ class ExpiredRecordsNotDeletedInvariant(Invariant):
         cutoff = utc_now() - self.CLEANUP_INTERVAL - self.LEEWAY
         overdue: list[str] = []
         for cleanup_task in CLEANUP_TASKS:
-            model = cleanup_task.model
-            clause = cleanup_task.deletable_clause(cutoff)
-            statement = select(model.id).where(clause).limit(1)
-            # Steer created_at-bounded queries to their (partial) created_at index;
-            # without it the planner may pick a seq scan over the whole table.
-            if any(
-                isinstance(element, Column) and element.key == "created_at"
-                for element in iterate(clause)
-            ):
-                statement = statement.order_by(model.created_at)
             try:
-                result = await self.session.execute(statement)
+                result = await self.session.execute(cleanup_task.statement(cutoff))
             except Exception as e:
                 # Still report what was found so far rather than losing it
                 if overdue:

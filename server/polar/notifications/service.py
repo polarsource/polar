@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Literal
 from uuid import UUID
 
@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from polar.auth.models import AuthSubject, User
 from polar.auth.permission import roles_with_permission
 from polar.email.sender import enqueue_email_template
+from polar.exceptions import ResourceNotFound
 from polar.kit.extensions.sqlalchemy import sql
 from polar.kit.utils import utc_now
 from polar.logging import Logger
@@ -26,6 +27,7 @@ from .notification import (
     ALL_CHANNELS,
     NOTIFICATIONS,
     NOTIFICATIONS_BY_PAYLOAD,
+    NotificationCategory,
     NotificationChannel,
     NotificationDefinition,
     NotificationPayload,
@@ -36,6 +38,8 @@ from .notification import Notification as NotificationSchema
 from .repository import NotificationEventRepository, NotificationRepository
 
 log: Logger = structlog.get_logger()
+
+INBOX_UNREAD_COUNT_MAX = 100
 
 _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
     NotificationSchema
@@ -105,6 +109,72 @@ class NotificationsService:
         repository = NotificationRepository.from_session(session)
         return await repository.list_readable(
             auth_subject, types=_legacy_types(), limit=100
+        )
+
+    async def list_inbox(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User],
+        *,
+        organization_id: Collection[UUID] | None,
+        category: Collection[NotificationCategory] | None,
+        unread: bool | None,
+        cursor: UUID | None,
+        limit: int,
+    ) -> tuple[Sequence[Notification], bool]:
+        repository = NotificationRepository.from_session(session)
+        return await repository.list_inbox(
+            auth_subject,
+            organization_id=organization_id,
+            category=category,
+            unread=unread,
+            cursor=cursor,
+            limit=limit,
+        )
+
+    async def count_inbox_unread(
+        self,
+        session: AsyncReadSession,
+        auth_subject: AuthSubject[User],
+        *,
+        organization_id: Collection[UUID] | None,
+    ) -> int:
+        repository = NotificationRepository.from_session(session)
+        return await repository.count_inbox_unread(
+            auth_subject,
+            organization_id=organization_id,
+            limit=INBOX_UNREAD_COUNT_MAX,
+        )
+
+    async def update_inbox_notification(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        id: UUID,
+        *,
+        read: bool,
+    ) -> Notification:
+        repository = NotificationRepository.from_session(session)
+        notification = await repository.get_inbox_notification(auth_subject, id)
+        if notification is None:
+            raise ResourceNotFound()
+        if read == (notification.read_at is not None):
+            return notification
+        return await repository.update(
+            notification, update_dict={"read_at": utc_now() if read else None}
+        )
+
+    async def mark_inbox_read(
+        self,
+        session: AsyncSession,
+        auth_subject: AuthSubject[User],
+        *,
+        organization_id: UUID | None,
+    ) -> None:
+        repository = NotificationRepository.from_session(session)
+        await repository.mark_inbox_read(
+            auth_subject,
+            organization_id=None if organization_id is None else [organization_id],
         )
 
     async def send_to_user(
@@ -270,12 +340,27 @@ class NotificationsService:
         return notification.payload
 
     async def get_user_last_read(
-        self, session: AsyncSession, user_id: UUID
+        self,
+        session: AsyncReadSession,
+        user_id: UUID,
+        newest_first: Sequence[Notification],
     ) -> UUID | None:
         stmt = sql.select(UserNotification).where(UserNotification.user_id == user_id)
         res = await session.execute(stmt)
         user_notif = res.scalar_one_or_none()
-        return user_notif.last_read_notification_id if user_notif else None
+        stored = user_notif.last_read_notification_id if user_notif else None
+
+        # The installed app shows its badge unless this is the newest row, so it
+        # stops before the oldest unread one. Rows up to the stored cursor are read.
+        last_read = None
+        for notification in newest_first:
+            if notification.id == stored:
+                break
+            if notification.read_at is None:
+                last_read = None
+            elif last_read is None:
+                last_read = notification.id
+        return last_read or stored
 
     async def set_user_last_read(
         self, session: AsyncSession, user_id: UUID, notification_id: UUID

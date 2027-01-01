@@ -86,12 +86,12 @@ class UserOrganization(TimestampedModel):
     )
 
     notification_settings: Mapped[OrganizationNotificationSettings] = mapped_column(
-        JSONB, nullable=False, default=_default_notification_settings
+        JSONB, nullable=True, default=_default_notification_settings
     )
 
-    notification_preferences: Mapped[NotificationPreferences | None] = mapped_column(
+    notification_preferences: Mapped[NotificationPreferences] = mapped_column(
         JSONB(none_as_null=True),
-        nullable=True,
+        nullable=False,
         default=_default_notification_preferences,
     )
 

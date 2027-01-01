@@ -10,23 +10,20 @@ import structlog
 from sqlalchemy.exc import IntegrityError
 
 from polar.config import settings
-from polar.email.schemas import DomainVerificationLostEmail, DomainVerificationLostProps
-from polar.email.sender import enqueue_email_template
 from polar.exceptions import PolarError
 from polar.kit.pagination import PaginationParams, paginate
 from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import Organization, OrganizationDomain
 from polar.models.organization import STATUS_CAPABILITIES, OrganizationStatus
+from polar.notifications.notification import DomainVerificationLostNotificationPayload
+from polar.notifications.service import notifications as notifications_service
 from polar.organization.embed_hosts import (
     WILDCARD_PREFIX,
     is_shared_host,
     parse_host_pattern,
 )
 from polar.postgres import AsyncReadSession, AsyncSession
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
-)
 from polar.worker import enqueue_job
 
 from .repository import OrganizationDomainRepository
@@ -353,37 +350,33 @@ class OrganizationDomainService:
                         "verification_lost_at": utc_now(),
                     },
                 )
-                await self._send_lost_email(session, organization, organization_domain)
+                await self._notify_lost(session, organization, organization_domain)
         return organization_domains
 
-    async def _send_lost_email(
+    async def _notify_lost(
         self,
         session: AsyncSession,
         organization: Organization,
         organization_domain: OrganizationDomain,
     ) -> None:
         assert organization_domain.verification_record_value is not None
-        settings_url = settings.generate_frontend_url(
-            organization.dashboard_path("/settings#domains")
-        )
-        members = await user_organization_service.list_managers(
-            session, organization.id
-        )
-        for member in members:
-            enqueue_email_template(
-                DomainVerificationLostEmail(
-                    props=DomainVerificationLostProps(
-                        email=member.user.email,
-                        domain=organization_domain.domain,
-                        organization_name=organization.display_name,
-                        settings_url=settings_url,
-                        record_name=organization_domain.verification_record_name,
-                        record_value=organization_domain.verification_record_value,
-                    )
+        assert organization_domain.verification_lost_at is not None
+        lost_at = organization_domain.verification_lost_at.isoformat()
+        await notifications_service.notify(
+            session,
+            organization,
+            DomainVerificationLostNotificationPayload(
+                organization_domain_id=str(organization_domain.id),
+                domain=organization_domain.domain,
+                organization_name=organization.display_name,
+                settings_url=settings.generate_frontend_url(
+                    organization.dashboard_path("/settings#domains")
                 ),
-                to_email_addr=member.user.email,
-                subject=f"{organization_domain.domain} is no longer verified",
-            )
+                record_name=organization_domain.verification_record_name,
+                record_value=organization_domain.verification_record_value,
+            ),
+            dedup_key=f"{organization_domain.id}:{lost_at}",
+        )
 
 
 organization_domain = OrganizationDomainService()

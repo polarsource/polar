@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Literal, Self, TypedDict
+from urllib.parse import urlsplit
 
 import pycountry
 from polar_currency import format_currency
@@ -38,9 +39,15 @@ class NotificationType(StrEnum):
     dispute_opened = "dispute_opened"
     dispute_response_reminder = "dispute_response_reminder"
     dispute_status_changed = "dispute_status_changed"
+    dispute_new_message = "dispute_new_message"
     chargeback_prevention_refund = "chargeback_prevention_refund"
     organization_access_token_leaked = "organization_access_token_leaked"
     oauth2_leaked_token = "oauth2_leaked_token"
+    webhook_endpoint_disabled = "webhook_endpoint_disabled"
+    support_case_organization_new_message = "support_case_organization_new_message"
+    organization_offboarded = "organization_offboarded"
+    domain_verification_lost = "domain_verification_lost"
+    merchant_migration_switch_ready = "merchant_migration_switch_ready"
 
 
 class NotificationChannel(StrEnum):
@@ -54,12 +61,17 @@ class NotificationCategory(StrEnum):
     disputes = "disputes"
     account = "account"
     security = "security"
+    developers = "developers"
 
 
 class NotificationTargetKind(StrEnum):
     order = "order"
     subscription = "subscription"
     dispute = "dispute"
+    webhook_endpoint = "webhook_endpoint"
+    support_case = "support_case"
+    organization_domain = "organization_domain"
+    merchant_migration = "merchant_migration"
 
 
 class NotificationTarget(Schema):
@@ -75,6 +87,15 @@ class EmailOptions(TypedDict, total=False):
     from_email_addr: str
     reply_to_name: str | None
     reply_to_email_addr: str | None
+
+
+# For the emails answered on the dashboard: with the default reply-to, a reply would
+# open a Plain thread disconnected from the case.
+NO_REPLY: EmailOptions = {
+    "from_email_addr": f"noreply@{settings.EMAIL_FROM_DOMAIN}",
+    "reply_to_name": None,
+    "reply_to_email_addr": None,
+}
 
 
 class NotificationPayloadBase(BaseModel):
@@ -469,11 +490,7 @@ class DisputeNotificationPayloadBase(NotificationPayloadBase):
         )
 
     def email_options(self) -> EmailOptions:
-        return {
-            "from_email_addr": f"noreply@{settings.EMAIL_FROM_DOMAIN}",
-            "reply_to_name": None,
-            "reply_to_email_addr": None,
-        }
+        return NO_REPLY
 
 
 class DisputeOpenedNotificationPayload(DisputeNotificationPayloadBase):
@@ -612,6 +629,146 @@ class OAuth2LeakedTokenNotificationPayload(NotificationPayloadBase):
         return "oauth2_leaked_token"
 
 
+class PayloadOrganization(Schema):
+    id: str
+    display_name: str
+
+
+class WebhookEndpointDisabledNotificationPayload(NotificationPayloadBase):
+    webhook_endpoint_id: str
+    webhook_endpoint_url: str
+    # `email.send` reads `organization.id` to file the email under its organization.
+    organization: PayloadOrganization
+    dashboard_url: str
+
+    def title(self) -> str:
+        return "Webhook endpoint disabled"
+
+    def subtitle(self) -> str | None:
+        # The path of a Slack or Discord webhook URL is a secret.
+        return urlsplit(self.webhook_endpoint_url).hostname
+
+    def subject(self) -> str:
+        return f"Webhook endpoint disabled for {self.organization.display_name}"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.webhook_endpoint, self.webhook_endpoint_id
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "webhook_endpoint_disabled"
+
+
+class SupportCaseOrganizationNewMessageNotificationPayload(NotificationPayloadBase):
+    case_id: str
+    dispute_id: str | None
+    organization_name: str
+    case_label: str
+    url: str
+
+    def title(self) -> str:
+        return "New support message"
+
+    def subtitle(self) -> str | None:
+        return self.case_label.capitalize()
+
+    def subject(self) -> str:
+        return f"Update on your {self.case_label} · {self.organization_name}"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.dispute, self.dispute_id
+        ) or NotificationTarget.from_id(
+            NotificationTargetKind.support_case, self.case_id
+        )
+
+    def email_options(self) -> EmailOptions:
+        return NO_REPLY
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "support_case_organization_new_message"
+
+
+class DisputeNewMessageNotificationPayload(
+    SupportCaseOrganizationNewMessageNotificationPayload
+):
+    def title(self) -> str:
+        return "New dispute message"
+
+    def subtitle(self) -> str | None:
+        return None
+
+
+class OrganizationOffboardedNotificationPayload(NotificationPayloadBase):
+    organization_name: str
+    account_url: str
+
+    def title(self) -> str:
+        return "Organization offboarded"
+
+    def subject(self) -> str:
+        return f"{self.organization_name} has been offboarded from Polar"
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "organization_offboarded"
+
+
+class DomainVerificationLostNotificationPayload(NotificationPayloadBase):
+    organization_domain_id: str
+    domain: str
+    organization_name: str
+    settings_url: str
+    record_name: str
+    record_value: str
+
+    def title(self) -> str:
+        return "Domain no longer verified"
+
+    def subtitle(self) -> str | None:
+        return self.domain
+
+    def subject(self) -> str:
+        return f"{self.domain} is no longer verified"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.organization_domain, self.organization_domain_id
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "domain_verification_lost"
+
+
+class MerchantMigrationSwitchReadyNotificationPayload(NotificationPayloadBase):
+    merchant_migration_id: str
+    organization_name: str
+    source_platform: str
+    migration_url: str
+
+    def title(self) -> str:
+        return "Ready to switch billing to Polar"
+
+    def subtitle(self) -> str | None:
+        return f"Migration from {self.source_platform}"
+
+    def subject(self) -> str:
+        return f"Ready to switch billing to Polar for {self.organization_name}"
+
+    def target(self) -> NotificationTarget | None:
+        return NotificationTarget.from_id(
+            NotificationTargetKind.merchant_migration, self.merchant_migration_id
+        )
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "merchant_migration_switch_ready"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -735,6 +892,14 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             required_channels=frozenset({NotificationChannel.email}),
         ),
         NotificationDefinition(
+            type=NotificationType.dispute_new_message,
+            payload=DisputeNewMessageNotificationPayload,
+            category=NotificationCategory.disputes,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
             type=NotificationType.chargeback_prevention_refund,
             payload=ChargebackPreventionRefundNotificationPayload,
             category=NotificationCategory.disputes,
@@ -756,6 +921,43 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             audience=None,
             default_channels=INBOX_AND_EMAIL,
             required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.webhook_endpoint_disabled,
+            payload=WebhookEndpointDisabledNotificationPayload,
+            category=NotificationCategory.developers,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
+        ),
+        NotificationDefinition(
+            type=NotificationType.support_case_organization_new_message,
+            payload=SupportCaseOrganizationNewMessageNotificationPayload,
+            category=NotificationCategory.account,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.organization_offboarded,
+            payload=OrganizationOffboardedNotificationPayload,
+            category=NotificationCategory.account,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.domain_verification_lost,
+            payload=DomainVerificationLostNotificationPayload,
+            category=NotificationCategory.developers,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
+        ),
+        NotificationDefinition(
+            type=NotificationType.merchant_migration_switch_ready,
+            payload=MerchantMigrationSwitchReadyNotificationPayload,
+            category=NotificationCategory.account,
+            audience=OrganizationPermission.organization_manage,
+            default_channels=INBOX_AND_EMAIL,
         ),
     )
 }

@@ -12,6 +12,8 @@ from tests.notifications.payloads import (
     ALL_PAYLOADS,
     DISPUTE_PAYLOADS,
     LEAKED_TOKEN_PAYLOADS,
+    MANAGER_PAYLOADS,
+    MEMBER_PAYLOADS,
     PAYLOADS,
 )
 
@@ -32,7 +34,7 @@ async def test_email_template_renders(definition: NotificationDefinition) -> Non
 
 
 @pytest.mark.parametrize("role", OrganizationRole)
-@pytest.mark.parametrize("type", [*PAYLOADS, *LEAKED_TOKEN_PAYLOADS])
+@pytest.mark.parametrize("type", [*PAYLOADS, *LEAKED_TOKEN_PAYLOADS, *MEMBER_PAYLOADS])
 def test_audience_keeps_every_role_notified_today(
     type: NotificationType, role: OrganizationRole
 ) -> None:
@@ -42,8 +44,8 @@ def test_audience_keeps_every_role_notified_today(
 
 
 @pytest.mark.parametrize("role", OrganizationRole)
-@pytest.mark.parametrize("type", DISPUTE_PAYLOADS)
-def test_dispute_audience_is_owner_and_admin(
+@pytest.mark.parametrize("type", [*DISPUTE_PAYLOADS, *MANAGER_PAYLOADS])
+def test_manager_audience_is_owner_and_admin(
     type: NotificationType, role: OrganizationRole
 ) -> None:
     audience = NOTIFICATIONS[type].audience
@@ -71,9 +73,15 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.dispute_opened: "dispute",
         NotificationType.dispute_response_reminder: "dispute",
         NotificationType.dispute_status_changed: "dispute",
+        NotificationType.dispute_new_message: "dispute",
         NotificationType.chargeback_prevention_refund: "order",
         NotificationType.organization_access_token_leaked: None,
         NotificationType.oauth2_leaked_token: None,
+        NotificationType.webhook_endpoint_disabled: "webhook_endpoint",
+        NotificationType.support_case_organization_new_message: "support_case",
+        NotificationType.organization_offboarded: None,
+        NotificationType.domain_verification_lost: "organization_domain",
+        NotificationType.merchant_migration_switch_ready: "merchant_migration",
     }
 
 
@@ -93,6 +101,7 @@ def test_dispute_inbox_title_and_subtitle() -> None:
             "$10.00 · Respond by December 20, 2026",
         ),
         NotificationType.dispute_status_changed: ("Dispute won", "$10.00"),
+        NotificationType.dispute_new_message: ("New dispute message", None),
         NotificationType.chargeback_prevention_refund: (
             "Chargeback prevented",
             "$12.50 · Order ACME-0001",
@@ -112,6 +121,33 @@ def test_leaked_token_inbox_title_and_subtitle() -> None:
             "Production",
         ),
         NotificationType.oauth2_leaked_token: ("OAuth token leaked", "Acme CLI"),
+    }
+
+
+def test_account_and_developers_inbox_title_and_subtitle() -> None:
+    texts = {
+        type: (payload.title(), payload.subtitle())
+        for type, payload in (MEMBER_PAYLOADS | MANAGER_PAYLOADS).items()
+    }
+
+    assert texts == {
+        NotificationType.webhook_endpoint_disabled: (
+            "Webhook endpoint disabled",
+            "example.com",
+        ),
+        NotificationType.support_case_organization_new_message: (
+            "New support message",
+            "Appeal",
+        ),
+        NotificationType.organization_offboarded: ("Organization offboarded", None),
+        NotificationType.domain_verification_lost: (
+            "Domain no longer verified",
+            "example.com",
+        ),
+        NotificationType.merchant_migration_switch_ready: (
+            "Ready to switch billing to Polar",
+            "Migration from Stripe",
+        ),
     }
 
 

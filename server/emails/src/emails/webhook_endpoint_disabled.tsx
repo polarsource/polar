@@ -60,9 +60,7 @@ WebhookEndpointDisabled.PreviewProps = {
   email: 'admin@example.com',
   organization: {
     id: '123e4567-e89b-12d3-a456-426614174000',
-    name: 'Acme Inc.',
-    slug: 'acme-inc',
-    avatar_url: 'https://avatars.githubusercontent.com/u/105373340?s=200&v=4',
+    display_name: 'Acme Inc.',
   },
   webhook_endpoint_url: 'https://api.example.com/webhooks/polar',
   dashboard_url: 'https://polar.sh/dashboard/acme-inc/settings/webhooks',

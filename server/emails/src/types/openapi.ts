@@ -2715,6 +2715,13 @@ export interface components {
       /** Allow Customer Updates */
       allow_customer_updates: boolean
     }
+    /** PayloadOrganization */
+    PayloadOrganization: {
+      /** Id */
+      id: string
+      /** Display Name */
+      display_name: string
+    }
     /** PaymentMethodCard */
     PaymentMethodCard: {
       /**
@@ -3769,7 +3776,7 @@ export interface components {
     WebhookEndpointDisabledProps: {
       /** Email */
       email: string
-      organization: components['schemas']['Organization']
+      organization: components['schemas']['PayloadOrganization']
       /** Webhook Endpoint Url */
       webhook_endpoint_url: string
       /** Dashboard Url */

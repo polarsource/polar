@@ -13,6 +13,7 @@ from polar.models import (
     Platform,
     Product,
     Subscription,
+    UserOrganization,
     WebhookEndpoint,
     WebhookEvent,
 )
@@ -22,6 +23,7 @@ from polar.webhook.repository import WebhookDeliveryRepository
 from polar.webhook.service import webhook as webhook_service
 from polar.webhook.tasks import _rate_limit_key, _webhook_event_send
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails
 from tests.fixtures.random_objects import create_checkout
 
 
@@ -135,12 +137,11 @@ class TestPlatformDispatch:
         self,
         session: AsyncSession,
         organization: Organization,
+        user_organization: UserOrganization,
         platform_endpoint: WebhookEndpoint,
         mocker: MockerFixture,
+        deliver_emails: DeliverEmails,
     ) -> None:
-        members = mocker.patch(
-            "polar.webhook.service.user_organization_service.list_by_org"
-        )
         mocker.patch.object(settings, "WEBHOOK_FAILURE_THRESHOLD", 1)
         event = WebhookEvent(
             organization=organization,
@@ -153,4 +154,4 @@ class TestPlatformDispatch:
         await session.flush()
         await webhook_service.on_event_failed(session, event.id)
         assert not platform_endpoint.enabled
-        members.assert_not_awaited()
+        assert await deliver_emails() == []

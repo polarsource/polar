@@ -26,8 +26,13 @@ def assert_default_sender_emails(
     template: str,
     subject: str,
     props: Mapping[str, Any],
+    options: Mapping[str, Any] = {},
 ) -> None:
-    """Each recipient gets one email, from the default sender, printing their address."""
+    """
+    Each recipient gets one email, from the default sender, printing their address.
+
+    `options` are the `email.send` arguments that differ from the default.
+    """
     actual = sorted(
         ({**email, "props_json": json.loads(email["props_json"])} for email in emails),
         key=lambda email: email["to_email_addr"],
@@ -49,6 +54,7 @@ def assert_default_sender_emails(
             "attachments": None,
             "deduplication_key": ANY,
             "unsuppress": False,
+            **options,
         }
         for address in sorted(user.email for user in recipients)
     ]

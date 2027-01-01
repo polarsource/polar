@@ -19,11 +19,6 @@ from polar.authz.service import assert_organization_permission
 from polar.benefit.grant.repository import BenefitGrantRepository
 from polar.config import settings
 from polar.customer.repository import CustomerRepository, CustomerStripeIdentity
-from polar.email.schemas import (
-    MerchantMigrationSwitchReadyEmail,
-    MerchantMigrationSwitchReadyProps,
-)
-from polar.email.sender import enqueue_email_template
 from polar.enums import RecurringInterval
 from polar.exceptions import NotPermitted, PolarError
 from polar.kit.address import Address
@@ -57,13 +52,14 @@ from polar.models.merchant_migration_record import (
     MerchantMigrationRecordStatus,
     MerchantMigrationRecordType,
 )
+from polar.notifications.notification import (
+    MerchantMigrationSwitchReadyNotificationPayload,
+)
+from polar.notifications.service import notifications as notifications_service
 from polar.organization.repository import OrganizationRepository
 from polar.postgres import AsyncReadSession
 from polar.product.repository import ProductRepository
 from polar.redis import Redis
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
-)
 from polar.worker import can_retry, enqueue_job
 
 from . import card_mapping_import, pan_transfer
@@ -1714,7 +1710,7 @@ class MerchantMigrationService:
         if task is not None:
             enqueue_job(task, merchant_migration_id=migration.id)
         if current is not None and current.key == STEP_CUTOVER:
-            await self._send_switch_ready_email(session, migration)
+            await self._notify_switch_ready(session, migration, current)
         self._enqueue_waiting_for_ops(migration, steps)
 
     def _enqueue_waiting_for_ops(
@@ -1728,33 +1724,31 @@ class MerchantMigrationService:
                 step_key=step.key,
             )
 
-    async def _send_switch_ready_email(
-        self, session: AsyncReadSession, migration: MerchantMigration
+    async def _notify_switch_ready(
+        self,
+        session: AsyncSession,
+        migration: MerchantMigration,
+        switch: PanTransferStep,
     ) -> None:
+        assert switch.started_at is not None
         organization = await OrganizationRepository.from_session(session).get_by_id(
             migration.organization_id
         )
         if organization is None:
             return
-        migration_url = settings.generate_frontend_url(
-            organization.dashboard_path(f"/settings/migrations/{migration.id}")
-        )
-        members = await user_organization_service.list_managers(
-            session, organization.id
-        )
-        for member in members:
-            enqueue_email_template(
-                MerchantMigrationSwitchReadyEmail(
-                    props=MerchantMigrationSwitchReadyProps(
-                        email=member.user.email,
-                        organization_name=organization.display_name,
-                        source_platform=migration.source_platform.label,
-                        migration_url=migration_url,
-                    )
+        await notifications_service.notify(
+            session,
+            organization,
+            MerchantMigrationSwitchReadyNotificationPayload(
+                merchant_migration_id=str(migration.id),
+                organization_name=organization.display_name,
+                source_platform=migration.source_platform.label,
+                migration_url=settings.generate_frontend_url(
+                    organization.dashboard_path(f"/settings/migrations/{migration.id}")
                 ),
-                to_email_addr=member.user.email,
-                subject=f"Ready to switch billing to Polar for {organization.display_name}",
-            )
+            ),
+            dedup_key=f"{migration.id}:{switch.started_at.isoformat()}",
+        )
 
     async def annotate_pan_step(
         self,

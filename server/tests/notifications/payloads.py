@@ -4,9 +4,11 @@ from polar.models.order import OrderBillingReasonInternal
 from polar.models.subscription import CustomerCancellationReason
 from polar.notifications.notification import (
     ChargebackPreventionRefundNotificationPayload,
+    DisputeNewMessageNotificationPayload,
     DisputeOpenedNotificationPayload,
     DisputeResponseReminderNotificationPayload,
     DisputeStatusChangedNotificationPayload,
+    DomainVerificationLostNotificationPayload,
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerFileFlaggedMaliciousNotificationPayload,
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -14,11 +16,16 @@ from polar.notifications.notification import (
     MaintainerNewTrialNotificationPayload,
     MaintainerSubscriptionCancellationNotificationPayload,
     MaintainerSubscriptionRenewalNotificationPayload,
+    MerchantMigrationSwitchReadyNotificationPayload,
     NotificationPayload,
     NotificationPayloadBase,
     NotificationType,
     OAuth2LeakedTokenNotificationPayload,
     OrganizationAccessTokenLeakedNotificationPayload,
+    OrganizationOffboardedNotificationPayload,
+    PayloadOrganization,
+    SupportCaseOrganizationNewMessageNotificationPayload,
+    WebhookEndpointDisabledNotificationPayload,
 )
 
 # The types the installed mobile app knows.
@@ -110,6 +117,7 @@ DISPUTE_PAYLOADS: dict[
     DisputeOpenedNotificationPayload
     | DisputeResponseReminderNotificationPayload
     | DisputeStatusChangedNotificationPayload
+    | DisputeNewMessageNotificationPayload
     | ChargebackPreventionRefundNotificationPayload,
 ] = {
     NotificationType.dispute_opened: DisputeOpenedNotificationPayload(
@@ -134,6 +142,13 @@ DISPUTE_PAYLOADS: dict[
         organization_name="Acme",
         amount="$10.00",
         update="won",
+        url=_DISPUTE_URL,
+    ),
+    NotificationType.dispute_new_message: DisputeNewMessageNotificationPayload(
+        case_id="5d2a7f0c-3b1e-4f6a-9c8d-7e6f5a4b3c2d",
+        dispute_id=_DISPUTE_ID,
+        organization_name="Acme",
+        case_label="dispute",
         url=_DISPUTE_URL,
     ),
     NotificationType.chargeback_prevention_refund: (
@@ -167,8 +182,59 @@ LEAKED_TOKEN_PAYLOADS: dict[
     ),
 }
 
+WEBHOOK_ENDPOINT_ID = "9f3c2d1e-5b6a-4c7d-8e9f-0a1b2c3d4e5f"
+
+MEMBER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
+    NotificationType.webhook_endpoint_disabled: (
+        WebhookEndpointDisabledNotificationPayload(
+            webhook_endpoint_id=WEBHOOK_ENDPOINT_ID,
+            webhook_endpoint_url="https://example.com/webhooks",
+            organization=PayloadOrganization(
+                id="0b0e1c5e-7a55-4a43-8a4e-0f0f6b9a7c11", display_name="Acme"
+            ),
+            dashboard_url="https://polar.sh/dashboard/acme/settings/webhooks",
+        )
+    ),
+    NotificationType.support_case_organization_new_message: (
+        SupportCaseOrganizationNewMessageNotificationPayload(
+            case_id="5d2a7f0c-3b1e-4f6a-9c8d-7e6f5a4b3c2d",
+            dispute_id=None,
+            organization_name="Acme",
+            case_label="appeal",
+            url="https://polar.sh/dashboard/acme/finance/account",
+        )
+    ),
+    NotificationType.organization_offboarded: OrganizationOffboardedNotificationPayload(
+        organization_name="Acme",
+        account_url="https://polar.sh/dashboard/acme/finance/account",
+    ),
+}
+
+MANAGER_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
+    NotificationType.domain_verification_lost: (
+        DomainVerificationLostNotificationPayload(
+            organization_domain_id="2c4e6a80-1b3d-4f5a-8c7e-9d0b1a2c3e4f",
+            domain="example.com",
+            organization_name="Acme",
+            settings_url="https://polar.sh/dashboard/acme/settings#domains",
+            record_name="_polar-challenge.example.com",
+            record_value="TOKEN",
+        )
+    ),
+    NotificationType.merchant_migration_switch_ready: (
+        MerchantMigrationSwitchReadyNotificationPayload(
+            merchant_migration_id="7f8e9d0c-1b2a-4c3d-9e4f-5a6b7c8d9e0f",
+            organization_name="Acme",
+            source_platform="Stripe",
+            migration_url="https://polar.sh/dashboard/acme/settings/migrations/1",
+        )
+    ),
+}
+
 ALL_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
     **PAYLOADS,
     **DISPUTE_PAYLOADS,
     **LEAKED_TOKEN_PAYLOADS,
+    **MEMBER_PAYLOADS,
+    **MANAGER_PAYLOADS,
 }

@@ -22,8 +22,6 @@ from polar.checkout.eventstream import CheckoutEvent, publish_checkout_event
 from polar.checkout.repository import CheckoutRepository
 from polar.config import settings
 from polar.customer.schemas.state import CustomerState
-from polar.email.schemas import EmailAdapter
-from polar.email.sender import enqueue_email_template
 from polar.exceptions import PolarError, PolarRequestValidationError, ResourceNotFound
 from polar.kit.crypto import generate_token
 from polar.kit.db.postgres import AsyncReadSession, AsyncSession
@@ -54,10 +52,13 @@ from polar.models.webhook_endpoint import (
     WebhookEventType,
     WebhookFormat,
 )
-from polar.organization.resolver import get_payload_organization
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
+from polar.notifications.notification import (
+    PayloadOrganization,
+    WebhookEndpointDisabledNotificationPayload,
 )
+from polar.notifications.service import notifications as notifications_service
+from polar.organization.repository import OrganizationRepository
+from polar.organization.resolver import get_payload_organization
 from polar.version import CURRENT_API_VERSION, V2027_01
 from polar.webhook.repository import (
     WebhookDeliveryRepository,
@@ -526,40 +527,28 @@ class WebhookService:
                     count=len(pending_events),
                 )
 
-            # Send email to all organization members
-            organization_id = endpoint.organization_id
-            if organization_id is None:
+            if endpoint.organization_id is None:
                 return
-            user_organizations = await user_organization_service.list_by_org(
-                session, organization_id
+            organization = await OrganizationRepository.from_session(session).get_by_id(
+                endpoint.organization_id, include_deleted=True, include_blocked=True
             )
-
-            if user_organizations:
-                # User and Organization are eagerly loaded
-                organization = user_organizations[0].organization
-                dashboard_url = settings.generate_frontend_url(
-                    organization.dashboard_path("/settings/webhooks")
-                )
-
-                for user_org in user_organizations:
-                    user = user_org.user
-                    email = EmailAdapter.validate_python(
-                        {
-                            "template": "webhook_endpoint_disabled",
-                            "props": {
-                                "email": user.email,
-                                "organization": organization,
-                                "webhook_endpoint_url": endpoint.url,
-                                "dashboard_url": dashboard_url,
-                            },
-                        }
-                    )
-
-                    enqueue_email_template(
-                        email,
-                        to_email_addr=user.email,
-                        subject=f"Webhook endpoint disabled for {organization.display_name}",
-                    )
+            assert organization is not None
+            await notifications_service.notify(
+                session,
+                organization,
+                WebhookEndpointDisabledNotificationPayload(
+                    webhook_endpoint_id=str(endpoint.id),
+                    webhook_endpoint_url=endpoint.url,
+                    organization=PayloadOrganization(
+                        id=str(organization.id),
+                        display_name=organization.display_name,
+                    ),
+                    dashboard_url=settings.generate_frontend_url(
+                        organization.dashboard_path("/settings/webhooks")
+                    ),
+                ),
+                dedup_key=f"{endpoint.id}:{utc_now().isoformat()}",
+            )
 
     async def get_database_clock(self, session: AsyncSession) -> datetime.datetime:
         """Webhook timestamps share the database clock, which orders the events of

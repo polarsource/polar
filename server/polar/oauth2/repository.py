@@ -7,14 +7,14 @@ from sqlalchemy import (
     Select,
     and_,
     delete,
-    exists,
     false,
     func,
     or_,
     select,
+    tuple_,
     update,
 )
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from polar.config import settings
 from polar.enums import TokenType
@@ -134,6 +134,9 @@ def lock_unused_subject_token(session: Session, nonce: str) -> bool:
     return session.execute(statement).first() is None
 
 
+type ExpiryCursor = tuple[int, UUID]
+
+
 class OAuth2TokenRepository(
     RepositoryTokenHashMixin[OAuth2Token],
     RepositoryBase[OAuth2Token],
@@ -142,22 +145,8 @@ class OAuth2TokenRepository(
     token_hash_attribute = "access_token"
 
     @staticmethod
-    def expired_clause(cutoff: datetime) -> ColumnElement[bool]:
+    def _expiry_candidate_clause(cutoff: datetime) -> ColumnElement[bool]:
         timestamp = int(cutoff.timestamp())
-        # Avoid scanning the same rotation history once per expired ancestor.
-        live_families = (
-            select(OAuth2Token.refresh_token_family_id)
-            .where(
-                OAuth2Token.refresh_token_family_id.is_not(None),
-                OAuth2Token.refresh_token.is_not(None),
-                or_(
-                    OAuth2Token.refresh_token_revoked_at == 0,
-                    OAuth2Token.refresh_token_revoked_at > timestamp,
-                ),
-            )
-            .distinct()
-            .subquery()
-        )
         return and_(
             OAuth2Token.issued_at + OAuth2Token.expires_in < timestamp,
             or_(
@@ -171,11 +160,24 @@ class OAuth2TokenRepository(
                     OAuth2Token.refresh_token_revoked_at <= timestamp,
                 ),
             ),
-            ~exists().where(
-                live_families.c.refresh_token_family_id
-                == OAuth2Token.refresh_token_family_id
-            ),
         )
+
+    @classmethod
+    def expired_clause(cls, cutoff: datetime) -> ColumnElement[bool]:
+        member = aliased(OAuth2Token)
+        live_family = (
+            select(member.id)
+            .where(
+                member.refresh_token_family_id == OAuth2Token.refresh_token_family_id,
+                member.refresh_token.is_not(None),
+                or_(
+                    member.refresh_token_revoked_at == 0,
+                    member.refresh_token_revoked_at > int(cutoff.timestamp()),
+                ),
+            )
+            .exists()
+        )
+        return and_(cls._expiry_candidate_clause(cutoff), ~live_family)
 
     async def get_by_access_token(self, access_token: str) -> OAuth2Token | None:
         statement = (
@@ -260,17 +262,33 @@ class OAuth2TokenRepository(
         )
         await self.session.execute(statement)
 
-    async def delete_expired(self, cutoff: datetime, limit: int = 1000) -> int:
-        """Delete at most `limit` expired tokens and return how many were deleted."""
-        token_ids = (
-            select(OAuth2Token.id).where(self.expired_clause(cutoff)).limit(limit)
+    async def delete_expired(
+        self, cutoff: datetime, *, after: ExpiryCursor | None = None, limit: int = 1000
+    ) -> ExpiryCursor | None:
+        """Advance past the candidates even when live families protect the whole batch."""
+        expires_at = OAuth2Token.issued_at + OAuth2Token.expires_in
+        candidates = (
+            select(expires_at, OAuth2Token.id)
+            .where(self._expiry_candidate_clause(cutoff))
+            .order_by(expires_at, OAuth2Token.id)
+            .limit(limit)
         )
-        statement = (
-            delete(OAuth2Token)
-            .where(OAuth2Token.id.in_(token_ids))
-            .returning(OAuth2Token.id)
+        if after is not None:
+            candidates = candidates.where(tuple_(expires_at, OAuth2Token.id) > after)
+        rows = (await self.session.execute(candidates)).all()
+        if not rows:
+            return None
+
+        await self.session.execute(
+            delete(OAuth2Token).where(
+                OAuth2Token.id.in_([token_id for _, token_id in rows]),
+                self.expired_clause(cutoff),
+            )
         )
-        return len((await self.session.scalars(statement)).all())
+        if len(rows) < limit:
+            return None
+        last_expiry, last_id = rows[-1]
+        return last_expiry, last_id
 
 
 class OAuth2AuthorizationCodeRepository(

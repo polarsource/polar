@@ -14,10 +14,13 @@ from .service.oauth2_token import oauth2_token as oauth2_token_service
 )
 async def oauth2_token_delete_expired() -> None:
     cutoff = utc_now()
+    cursor = None
     while True:
         async with SQLAlchemyMiddleware.transaction() as session:
-            deleted = await oauth2_token_service.delete_expired(session, cutoff)
-        if deleted == 0:
+            cursor = await oauth2_token_service.delete_expired(
+                session, cutoff, after=cursor
+            )
+        if cursor is None:
             break
 
 

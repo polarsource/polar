@@ -7,13 +7,14 @@ from sqlalchemy import (
     Select,
     and_,
     delete,
+    exists,
     false,
     func,
     or_,
     select,
     update,
 )
-from sqlalchemy.orm import Session, aliased, joinedload
+from sqlalchemy.orm import Session, joinedload
 
 from polar.config import settings
 from polar.enums import TokenType
@@ -143,18 +144,19 @@ class OAuth2TokenRepository(
     @staticmethod
     def expired_clause(cutoff: datetime) -> ColumnElement[bool]:
         timestamp = int(cutoff.timestamp())
-        member = aliased(OAuth2Token)
-        live_family = (
-            select(member.id)
+        # Avoid scanning the same rotation history once per expired ancestor.
+        live_families = (
+            select(OAuth2Token.refresh_token_family_id)
             .where(
-                member.refresh_token_family_id == OAuth2Token.refresh_token_family_id,
-                member.refresh_token.is_not(None),
+                OAuth2Token.refresh_token_family_id.is_not(None),
+                OAuth2Token.refresh_token.is_not(None),
                 or_(
-                    member.refresh_token_revoked_at == 0,
-                    member.refresh_token_revoked_at > timestamp,
+                    OAuth2Token.refresh_token_revoked_at == 0,
+                    OAuth2Token.refresh_token_revoked_at > timestamp,
                 ),
             )
-            .exists()
+            .distinct()
+            .subquery()
         )
         return and_(
             OAuth2Token.issued_at + OAuth2Token.expires_in < timestamp,
@@ -169,7 +171,10 @@ class OAuth2TokenRepository(
                     OAuth2Token.refresh_token_revoked_at <= timestamp,
                 ),
             ),
-            ~live_family,
+            ~exists().where(
+                live_families.c.refresh_token_family_id
+                == OAuth2Token.refresh_token_family_id
+            ),
         )
 
     async def get_by_access_token(self, access_token: str) -> OAuth2Token | None:

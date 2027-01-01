@@ -2,22 +2,40 @@ from collections.abc import Sequence
 from typing import Literal
 from uuid import UUID
 
+import structlog
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import AuthSubject, User
+from polar.auth.permission import roles_with_permission
+from polar.email.sender import enqueue_email_template
 from polar.kit.extensions.sqlalchemy import sql
+from polar.kit.utils import utc_now
+from polar.logging import Logger
+from polar.models import Organization, UserOrganization
 from polar.models.notification import Notification
 from polar.models.user_notification import UserNotification
+from polar.models.user_organization import OrganizationNotificationSettings
 from polar.postgres import AsyncReadSession, AsyncSession
 from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
 from polar.worker import enqueue_job
 
+from .notification import (
+    ALL_CHANNELS,
+    NOTIFICATIONS,
+    NOTIFICATIONS_BY_PAYLOAD,
+    NotificationChannel,
+    NotificationDefinition,
+    NotificationPayload,
+    NotificationPayloadBase,
+    NotificationType,
+)
 from .notification import Notification as NotificationSchema
-from .notification import NotificationPayload, NotificationType
-from .repository import NotificationRepository
+from .repository import NotificationEventRepository, NotificationRepository
+
+log: Logger = structlog.get_logger()
 
 _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
     NotificationSchema
@@ -27,6 +45,47 @@ _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
 class PartialNotification(BaseModel):
     type: NotificationType
     payload: NotificationPayload
+
+
+def _legacy_channels(
+    settings: OrganizationNotificationSettings, type: NotificationType
+) -> frozenset[NotificationChannel] | None:
+    """Channels chosen through the legacy settings, `None` if they don't cover `type`."""
+    match type:
+        case NotificationType.maintainer_new_product_sale:
+            enabled = settings.get("new_order", False)
+        case NotificationType.maintainer_new_paid_subscription:
+            enabled = settings.get("new_subscription", False)
+        case NotificationType.maintainer_subscription_renewal:
+            enabled = settings.get("subscription_renewal", False)
+        case NotificationType.maintainer_new_trial:
+            enabled = settings.get("new_trial", settings.get("new_subscription", False))
+        case NotificationType.maintainer_subscription_cancellation:
+            enabled = settings.get("subscription_cancellation", False)
+        case _:
+            return None
+    return ALL_CHANNELS if enabled else frozenset()
+
+
+def effective_channels(
+    member: UserOrganization,
+    definition: NotificationDefinition,
+    *,
+    is_free_product: bool,
+) -> frozenset[NotificationChannel]:
+    """Channels `member` gets `definition` on. Empty: the member gets nothing."""
+    settings = member.notification_settings
+    if is_free_product and settings.get("exclude_free_products", False):
+        return frozenset()
+
+    chosen = _legacy_channels(settings, definition.type)
+    channels = definition.default_channels if chosen is None else chosen
+    channels |= definition.required_channels
+    return channels | {NotificationChannel.inbox} if channels else channels
+
+
+def _legacy_types() -> list[NotificationType]:
+    return [type for type, definition in NOTIFICATIONS.items() if definition.legacy]
 
 
 class NotificationsService:
@@ -44,7 +103,9 @@ class NotificationsService:
         self, session: AsyncReadSession, auth_subject: AuthSubject[User]
     ) -> Sequence[Notification]:
         repository = NotificationRepository.from_session(session)
-        return await repository.list_readable(auth_subject, limit=100)
+        return await repository.list_readable(
+            auth_subject, types=_legacy_types(), limit=100
+        )
 
     async def send_to_user(
         self,
@@ -111,6 +172,99 @@ class NotificationsService:
                 notif=notif,
             )
 
+    async def notify(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        payload: NotificationPayloadBase,
+        *,
+        dedup_key: str,
+        is_free_product: bool = False,
+    ) -> None:
+        """
+        Notify the members of `organization`.
+
+        `dedup_key` names the occurrence of the fact: a second call with the same key
+        for the same organization and type records nothing. It enqueues the dispatch
+        again until the event is dispatched, because jobs are sent after the commit
+        and the first one may never have reached Redis.
+        """
+        definition = NOTIFICATIONS_BY_PAYLOAD[type(payload)]
+        repository = NotificationEventRepository.from_session(session)
+        event_id = await repository.insert_or_get_undispatched(
+            organization_id=organization.id,
+            type=definition.type,
+            payload=payload.model_dump(mode="json"),
+            dedup_key=dedup_key,
+            is_free_product=is_free_product,
+        )
+        if event_id is not None:
+            enqueue_job("notifications.dispatch", event_id=event_id)
+
+    async def dispatch(self, session: AsyncSession, event_id: UUID) -> None:
+        event_repository = NotificationEventRepository.from_session(session)
+        event = await event_repository.get_by_id(event_id)
+        if event is None or event.dispatched_at is not None:
+            return
+
+        definition = NOTIFICATIONS[NotificationType(event.type)]
+        members = await user_organization_service.list_by_org(
+            session, event.organization_id
+        )
+        if definition.audience is not None:
+            roles = roles_with_permission(definition.audience)
+            members = [member for member in members if member.role in roles]
+
+        recipients = {}
+        for member in members:
+            channels = effective_channels(
+                member, definition, is_free_product=event.is_free_product
+            )
+            if channels:
+                recipients[member.user_id] = (member, channels)
+
+        repository = NotificationRepository.from_session(session)
+        rows = await repository.insert_for_event(event, recipients.keys())
+
+        # Jobs leave after the commit. Redis queues are written in the order each
+        # was first used: emails go first and `notifications.dispatched` last, so
+        # the event is marked dispatched only if every delivery reached its queue.
+        # Until then a replay delivers again. Jobs routed to SQS leave after every
+        # Redis job: if `email.send` or `notifications.push` is routed to SQS,
+        # `notifications.dispatched` must be too.
+        payload = definition.payload.model_validate(event.payload)
+        emails = pushes = 0
+        for user_id in rows:
+            member, channels = recipients[user_id]
+            if NotificationChannel.email in channels:
+                enqueue_email_template(
+                    payload.to_email(),
+                    to_email_addr=member.user.email,
+                    subject=payload.subject(),
+                    deduplication_key=event.dedup_key,
+                )
+                emails += 1
+        for user_id, notification_id in rows.items():
+            if NotificationChannel.push in recipients[user_id][1]:
+                enqueue_job("notifications.push", notification_id=notification_id)
+                pushes += 1
+        enqueue_job("notifications.dispatched", event_id=event.id)
+
+        log.info(
+            "notifications.dispatch",
+            event_id=event.id,
+            type=event.type,
+            recipients=len(rows),
+            emails=emails,
+            pushes=pushes,
+        )
+
+    async def mark_dispatched(self, session: AsyncSession, event_id: UUID) -> None:
+        repository = NotificationEventRepository.from_session(session)
+        event = await repository.get_by_id(event_id)
+        if event is not None and event.dispatched_at is None:
+            await repository.update(event, update_dict={"dispatched_at": utc_now()})
+
     def parse_payload(self, n: Notification) -> NotificationPayload:
         notification = _notification_type_adapter.validate_python(n)
         return notification.payload
@@ -137,7 +291,9 @@ class NotificationsService:
         await session.execute(stmt)
 
         repository = NotificationRepository.from_session(session)
-        await repository.mark_read_until(user_id, notification_id)
+        await repository.mark_read_until(
+            user_id, notification_id, types=_legacy_types()
+        )
 
 
 notifications = NotificationsService()

@@ -1929,6 +1929,39 @@ class TestUpdate:
         AuthSubjectFixture(subject="user"),
         AuthSubjectFixture(subject="organization"),
     )
+    async def test_unchanged_product_does_not_enqueue_review(
+        self,
+        session: AsyncSession,
+        enqueue_job_mock: AsyncMock,
+        auth_subject: AuthSubject[User | Organization],
+        product: Product,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        assert organization.status == OrganizationStatus.ACTIVE
+
+        await product_service.update(
+            session,
+            product,
+            ProductUpdate(
+                name=product.name,
+                description=product.description,
+                prices=[ExistingProductPrice(id=price.id) for price in product.prices],
+            ),
+            auth_subject,
+        )
+
+        review_calls = [
+            c
+            for c in enqueue_job_mock.call_args_list
+            if c.args and c.args[0] == "organization_review.run_agent"
+        ]
+        assert review_calls == []
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(subject="user"),
+        AuthSubjectFixture(subject="organization"),
+    )
     async def test_valid_description_change(
         self,
         session: AsyncSession,

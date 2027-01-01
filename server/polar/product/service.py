@@ -63,6 +63,7 @@ from polar.models.product_price import ProductPriceSource
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.organization.repository import OrganizationRepository
 from polar.organization.resolver import get_payload_organization
+from polar.organization_review.collectors.products import collect_products_data
 from polar.organization_review.repository import OrganizationRiskSignalRepository
 from polar.organization_review.risk_signal import risk_signal as risk_signal_service
 from polar.organization_review.schemas import ReviewContext
@@ -638,6 +639,8 @@ class ProductService:
                     session, product.organization, product
                 )
 
+        previous_review_data = collect_products_data([product])
+
         errors: list[ValidationError] = []
 
         if (
@@ -853,7 +856,8 @@ class ProductService:
             await catalog_service.add_to_draft(session, product.organization, product)
 
         await self.notify_updated(session, product)
-        self._enqueue_organization_review(product)
+        if collect_products_data([product]) != previous_review_data:
+            self._enqueue_organization_review(product)
 
         return product
 

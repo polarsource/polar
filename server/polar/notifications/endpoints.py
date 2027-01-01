@@ -36,7 +36,7 @@ async def get(
     auth_subject: notifications_auth.NotificationsRead,
     session: AsyncSession = Depends(get_db_session),
 ) -> NotificationsList:
-    notifs = await notifications.get_for_user(session, auth_subject.subject.id)
+    notifs = await notifications.get_for_user(session, auth_subject)
     last_read_notification_id = await notifications.get_user_last_read(
         session, auth_subject.subject.id
     )

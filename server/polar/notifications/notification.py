@@ -39,6 +39,8 @@ class NotificationType(StrEnum):
     dispute_response_reminder = "dispute_response_reminder"
     dispute_status_changed = "dispute_status_changed"
     chargeback_prevention_refund = "chargeback_prevention_refund"
+    organization_access_token_leaked = "organization_access_token_leaked"
+    oauth2_leaked_token = "oauth2_leaked_token"
 
 
 class NotificationChannel(StrEnum):
@@ -572,6 +574,44 @@ class ChargebackPreventionRefundNotificationPayload(NotificationPayloadBase):
         return "chargeback_prevention_refund"
 
 
+class OrganizationAccessTokenLeakedNotificationPayload(NotificationPayloadBase):
+    organization_access_token: str
+    notifier: str
+    url: str
+
+    def title(self) -> str:
+        return "Organization access token leaked"
+
+    def subtitle(self) -> str | None:
+        return self.organization_access_token
+
+    def subject(self) -> str:
+        return "Security Notice - Your Polar Organization Access Token has been leaked"
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "organization_access_token_leaked"
+
+
+class OAuth2LeakedTokenNotificationPayload(NotificationPayloadBase):
+    client_name: str
+    notifier: str
+    url: str
+
+    def title(self) -> str:
+        return "OAuth token leaked"
+
+    def subtitle(self) -> str | None:
+        return self.client_name
+
+    def subject(self) -> str:
+        return "Security Notice - Your Polar Access Token has been leaked"
+
+    @classmethod
+    def template_name(cls) -> str:
+        return "oauth2_leaked_token"
+
+
 NotificationPayload = (
     MaintainerNewPaidSubscriptionNotificationPayload
     | MaintainerNewTrialNotificationPayload
@@ -700,6 +740,22 @@ NOTIFICATIONS: dict[NotificationType, NotificationDefinition] = {
             category=NotificationCategory.disputes,
             audience=OrganizationPermission.organization_manage,
             default_channels=INBOX_AND_EMAIL,
+        ),
+        NotificationDefinition(
+            type=NotificationType.organization_access_token_leaked,
+            payload=OrganizationAccessTokenLeakedNotificationPayload,
+            category=NotificationCategory.security,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
+        ),
+        NotificationDefinition(
+            type=NotificationType.oauth2_leaked_token,
+            payload=OAuth2LeakedTokenNotificationPayload,
+            category=NotificationCategory.security,
+            audience=None,
+            default_channels=INBOX_AND_EMAIL,
+            required_channels=frozenset({NotificationChannel.email}),
         ),
     )
 }

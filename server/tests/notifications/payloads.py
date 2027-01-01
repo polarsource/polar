@@ -17,6 +17,8 @@ from polar.notifications.notification import (
     NotificationPayload,
     NotificationPayloadBase,
     NotificationType,
+    OAuth2LeakedTokenNotificationPayload,
+    OrganizationAccessTokenLeakedNotificationPayload,
 )
 
 # The types the installed mobile app knows.
@@ -146,7 +148,27 @@ DISPUTE_PAYLOADS: dict[
     ),
 }
 
+LEAKED_TOKEN_PAYLOADS: dict[
+    NotificationType,
+    OrganizationAccessTokenLeakedNotificationPayload
+    | OAuth2LeakedTokenNotificationPayload,
+] = {
+    NotificationType.organization_access_token_leaked: (
+        OrganizationAccessTokenLeakedNotificationPayload(
+            organization_access_token="Production",
+            notifier="github",
+            url="https://github.com/acme/storefront",
+        )
+    ),
+    NotificationType.oauth2_leaked_token: OAuth2LeakedTokenNotificationPayload(
+        client_name="Acme CLI",
+        notifier="github",
+        url="https://github.com/acme/storefront",
+    ),
+}
+
 ALL_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
     **PAYLOADS,
     **DISPUTE_PAYLOADS,
+    **LEAKED_TOKEN_PAYLOADS,
 }

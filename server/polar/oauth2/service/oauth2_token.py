@@ -9,12 +9,11 @@ from polar.email.sender import enqueue_email_template
 from polar.enums import TokenType
 from polar.kit.services import ResourceServiceReader
 from polar.logging import Logger
-from polar.models import Agent, OAuth2Token, Organization, User
+from polar.models import OAuth2Token, Organization, User
+from polar.notifications.notification import OAuth2LeakedTokenNotificationPayload
+from polar.notifications.service import notifications as notifications_service
 from polar.oauth2.repository import OAuth2TokenRepository, revoke_refresh_token_family
 from polar.postgres import AsyncSession
-from polar.user_organization.service import (
-    user_organization as user_organization_service,
-)
 
 log: Logger = structlog.get_logger()
 
@@ -94,34 +93,32 @@ class OAuth2TokenService(ResourceServiceReader[OAuth2Token]):
             oauth2_token.refresh_token_revoked_at = now  # pyright: ignore
             session.add(oauth2_token)
 
-        # Notify
-        recipients: list[str]
+        client_name = cast(str, oauth2_token.client.client_name)
         match oauth2_token.sub:
             case User() as user:
-                recipients = [user.email]
-            case Organization() as organization:
-                members = await user_organization_service.list_by_org(
-                    session, organization.id
+                enqueue_email_template(
+                    OAuth2LeakedTokenEmail(
+                        props=OAuth2LeakedTokenProps(
+                            email=user.email,
+                            client_name=client_name,
+                            notifier=notifier,
+                            url=url or "",
+                        )
+                    ),
+                    to_email_addr=user.email,
+                    subject="Security Notice - Your Polar Access Token has been leaked",
                 )
-                recipients = [member.user.email for member in members]
-            case Agent():
-                recipients = []
-
-        oauth2_client = oauth2_token.client
-
-        for recipient in recipients:
-            enqueue_email_template(
-                OAuth2LeakedTokenEmail(
-                    props=OAuth2LeakedTokenProps(
-                        email=recipient,
-                        client_name=cast(str, oauth2_client.client_name),
-                        notifier=notifier,
-                        url=url or "",
-                    )
-                ),
-                to_email_addr=recipient,
-                subject="Security Notice - Your Polar Access Token has been leaked",
-            )
+            case Organization() as organization:
+                # Both tokens share a row but leak separately: a report on the refresh
+                # token also revokes the rest of its family.
+                await notifications_service.notify(
+                    session,
+                    organization,
+                    OAuth2LeakedTokenNotificationPayload(
+                        client_name=client_name, notifier=notifier, url=url or ""
+                    ),
+                    dedup_key=f"{oauth2_token.id}:{token_type}",
+                )
 
         log.info(
             "Revoke leaked access token and refresh token",

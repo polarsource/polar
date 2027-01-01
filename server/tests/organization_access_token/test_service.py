@@ -3,43 +3,59 @@ from unittest.mock import MagicMock
 
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
 from polar.auth.scope import Scope
-from polar.email.schemas import OrganizationAccessTokenLeakedEmail
+from polar.config import settings
 from polar.enums import TokenType
 from polar.exceptions import PolarRequestValidationError
 from polar.kit.crypto import get_token_hash
 from polar.kit.utils import utc_now
 from polar.models import (
+    Notification,
+    NotificationEvent,
     Organization,
     OrganizationAccessToken,
     PersonalAccessToken,
     User,
     UserOrganization,
 )
+from polar.models.user_organization import OrganizationRole
+from polar.notifications.notification import NotificationType
 from polar.organization_access_token.schemas import (
     AvailableScope,
     OrganizationAccessTokenCreate,
+)
+from polar.organization_access_token.service import (
+    OrganizationAccessTokenService,
 )
 from polar.organization_access_token.service import (
     organization_access_token as organization_access_token_service,
 )
 from polar.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.notifications import DeliverEmails, assert_default_sender_emails
 
 
-@pytest.fixture(autouse=True)
-def enqueue_email_mock(mocker: MockerFixture) -> MagicMock:
-    return mocker.patch(
-        "polar.organization_access_token.service.enqueue_email_template", autospec=True
+async def _create_token(
+    save_fixture: SaveFixture, organization: Organization
+) -> OrganizationAccessToken:
+    organization_access_token = OrganizationAccessToken(
+        comment="Production",
+        token=get_token_hash("polar_oat_123"),
+        organization=organization,
+        expires_at=utc_now() + timedelta(days=1),
+        scope="openid",
     )
+    await save_fixture(organization_access_token)
+    return organization_access_token
 
 
 @pytest.mark.anyio
 class TestRevokeLeaked:
     async def test_false_positive(
-        self, session: AsyncSession, enqueue_email_mock: MagicMock
+        self, session: AsyncSession, deliver_emails: DeliverEmails
     ) -> None:
         result = await organization_access_token_service.revoke_leaked(
             session,
@@ -50,29 +66,21 @@ class TestRevokeLeaked:
         )
         assert result is False
 
-        enqueue_email_mock.assert_not_called()
+        assert await deliver_emails() == []
 
     async def test_true_positive(
         self,
         save_fixture: SaveFixture,
         session: AsyncSession,
+        deliver_emails: DeliverEmails,
         organization: Organization,
-        user_organization: UserOrganization,
-        enqueue_email_mock: MagicMock,
+        member_by_role_settings_off: dict[OrganizationRole, User],
     ) -> None:
-        token_hash = get_token_hash("polar_pat_123")
-        organization_access_token = OrganizationAccessToken(
-            comment="Test",
-            token=token_hash,
-            organization=organization,
-            expires_at=utc_now() + timedelta(days=1),
-            scope="openid",
-        )
-        await save_fixture(organization_access_token)
+        organization_access_token = await _create_token(save_fixture, organization)
 
         result = await organization_access_token_service.revoke_leaked(
             session,
-            "polar_pat_123",
+            "polar_oat_123",
             TokenType.organization_access_token,
             notifier="github",
             url="https://github.com",
@@ -85,10 +93,50 @@ class TestRevokeLeaked:
         assert updated_organization_access_token is not None
         assert updated_organization_access_token.deleted_at is not None
 
-        enqueue_email_mock.assert_called_once()
-        assert isinstance(
-            enqueue_email_mock.call_args[0][0], OrganizationAccessTokenLeakedEmail
+        assert_default_sender_emails(
+            await deliver_emails(),
+            member_by_role_settings_off.values(),
+            template="organization_access_token_leaked",
+            subject="Security Notice - Your Polar Organization Access Token has been leaked",
+            props={
+                "organization_access_token": "Production",
+                "notifier": "github",
+                "url": "https://github.com",
+            },
         )
+
+    async def test_token_still_cached_after_revocation_notifies_once(
+        self,
+        mocker: MockerFixture,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        deliver_emails: DeliverEmails,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch.object(settings, "ORGANIZATION_ACCESS_TOKEN_CACHE_TTL_SECONDS", 60)
+        service = OrganizationAccessTokenService()
+        organization_access_token = await _create_token(save_fixture, organization)
+        session.expunge_all()
+
+        sent = []
+        for _ in range(2):
+            assert await service.revoke_leaked(
+                session,
+                "polar_oat_123",
+                TokenType.organization_access_token,
+                notifier="github",
+            )
+            sent.append(len(await deliver_emails()))
+            session.expunge_all()
+
+        assert sent == [1, 0]
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.organization_id == organization.id
+        assert event.type == NotificationType.organization_access_token_leaked
+        assert event.dedup_key == str(organization_access_token.id)
+        inbox = (await session.scalars(select(Notification))).one()
+        assert inbox.user_id == user_organization.user_id
 
 
 @pytest.mark.anyio

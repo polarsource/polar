@@ -1,9 +1,12 @@
-from collections.abc import Awaitable, Callable, Mapping
+import json
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any
+from unittest.mock import ANY
 
 import pytest
 from pytest_mock import MockerFixture
 
+from polar.config import settings
 from polar.models import Organization, User, UserOrganization
 from polar.models.user_organization import OrganizationRole
 from polar.notifications.tasks.dispatch import (
@@ -14,6 +17,41 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_user
 
 type DeliverEmails = Callable[[], Awaitable[list[Mapping[str, Any]]]]
+
+
+def assert_default_sender_emails(
+    emails: Iterable[Mapping[str, Any]],
+    recipients: Iterable[User],
+    *,
+    template: str,
+    subject: str,
+    props: Mapping[str, Any],
+) -> None:
+    """Each recipient gets one email, from the default sender, printing their address."""
+    actual = sorted(
+        ({**email, "props_json": json.loads(email["props_json"])} for email in emails),
+        key=lambda email: email["to_email_addr"],
+    )
+    assert actual == [
+        {
+            "to_email_addr": address,
+            "subject": subject,
+            "html_content": None,
+            "template": template,
+            "props_json": {**props, "email": address},
+            "from_name": settings.EMAIL_FROM_NAME,
+            "from_email_addr": (
+                f"{settings.EMAIL_FROM_LOCAL}@{settings.EMAIL_FROM_DOMAIN}"
+            ),
+            "email_headers": None,
+            "reply_to_name": settings.EMAIL_DEFAULT_REPLY_TO_NAME,
+            "reply_to_email_addr": settings.EMAIL_DEFAULT_REPLY_TO_EMAIL_ADDRESS,
+            "attachments": None,
+            "deduplication_key": ANY,
+            "unsuppress": False,
+        }
+        for address in sorted(user.email for user in recipients)
+    ]
 
 
 @pytest.fixture

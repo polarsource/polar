@@ -214,6 +214,8 @@ async def redirect(
         UUID4 | None, BeforeValidator(empty_str_to_none), Query()
     ] = None,
     amount: Annotated[EmptyStrToNone, Query()] = None,
+    seats: Annotated[EmptyStrToNone, Query()] = None,
+    units: Annotated[EmptyStrToNone, Query()] = None,
     customer_email: Annotated[EmptyStrToNone, Query()] = None,
     customer_name: Annotated[EmptyStrToNone, Query()] = None,
     discount_code: Annotated[EmptyStrToNone, Query()] = None,
@@ -241,6 +243,8 @@ async def redirect(
     query_prefill: dict[str, str | UUID4 | dict[str, str] | None] = {
         "product_id": product_id,
         "amount": amount,
+        "seats": seats,
+        "units": units,
         "customer_email": customer_email,
         "customer_name": customer_name,
         "discount_code": discount_code,

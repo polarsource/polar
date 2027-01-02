@@ -307,6 +307,15 @@ class Subscription(CustomFieldDataOutputMixin, MetadataOutputMixin, Subscription
         ),
         deprecated="Use `customer`.",
     )
+    anchor_day: Annotated[int, Version(starting_from=V2027_01)] = Field(
+        description=(
+            "The day of the month the subscription renews on, in UTC. "
+            "Months that are too short renew on their last day. "
+            "If the subscription is trialing, it's reset to the day the trial ends "
+            "when the first paid period starts."
+        ),
+        examples=[31],
+    )
     product: Product
     discount: SubscriptionDiscount | None
 

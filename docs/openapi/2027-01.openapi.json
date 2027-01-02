@@ -78382,6 +78382,14 @@
           "customer": {
             "$ref": "#/components/schemas/SubscriptionCustomer"
           },
+          "anchor_day": {
+            "type": "integer",
+            "title": "Anchor Day",
+            "description": "The day of the month the subscription renews on, in UTC. Months that are too short renew on their last day. If the subscription is trialing, it's reset to the day the trial ends when the first paid period starts.",
+            "examples": [
+              31
+            ]
+          },
           "product": {
             "$ref": "#/components/schemas/Product"
           },
@@ -78475,6 +78483,7 @@
           "customer_cancellation_comment",
           "metadata",
           "customer",
+          "anchor_day",
           "product",
           "discount",
           "prices",

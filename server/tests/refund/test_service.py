@@ -1,3 +1,5 @@
+import uuid
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -10,6 +12,7 @@ from polar.customer_seat.service import SeatService
 from polar.enums import TaxProcessor
 from polar.integrations.stripe.service import StripeService
 from polar.kit.address import Address, CountryAlpha2
+from polar.kit.utils import utc_now
 from polar.models import (
     Customer,
     Order,
@@ -29,6 +32,7 @@ from polar.refund.service import (
     MissingRelatedDispute,
     RefundedAlready,
     RefundPaymentTransactionNotFound,
+    RefundPendingCreation,
 )
 from polar.refund.service import refund as refund_service
 from polar.tax.calculation import TaxCalculationService, tax_calculation
@@ -737,6 +741,63 @@ class TestCreate(StripeRefund):
         assert refund.reason == RefundReason.dispute_prevention
         assert refund.dispute_id == dispute.id
         assert refund.revoke_benefits is True
+
+
+@pytest.mark.anyio
+class TestUpsertFromStripe:
+    async def test_records_refund_lost_in_rollback(
+        self,
+        stripe_service_mock: MagicMock,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        order, payment, _ = await create_order_and_payment(
+            save_fixture,
+            product=product,
+            customer=customer,
+            subtotal_amount=1000,
+            tax_amount=250,
+        )
+        charge_id = payment.processor_id
+        stripe_service_mock.create_refund.return_value = build_stripe_refund(
+            amount=250, charge_id=charge_id
+        )
+        nested = await session.begin_nested()
+        lost_refund = await refund_service.create(
+            session,
+            order,
+            amount=0,
+            tax_amount=250,
+            reason=RefundReason.service_disruption,
+            revoke_benefits=True,
+        )
+        lost_refund_id = lost_refund.id
+        await nested.rollback()
+
+        refund = await refund_service.upsert_from_stripe(
+            session,
+            build_stripe_refund(
+                amount=250,
+                charge_id=charge_id,
+                metadata=stripe_service_mock.create_refund.call_args.kwargs["metadata"],
+                created=utc_now() - timedelta(hours=1),
+            ),
+        )
+
+        assert refund.id == lost_refund_id
+        assert refund.reason == RefundReason.service_disruption
+        assert refund.amount == 0
+        assert refund.tax_amount == 250
+        assert refund.revoke_benefits is True
+
+    async def test_recent_refund_pending_creation(self, session: AsyncSession) -> None:
+        with pytest.raises(RefundPendingCreation):
+            await refund_service.upsert_from_stripe(
+                session,
+                build_stripe_refund(metadata={"refund_id": str(uuid.uuid4())}),
+            )
 
 
 @pytest.mark.anyio

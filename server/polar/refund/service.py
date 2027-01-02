@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any, Literal
 from uuid import UUID
 
@@ -22,6 +23,7 @@ from polar.integrations.stripe.utils import get_expandable_id
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.pagination import PaginationParams
 from polar.kit.sorting import Sorting
+from polar.kit.utils import utc_now
 from polar.logging import Logger
 from polar.models import (
     Customer,
@@ -58,6 +60,8 @@ from .schemas import RefundCreate
 from .sorting import RefundSortProperty
 
 log: Logger = structlog.get_logger()
+
+PENDING_CREATION_DELAY = timedelta(minutes=10)
 
 
 class RefundError(PolarError): ...
@@ -303,6 +307,8 @@ class RefundService:
                 "charge_id": payment.processor_id,
                 "refund_amount": str(amount),
                 "refund_tax_amount": str(tax_amount),
+                "reason": reason.value,
+                "revoke_benefits": str(revoke_benefits).lower(),
             }
             try:
                 stripe_refund = await stripe_service.create_refund(
@@ -354,8 +360,14 @@ class RefundService:
         if refund is not None:
             return await self.update_from_stripe(session, refund, stripe_refund)
 
-        if stripe_refund.metadata and getattr(
-            stripe_refund.metadata, "refund_id", None
+        # Past this delay, the request that created the refund has rolled back.
+        is_recent = (
+            stripe_refund.created > (utc_now() - PENDING_CREATION_DELAY).timestamp()
+        )
+        if (
+            is_recent
+            and stripe_refund.metadata
+            and getattr(stripe_refund.metadata, "refund_id", None)
         ):
             raise RefundPendingCreation(uuid.UUID(stripe_refund.metadata["refund_id"]))
 
@@ -370,6 +382,17 @@ class RefundService:
         order, payment = await self._get_resources(session, stripe_refund)
 
         refund = Refund.from_stripe(stripe_refund, order, payment)
+        if stripe_refund.metadata and (
+            refund_id := getattr(stripe_refund.metadata, "refund_id", None)
+        ):
+            refund.id = uuid.UUID(refund_id)
+            if reason := getattr(stripe_refund.metadata, "reason", None):
+                refund.reason = RefundReason(reason)
+            refund.amount = int(stripe_refund.metadata["refund_amount"])
+            refund.tax_amount = int(stripe_refund.metadata["refund_tax_amount"])
+            refund.revoke_benefits = (
+                getattr(stripe_refund.metadata, "revoke_benefits", None) == "true"
+            )
 
         # Check if there are disputes to link
         dispute_repository = DisputeRepository.from_session(session)

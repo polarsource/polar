@@ -21,7 +21,7 @@ from polar.payout_account.repository import PayoutAccountRepository
 from polar.payout_account.service import payout_account as payout_account_service
 from polar.postgres import AsyncSession, get_db_read_session, get_db_session
 
-from ..components import button, datatable, description_list, input
+from ..components import button, datatable, description_list, input, status_badge
 from ..layout import layout
 from ..organizations_v2.views.modals import DeletePayoutAccountModal
 from ..responses import HXRedirectResponse
@@ -47,6 +47,13 @@ def payout_account_type_badge(type: PayoutAccountType) -> Generator[None]:
 class PayoutAccountTypeColumn(datatable.DatatableAttrColumn[PayoutAccount, Any]):
     def render(self, request: Request, item: PayoutAccount) -> Generator[None] | None:
         with payout_account_type_badge(item.type):
+            pass
+        return None
+
+
+class OrganizationStatusColumn(datatable.DatatableColumn[Organization]):
+    def render(self, request: Request, item: Organization) -> Generator[None] | None:
+        with status_badge(item.status):
             pass
         return None
 
@@ -296,7 +303,7 @@ async def get(
                     ),
                     datatable.DatatableAttrColumn("name", "Name"),
                     datatable.DatatableAttrColumn("slug", "Slug", clipboard=True),
-                    datatable.DatatableAttrColumn("status", "Status"),
+                    OrganizationStatusColumn("Status"),
                     datatable.DatatableDateTimeColumn("created_at", "Created At"),
                     datatable.DatatableDateTimeColumn("deleted_at", "Deleted At"),
                     empty_message="No organizations are linked to this payout account.",

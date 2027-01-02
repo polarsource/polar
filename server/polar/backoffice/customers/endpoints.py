@@ -59,6 +59,7 @@ from ..formatters import currency
 from ..layout import layout
 from ..responses import HXRedirectResponse
 from ..search import organization_ilike
+from ..subscriptions.endpoints import StatusColumn
 from ..toast import add_toast
 from .components import customers_datatable, email_verified_badge
 
@@ -573,7 +574,7 @@ async def get(
                             clipboard=True,
                             href_route_name="subscriptions:get",
                         ),
-                        datatable.DatatableAttrColumn("status", "Status"),
+                        StatusColumn("Status"),
                         datatable.DatatableAttrColumn("product.name", "Product"),
                         datatable.DatatableDateTimeColumn("started_at", "Started At"),
                         datatable.DatatableDateTimeColumn(

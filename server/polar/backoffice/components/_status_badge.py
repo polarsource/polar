@@ -18,8 +18,10 @@ def status_badge(
 
     Generates a badge element with appropriate styling based on organization status.
     Uses DaisyUI badge classes with semantic color mapping:
+    - ACTIVE: success (green)
     - REVIEW, OFFBOARDING: warning (yellow)
-    - ACTIVE, SNOOZED, DENIED, CREATED, OFFBOARDED: ghost (gray)
+    - DENIED, BLOCKED: error (red)
+    - SNOOZED, CREATED, OFFBOARDED: ghost (gray)
 
     Args:
         status: The organization status to display.
@@ -36,7 +38,7 @@ def status_badge(
     # Map status to badge variant with flat design
     status_config = {
         OrganizationStatus.ACTIVE: {
-            "class": "badge-ghost border border-base-300",
+            "class": "badge-success",
             "aria": "active status",
         },
         OrganizationStatus.REVIEW: {
@@ -48,7 +50,7 @@ def status_badge(
             "aria": "snoozed status",
         },
         OrganizationStatus.DENIED: {
-            "class": "badge-ghost border border-base-300",
+            "class": "badge-error",
             "aria": "denied status",
         },
         OrganizationStatus.BLOCKED: {

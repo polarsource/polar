@@ -562,6 +562,7 @@ class OrganizationListView:
         selected_days_in_status: str | None = None,
         selected_has_appeal: str | None = None,
         selected_flagged_names: str | None = None,
+        selected_held_payouts: str | None = None,
         selected_snoozed_by: str = "",
         snoozed_by_options: list[tuple[str, str]] | None = None,
         snoozed_by_org: dict[uuid.UUID, str] | None = None,
@@ -875,6 +876,32 @@ class OrganizationListView:
                                             opt_attrs = {"value": opt_value}
                                             if (
                                                 selected_first_reviews or ""
+                                            ) == opt_value:
+                                                opt_attrs["selected"] = ""
+                                            with tag.option(**opt_attrs):
+                                                text(opt_label)
+
+                            if status_filter in (
+                                OrganizationStatus.REVIEW,
+                                OrganizationStatus.SNOOZED,
+                            ):
+                                with tag.div():
+                                    with tag.label(classes="label"):
+                                        with tag.span(
+                                            classes="label-text text-xs font-semibold"
+                                        ):
+                                            text("Held Payouts")
+                                    with tag.select(
+                                        classes="select select-bordered select-sm w-full filter-select",
+                                        name="held_payouts",
+                                    ):
+                                        for opt_value, opt_label in (
+                                            ("", "All"),
+                                            ("true", "Has held payouts"),
+                                        ):
+                                            opt_attrs = {"value": opt_value}
+                                            if (
+                                                selected_held_payouts or ""
                                             ) == opt_value:
                                                 opt_attrs["selected"] = ""
                                             with tag.option(**opt_attrs):

@@ -103,6 +103,24 @@ export function getUnitLabels(
   return { unitLabel, unitLabelPlural }
 }
 
+export const getUnitBounds = (
+  unitPrice: schemas['ProductPriceUnitBased'],
+): { min: number; max: number | null } => {
+  const min = Math.max(1, unitPrice.minimum_units ?? 0)
+  if (unitPrice.maximum_units != null) {
+    return { min, max: unitPrice.maximum_units }
+  }
+  const lastBound = unitPrice.tiers.tiers.at(-1)?.bound ?? null
+  return { min, max: lastBound }
+}
+
+export const getUnitsHeading = (
+  price?: Pick<schemas['ProductPriceUnitBased'], 'unit_label'> | null,
+): string => {
+  const { unitLabelPlural } = getUnitLabels(price)
+  return unitLabelPlural.charAt(0).toUpperCase() + unitLabelPlural.slice(1)
+}
+
 const _getProductById = async (
   api: Client,
   id: string,

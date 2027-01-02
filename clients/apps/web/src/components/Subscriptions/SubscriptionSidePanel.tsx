@@ -1,6 +1,7 @@
 'use client'
 
 import { requireOrganizationSlug } from '@/utils/organizationIdentity'
+import { getUnitsHeading, isUnitBasedPrice } from '@/utils/product'
 import { DiscountEntityLink } from '@/components/Discounts/DiscountEntityLink'
 import { ProductEntityLink } from '@/components/Products/ProductEntityLink'
 import { Field } from '@/components/Events/EventDetailField'
@@ -145,6 +146,13 @@ export const SubscriptionSidePanel = ({
               organization={organization}
               product={subscription.product}
             />
+          </Field>
+        )}
+        {subscription.units !== null && (
+          <Field
+            label={getUnitsHeading(subscription.prices.find(isUnitBasedPrice))}
+          >
+            <Text tabularNums>{subscription.units}</Text>
           </Field>
         )}
         <Field label="Schedule">

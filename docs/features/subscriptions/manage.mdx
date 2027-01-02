@@ -159,9 +159,14 @@ The count can't go below the price's minimum seats. Seat changes aren't allowed 
 
 Change the quantity on a [unit-based subscription](/features/unit-based-pricing). It takes `proration_behavior` like seats.
 
-<Note>Not available in the dashboard. Use the CLI, an agent or the API.</Note>
-
 <Tabs>
+  <Tab title="Dashboard">
+    - Open the subscription
+    - Click **Update Subscription**
+    - On the **Units** tab, set **Total units**. The tab and field use your unit label.
+    - Choose a **Proration behavior**
+    - Click **Update Units**
+  </Tab>
   <Tab title="CLI">
     ```bash
     polar subscriptions update $SUBSCRIPTION_ID --units 10

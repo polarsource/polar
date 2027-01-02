@@ -2,7 +2,7 @@
 
 import { useCustomerUpdateSubscription } from '@/hooks/queries/customerPortal'
 import { setValidationErrors } from '@/utils/api/errors'
-import { getUnitLabels } from '@/utils/product'
+import { getUnitBounds, getUnitLabels } from '@/utils/product'
 import { Client, isValidationError, schemas } from '@polar-sh/client'
 import { Button, Input, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
@@ -17,17 +17,6 @@ interface CustomerUnitQuantityManagerProps {
   unitPrice: schemas['ProductPriceUnitBased']
   prorationBehavior?: schemas['CustomerOrganization']['proration_behavior']
   onUpdate?: () => void
-}
-
-const getUnitBounds = (
-  unitPrice: schemas['ProductPriceUnitBased'],
-): { min: number; max: number | null } => {
-  const min = Math.max(1, unitPrice.minimum_units ?? 0)
-  if (unitPrice.maximum_units != null) {
-    return { min, max: unitPrice.maximum_units }
-  }
-  const lastBound = unitPrice.tiers.tiers.at(-1)?.bound ?? null
-  return { min, max: lastBound }
 }
 
 export const CustomerUnitQuantityManager = ({

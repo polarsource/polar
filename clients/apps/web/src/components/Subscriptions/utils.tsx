@@ -8,6 +8,7 @@ export const subscriptionUpdateValidationDiscriminators = [
   'SubscriptionUpdateBase',
   'SubscriptionUpdateBillingPeriod',
   'SubscriptionUpdateSeats',
+  'SubscriptionUpdateUnits',
 ]
 
 export const isDiscountApplicableToProduct = (

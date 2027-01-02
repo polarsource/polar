@@ -1,5 +1,6 @@
 'use client'
 
+import { getUnitsHeading, isUnitBasedPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
 import { InlineModalHeader } from '@polar-sh/orbit'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@polar-sh/orbit'
@@ -7,6 +8,7 @@ import { UpdateSubscriptionBillingPeriodForm } from './UpdateSubscriptionBilling
 import { UpdateSubscriptionPlanForm } from './UpdateSubscriptionPlanForm'
 import { UpdateSubscriptionSeatsForm } from './UpdateSubscriptionSeatsForm'
 import { UpdateSubscriptionTrialForm } from './UpdateSubscriptionTrialForm'
+import { UpdateSubscriptionUnitsForm } from './UpdateSubscriptionUnitsForm'
 
 const UpdateSubscriptionModal = ({
   subscription,
@@ -22,6 +24,7 @@ const UpdateSubscriptionModal = ({
   const isActive = subscription.status === 'active'
   const isTrialing = subscription.status === 'trialing'
   const isSeatBased = !!subscription.seats && subscription.seats > 0
+  const unitPrice = subscription.prices.find(isUnitBasedPrice)
 
   return (
     <div className="flex h-full flex-col overflow-y-auto">
@@ -38,6 +41,11 @@ const UpdateSubscriptionModal = ({
             )}
             {(isActive || isTrialing) && isSeatBased && (
               <TabsTrigger value="seats">Seats</TabsTrigger>
+            )}
+            {(isActive || isTrialing) && unitPrice && (
+              <TabsTrigger value="units">
+                {getUnitsHeading(unitPrice)}
+              </TabsTrigger>
             )}
           </TabsList>
           <TabsContent value="plan">
@@ -77,6 +85,19 @@ const UpdateSubscriptionModal = ({
               />
             </div>
           </TabsContent>
+
+          {unitPrice && (
+            <TabsContent value="units">
+              <div className="flex h-full flex-col gap-4">
+                <UpdateSubscriptionUnitsForm
+                  subscription={subscription}
+                  unitPrice={unitPrice}
+                  onUpdate={onUpdate}
+                  organization={organization}
+                />
+              </div>
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>

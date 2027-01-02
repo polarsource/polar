@@ -129,9 +129,16 @@ The customer receives each benefit once, whatever the quantity. Buying 40 device
 
 ## Change the quantity
 
-On a subscription, update `units`. The dashboard's **Update Subscription** dialog has no units option, so use the API, CLI or your agent:
+On a subscription, update `units` from the dashboard, API, CLI or your agent:
 
 <Tabs>
+  <Tab title="Dashboard">
+    - Open the subscription
+    - Click **Update Subscription**
+    - On the **Units** tab, set **Total units**. The tab and field use your unit label.
+    - Choose a **Proration behavior**
+    - Click **Update Units**
+  </Tab>
   <Tab title="CLI">
     ```bash
     polar subscriptions update <subscription_id> --units 40

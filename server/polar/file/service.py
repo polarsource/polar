@@ -19,9 +19,7 @@ from polar.models import Organization, Platform, ProductMedia, User
 from polar.models.file import File, FileServiceTypes, ProductMediaFile
 from polar.notifications.notification import (
     MaintainerFileFlaggedMaliciousNotificationPayload,
-    NotificationType,
 )
-from polar.notifications.service import PartialNotification
 from polar.notifications.service import notifications as notifications_service
 from polar.postgres import AsyncReadSession, AsyncSession, sql
 
@@ -260,22 +258,20 @@ class FileService:
             scan_result_details=scan_result_details,
         )
         organization = file.organization
-        await notifications_service.send_to_org_members(
+        await notifications_service.notify(
             session,
-            org_id=file.organization_id,
-            notif=PartialNotification(
-                type=NotificationType.maintainer_file_flagged_malicious,
-                payload=MaintainerFileFlaggedMaliciousNotificationPayload(
-                    file_name=file.name,
-                    organization_name=organization.display_name,
-                    organization_slug=organization.dashboard_slug,
-                    threat_names=[
-                        threat["name"]
-                        for threat in scan_result_details.get("threats", [])
-                        if threat.get("name")
-                    ],
-                ),
+            organization,
+            MaintainerFileFlaggedMaliciousNotificationPayload(
+                file_name=file.name,
+                organization_name=organization.display_name,
+                organization_slug=organization.dashboard_slug,
+                threat_names=[
+                    threat["name"]
+                    for threat in scan_result_details.get("threats", [])
+                    if threat.get("name")
+                ],
             ),
+            dedup_key=str(file.id),
         )
         return file
 

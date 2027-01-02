@@ -1,6 +1,6 @@
 import uuid
 from collections import namedtuple
-from collections.abc import Generator
+from collections.abc import Awaitable, Callable, Generator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import ANY, AsyncMock, MagicMock, call
@@ -11,6 +11,7 @@ import time_machine
 from babel.dates import format_date
 from polar_currency import PresentmentCurrency
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
 from polar.auth.models import AuthSubject
 from polar.billing_entry.repository import BillingEntryRepository
@@ -54,6 +55,7 @@ from polar.models import (
     Discount,
     Event,
     Meter,
+    NotificationEvent,
     OrderItem,
     Organization,
     PaymentMethod,
@@ -79,10 +81,11 @@ from polar.models.product_price import ProductPriceAmountType, ProductPriceSeatU
 from polar.models.subscription import CustomerCancellationReason, SubscriptionStatus
 from polar.models.webhook_endpoint import WebhookEventType
 from polar.notifications.notification import (
+    MaintainerNewPaidSubscriptionNotificationPayload,
+    MaintainerNewTrialNotificationPayload,
     MaintainerSubscriptionCancellationNotificationPayload,
     NotificationType,
 )
-from polar.notifications.service import PartialNotification
 from polar.order.repository import OrderRepository
 from polar.order.service import PaymentFailed, PaymentFailedReason
 from polar.order.service import order as order_service
@@ -13423,9 +13426,6 @@ class TestNewSubscriptionNotification:
         customer: Customer,
     ) -> None:
         mocker.patch.object(subscription_service, "_send_webhook")
-        send_to_org_members_mock = mocker.patch(
-            "polar.subscription.service.notifications_service.send_to_org_members"
-        )
         subscription = await create_trialing_subscription(
             save_fixture, product=product, customer=customer
         )
@@ -13434,12 +13434,21 @@ class TestNewSubscriptionNotification:
             session, subscription, False
         )
 
-        send_to_org_members_mock.assert_called_once()
-        notif = send_to_org_members_mock.call_args.kwargs["notif"]
-        assert notif.type == NotificationType.maintainer_new_trial
-        assert notif.payload.subject() == (
-            f"{customer.display_name} started a {product.name} trial"
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.type == NotificationType.maintainer_new_trial
+        assert subscription.trial_start is not None
+        assert event.dedup_key == (
+            f"{subscription.id}:{subscription.trial_start.isoformat()}"
         )
+        assert event.payload == MaintainerNewTrialNotificationPayload(
+            subscriber_name=customer.display_name,
+            subscriber_email=customer.email,
+            product_name=product.name,
+            organization_name=product.organization.name,
+            organization_slug=product.organization.slug,
+            subscription_id=str(subscription.id),
+            trial_end=subscription.trial_end,
+        ).model_dump(mode="json")
 
     async def test_active_sends_new_subscription(
         self,
@@ -13450,9 +13459,6 @@ class TestNewSubscriptionNotification:
         customer: Customer,
     ) -> None:
         mocker.patch.object(subscription_service, "_send_webhook")
-        send_to_org_members_mock = mocker.patch(
-            "polar.subscription.service.notifications_service.send_to_org_members"
-        )
         subscription = await create_subscription(
             save_fixture,
             product=product,
@@ -13464,38 +13470,70 @@ class TestNewSubscriptionNotification:
             session, subscription, False
         )
 
-        send_to_org_members_mock.assert_called_once()
-        notif = send_to_org_members_mock.call_args.kwargs["notif"]
-        assert notif.type == NotificationType.maintainer_new_paid_subscription
+        event = (await session.scalars(select(NotificationEvent))).one()
+        assert event.type == NotificationType.maintainer_new_paid_subscription
+        assert event.dedup_key == (
+            f"{subscription.id}:{subscription.started_at.isoformat()}"
+        )
+        assert event.payload == MaintainerNewPaidSubscriptionNotificationPayload(
+            subscriber_name=customer.display_name,
+            subscriber_email=customer.email,
+            tier_name=product.name,
+            tier_price_amount=subscription.amount,
+            tier_price_recurring_interval=subscription.recurring_interval,
+            tier_organization_name=product.organization.name,
+            tier_organization_slug=product.organization.slug,
+            subscription_id=str(subscription.id),
+            currency=subscription.currency,
+        ).model_dump(mode="json")
 
+    @pytest.mark.parametrize(
+        "create", [create_trialing_subscription, create_active_subscription]
+    )
+    async def test_replay_sends_one_notification(
+        self,
+        create: Callable[..., Awaitable[Subscription]],
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create(save_fixture, product=product, customer=customer)
 
-def _cancellation_payloads(
-    send_to_org_members_mock: MagicMock,
-) -> list[MaintainerSubscriptionCancellationNotificationPayload]:
-    payloads = []
-    for call_args in send_to_org_members_mock.call_args_list:
-        notif: PartialNotification = call_args.kwargs["notif"]
-        if notif.type == NotificationType.maintainer_subscription_cancellation:
-            assert isinstance(
-                notif.payload, MaintainerSubscriptionCancellationNotificationPayload
+        for _ in range(2):
+            await subscription_service._on_subscription_activated(
+                session, subscription, False
             )
-            payloads.append(notif.payload)
-    return payloads
+
+        assert len((await session.scalars(select(NotificationEvent))).all()) == 1
+
+
+async def _cancellation_payloads(
+    session: AsyncSession,
+) -> list[MaintainerSubscriptionCancellationNotificationPayload]:
+    events = await session.scalars(
+        select(NotificationEvent).where(
+            NotificationEvent.type
+            == NotificationType.maintainer_subscription_cancellation
+        )
+    )
+    return [
+        MaintainerSubscriptionCancellationNotificationPayload.model_validate(
+            event.payload
+        )
+        for event in events
+    ]
 
 
 @pytest.mark.anyio
 class TestCancellationNotification:
     async def test_cancel_at_period_end(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         product: Product,
         customer: Customer,
     ) -> None:
-        send_to_org_members_mock = mocker.patch(
-            "polar.subscription.service.notifications_service.send_to_org_members"
-        )
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
         )
@@ -13511,7 +13549,7 @@ class TestCancellationNotification:
                 customer_comment="Too pricey for us",
             )
 
-        [payload] = _cancellation_payloads(send_to_org_members_mock)
+        [payload] = await _cancellation_payloads(session)
         assert payload.subject() == (
             f"{customer.display_name} canceled their {product.name} subscription"
         )
@@ -13520,18 +13558,58 @@ class TestCancellationNotification:
         assert payload.cancel_at_period_end is True
         assert payload.ends_at == subscription.current_period_end
 
+    async def test_replay_sends_one_notification(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_canceled_subscription(
+            save_fixture,
+            product=product,
+            customer=customer,
+            cancel_at_period_end=True,
+        )
+
+        for _ in range(2):
+            await subscription_service._send_cancellation_notification(
+                session, subscription
+            )
+
+        assert len(await _cancellation_payloads(session)) == 1
+
+    async def test_cancel_again_after_uncancel_notifies_again(
+        self,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        product: Product,
+        customer: Customer,
+    ) -> None:
+        subscription = await create_active_subscription(
+            save_fixture, product=product, customer=customer
+        )
+
+        for action in (
+            subscription_service.cancel,
+            subscription_service.uncancel,
+            subscription_service.cancel,
+        ):
+            async with SubscriptionUpdateContext(
+                session, subscription, subscription_service, customer_initiated=True
+            ) as ctx:
+                await action(session, ctx, subscription)
+
+        assert len(await _cancellation_payloads(session)) == 2
+
     async def test_revoke_immediately(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         enqueue_benefits_grants_mock: MagicMock,
         product: Product,
         customer: Customer,
     ) -> None:
-        send_to_org_members_mock = mocker.patch(
-            "polar.subscription.service.notifications_service.send_to_org_members"
-        )
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
         )
@@ -13541,23 +13619,19 @@ class TestCancellationNotification:
         ) as ctx:
             await subscription_service.revoke(session, ctx, subscription)
 
-        [payload] = _cancellation_payloads(send_to_org_members_mock)
+        [payload] = await _cancellation_payloads(session)
         assert payload.cancellation_reason is None
         assert payload.cancellation_comment is None
         assert payload.cancel_at_period_end is False
 
     async def test_revoke_scheduled_cancellation_does_not_notify_again(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         enqueue_benefits_grants_mock: MagicMock,
         product: Product,
         customer: Customer,
     ) -> None:
-        send_to_org_members_mock = mocker.patch(
-            "polar.subscription.service.notifications_service.send_to_org_members"
-        )
         subscription = await create_canceled_subscription(
             save_fixture,
             product=product,
@@ -13570,20 +13644,16 @@ class TestCancellationNotification:
         ) as ctx:
             await subscription_service.revoke(session, ctx, subscription)
 
-        assert _cancellation_payloads(send_to_org_members_mock) == []
+        assert await _cancellation_payloads(session) == []
 
     async def test_not_customer_initiated(
         self,
-        mocker: MockerFixture,
         session: AsyncSession,
         save_fixture: SaveFixture,
         enqueue_benefits_grants_mock: MagicMock,
         product: Product,
         customer: Customer,
     ) -> None:
-        send_to_org_members_mock = mocker.patch(
-            "polar.subscription.service.notifications_service.send_to_org_members"
-        )
         subscription = await create_active_subscription(
             save_fixture, product=product, customer=customer
         )
@@ -13593,4 +13663,4 @@ class TestCancellationNotification:
         ) as ctx:
             await subscription_service.revoke(session, ctx, subscription)
 
-        assert _cancellation_payloads(send_to_org_members_mock) == []
+        assert await _cancellation_payloads(session) == []

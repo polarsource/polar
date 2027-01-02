@@ -124,7 +124,7 @@ async def expire_open_checkouts() -> None:
 
 @actor(
     actor_name="checkout.expired",
-    priority=TaskPriority.HIGH,
+    priority=TaskPriority.MEDIUM,
 )
 async def checkout_expired(checkout_id: Annotated[uuid.UUID, LoggableField]) -> None:
     session = SQLAlchemyMiddleware.get()

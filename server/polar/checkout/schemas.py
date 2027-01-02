@@ -966,8 +966,8 @@ class CheckoutPublicConfirmed(CheckoutPublic):
     """
     Checkout session data retrieved using the client secret after confirmation.
 
-    It contains a customer session token to retrieve order information
-    right after the checkout.
+    The customer_session_token field is always null. To grant portal access,
+    create a customer session on your server after authenticating the customer.
     """
 
     status: Literal[CheckoutStatus.confirmed]

@@ -8,7 +8,6 @@
     "checkout.benefits.discord.selectAccount",
     "checkout.benefits.github.connect",
     "checkout.benefits.github.selectAccount",
-    "checkout.benefits.granting",
     "checkout.benefits.licenseKey.activationDeactivationFailed",
     "checkout.benefits.licenseKey.activations",
     "checkout.benefits.licenseKey.loading",

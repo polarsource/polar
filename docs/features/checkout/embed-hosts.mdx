@@ -4,9 +4,9 @@ sidebarTitle: "Embed hosts"
 description: "Allow the sites that embed your checkout or payment method form, write host entries, and fix a blank embed."
 ---
 
-**Embed hosts** are the sites allowed to embed your [checkout](/features/checkout/embed) and [Embedded Payment Method](/features/checkout/embed-payment-method). Both embeds only open on a host you've listed. Anywhere else, the browser refuses to load them.
+**Embed hosts** are the sites allowed to embed your [checkout](/features/checkout/embed) and [Embedded Payment Method](/features/checkout/embed-payment-method).
 
-**Why it's required:** after a payment, the embed sends your page a message carrying a session token for your customer. The list is how Polar knows that page is yours.
+Polar checks the embedding page's origin against your list. If it doesn't match, the browser blocks the embed. Checkout sends payment status messages only to the origin set on the Checkout Session.
 
 ## Add a host
 
@@ -84,7 +84,7 @@ Write the host without a scheme:
 
 ### Sites served over HTTP
 
-A public host served over plain HTTP can't be listed. Move the site to HTTPS first. The message sent after payment carries a customer session token, and on a plain HTTP page anyone on the network can read it.
+A public host served over plain HTTP can't be listed. Move the site to HTTPS first.
 
 ## When the embed stays blank
 

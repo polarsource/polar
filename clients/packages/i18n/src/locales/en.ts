@@ -309,7 +309,6 @@ export default {
       readMore: 'Read more',
     },
     benefits: {
-      granting: 'Granting benefits...',
       requestNewInvite: 'Request new invite',
       retryIn: {
         _mode: 'plural',

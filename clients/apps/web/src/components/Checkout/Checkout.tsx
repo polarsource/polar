@@ -197,10 +197,7 @@ const Checkout = ({
         throw error
       }
 
-      await checkoutConfirmedRedirect(
-        confirmedCheckout,
-        confirmedCheckout.customer_session_token,
-      )
+      await checkoutConfirmedRedirect(confirmedCheckout)
 
       return confirmedCheckout
     },

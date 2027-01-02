@@ -179,7 +179,6 @@ export default {
       fromPrefix: 'Od',
     },
     benefits: {
-      granting: 'Przyznawanie dostępu...',
       requestNewInvite: 'Poproś o nowe zaproszenie',
       retryIn: {
         '=1': 'Spróbuj ponownie za # sekundę',

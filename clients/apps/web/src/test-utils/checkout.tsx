@@ -5,11 +5,7 @@ import {
   CheckoutFormProvider,
   CheckoutProvider,
 } from '@polar-sh/checkout/providers'
-import {
-  createCheckout,
-  createFreePrice,
-  createSeatBasedPrice,
-} from '@polar-sh/checkout/test-utils'
+import { createCheckout, createFreePrice } from '@polar-sh/checkout/test-utils'
 import type { schemas } from '@polar-sh/client'
 import type { AcceptedLocale } from '@polar-sh/i18n'
 import { fireEvent, screen } from '@testing-library/react'
@@ -24,7 +20,6 @@ import { API_URL, server } from './server'
 export const CLIENT_SECRET = 'polar_c_test'
 export const CHECKOUT_URL = `http://localhost:3000/checkout/${CLIENT_SECRET}`
 export const DISTINCT_ID = 'distinct_test'
-export const CUSTOMER_SESSION_TOKEN = 'cst_test'
 
 type CheckoutDiscount = NonNullable<ProductCheckoutPublic['discount']>
 
@@ -100,7 +95,6 @@ export interface ApiRequest {
   method: string
   path: string
   body: unknown
-  authorization: string | null
   apiVersion: string | null
 }
 
@@ -125,29 +119,18 @@ export const FULFILLED: StreamEvent[] = [
   { key: 'checkout.webhook_event_delivered', payload: { status: 'succeeded' } },
 ]
 
-type SeatAssignResponder = (body: {
-  email: string
-  checkout_id: string
-  immediate_claim: boolean
-}) => Record<string, unknown> | Response
-
 export interface CheckoutApi {
   readonly checkout: ProductCheckoutPublic
   readonly requests: ApiRequest[]
   set: (changes: Partial<ProductCheckoutPublic>) => void
   onUpdate: (respond: UpdateResponder) => void
   onConfirm: (respond: ConfirmResponder) => void
-  onAssignSeat: (respond: SeatAssignResponder) => void
-  grantBenefits: (grants: schemas['CustomerBenefitGrant'][]) => void
   emitCheckoutEvent: (event: StreamEvent) => void
-  emitCustomerEvent: (event: StreamEvent) => void
 }
 
 export interface ServeCheckoutOptions {
   discounts?: Record<string, CheckoutDiscount>
   fulfillment?: StreamEvent[]
-  benefitGrants?: schemas['CustomerBenefitGrant'][]
-  customerSessionExpired?: boolean
 }
 
 const validationError = (field: string, message: string) =>
@@ -196,20 +179,13 @@ const createEventStream = (initialEvents: StreamEvent[]) => {
   }
 }
 
-export const serveCheckout = (
+const serveCheckout = (
   initial: ProductCheckoutPublic,
-  {
-    discounts = {},
-    fulfillment = FULFILLED,
-    benefitGrants = [],
-    customerSessionExpired = false,
-  }: ServeCheckoutOptions = {},
+  { discounts = {}, fulfillment = FULFILLED }: ServeCheckoutOptions = {},
 ): CheckoutApi => {
   let current = initial
-  let grants = benefitGrants
   const requests: ApiRequest[] = []
   const checkoutStream = createEventStream(fulfillment)
-  const customerStream = createEventStream([])
 
   let respondToUpdate: UpdateResponder = (body, checkout) => {
     const { discount_code, ...fields } = body
@@ -234,10 +210,8 @@ export const serveCheckout = (
   let respondToConfirm: ConfirmResponder = (_body, checkout) => ({
     ...checkout,
     status: 'confirmed',
-    customer_session_token: CUSTOMER_SESSION_TOKEN,
+    customer_session_token: null,
   })
-
-  let respondToAssignSeat: SeatAssignResponder = () => ({})
 
   const record = async (request: Request) => {
     const body =
@@ -251,7 +225,6 @@ export const serveCheckout = (
       method: request.method,
       path: new URL(request.url).pathname,
       body,
-      authorization: request.headers.get('authorization'),
       apiVersion: request.headers.get('polar-version'),
     })
     return body
@@ -292,31 +265,6 @@ export const serveCheckout = (
     http.get(`${API_URL}/v1/checkouts/client/:secret/stream`, () =>
       checkoutStream.respond(),
     ),
-    http.get(`${API_URL}/v1/customer-portal/customers/stream`, () =>
-      customerStream.respond(),
-    ),
-    http.get(
-      `${API_URL}/v1/customer-portal/benefit-grants/`,
-      async ({ request }) => {
-        await record(request)
-        if (customerSessionExpired) {
-          return HttpResponse.json(
-            { error: 'invalid_token', error_description: 'Token expired' },
-            { status: 401 },
-          )
-        }
-        return HttpResponse.json({
-          items: grants,
-          pagination: { total_count: grants.length, max_page: 1 },
-        })
-      },
-    ),
-    http.post(`${API_URL}/v1/customer-portal/seats`, async ({ request }) => {
-      const body = await record(request)
-      const result = respondToAssignSeat(body)
-      if (result instanceof Response) return result
-      return HttpResponse.json(result)
-    }),
   )
 
   return {
@@ -333,14 +281,7 @@ export const serveCheckout = (
     onConfirm: (respond) => {
       respondToConfirm = respond
     },
-    onAssignSeat: (respond) => {
-      respondToAssignSeat = respond
-    },
-    grantBenefits: (next) => {
-      grants = next
-    },
     emitCheckoutEvent: checkoutStream.push,
-    emitCustomerEvent: customerStream.push,
   }
 }
 
@@ -368,7 +309,6 @@ export const renderCheckout = ({
   paymentUnavailableReason,
   discounts,
   fulfillment,
-  benefitGrants,
   ...providerOptions
 }: RenderCheckoutOptions = {}): CheckoutRenderResult => {
   const checkout = createWebCheckout(overrides)
@@ -382,7 +322,6 @@ export const renderCheckout = ({
   const api = serveCheckout(checkout, {
     discounts,
     fulfillment,
-    benefitGrants,
   })
   document.cookie = distinctId
     ? `polar_distinct_id=${distinctId}; path=/`
@@ -434,14 +373,6 @@ export const getDiscountCodeButton = (): HTMLButtonElement => {
   return button
 }
 
-export const seatBasedCheckout = (
-  seats: number,
-): Partial<ProductCheckoutPublic> => ({
-  id: 'checkout_1',
-  product_price: createSeatBasedPrice(),
-  seats,
-})
-
 export const customBenefit = {
   id: 'benefit_1',
   type: 'custom',
@@ -455,39 +386,11 @@ export const customBenefit = {
   properties: { note: 'Welcome aboard!' },
 } as unknown as ProductCheckoutPublic['product']['benefits'][number]
 
-export const createBenefitGrant = (
-  overrides: Record<string, unknown> = {},
-): schemas['CustomerBenefitGrant'] =>
-  ({
-    id: 'grant_1',
-    created_at: '2026-01-01T00:00:00Z',
-    modified_at: null,
-    granted_at: '2026-01-01T00:00:00Z',
-    revoked_at: null,
-    customer_id: 'customer_1',
-    member_id: null,
-    benefit_id: customBenefit.id,
-    subscription_id: null,
-    order_id: 'order_1',
-    is_granted: true,
-    is_revoked: false,
-    customer: {
-      id: 'customer_1',
-      email: 'jane@example.com',
-      name: 'Jane',
-      oauth_accounts: {},
-    },
-    benefit: customBenefit,
-    properties: {},
-    ...overrides,
-  }) as unknown as schemas['CustomerBenefitGrant']
-
 export interface RenderConfirmationOptions
   extends ProviderOptions, ServeCheckoutOptions {
   checkout?: Partial<ProductCheckoutPublic>
   embed?: boolean
   theme?: 'light' | 'dark'
-  customerSessionToken?: string | null
   disabled?: boolean
 }
 
@@ -495,20 +398,15 @@ export const renderConfirmation = ({
   checkout: overrides,
   embed = false,
   theme = 'light',
-  customerSessionToken = CUSTOMER_SESSION_TOKEN,
   disabled,
   discounts,
   fulfillment,
-  benefitGrants,
-  customerSessionExpired,
   ...providerOptions
 }: RenderConfirmationOptions = {}): CheckoutRenderResult => {
   const checkout = createWebCheckout({ status: 'succeeded', ...overrides })
   const api = serveCheckout(checkout, {
     discounts,
     fulfillment,
-    benefitGrants,
-    customerSessionExpired,
   })
 
   const result = renderWithProviders(
@@ -517,12 +415,10 @@ export const renderConfirmation = ({
       embed={embed}
       theme={theme}
       locale="en"
-      customerSessionToken={customerSessionToken ?? undefined}
       disabled={disabled}
     />,
     {
       pathname: `/checkout/${checkout.client_secret}/confirmation`,
-      searchParams: `customer_session_token=${customerSessionToken}`,
       ...providerOptions,
     },
   )

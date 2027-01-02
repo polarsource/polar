@@ -27,7 +27,6 @@ class CompletedPurchase:
     checkout_id: str
     order_id: str
     order: dict[str, Any]  # Full order JSON from API
-    customer_session_token: str | None = None
 
 
 async def complete_purchase(
@@ -76,7 +75,7 @@ async def complete_purchase(
         },
     )
     assert response.status_code == 200, response.text
-    customer_session_token = response.json().get("customer_session_token")
+    assert response.json()["customer_session_token"] is None
     await drain()
 
     await stripe_sim.send_charge_webhook(
@@ -94,5 +93,4 @@ async def complete_purchase(
         checkout_id=checkout_id,
         order_id=order["id"],
         order=order,
-        customer_session_token=customer_session_token,
     )

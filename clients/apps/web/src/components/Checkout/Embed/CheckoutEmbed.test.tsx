@@ -2,7 +2,6 @@ import { fireEvent, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
   CHECKOUT_URL,
-  CUSTOMER_SESSION_TOKEN,
   freeProductCheckout,
   renderCheckout,
   submitCheckout,
@@ -57,7 +56,7 @@ describe('embedded checkout', () => {
         expect.objectContaining({ event: 'confirmed' }),
       ),
     )
-    const successURL = `${CHECKOUT_URL}/confirmation?embed=true&theme=light&customer_session_token=${CUSTOMER_SESSION_TOKEN}`
+    const successURL = `${CHECKOUT_URL}/confirmation?embed=true&theme=light`
     await waitFor(() =>
       expect(messages).toContainEqual(
         expect.objectContaining({
@@ -70,9 +69,9 @@ describe('embedded checkout', () => {
     expect(router.push).toHaveBeenCalledWith(successURL)
   })
 
-  it('hands merchant success URLs to the parent page instead of navigating', async () => {
+  it('sends only the merchant success URL even if an older server returns a session', async () => {
     const messages = listenToParentMessages()
-    const { router } = renderCheckout({
+    const { api, router } = renderCheckout({
       embed: true,
       checkout: {
         ...freeProductCheckout(),
@@ -80,6 +79,11 @@ describe('embedded checkout', () => {
         success_url: 'https://merchant.example/thanks',
       },
     })
+    api.onConfirm((_body, checkout) => ({
+      ...checkout,
+      status: 'confirmed',
+      customer_session_token: 'legacy-session',
+    }))
 
     submitCheckout('Get for free')
 
@@ -87,7 +91,7 @@ describe('embedded checkout', () => {
       expect(messages).toContainEqual(
         expect.objectContaining({
           event: 'success',
-          successURL: `https://merchant.example/thanks?customer_session_token=${CUSTOMER_SESSION_TOKEN}`,
+          successURL: 'https://merchant.example/thanks',
           redirect: true,
         }),
       ),

@@ -173,7 +173,6 @@ export default {
       readMore: 'もっと見る',
     },
     benefits: {
-      granting: '特典を付与しています...',
       requestNewInvite: '新しい招待をリクエスト',
       retryIn: {
         '=1': '#秒後に再試行',

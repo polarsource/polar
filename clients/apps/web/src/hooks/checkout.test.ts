@@ -14,6 +14,7 @@ vi.mock('@polar-sh/checkout/embed', () => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
+  usePathname: () => '/checkout/cs_test',
 }))
 
 beforeEach(() => {
@@ -45,14 +46,11 @@ const callHook = async (args: {
   embed: boolean
   listenFulfillment?: () => Promise<void>
   checkout: schemas['CheckoutPublic']
-  customerSessionToken?: string | null
 }) => {
   const { result } = renderHook(() =>
     useCheckoutConfirmedRedirect(args.embed, undefined, args.listenFulfillment),
   )
-  const token =
-    'customerSessionToken' in args ? args.customerSessionToken : 'tok_123'
-  await result.current(args.checkout, token)
+  await result.current(args.checkout)
 }
 
 const successPostMessageCalls = () =>
@@ -190,27 +188,10 @@ describe('useCheckoutConfirmedRedirect', () => {
     expect(postMessageMock).not.toHaveBeenCalled()
   })
 
-  it('redirects to /portal/request instead of internal success URL when customer_session_token is missing', async () => {
-    await callHook({
-      embed: false,
-      listenFulfillment: vi.fn(() => Promise.resolve()),
-      checkout: baseCheckout({
-        customer_email: 'beppe@example.com',
-      }),
-      customerSessionToken: null,
-    })
-
-    expect(pushMock).toHaveBeenCalledTimes(1)
-    const pushedURL = pushMock.mock.calls[0][0] as string
-    expect(pushedURL).toMatch(/^\/test-org\/portal\/request\?/)
-    expect(pushedURL).toContain('email=beppe%40example.com')
-  })
-
-  it('keeps embeds on the confirmation page when customer_session_token is missing', async () => {
+  it('keeps embeds on the confirmation page', async () => {
     await callHook({
       embed: true,
       checkout: baseCheckout({ customer_email: 'beppe@example.com' }),
-      customerSessionToken: null,
     })
 
     expect(pushMock).toHaveBeenCalledExactlyOnceWith(
@@ -218,14 +199,7 @@ describe('useCheckoutConfirmedRedirect', () => {
     )
   })
 
-  it('uses the checkout confirmation when the organization has no hosted portal', async () => {
-    const checkout = baseCheckout()
-    checkout.organization.has_hosted_portal = false
-    await callHook({ embed: false, checkout, customerSessionToken: null })
-    expect(pushMock).toHaveBeenCalledWith(checkout.success_url)
-  })
-
-  it('emits success postMessage with redirect=true and customer_session_token for external URL', async () => {
+  it('returns the unmodified merchant URL to the parent', async () => {
     await callHook({
       embed: true,
       listenFulfillment: vi.fn(() => Promise.resolve()),
@@ -233,15 +207,15 @@ describe('useCheckoutConfirmedRedirect', () => {
         embed_origin: EMBED_ORIGIN,
         success_url: 'https://merchant.example.com/thanks',
       }),
-      customerSessionToken: 'tok_abc',
     })
 
     const [payload, origin] = successPostMessageCalls()[0]
     expect(origin).toBe(EMBED_ORIGIN)
-    expect(payload).toMatchObject({ event: 'success', redirect: true })
-    expect((payload as { successURL: string }).successURL).toContain(
-      'customer_session_token=tok_abc',
-    )
+    expect(payload).toEqual({
+      event: 'success',
+      redirect: true,
+      successURL: 'https://merchant.example.com/thanks',
+    })
   })
 
   it('emits success postMessage with redirect=false for internal success URL', async () => {
@@ -276,18 +250,5 @@ describe('useCheckoutConfirmedRedirect', () => {
     })
 
     expect(pushMock).not.toHaveBeenCalled()
-  })
-
-  it('preserves customer_session_token in fallback URL on listenFulfillment timeout', async () => {
-    await callHook({
-      embed: true,
-      listenFulfillment: vi.fn(() => Promise.reject(new Error('timeout'))),
-      checkout: baseCheckout({ embed_origin: EMBED_ORIGIN }),
-      customerSessionToken: 'tok_abc',
-    })
-
-    expect(pushMock.mock.calls[0][0]).toContain(
-      'customer_session_token=tok_abc',
-    )
   })
 })

@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest'
 import {
   applyDiscountCode,
   CHECKOUT_URL,
-  CUSTOMER_SESSION_TOKEN,
   DISTINCT_ID,
   freeProductCheckout,
   renderCheckout,
@@ -92,9 +91,7 @@ describe('Checkout page', () => {
     submitCheckout('Get for free')
 
     await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith(
-        `${CHECKOUT_URL}/confirmation?customer_session_token=${CUSTOMER_SESSION_TOKEN}`,
-      ),
+      expect(router.push).toHaveBeenCalledWith(`${CHECKOUT_URL}/confirmation`),
     )
     expect(api.requests).toContainEqual(
       expect.objectContaining({
@@ -128,23 +125,6 @@ describe('Checkout page', () => {
     expect(screen.getByRole('button', { name: 'Get for free' })).toBeEnabled()
   })
 
-  it('sends the customer to the portal login when no session comes back', async () => {
-    const { api, router } = renderCheckout({ checkout: freeProductCheckout() })
-    api.onConfirm((_body, checkout) => ({
-      ...checkout,
-      status: 'confirmed',
-      customer_session_token: null,
-    }))
-
-    submitCheckout('Get for free')
-
-    await waitFor(() =>
-      expect(router.push).toHaveBeenCalledWith(
-        '/polar-penguin/portal/request?email=jane%40example.com',
-      ),
-    )
-  })
-
   it('redirects to a merchant success URL only after fulfillment', async () => {
     const { router } = renderCheckout({
       checkout: {
@@ -157,7 +137,7 @@ describe('Checkout page', () => {
 
     await waitFor(() =>
       expect(router.push).toHaveBeenCalledWith(
-        `https://merchant.example/thanks?customer_session_token=${CUSTOMER_SESSION_TOKEN}`,
+        'https://merchant.example/thanks',
       ),
     )
   })

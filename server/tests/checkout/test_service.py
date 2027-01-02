@@ -11,6 +11,7 @@ from polar_currency import PresentmentCurrency
 from pydantic import HttpUrl, TypeAdapter, ValidationError
 from pytest_mock import MockerFixture
 from sqlalchemy import inspect as orm_inspect
+from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
 from polar.auth.models import Anonymous, AuthSubject
@@ -44,7 +45,6 @@ from polar.checkout.service import (
 from polar.checkout.service import checkout as checkout_service
 from polar.config import Environment, settings
 from polar.customer_seat.service import SeatService
-from polar.customer_session.service import customer_session as customer_session_service
 from polar.discount.repository import DiscountRedemptionRepository
 from polar.discount.service import discount as discount_service
 from polar.enums import (
@@ -67,6 +67,7 @@ from polar.models import (
     CheckoutProduct,
     Customer,
     CustomerMeter,
+    CustomerSession,
     Discount,
     DiscountRedemption,
     Meter,
@@ -5958,13 +5959,6 @@ class TestConfirm:
         assert checkout.customer is not None
         assert checkout.customer.user_metadata == {"key": "value"}
 
-        assert checkout.customer_session_token is not None
-        customer_session = await customer_session_service.get_by_token(
-            session, checkout.customer_session_token
-        )
-        assert customer_session is not None
-        assert customer_session.customer == checkout.customer
-
     @pytest.mark.parametrize(
         (
             "ip_address",
@@ -8170,24 +8164,21 @@ class TestConfirm:
         assert checkout.status == CheckoutStatus.confirmed
         assert checkout.customer == customer
         assert checkout.customer_email == customer.email
-        assert checkout.customer_session_token is None
         assert "agent_channel" not in (checkout.analytics_metadata or {})
 
     @pytest.mark.auth
     @pytest.mark.parametrize(
-        ("association", "expect_session"),
-        [("email", False), ("merchant", True), ("new", True)],
+        "association", ["email", "customer_id", "external_customer_id", "new"]
     )
-    async def test_customer_session_after_payment_failures(
+    async def test_confirmation_never_creates_portal_session(
         self,
         session: AsyncSession,
         auth_subject: AuthSubject[User],
         user_organization: UserOrganization,
         stripe_service_mock: MagicMock,
         product_one_time: Product,
-        customer: Customer,
+        customer_external_id: Customer,
         association: str,
-        expect_session: bool,
     ) -> None:
         stripe_service_mock.create_customer_session.return_value = SimpleNamespace(
             client_secret="STRIPE_CUSTOMER_SESSION_SECRET"
@@ -8200,14 +8191,20 @@ class TestConfirm:
             session,
             CheckoutProductsCreate(
                 products=[product_one_time.id],
-                customer_id=customer.id if association == "merchant" else None,
+                customer_id=customer_external_id.id
+                if association == "customer_id"
+                else None,
+                external_customer_id=customer_external_id.external_id
+                if association == "external_customer_id"
+                else None,
                 customer_email="new@example.com"
                 if association == "new"
-                else customer.email,
+                else customer_external_id.email,
                 customer_billing_address=AddressInput.model_validate({"country": "FR"}),
             ),
             auth_subject,
         )
+        existing_customer_id = customer_external_id.id
         secret = checkout.client_secret
         for attempt in range(3):
             if attempt:
@@ -8223,48 +8220,15 @@ class TestConfirm:
                 CheckoutConfirmStripe(confirmation_token_id=f"ctoken_{attempt}"),
             )
             assert checkout.status == CheckoutStatus.confirmed
-            assert (checkout.customer_session_token is not None) is expect_session
-            if checkout.customer_session_token is not None:
-                portal_session = await customer_session_service.get_by_token(
-                    session, checkout.customer_session_token
+            assert checkout.customer_id is not None
+            if association != "new":
+                assert checkout.customer_id == existing_customer_id
+            portal_session = await session.scalar(
+                select(CustomerSession).where(
+                    CustomerSession.customer_id == checkout.customer_id
                 )
-                assert portal_session is not None
-                assert portal_session.customer_id == checkout.customer_id
-
-    @pytest.mark.parametrize("legacy", [True, False])
-    async def test_prelinked_customer_requires_matching_session_authorization(
-        self,
-        session: AsyncSession,
-        auth_subject: AuthSubject[Anonymous],
-        save_fixture: SaveFixture,
-        stripe_service_mock: MagicMock,
-        product_one_time: Product,
-        customer: Customer,
-        legacy: bool,
-    ) -> None:
-        checkout = await create_checkout(
-            save_fixture, products=[product_one_time], customer=customer
-        )
-        if not legacy:
-            checkout.authorized_customer_id = uuid.uuid4()
-        stripe_service_mock.create_payment_intent.return_value = SimpleNamespace(
-            id="pi_test", client_secret="secret", status="succeeded"
-        )
-
-        checkout = await checkout_service.confirm(
-            session,
-            auth_subject,
-            checkout,
-            CheckoutConfirmStripe.model_validate(
-                {
-                    "confirmation_token_id": "ctoken_test",
-                    "customer_billing_address": {"country": "FR"},
-                }
-            ),
-        )
-
-        assert checkout.status == CheckoutStatus.confirmed
-        assert checkout.customer_session_token is None
+            )
+            assert portal_session is None
 
     async def test_shared_payment_token_valid(
         self,

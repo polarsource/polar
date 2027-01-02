@@ -117,7 +117,7 @@ const defaultProps = {
   confirm: vi.fn(async () => ({
     ...createCheckout(),
     status: 'confirmed' as const,
-    customer_session_token: '',
+    customer_session_token: null,
   })),
   loading: false,
   loadingLabel: undefined,

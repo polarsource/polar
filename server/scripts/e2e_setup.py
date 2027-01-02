@@ -44,6 +44,7 @@ TOKEN_SCOPES = [
     Scope.meters_write,
     Scope.customers_read,
     Scope.customers_write,
+    Scope.customer_sessions_write,
 ]
 
 cli = typer.Typer()

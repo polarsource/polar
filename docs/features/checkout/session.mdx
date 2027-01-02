@@ -70,6 +70,8 @@ With several IDs in `products`, the checkout shows each product as an option, in
 
 The redirect to `success_url` isn't proof of payment. Grant access from [webhooks](/integrate/webhooks/events) or the [customer state](/integrate/customer-state).
 
+Checkout confirmation always returns `customer_session_token: null`, even when you pass `customer_id` or `external_customer_id`. On Polar's confirmation page, buyers can select **Access your purchase** to sign in to the hosted [Customer Portal](/features/customer-portal/introduction) when available. If your app already authenticates the buyer, [create a customer session on your server](/features/customer-portal/custom-portal#create-a-customer-session) for the signed-in user.
+
 ## External customer ID
 
 Set `external_customer_id` to your user's ID. If a customer with that external ID exists, the order is linked to them. Otherwise Polar creates the customer with that external ID when the checkout is confirmed. If a customer with the same email already exists, the order is linked to them instead and their external ID doesn't change. To use Polar's ID instead, pass `customer_id`.

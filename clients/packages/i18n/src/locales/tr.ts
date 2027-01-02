@@ -174,7 +174,6 @@ export default {
       readMore: 'Daha fazla oku',
     },
     benefits: {
-      granting: 'Avantajlar tanımlanıyor...',
       requestNewInvite: 'Yeni davet iste',
       retryIn: {
         '=1': '# saniye sonra tekrar deneyin',

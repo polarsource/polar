@@ -8,9 +8,8 @@ export const getCustomerPortalPath = (organizationSlug: string | null) => {
 export const getCustomerPortalRequestPath = (
   organizationSlug: string | null,
   email: string | null,
-  baseSearchParams?: URLSearchParams,
 ) => {
-  const searchParams = new URLSearchParams(baseSearchParams)
+  const searchParams = new URLSearchParams()
   if (email) {
     searchParams.set('email', email)
   }

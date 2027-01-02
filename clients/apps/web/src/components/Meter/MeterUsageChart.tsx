@@ -1,11 +1,13 @@
 'use client'
 
 import MetricChart from '@/components/Metrics/MetricChart'
+import { CondensedTableEmpty } from '@/components/Shared/CondensedTable'
 import { useMeterQuantities } from '@/hooks/queries/meters'
 import { ParsedMetricPeriod } from '@/hooks/queries/metrics'
 import { schemas } from '@polar-sh/client'
 import { SegmentedControl, Text } from '@polar-sh/orbit'
 import { Box } from '@polar-sh/orbit/Box'
+import { Gauge } from '@polar-sh/orbit/icons'
 import { subDays, subHours, subMonths } from 'date-fns'
 import { parseAsStringLiteral, useQueryState } from 'nuqs'
 import { type ReactNode, useState } from 'react'
@@ -58,12 +60,7 @@ const ALL_RANGES: Range[] = ['period', ...FIXED_RANGES]
 // Sums and counts add up across periods, so they read best as bars.
 const ADDITIVE: schemas['Meter']['aggregation']['func'][] = ['count', 'sum']
 
-export const MeterUsageChart = ({
-  meter,
-  customerId,
-  period,
-  periodSummary,
-}: {
+interface MeterUsageChartProps {
   meter: schemas['Meter']
   // Narrows the usage down to one customer.
   customerId?: string
@@ -71,7 +68,34 @@ export const MeterUsageChart = ({
   period?: { start: Date; end: Date } | null
   // Shown under the headline for the billing period, in place of a comparison.
   periodSummary?: ReactNode
-}) => {
+}
+
+// The quantities endpoint rejects meters that take the latest value.
+export const MeterUsageChart = (props: MeterUsageChartProps) =>
+  props.meter.aggregation.func === 'last' ? (
+    <UnsupportedUsage {...props} />
+  ) : (
+    <QuantitiesChart {...props} />
+  )
+
+const UnsupportedUsage = ({ period, periodSummary }: MeterUsageChartProps) => (
+  <Box flexDirection="column" rowGap="m">
+    <Text color="muted">Usage</Text>
+    {period && periodSummary}
+    <CondensedTableEmpty
+      icon={Gauge}
+      title="No usage chart"
+      description="Usage charts aren't available yet for meters that take the latest value."
+    />
+  </Box>
+)
+
+const QuantitiesChart = ({
+  meter,
+  customerId,
+  period,
+  periodSummary,
+}: MeterUsageChartProps) => {
   const [rangeParam, setRange] = useQueryState(
     'range',
     parseAsStringLiteral(ALL_RANGES),
@@ -104,7 +128,11 @@ export const MeterUsageChart = ({
     customer_aggregation_function: 'sum',
     ...(customerId ? { customer_id: customerId } : {}),
   } as const
-  const { data: current, isLoading } = useMeterQuantities(meter.id, {
+  const {
+    data: current,
+    isLoading,
+    isError,
+  } = useMeterQuantities(meter.id, {
     ...common,
     start_timestamp: start.toISOString(),
     end_timestamp: end.toISOString(),
@@ -147,7 +175,9 @@ export const MeterUsageChart = ({
           onChange={setRange}
         />
       </Box>
-      {isLoading || !current ? (
+      {!current && isError ? (
+        <CondensedTableEmpty icon={Gauge} title="Usage failed to load" />
+      ) : isLoading || !current ? (
         <div className="animate-pulse">
           <Box
             height={240}

@@ -327,6 +327,7 @@ class StripeService:
         stripe_account: str,
         amount: int,
         currency: str,
+        idempotency_key: str,
         metadata: dict[str, str] | None = None,
     ) -> stripe_lib.Payout:
         log.info(
@@ -339,6 +340,7 @@ class StripeService:
             stripe_account=stripe_account,
             amount=amount,
             currency=currency,
+            idempotency_key=idempotency_key,
             statement_descriptor=settings.STRIPE_STATEMENT_DESCRIPTOR,
             metadata=metadata or {},
         )

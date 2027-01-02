@@ -271,8 +271,10 @@ class TestRetry:
         assert response.status_code == 200
         assert f"Retry Payout {payout.id}" in response.text
 
+    @pytest.mark.parametrize("status", [PayoutStatus.pending, PayoutStatus.failed])
     async def test_post_stripe_payout_enqueues_task(
         self,
+        status: PayoutStatus,
         backoffice_client: httpx2.AsyncClient,
         save_fixture: SaveFixture,
         organization: Organization,
@@ -287,8 +289,7 @@ class TestRetry:
             save_fixture,
             account=account,
             payout_account=payout_account,
-            status=PayoutStatus.pending,
-            attempts=[],
+            status=status,
         )
         enqueue_job_mock = mocker.patch(
             "polar.backoffice.payouts.endpoints.enqueue_job"
@@ -302,6 +303,9 @@ class TestRetry:
             "payout.trigger_stripe_payout",
             payout_id=payout.id,
             account_amount=None,
+            previous_attempt_id=str(payout.attempts[0].id)
+            if status == PayoutStatus.failed
+            else None,
         )
 
 

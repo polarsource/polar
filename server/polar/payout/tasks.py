@@ -2,9 +2,11 @@ import uuid
 from typing import Annotated
 
 import structlog
+from sqlalchemy.orm import selectinload
 
 from polar.exceptions import PolarTaskError
 from polar.logging import Logger
+from polar.models import Payout
 from polar.models.payout import PayoutStatus
 from polar.observability.task_logging import LoggableField
 from polar.worker import (
@@ -80,17 +82,28 @@ async def trigger_stripe_payouts() -> None:
 async def trigger_payout(
     payout_id: Annotated[uuid.UUID, LoggableField],
     account_amount: Annotated[int | None, LoggableField] = None,
+    previous_attempt_id: Annotated[str | None, LoggableField] = None,
 ) -> None:
     session = SQLAlchemyMiddleware.get()
     repository = PayoutRepository(session)
+    # Read attempts after acquiring the lock so a concurrent worker's commit is visible.
     payout = await repository.get_by_id(
-        payout_id, options=repository.get_eager_options(), for_update=True
+        payout_id,
+        options=(*repository.get_eager_options(), selectinload(Payout.attempts)),
+        for_update=True,
     )
     if payout is None:
         raise PayoutDoesNotExist(payout_id)
 
     try:
-        await payout_service.trigger_stripe_payout(session, payout, account_amount)
+        await payout_service.trigger_stripe_payout(
+            session,
+            payout,
+            account_amount,
+            previous_attempt_id=uuid.UUID(previous_attempt_id)
+            if previous_attempt_id
+            else None,
+        )
     except PayoutAccountInsufficientBalance:
         # Swallow it, since it's likely the money not having arrived in the Stripe account yet.
         # The payout will be triggered again later.

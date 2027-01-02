@@ -54,18 +54,24 @@ export const formatInterval = (
   count: number,
 ): string => (count > 1 ? `every ${count} ${interval}s` : `every ${interval}`)
 
-export const formatSubscriptionCharge = (
+export const formatUpcomingCharge = (
+  upcomingCharge: schemas['UpcomingChargeEmail'],
   subscription: schemas['SubscriptionEmail'],
-): string | null => {
-  if (subscription.amount === 0) {
-    return null
-  }
-  const amount = formatCurrency(subscription.amount, subscription.currency)
+  billingAddressRequired: boolean = false,
+): string => {
+  const amount = formatCurrency(upcomingCharge.amount, subscription.currency)
   const interval = formatInterval(
-    subscription.recurring_interval,
-    subscription.recurring_interval_count,
+    upcomingCharge.recurring_interval,
+    upcomingCharge.recurring_interval_count,
   )
-  return subscription.tax_behavior === 'exclusive'
-    ? `${amount} ${interval} (plus applicable taxes)`
-    : `${amount} ${interval}`
+  const tax =
+    upcomingCharge.tax_amount > 0
+      ? ' including tax'
+      : billingAddressRequired && subscription.tax_behavior === 'exclusive'
+        ? ' plus applicable taxes'
+        : ''
+  const usage = upcomingCharge.includes_usage
+    ? ', based on your usage so far'
+    : ''
+  return `${amount} ${interval}${tax}${usage}`
 }

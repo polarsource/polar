@@ -8,18 +8,20 @@ import {
 } from '../components/foundation'
 import { organization, product } from '../preview'
 import type { schemas } from '../types'
-import { formatSubscriptionCharge } from '../utils/formatters'
+import { formatUpcomingCharge } from '../utils/formatters'
 
 export function SubscriptionTrialConversionReminder({
   email,
   organization,
   product,
   subscription,
+  upcoming_charge,
   url,
   conversion_date,
   previous_billing_provider,
 }: schemas['SubscriptionTrialConversionReminderProps']) {
-  const charge = formatSubscriptionCharge(subscription)
+  const charge =
+    upcoming_charge && formatUpcomingCharge(upcoming_charge, subscription)
   return (
     <WrapperOrganization
       organization={organization}
@@ -79,6 +81,13 @@ SubscriptionTrialConversionReminder.PreviewProps = {
   },
   conversion_date: 'March 17, 2026',
   previous_billing_provider: 'Stripe',
+  upcoming_charge: {
+    amount: 2400,
+    tax_amount: 400,
+    includes_usage: false,
+    recurring_interval: 'month',
+    recurring_interval_count: 1,
+  },
   url: 'https://polar.sh/acme-inc/portal/subscriptions/12345',
 }
 

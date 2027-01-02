@@ -23,6 +23,7 @@ from polar.models import (
     NotificationEvent,
     Organization,
     User,
+    UserNotification,
     UserOrganization,
 )
 from polar.notifications.notification import NOTIFICATIONS, NotificationType
@@ -152,6 +153,63 @@ class TestGet:
         response = await client.get("/v1/notifications")
 
         assert [n["id"] for n in response.json()["notifications"]] == [str(served.id)]
+
+    async def test_last_read_is_the_newest_of_read_rows_and_stored_cursor(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        save_fixture: SaveFixture,
+        user: User,
+    ) -> None:
+        type = NotificationType.maintainer_account_credits_granted
+        newest, middle, oldest = rows = [
+            Notification(
+                user=user,
+                type=type,
+                payload=FROZEN_PAYLOADS[type],
+                created_at=utc_now() - timedelta(minutes=age),
+            )
+            for age in range(3)
+        ]
+        session.add_all(rows)
+        await session.flush()
+        await save_fixture(
+            UserNotification(user_id=user.id, last_read_notification_id=middle.id)
+        )
+
+        oldest.read_at = utc_now()
+        await save_fixture(oldest)
+        response = await client.get("/v1/notifications")
+        assert response.json()["last_read_notification_id"] == str(middle.id)
+
+        newest.read_at = utc_now()
+        await save_fixture(newest)
+        response = await client.get("/v1/notifications")
+        assert response.json()["last_read_notification_id"] == str(newest.id)
+
+    async def test_last_read_stops_before_an_older_unread_row(
+        self,
+        client: AsyncClient,
+        session: AsyncSession,
+        user: User,
+    ) -> None:
+        type = NotificationType.maintainer_account_credits_granted
+        newest, _, oldest = rows = [
+            Notification(
+                user=user,
+                type=type,
+                payload=FROZEN_PAYLOADS[type],
+                created_at=utc_now() - timedelta(minutes=age),
+            )
+            for age in range(3)
+        ]
+        newest.read_at = oldest.read_at = utc_now()
+        session.add_all(rows)
+        await session.flush()
+
+        response = await client.get("/v1/notifications")
+
+        assert response.json()["last_read_notification_id"] == str(oldest.id)
 
 
 @pytest.mark.anyio

@@ -6,11 +6,24 @@ from httpx2 import AsyncClient
 
 from polar.auth.scope import Scope
 from polar.models import Customer, Organization, Payment, Product, UserOrganization
-from polar.models.payment import PaymentTrigger
+from polar.models.payment import PaymentStatus, PaymentTrigger
+from polar.payment.repository import PaymentRepository
+from polar.postgres import AsyncSession
 from polar.version import V2027_01
 from tests.fixtures.auth import AuthSubjectFixture
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_checkout, create_order, create_payment
+
+RULE_STRIPE_MESSAGE = "One of your rules blocked this payment."
+RULE_MESSAGE = "Polar blocked this payment because of suspicious activity."
+BANK_BLOCK_STRIPE_MESSAGE = (
+    "You previously attempted to charge this card. When the customer's bank declined "
+    "that payment, it directed Stripe to block future attempts."
+)
+BANK_BLOCK_MESSAGE = (
+    "The customer's bank asked to block further attempts on this card "
+    "when it declined an earlier payment."
+)
 
 
 @pytest.fixture
@@ -90,6 +103,38 @@ class TestListPayments:
         assert json["pagination"]["total_count"] == 1
         assert json["items"][0]["id"] == str(failed_checkout_payment.id)
 
+    @pytest.mark.auth
+    async def test_overrides_misleading_decline_messages(
+        self,
+        save_fixture: SaveFixture,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        for decline_reason, decline_message in (
+            ("rule", RULE_STRIPE_MESSAGE),
+            ("previously_declined_do_not_retry", BANK_BLOCK_STRIPE_MESSAGE),
+        ):
+            await create_payment(
+                save_fixture,
+                organization,
+                status=PaymentStatus.failed,
+                method_metadata={"brand": "visa", "last4": "4242"},
+                decline_reason=decline_reason,
+                decline_message=decline_message,
+            )
+
+        response = await client.get("/v1/payments/")
+
+        assert response.status_code == 200
+        assert {
+            item["decline_reason"]: item["decline_message"]
+            for item in response.json()["items"]
+        } == {
+            "rule": RULE_MESSAGE,
+            "previously_declined_do_not_retry": BANK_BLOCK_MESSAGE,
+        }
+
 
 @pytest.mark.anyio
 class TestGetPayment:
@@ -168,3 +213,63 @@ class TestGetPayment:
             "last4": "4242",
             "wallet": expected_wallet,
         }
+
+    @pytest.mark.auth(
+        AuthSubjectFixture(scopes={Scope.payments_read}),
+    )
+    @pytest.mark.parametrize(
+        ("decline_reason", "stored_message", "expected_message"),
+        [
+            pytest.param("rule", RULE_STRIPE_MESSAGE, RULE_MESSAGE, id="radar rule"),
+            pytest.param(
+                "previously_declined_do_not_retry",
+                BANK_BLOCK_STRIPE_MESSAGE,
+                BANK_BLOCK_MESSAGE,
+                id="bank block",
+            ),
+            pytest.param(
+                "previously_declined_do_not_retry",
+                "Stripe blocked this payment.",
+                "Stripe blocked this payment.",
+                id="stripe retry block",
+            ),
+            pytest.param(
+                "insufficient_funds",
+                "Your card has insufficient funds.",
+                "Your card has insufficient funds.",
+                id="ordinary decline",
+            ),
+            pytest.param("do_not_honor", None, None, id="no message"),
+        ],
+    )
+    async def test_decline_message(
+        self,
+        decline_reason: str,
+        stored_message: str | None,
+        expected_message: str | None,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        payment = await create_payment(
+            save_fixture,
+            organization,
+            status=PaymentStatus.failed,
+            decline_reason=decline_reason,
+            decline_message=stored_message,
+        )
+
+        response = await client.get(f"/v1/payments/{payment.id}")
+
+        assert response.status_code == 200
+        json = response.json()
+        assert json["decline_reason"] == decline_reason
+        assert json["decline_message"] == expected_message
+
+        stored_payment = await PaymentRepository.from_session(session).get_by_id(
+            payment.id
+        )
+        assert stored_payment is not None
+        assert stored_payment.decline_message == stored_message

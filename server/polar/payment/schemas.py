@@ -2,7 +2,14 @@ from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from fastapi import Path
-from pydantic import UUID4, Field, TypeAdapter, model_validator
+from pydantic import (
+    UUID4,
+    Field,
+    TypeAdapter,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 
 from polar.customer.schemas.customer import CustomerID
 from polar.enums import PaymentProcessor
@@ -68,6 +75,29 @@ class PaymentBase(IDSchema, TimestampedSchema):
         description="Additional metadata from the payment processor for internal use.",
         default_factory=dict,
     )
+
+    @field_validator("decline_message")
+    @classmethod
+    def override_misleading_decline_message(
+        cls, v: str | None, info: ValidationInfo
+    ) -> str | None:
+        decline_reason = info.data.get("decline_reason")
+        # Radar rules are Polar's, not the merchant's, so Stripe's "One of your rules…"
+        # is misleading.
+        if decline_reason == "rule":
+            return "Polar blocked this payment because of suspicious activity."
+        # Stripe uses this reason for its own retry blocks too; only the message tells
+        # them apart.
+        if (
+            decline_reason == "previously_declined_do_not_retry"
+            and v is not None
+            and "block future attempts" in v
+        ):
+            return (
+                "The customer's bank asked to block further attempts on this card "
+                "when it declined an earlier payment."
+            )
+        return v
 
 
 class GenericPayment(PaymentBase):

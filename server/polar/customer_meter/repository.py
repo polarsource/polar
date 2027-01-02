@@ -189,8 +189,7 @@ def consumed_units_expr() -> ColumnElement[Decimal]:
         )
         .order_by(
             ReducerBucket.last_at.desc(),
-            ReducerBucket.generation.desc(),
-            ReducerBucket.id.desc(),
+            ReducerBucket.last.desc(),
         )
         .limit(1)
         .correlate(CustomerMeter, Customer)

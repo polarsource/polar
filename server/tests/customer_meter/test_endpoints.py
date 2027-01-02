@@ -397,6 +397,62 @@ class TestListCustomerMeters:
         ]
 
     @pytest.mark.auth
+    async def test_sorts_last_meter_by_greatest_value_on_tied_timestamps(
+        self,
+        save_fixture: SaveFixture,
+        session: AsyncSession,
+        client: AsyncClient,
+        user_organization: UserOrganization,
+        organization: Organization,
+    ) -> None:
+        bucket_start = get_reducer_bucket_start(utc_now() - timedelta(hours=2))
+        tied = await create_customer(
+            save_fixture, organization=organization, email="tied@example.com"
+        )
+        other = await create_customer(
+            save_fixture, organization=organization, email="other@example.com"
+        )
+        meter = await create_meter(
+            save_fixture,
+            id=uuid.uuid4(),
+            organization=organization,
+            aggregation=LastAggregation(property="seats"),
+        )
+        await reducer_service.sync_meter(session, meter)
+        reducer = await ReducerRepository.from_session(session).get_by_meter_and_kind(
+            meter.id, ReducerKind.usage
+        )
+        assert reducer is not None
+        for customer, values in [(tied, [25, 5]), (other, [10])]:
+            await save_fixture(CustomerMeter(customer=customer, meter=meter))
+            for generation, value in enumerate(values, start=1):
+                await save_fixture(
+                    ReducerBucket(
+                        organization=organization,
+                        reducer=reducer,
+                        customer=customer,
+                        bucket_start=bucket_start,
+                        bucket_end=bucket_start + REDUCER_BUCKET_SIZE,
+                        generation=generation,
+                        count=1,
+                        sum=Decimal(0),
+                        last=value,
+                        last_at=bucket_start,
+                    )
+                )
+
+        for sorting in ("-consumed_units", "balance"):
+            response = await client.get(
+                "/v1/customer-meters/",
+                params={"meter_id": str(meter.id), "sorting": sorting},
+            )
+            assert response.status_code == 200
+            assert [
+                (item["customer_id"], item["consumed_units"])
+                for item in response.json()["items"]
+            ] == [(str(tied.id), 25), (str(other.id), 10)]
+
+    @pytest.mark.auth
     async def test_default_modified_at_sort_coalesces_null_modified_at(
         self,
         save_fixture: SaveFixture,

@@ -51,18 +51,16 @@ export const isExpiredCheckoutError = (error: unknown): boolean =>
   'error' in error &&
   error.error === 'ExpiredCheckoutError'
 
-export const getClosedCheckoutRedirectURL = (
-  checkout: Pick<
-    schemas['CheckoutPublic'],
-    'status' | 'client_secret' | 'url' | 'success_url'
-  >,
-  params: { embed?: string; theme?: string; locale?: string },
-): string => {
-  const isInternalSuccessURL = checkout.success_url.startsWith(checkout.url)
-  if (checkout.status === 'succeeded' && !isInternalSuccessURL) {
-    return checkout.success_url
-  }
+interface CheckoutDisplayParams {
+  embed?: string
+  theme?: string
+  locale?: string
+}
 
+const withDisplayParams = (
+  url: string,
+  params: CheckoutDisplayParams,
+): string => {
   const searchParams = new URLSearchParams()
   for (const key of ['embed', 'theme', 'locale'] as const) {
     const value = params[key]
@@ -70,6 +68,28 @@ export const getClosedCheckoutRedirectURL = (
       searchParams.set(key, value)
     }
   }
-  const path = `/checkout/${checkout.client_secret}/confirmation`
-  return searchParams.size > 0 ? `${path}?${searchParams}` : path
+  return searchParams.size > 0 ? `${url}?${searchParams}` : url
+}
+
+export const getOpenCheckoutRedirectURL = (
+  checkout: Pick<schemas['CheckoutPublic'], 'url'>,
+  params: CheckoutDisplayParams,
+): string => withDisplayParams(checkout.url, params)
+
+export const getClosedCheckoutRedirectURL = (
+  checkout: Pick<
+    schemas['CheckoutPublic'],
+    'status' | 'client_secret' | 'url' | 'success_url'
+  >,
+  params: CheckoutDisplayParams,
+): string => {
+  const isInternalSuccessURL = checkout.success_url.startsWith(checkout.url)
+  if (checkout.status === 'succeeded' && !isInternalSuccessURL) {
+    return checkout.success_url
+  }
+
+  return withDisplayParams(
+    `/checkout/${checkout.client_secret}/confirmation`,
+    params,
+  )
 }

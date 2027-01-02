@@ -3,6 +3,7 @@ import type { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
 import {
   getClosedCheckoutRedirectURL,
+  getOpenCheckoutRedirectURL,
   isOrderSummaryCollapsible,
 } from './checkout'
 
@@ -136,5 +137,23 @@ describe('getClosedCheckoutRedirectURL', () => {
         { embed: 'true', theme: 'dark' },
       ),
     ).toBe(success_url)
+  })
+})
+
+describe('getOpenCheckoutRedirectURL', () => {
+  const checkout = { url: 'https://polar.sh/checkout/cs_test' }
+
+  it('preserves embed params', () => {
+    expect(
+      getOpenCheckoutRedirectURL(checkout, {
+        embed: 'true',
+        theme: 'dark',
+        locale: 'fr',
+      }),
+    ).toBe(`${checkout.url}?embed=true&theme=dark&locale=fr`)
+  })
+
+  it('returns the checkout URL without params', () => {
+    expect(getOpenCheckoutRedirectURL(checkout, {})).toBe(checkout.url)
   })
 })

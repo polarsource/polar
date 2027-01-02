@@ -42,7 +42,7 @@ from polar.worker import (
 )
 
 from . import payment
-from .account_risk import UnknownAccountRiskEvaluation, parse_account_signal
+from .account_risk import parse_account_signal
 
 log: Logger = structlog.get_logger()
 
@@ -108,12 +108,7 @@ async def account_risk_signal(event_id: Annotated[uuid.UUID, LoggableField]) -> 
             )
             return
 
-        try:
-            await organization_service.handle_account_risk_signal(session, signal)
-        except UnknownAccountRiskEvaluation as e:
-            if can_retry():
-                raise Retry() from e
-            raise
+        await organization_service.handle_account_risk_signal(session, signal)
 
 
 @actor(

@@ -1,9 +1,9 @@
 """Stripe Radar for Platforms account risk signals (private preview).
 
-Normalizes the two live signals (fraudulent website, fraudulent merchant).
-Thin ``v2.signals.account_signal.*`` events point at an Account Signal
-resource; this module parses that resource and stored payloads for the
-backoffice.
+Normalizes the fraudulent merchant signal. Thin ``v2.signals.account_signal.*``
+events point at an Account Signal resource; this module parses that resource
+and stored payloads for the backoffice. Fraudulent website signals are no
+longer requested, but payloads stored earlier are still parsed for display.
 """
 
 import re
@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from polar.exceptions import PolarError
 from polar.models.organization_risk_signal import OrganizationRiskSignal
 
 _REFERENCE_LINE = re.compile(r"^\[(\d+)\]\s+(\S+)$")
@@ -29,16 +28,7 @@ ACTIONABLE_RISK_LEVELS: frozenset[OrganizationRiskSignal.RiskLevel] = frozenset(
 )
 
 
-class UnknownAccountRiskEvaluation(PolarError):
-    def __init__(self, evaluation_id: str) -> None:
-        self.evaluation_id = evaluation_id
-        super().__init__(f"No pending website evaluation for {evaluation_id}.")
-
-
 ACCOUNT_RISK_EVENT_TYPES: dict[str, OrganizationRiskSignal.Type] = {
-    "v2.signals.account_signal.fraudulent_website_ready": (
-        OrganizationRiskSignal.Type.FRAUDULENT_WEBSITE
-    ),
     "v2.signals.account_signal.fraudulent_merchant_ready": (
         OrganizationRiskSignal.Type.FRAUDULENT_MERCHANT
     ),
@@ -51,17 +41,6 @@ class MerchantRiskSignal:
     account_id: str
     description: str | None
     payload: dict[str, Any]
-
-
-@dataclass(frozen=True)
-class WebsiteRiskSignal:
-    risk_level: OrganizationRiskSignal.RiskLevel
-    evaluation_id: str
-    description: str | None
-    payload: dict[str, Any]
-
-
-type AccountRiskSignal = MerchantRiskSignal | WebsiteRiskSignal
 
 
 @dataclass(frozen=True)
@@ -202,20 +181,6 @@ def parse_merchant_payload(payload: Mapping[str, Any]) -> MerchantSignalPayload 
     )
 
 
-def _parse_website_signal(payload: Mapping[str, Any]) -> WebsiteRiskSignal | None:
-    evaluation_id = _optional_str(payload.get("account_evaluation"))
-    if evaluation_id is None:
-        return None
-    inner = _nested(payload, OrganizationRiskSignal.Type.FRAUDULENT_WEBSITE)
-    details = inner.get("details")
-    return WebsiteRiskSignal(
-        risk_level=_coerce_risk_level(inner.get("risk_level")),
-        evaluation_id=evaluation_id,
-        description=str(details) if details is not None else None,
-        payload=dict(payload),
-    )
-
-
 def parse_website_payload(payload: Mapping[str, Any]) -> WebsiteSignalPayload | None:
     """Read a stored fraudulent website payload, or None if it can't be used.
 
@@ -252,10 +217,7 @@ def parse_website_payload(payload: Mapping[str, Any]) -> WebsiteSignalPayload | 
     )
 
 
-def parse_account_signal(payload: Mapping[str, Any]) -> AccountRiskSignal | None:
-    signal_type = payload.get("type")
-    if signal_type == OrganizationRiskSignal.Type.FRAUDULENT_MERCHANT:
+def parse_account_signal(payload: Mapping[str, Any]) -> MerchantRiskSignal | None:
+    if payload.get("type") == OrganizationRiskSignal.Type.FRAUDULENT_MERCHANT:
         return _parse_merchant_signal(payload)
-    if signal_type == OrganizationRiskSignal.Type.FRAUDULENT_WEBSITE:
-        return _parse_website_signal(payload)
     return None

@@ -1,11 +1,8 @@
-import json
 import uuid
 from unittest.mock import AsyncMock, Mock
 
-import httpx2
 import pytest
 import stripe as stripe_lib
-from dramatiq import Message
 from pytest_mock import MockerFixture
 
 from polar.config import settings
@@ -21,7 +18,6 @@ from polar.organization.tasks import (
     organization_under_review,
     sync_payout_account_website,
 )
-from polar.organization_review.repository import OrganizationRiskSignalRepository
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_payout_account
 
@@ -71,14 +67,10 @@ class TestOrganizationUnderReview:
 
         await organization_under_review(organization.id)
 
-        enqueue_job_mock.assert_any_call(
+        enqueue_job_mock.assert_called_once_with(
             "organization_review.run_agent",
             organization_id=organization.id,
             auto_approve_eligible=True,
-        )
-        enqueue_job_mock.assert_any_call(
-            "organization.evaluate_website_risk",
-            organization_id=organization.id,
         )
 
     async def test_non_review_status_not_eligible(
@@ -98,14 +90,10 @@ class TestOrganizationUnderReview:
 
         await organization_under_review(organization.id)
 
-        enqueue_job_mock.assert_any_call(
+        enqueue_job_mock.assert_called_once_with(
             "organization_review.run_agent",
             organization_id=organization.id,
             auto_approve_eligible=False,
-        )
-        enqueue_job_mock.assert_any_call(
-            "organization.evaluate_website_risk",
-            organization_id=organization.id,
         )
 
 
@@ -207,94 +195,17 @@ class TestSyncPayoutAccountWebsite:
 
 @pytest.mark.anyio
 class TestEvaluateWebsiteRisk:
-    async def test_triggers_evaluation_for_org_with_website(
+    async def test_acknowledges_without_calling_stripe(
         self,
         mocker: MockerFixture,
-        session: AsyncSession,
         save_fixture: SaveFixture,
         organization: Organization,
-        current_message: Message[None],
         http_mocks: dict[tuple[str, str], Mock],
-    ) -> None:
-        mocker.patch.object(
-            settings, "STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET", "whsec_test"
-        )
-        organization.website = "  https://example.com  "
-        await save_fixture(organization)
-        evaluate_mock = Mock(
-            return_value=httpx2.Response(200, json={"id": "acctevl_123"})
-        )
-        http_mocks["POST", "https://api.stripe.com/v2/signals/account_evaluations"] = (
-            evaluate_mock
-        )
-
-        await evaluate_website_risk(organization.id)
-
-        evaluate_mock.assert_called_once()
-        request = evaluate_mock.call_args.args[0]
-        assert request.headers["Idempotency-Key"] == current_message.message_id
-        assert json.loads(request.content)["account_details"]["data"]["defaults"] == {
-            "profile": {"business_url": "https://example.com"}
-        }
-        pending = await OrganizationRiskSignalRepository.from_session(
-            session
-        ).get_by_account_evaluation("acctevl_123")
-        assert pending is not None
-        assert pending.organization_id == organization.id
-        assert pending.account_evaluation_id == "acctevl_123"
-
-    async def test_noop_without_website(
-        self,
-        mocker: MockerFixture,
-        organization: Organization,
-    ) -> None:
-        mocker.patch.object(
-            settings, "STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET", "whsec_test"
-        )
-        evaluate_mock = mocker.patch(
-            "polar.organization.service.stripe_service.create_website_risk_evaluation",
-            new=AsyncMock(),
-        )
-
-        await evaluate_website_risk(organization.id)
-
-        evaluate_mock.assert_not_awaited()
-
-    async def test_evaluation_rejection_does_not_raise(
-        self,
-        mocker: MockerFixture,
-        save_fixture: SaveFixture,
-        organization: Organization,
     ) -> None:
         mocker.patch.object(
             settings, "STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET", "whsec_test"
         )
         organization.website = "https://example.com"
         await save_fixture(organization)
-        mocker.patch(
-            "polar.organization.service.stripe_service.create_website_risk_evaluation",
-            new=AsyncMock(
-                side_effect=stripe_lib.InvalidRequestError(
-                    "The account or account data does not have the required fields"
-                    " to perform requested evaluations.",
-                    None,
-                )
-            ),
-        )
 
         await evaluate_website_risk(organization.id)
-
-    async def test_noop_when_secret_unset(
-        self,
-        mocker: MockerFixture,
-        organization: Organization,
-    ) -> None:
-        mocker.patch.object(settings, "STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET", "")
-        evaluate_mock = mocker.patch(
-            "polar.organization.service.stripe_service.create_website_risk_evaluation",
-            new=AsyncMock(),
-        )
-
-        await evaluate_website_risk(organization.id)
-
-        evaluate_mock.assert_not_awaited()

@@ -36,10 +36,7 @@ from polar.integrations.polar.service import polar_self as polar_self_service
 from polar.integrations.resend.service import resend as resend_service
 from polar.integrations.stripe.account_risk import (
     ACTIONABLE_RISK_LEVELS,
-    AccountRiskSignal,
     MerchantRiskSignal,
-    UnknownAccountRiskEvaluation,
-    WebsiteRiskSignal,
 )
 from polar.integrations.stripe.service import StripeAccountRejectReason
 from polar.integrations.stripe.service import stripe as stripe_service
@@ -103,9 +100,6 @@ from polar.organization_review.appeal_case import (
 )
 from polar.organization_review.repository import (
     OrganizationReviewRepository as AgentReviewRepository,
-)
-from polar.organization_review.repository import (
-    OrganizationRiskSignalRepository,
 )
 from polar.organization_review.risk_signal import risk_signal as risk_signal_service
 from polar.organization_review.schemas import (
@@ -2278,67 +2272,10 @@ class OrganizationService:
 
         return payout_account.stripe_id
 
-    async def evaluate_website_risk(
-        self,
-        session: AsyncSession,
-        organization: Organization,
-        *,
-        idempotency_key: str,
-    ) -> None:
-        # Gate the whole feature on the receiving side being configured.
-        if not settings.STRIPE_ACCOUNT_RISK_WEBHOOK_SECRET:
-            log.info(
-                "organization.evaluate_website_risk.skipped",
-                reason="webhook_secret_not_configured",
-                organization_id=str(organization.id),
-            )
-            return
-
-        website = organization.website.strip() if organization.website else ""
-        if not website:
-            log.info(
-                "organization.evaluate_website_risk.skipped",
-                reason="no_website",
-                organization_id=str(organization.id),
-            )
-            return
-
-        try:
-            result = await stripe_service.create_website_risk_evaluation(
-                website, idempotency_key=idempotency_key
-            )
-        except stripe_lib.InvalidRequestError as e:
-            log.warning(
-                "organization.evaluate_website_risk.rejected",
-                step="create_evaluation",
-                organization_id=str(organization.id),
-                website=website,
-                error=str(e),
-            )
-            return
-
-        evaluation_id = result.get("id")
-        if not isinstance(evaluation_id, str) or not evaluation_id:
-            log.warning(
-                "organization.evaluate_website_risk.missing_id",
-                organization_id=str(organization.id),
-                website=website,
-            )
-            return
-
-        await risk_signal_service.record(
-            session,
-            organization,
-            source=OrganizationRiskSignal.Source.STRIPE,
-            type=OrganizationRiskSignal.Type.FRAUDULENT_WEBSITE,
-            risk_level=OrganizationRiskSignal.RiskLevel.UNKNOWN,
-            account_evaluation_id=evaluation_id,
-        )
-
     async def handle_account_risk_signal(
         self,
         session: AsyncSession,
-        signal: AccountRiskSignal,
+        signal: MerchantRiskSignal,
     ) -> None:
         """Store an actionable Stripe risk signal and flag the org for a human.
 
@@ -2346,59 +2283,6 @@ class OrganizationService:
         we also pull a live org into review, so a high-risk signal isn't sitting
         in a table nobody reads yet. We never auto-block.
         """
-        if isinstance(signal, WebsiteRiskSignal):
-            await self._handle_website_risk_signal(session, signal)
-            return
-
-        await self._handle_merchant_risk_signal(session, signal)
-
-    async def _handle_website_risk_signal(
-        self,
-        session: AsyncSession,
-        signal: WebsiteRiskSignal,
-    ) -> None:
-        risk_signal_repository = OrganizationRiskSignalRepository.from_session(session)
-        pending = await risk_signal_repository.get_by_account_evaluation(
-            signal.evaluation_id
-        )
-        if pending is None:
-            log.warning(
-                "Risk signal for unknown website evaluation",
-                evaluation_id=signal.evaluation_id,
-            )
-            raise UnknownAccountRiskEvaluation(signal.evaluation_id)
-
-        if signal.risk_level not in ACTIONABLE_RISK_LEVELS:
-            await risk_signal_repository.soft_delete(pending)
-            return
-
-        repository = OrganizationRepository.from_session(session)
-        organization = await repository.get_by_id(
-            pending.organization_id, include_blocked=True
-        )
-        if organization is None:
-            return
-        await risk_signal_repository.update(
-            pending,
-            update_dict={
-                "risk_level": signal.risk_level,
-                "description": signal.description,
-                "payload": signal.payload,
-            },
-        )
-        if organization.status == OrganizationStatus.ACTIVE:
-            await self.set_organization_under_review(
-                session,
-                organization,
-                actor_type=ActorType.STRIPE,
-                enqueue_review=False,
-            )
-
-    async def _handle_merchant_risk_signal(
-        self,
-        session: AsyncSession,
-        signal: MerchantRiskSignal,
-    ) -> None:
         if signal.risk_level not in ACTIONABLE_RISK_LEVELS:
             return
 

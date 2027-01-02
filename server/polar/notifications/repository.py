@@ -1,13 +1,15 @@
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 
 from polar.auth.models import AuthSubject, User
 from polar.authz.repository import select_accessible_org_ids
 from polar.kit.repository import RepositoryBase
 from polar.kit.utils import utc_now
 from polar.models.notification import Notification
+from polar.models.notification_event import NotificationEvent
 
 
 class NotificationRepository(RepositoryBase[Notification]):
@@ -47,5 +49,15 @@ class NotificationRepository(RepositoryBase[Notification]):
             )
             .values(read_at=utc_now())
             .execution_options(synchronize_session=False)
+        )
+        await self.session.execute(statement)
+
+
+class NotificationEventRepository(RepositoryBase[NotificationEvent]):
+    model = NotificationEvent
+
+    async def delete_before(self, before: datetime) -> None:
+        statement = delete(NotificationEvent).where(
+            NotificationEvent.created_at < before
         )
         await self.session.execute(statement)

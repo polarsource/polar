@@ -26,6 +26,7 @@ from polar.email.schemas import (
 from polar.email.sender import enqueue_email_template
 from polar.enums import RecurringInterval
 from polar.exceptions import NotPermitted, PolarError
+from polar.file.repository import FileRepository
 from polar.kit.address import Address
 from polar.kit.db.postgres import AsyncSession
 from polar.kit.encryption import EncryptedString
@@ -39,6 +40,7 @@ from polar.models import (
     PaymentMethod,
     Platform,
 )
+from polar.models.file import FileServiceTypes
 from polar.models.merchant_migration import (
     COPIED_CARD_SOURCES,
     MERCHANT_MIGRATION_FINISHED_STEPS,
@@ -68,7 +70,14 @@ from polar.worker import can_retry, enqueue_job
 
 from . import card_mapping_import, pan_transfer
 from .adapters import LemonSqueezyAdapter, PaginatedSourceAdapter, StripeAdapter
-from .benefits import MigrationBenefits, list_proposals, staged_sources
+from .benefits import (
+    MigrationBenefits,
+    add_missing_file,
+    benefit_source,
+    list_proposals,
+    missing_files,
+    staged_records,
+)
 from .canonical import (
     CanonicalCustomer,
     CanonicalPaymentMethod,
@@ -129,6 +138,7 @@ from .schemas import (
     MerchantMigrationImportReport,
     MerchantMigrationImportScopeCount,
     MerchantMigrationLemonSqueezyCreate,
+    MerchantMigrationMissingFileAdd,
     MerchantMigrationPaymentMethodCount,
     MerchantMigrationRecordItem,
     MerchantMigrationRecordSummary,
@@ -327,6 +337,15 @@ class BenefitsUnavailable(MerchantMigrationError):
     def __init__(self) -> None:
         super().__init__(
             "Only Lemon Squeezy migrations bring license keys and files over.", 409
+        )
+
+
+class MissingFileNotAccepted(MerchantMigrationError):
+    def __init__(self) -> None:
+        super().__init__(
+            "This file isn't one the benefit is missing. Upload it under the "
+            "missing file's name.",
+            409,
         )
 
 
@@ -1169,10 +1188,21 @@ class MerchantMigrationService:
         migration = await self._get_manageable(session, auth_subject, migration_id)
         if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
             raise BenefitsUnavailable()
+        records = await staged_records(session, migration)
         proposals = await list_proposals(
             session,
             migration.organization_id,
-            await staged_sources(session, migration),
+            [benefit_source(record) for record in records],
+        )
+        missing = await missing_files(
+            session,
+            migration.organization_id,
+            proposals,
+            {
+                record.source_id
+                for record in records
+                if record.status == MerchantMigrationRecordStatus.failed
+            },
         )
         product_ids = {
             product_id for proposal in proposals for product_id in proposal.product_ids
@@ -1217,12 +1247,84 @@ class MerchantMigrationService:
                         if product_id in names
                     ],
                     benefit_id=proposal.created.id if proposal.created else None,
+                    missing_files=missing.get(proposal.source.source_id, []),
                     for_one_time=proposal.source.for_one_time,
                 )
                 for proposal in proposals
                 for settings in [proposal.source.license_keys]
             ],
         )
+
+    async def add_missing_file(
+        self,
+        session: AsyncSession,
+        redis: Redis,
+        auth_subject: AuthSubject[Platform | User | Organization],
+        migration_id: UUID,
+        missing_file_add: MerchantMigrationMissingFileAdd,
+    ) -> MerchantMigrationBenefits:
+        """Put a file the source refused, uploaded by the merchant, on its
+        benefit. Once the benefit lacks none, its record counts as imported."""
+        migration = await self._get_manageable(
+            session, auth_subject, migration_id, for_update=True
+        )
+        if migration.source_platform != MerchantMigrationSourcePlatform.lemon_squeezy:
+            raise BenefitsUnavailable()
+        operation = migration.operation
+        if (
+            operation is not None
+            and operation.is_active
+            and operation.kind == MerchantMigrationOperationKind.benefits
+        ):
+            raise MigrationOperationInProgress()
+        records = await staged_records(session, migration)
+        record = next((r for r in records if r.source_id == missing_file_add.id), None)
+        if record is None or record.status != MerchantMigrationRecordStatus.failed:
+            raise MissingFileNotAccepted()
+        proposals = [
+            proposal
+            for proposal in await list_proposals(
+                session, migration.organization_id, [benefit_source(r) for r in records]
+            )
+            if proposal.source.source_id == record.source_id
+        ]
+        lacking = (
+            await missing_files(
+                session, migration.organization_id, proposals, {record.source_id}
+            )
+        ).get(record.source_id, [])
+        file = await FileRepository.from_session(session).get_by_id(
+            missing_file_add.file_id
+        )
+        if (
+            not proposals
+            or file is None
+            or file.organization_id != migration.organization_id
+            or file.service != FileServiceTypes.downloadable
+            or not file.is_uploaded
+            or not file.is_enabled
+            or file.flagged_malicious_at is not None
+            or file.name not in lacking
+        ):
+            raise MissingFileNotAccepted()
+
+        benefit = await add_missing_file(
+            session,
+            redis,
+            await self._get_organization(session, migration),
+            proposals[0],
+            file,
+        )
+        update_dict: dict[str, Any] = {"target_id": benefit.id}
+        if lacking == [file.name]:
+            update_dict |= {
+                "status": MerchantMigrationRecordStatus.imported,
+                "error": None,
+            }
+        await MerchantMigrationRecordRepository.from_session(session).update(
+            record, update_dict=update_dict, flush=True
+        )
+        return await self.get_benefits(session, auth_subject, migration_id)
 
     async def set_up_benefits(
         self,

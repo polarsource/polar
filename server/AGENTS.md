@@ -416,6 +416,8 @@ class TestListResources:
 
 Cross-cutting patterns the team enforces in code review. New backend code is expected to follow them.
 
+Notify organization members through `notifications_service.notify()`, never with a direct `enqueue_email_template` (ADR-0017).
+
 ### Imports
 
 Keep `import` statements at module top, never inside functions or methods. Import models from

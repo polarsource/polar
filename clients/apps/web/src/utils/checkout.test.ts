@@ -1,7 +1,11 @@
 import type { ProductCheckoutPublic } from '@polar-sh/checkout/guards'
 import type { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
-import { isOrderSummaryCollapsible } from './checkout'
+import {
+  getClosedCheckoutRedirectURL,
+  getOpenCheckoutRedirectURL,
+  isOrderSummaryCollapsible,
+} from './checkout'
 
 const createPrice = (
   overrides: Record<string, unknown> = {},
@@ -96,5 +100,63 @@ describe('isOrderSummaryCollapsible', () => {
       products: [{ id: 'prod_1' }, { id: 'prod_2' }] as never,
     })
     expect(isOrderSummaryCollapsible(checkout)).toBe(false)
+  })
+})
+
+describe('getClosedCheckoutRedirectURL', () => {
+  const checkout = {
+    status: 'confirmed',
+    client_secret: 'cs_test',
+    url: 'https://polar.sh/checkout/cs_test',
+    success_url: 'https://polar.sh/checkout/cs_test/confirmation',
+  } as const
+
+  it.each(['confirmed', 'failed', 'expired', 'succeeded'] as const)(
+    'preserves embed params when the checkout is %s',
+    (status) => {
+      expect(
+        getClosedCheckoutRedirectURL(
+          { ...checkout, status },
+          { embed: 'true', theme: 'dark', locale: 'fr' },
+        ),
+      ).toBe('/checkout/cs_test/confirmation?embed=true&theme=dark&locale=fr')
+    },
+  )
+
+  it('returns the bare confirmation path without params', () => {
+    expect(getClosedCheckoutRedirectURL(checkout, {})).toBe(
+      '/checkout/cs_test/confirmation',
+    )
+  })
+
+  it.each([
+    'https://example.com/thanks?ref=1',
+    'https://polar.sh/checkout/cs_test/confirmation?ref=1',
+    'https://polar.sh/checkout/cs_test_other',
+  ])('leaves the custom success URL %s untouched', (success_url) => {
+    expect(
+      getClosedCheckoutRedirectURL(
+        { ...checkout, status: 'succeeded', success_url },
+        { embed: 'true', theme: 'dark' },
+      ),
+    ).toBe(success_url)
+  })
+})
+
+describe('getOpenCheckoutRedirectURL', () => {
+  const checkout = { url: 'https://polar.sh/checkout/cs_test' }
+
+  it('preserves embed params', () => {
+    expect(
+      getOpenCheckoutRedirectURL(checkout, {
+        embed: 'true',
+        theme: 'dark',
+        locale: 'fr',
+      }),
+    ).toBe(`${checkout.url}?embed=true&theme=dark&locale=fr`)
+  })
+
+  it('returns the checkout URL without params', () => {
+    expect(getOpenCheckoutRedirectURL(checkout, {})).toBe(checkout.url)
   })
 })

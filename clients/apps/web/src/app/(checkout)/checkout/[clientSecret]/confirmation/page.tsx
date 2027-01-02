@@ -2,6 +2,7 @@ import { getCustomerPortalRequestPath } from '@/utils/customerPortalPath'
 import { CheckoutConfirmation } from '@/components/Checkout/CheckoutConfirmation'
 import CheckoutLayout from '@/components/Checkout/CheckoutLayout'
 import { getServerURL } from '@/utils/api'
+import { getOpenCheckoutRedirectURL } from '@/utils/checkout'
 import { getLocaleDirection } from '@polar-sh/i18n'
 import { getSSRHeaders } from '@/utils/client'
 import { resolveLocale } from '@/utils/i18n'
@@ -55,7 +56,7 @@ export default async function Page(props: {
   }
 
   if (checkout.status === 'open') {
-    redirect(checkout.url)
+    redirect(getOpenCheckoutRedirectURL(checkout, searchParams))
   }
 
   if (

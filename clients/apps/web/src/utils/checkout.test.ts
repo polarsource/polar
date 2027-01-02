@@ -129,8 +129,11 @@ describe('getClosedCheckoutRedirectURL', () => {
     )
   })
 
-  it('leaves an external success URL untouched', () => {
-    const success_url = 'https://example.com/thanks?ref=1'
+  it.each([
+    'https://example.com/thanks?ref=1',
+    'https://polar.sh/checkout/cs_test/confirmation?ref=1',
+    'https://polar.sh/checkout/cs_test_other',
+  ])('leaves the custom success URL %s untouched', (success_url) => {
     expect(
       getClosedCheckoutRedirectURL(
         { ...checkout, status: 'succeeded', success_url },

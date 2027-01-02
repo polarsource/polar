@@ -83,7 +83,8 @@ export const getClosedCheckoutRedirectURL = (
   >,
   params: CheckoutDisplayParams,
 ): string => {
-  const isInternalSuccessURL = checkout.success_url.startsWith(checkout.url)
+  const isInternalSuccessURL =
+    checkout.success_url === `${checkout.url}/confirmation`
   if (checkout.status === 'succeeded' && !isInternalSuccessURL) {
     return checkout.success_url
   }

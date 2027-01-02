@@ -727,6 +727,24 @@ class TestEnablePreviewAccess:
 
 
 @pytest.mark.anyio
+class TestListPlans:
+    @pytest.mark.auth
+    async def test_self_billing_not_configured(
+        self,
+        client: AsyncClient,
+        mocker: MockerFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        mocker.patch.object(settings, "POLAR_ACCESS_TOKEN", "")
+
+        response = await client.get(f"/v1/organizations/{organization.id}/plans")
+
+        assert response.status_code == 404
+        assert response.json()["error"] == "PolarSelfNotConfigured"
+
+
+@pytest.mark.anyio
 class TestUpdateOrganization:
     @pytest.mark.api_version(V2026_10, V2027_01)
     @pytest.mark.auth

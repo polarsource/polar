@@ -33,7 +33,13 @@ def generate_token(*, prefix: str = "") -> str:
 
 
 def _digest(token: str, secret: str) -> str:
-    hash = hmac.new(secret.encode("ascii"), token.encode("ascii"), hashlib.sha256)
+    # The token is untrusted input: it can hold any character. Encode it
+    # leniently so it simply never matches a stored hash, instead of raising.
+    hash = hmac.new(
+        secret.encode("ascii"),
+        token.encode("utf-8", errors="replace"),
+        hashlib.sha256,
+    )
     return hash.hexdigest()
 
 

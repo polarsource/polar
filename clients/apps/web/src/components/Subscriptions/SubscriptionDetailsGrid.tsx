@@ -5,6 +5,7 @@ import {
   ProductVersionLink,
   showsProductVersion,
 } from '@/components/Products/ProductVersion'
+import { getUnitsHeading, isUnitBasedPrice } from '@/utils/product'
 import { schemas } from '@polar-sh/client'
 import { formatCurrency } from '@polar-sh/currency'
 import { Text } from '@polar-sh/orbit'
@@ -172,6 +173,14 @@ export const SubscriptionDetailsGrid = ({
             label="Status"
             value={<SubscriptionStatus subscription={subscription} />}
           />
+          {subscription.units !== null && (
+            <DetailCell
+              label={getUnitsHeading(
+                subscription.prices.find(isUnitBasedPrice),
+              )}
+              value={subscription.units}
+            />
+          )}
           <DetailCell
             label="Billing schedule"
             value={formatRecurringSchedule(

@@ -2,6 +2,7 @@ import { schemas } from '@polar-sh/client'
 import { describe, expect, it } from 'vitest'
 import {
   formPriceToApiPrice,
+  getUnitBounds,
   getUnitLabels,
   productPriceToFormPrice,
 } from './product'
@@ -105,5 +106,32 @@ describe('getUnitLabels', () => {
         unitLabelPlural: 'devices',
       },
     )
+  })
+})
+
+describe('getUnitBounds', () => {
+  const unitPrice = (
+    overrides: Record<string, unknown>,
+    lastBound: number | null = null,
+  ): schemas['ProductPriceUnitBased'] =>
+    ({
+      minimum_units: null,
+      maximum_units: null,
+      tiers: { tiers: [{ bound: lastBound, unit_amount: 100 }] },
+      ...overrides,
+    }) as unknown as schemas['ProductPriceUnitBased']
+
+  it('defaults to at least one unit with no maximum', () => {
+    expect(getUnitBounds(unitPrice({}))).toEqual({ min: 1, max: null })
+  })
+
+  it('uses the price minimum and maximum', () => {
+    expect(
+      getUnitBounds(unitPrice({ minimum_units: 5, maximum_units: 20 }, 50)),
+    ).toEqual({ min: 5, max: 20 })
+  })
+
+  it('falls back to the last tier bound as the maximum', () => {
+    expect(getUnitBounds(unitPrice({}, 50))).toEqual({ min: 1, max: 50 })
   })
 })

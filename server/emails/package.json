@@ -14,7 +14,7 @@
     "format": "oxfmt src",
     "lint": "oxfmt --check src && oxlint ."
   },
-  "packageManager": "pnpm@12.8.0",
+  "packageManager": "pnpm@12.25.1",
   "dependencies": {
     "commander": "^15.1.0",
     "react": "^19.3.1",

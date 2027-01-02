@@ -2,7 +2,7 @@
   "name": "backoffice",
   "private": true,
   "version": "1.0.0",
-  "packageManager": "pnpm@12.8.0",
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "build:css": "tailwindcss -i ./styles.css -o ./static/styles.css && cp $(pnpm root)/lucide-static/font/lucide.* static/ && cp $(pnpm root)/@fontsource-variable/geist/files/geist-latin*-wght-normal.woff2 $(pnpm root)/@fontsource-variable/geist-mono/files/geist-mono-latin*-wght-normal.woff2 static/",
     "build:js": "esbuild scripts.mjs --bundle --minify --outfile=./static/scripts.js",

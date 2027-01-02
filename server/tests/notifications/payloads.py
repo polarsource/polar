@@ -3,6 +3,10 @@ from datetime import UTC, datetime
 from polar.models.order import OrderBillingReasonInternal
 from polar.models.subscription import CustomerCancellationReason
 from polar.notifications.notification import (
+    ChargebackPreventionRefundNotificationPayload,
+    DisputeOpenedNotificationPayload,
+    DisputeResponseReminderNotificationPayload,
+    DisputeStatusChangedNotificationPayload,
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerFileFlaggedMaliciousNotificationPayload,
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -11,9 +15,11 @@ from polar.notifications.notification import (
     MaintainerSubscriptionCancellationNotificationPayload,
     MaintainerSubscriptionRenewalNotificationPayload,
     NotificationPayload,
+    NotificationPayloadBase,
     NotificationType,
 )
 
+# The types the installed mobile app knows.
 PAYLOADS: dict[NotificationType, NotificationPayload] = {
     NotificationType.maintainer_new_paid_subscription: (
         MaintainerNewPaidSubscriptionNotificationPayload(
@@ -92,4 +98,55 @@ PAYLOADS: dict[NotificationType, NotificationPayload] = {
             threat_names=["EICAR-Test-File (not a virus)"],
         )
     ),
+}
+
+_DISPUTE_ID = "3f0c2b1a-7d6e-4c5b-8a9f-0e1d2c3b4a5f"
+_DISPUTE_URL = f"https://polar.sh/dashboard/acme/sales/disputes/{_DISPUTE_ID}"
+
+DISPUTE_PAYLOADS: dict[
+    NotificationType,
+    DisputeOpenedNotificationPayload
+    | DisputeResponseReminderNotificationPayload
+    | DisputeStatusChangedNotificationPayload
+    | ChargebackPreventionRefundNotificationPayload,
+] = {
+    NotificationType.dispute_opened: DisputeOpenedNotificationPayload(
+        dispute_id=_DISPUTE_ID,
+        organization_name="Acme",
+        amount="$10.00",
+        respond_by="2026-12-20T11:53:00+00:00",
+        auto_accept_at=None,
+        url=_DISPUTE_URL,
+    ),
+    NotificationType.dispute_response_reminder: (
+        DisputeResponseReminderNotificationPayload(
+            dispute_id=_DISPUTE_ID,
+            organization_name="Acme",
+            amount="$10.00",
+            respond_by="2026-12-20T11:53:00+00:00",
+            url=_DISPUTE_URL,
+        )
+    ),
+    NotificationType.dispute_status_changed: DisputeStatusChangedNotificationPayload(
+        dispute_id=_DISPUTE_ID,
+        organization_name="Acme",
+        amount="$10.00",
+        update="won",
+        url=_DISPUTE_URL,
+    ),
+    NotificationType.chargeback_prevention_refund: (
+        ChargebackPreventionRefundNotificationPayload(
+            order_id="a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+            order_number="ACME-0001",
+            customer_name="Jane Doe",
+            amount=1250,
+            currency="usd",
+            refund_date="2026-12-20T11:53:00+00:00",
+        )
+    ),
+}
+
+ALL_PAYLOADS: dict[NotificationType, NotificationPayloadBase] = {
+    **PAYLOADS,
+    **DISPUTE_PAYLOADS,
 }

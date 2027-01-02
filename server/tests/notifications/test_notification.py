@@ -8,25 +8,26 @@ from polar.notifications.notification import (
     NotificationDefinition,
     NotificationType,
 )
-from tests.notifications.payloads import PAYLOADS
+from tests.notifications.payloads import ALL_PAYLOADS, DISPUTE_PAYLOADS, PAYLOADS
 
 
 def test_every_type_has_one_definition_and_payload_class() -> None:
     assert set(NOTIFICATIONS) == set(NotificationType)
+    assert {t for t, d in NOTIFICATIONS.items() if d.legacy} == set(PAYLOADS)
     assert len({d.payload for d in NOTIFICATIONS.values()}) == len(NotificationType)
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("definition", NOTIFICATIONS.values(), ids=lambda d: d.type)
 async def test_email_template_renders(definition: NotificationDefinition) -> None:
-    payload = PAYLOADS[definition.type]
+    payload = ALL_PAYLOADS[definition.type]
     assert type(payload) is definition.payload
 
-    assert await render_email_template(payload.to_email())
+    assert await render_email_template(payload.to_email("ada@example.com"))
 
 
 @pytest.mark.parametrize("role", OrganizationRole)
-@pytest.mark.parametrize("type", NotificationType)
+@pytest.mark.parametrize("type", PAYLOADS)
 def test_audience_keeps_every_role_notified_today(
     type: NotificationType, role: OrganizationRole
 ) -> None:
@@ -35,10 +36,23 @@ def test_audience_keeps_every_role_notified_today(
     assert audience is None or role in roles_with_permission(audience)
 
 
+@pytest.mark.parametrize("role", OrganizationRole)
+@pytest.mark.parametrize("type", DISPUTE_PAYLOADS)
+def test_dispute_audience_is_owner_and_admin(
+    type: NotificationType, role: OrganizationRole
+) -> None:
+    audience = NOTIFICATIONS[type].audience
+
+    assert audience is not None
+    assert (role in roles_with_permission(audience)) == (
+        role in {OrganizationRole.owner, OrganizationRole.admin}
+    )
+
+
 def test_target_is_the_resource_the_dashboard_opens() -> None:
     kinds = {
         type: target.kind if (target := payload.target()) else None
-        for type, payload in PAYLOADS.items()
+        for type, payload in ALL_PAYLOADS.items()
     }
 
     assert kinds == {
@@ -49,6 +63,33 @@ def test_target_is_the_resource_the_dashboard_opens() -> None:
         NotificationType.maintainer_subscription_renewal: "subscription",
         NotificationType.maintainer_account_credits_granted: None,
         NotificationType.maintainer_file_flagged_malicious: None,
+        NotificationType.dispute_opened: "dispute",
+        NotificationType.dispute_response_reminder: "dispute",
+        NotificationType.dispute_status_changed: "dispute",
+        NotificationType.chargeback_prevention_refund: "order",
+    }
+
+
+def test_dispute_inbox_title_and_subtitle() -> None:
+    texts = {
+        type: (payload.title(), payload.subtitle())
+        for type, payload in DISPUTE_PAYLOADS.items()
+    }
+
+    assert texts == {
+        NotificationType.dispute_opened: (
+            "Dispute opened",
+            "$10.00 · Respond by December 20, 2026",
+        ),
+        NotificationType.dispute_response_reminder: (
+            "Dispute needs your response",
+            "$10.00 · Respond by December 20, 2026",
+        ),
+        NotificationType.dispute_status_changed: ("Dispute won", "$10.00"),
+        NotificationType.chargeback_prevention_refund: (
+            "Chargeback prevented",
+            "$12.50 · Order ACME-0001",
+        ),
     }
 
 

@@ -1,7 +1,8 @@
 import pytest
 from pytest_mock import MockerFixture
+from sqlalchemy import select
 
-from polar.models import Organization, UserOrganization
+from polar.models import Notification, Organization, User, UserOrganization
 from polar.notifications.notification import (
     MaintainerAccountCreditsGrantedNotificationPayload,
     MaintainerNewPaidSubscriptionNotificationPayload,
@@ -327,3 +328,18 @@ class TestSendToOrgMembers:
 
         notified = {c.kwargs["user_id"] for c in send_to_user_mock.call_args_list}
         assert notified == {cancellation_on.id}
+
+    async def test_records_organization(
+        self,
+        session: AsyncSession,
+        organization: Organization,
+        user: User,
+        user_organization: UserOrganization,
+    ) -> None:
+        await notifications_service.send_to_org_members(
+            session, org_id=organization.id, notif=_unmapped_notif()
+        )
+
+        notification = (await session.scalars(select(Notification))).one()
+        assert notification.user_id == user.id
+        assert notification.organization_id == organization.id

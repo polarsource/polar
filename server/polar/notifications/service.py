@@ -3,13 +3,13 @@ from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy import desc
 from sqlalchemy.orm import joinedload
 
+from polar.auth.models import AuthSubject, User
 from polar.kit.extensions.sqlalchemy import sql
 from polar.models.notification import Notification
 from polar.models.user_notification import UserNotification
-from polar.postgres import AsyncSession
+from polar.postgres import AsyncReadSession, AsyncSession
 from polar.user_organization.service import (
     user_organization as user_organization_service,
 )
@@ -17,6 +17,7 @@ from polar.worker import enqueue_job
 
 from .notification import Notification as NotificationSchema
 from .notification import NotificationPayload, NotificationType
+from .repository import NotificationRepository
 
 _notification_type_adapter: TypeAdapter[NotificationSchema] = TypeAdapter(
     NotificationSchema
@@ -40,26 +41,21 @@ class NotificationsService:
         return res.scalars().unique().one_or_none()
 
     async def get_for_user(
-        self, session: AsyncSession, user_id: UUID
+        self, session: AsyncReadSession, auth_subject: AuthSubject[User]
     ) -> Sequence[Notification]:
-        stmt = (
-            sql.select(Notification)
-            .where(Notification.user_id == user_id)
-            .order_by(desc(Notification.created_at))
-            .limit(100)
-        )
-
-        res = await session.execute(stmt)
-        return res.scalars().unique().all()
+        repository = NotificationRepository.from_session(session)
+        return await repository.list_readable(auth_subject, limit=100)
 
     async def send_to_user(
         self,
         session: AsyncSession,
         user_id: UUID,
+        organization_id: UUID,
         notif: PartialNotification,
     ) -> bool:
         notification = Notification(
             user_id=user_id,
+            organization_id=organization_id,
             type=notif.type,
             payload=notif.payload.model_dump(mode="json"),
         )
@@ -111,6 +107,7 @@ class NotificationsService:
             await self.send_to_user(
                 session=session,
                 user_id=member.user_id,
+                organization_id=org_id,
                 notif=notif,
             )
 
@@ -138,6 +135,9 @@ class NotificationsService:
             )
         )
         await session.execute(stmt)
+
+        repository = NotificationRepository.from_session(session)
+        await repository.mark_read_until(user_id, notification_id)
 
 
 notifications = NotificationsService()

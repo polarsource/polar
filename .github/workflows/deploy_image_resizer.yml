@@ -49,7 +49,7 @@ jobs:
             --python-platform x86_64-manylinux_2_28 \
             --only-binary=:all: \
             --python-version 3.13 \
-            'pillow>=13.0.0' 'certifi>=2026.10.19'
+            'pillow>=13.1.0' 'certifi>=2026.10.19'
           cp handler.py package/
           cd package
           zip -r ../package.zip .

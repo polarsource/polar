@@ -40,6 +40,7 @@ function createMeteredCheckout({
     id: 'price_metered_1',
     unit_amount: '900',
     meter: {
+      external_id: null,
       id: 'meter_1',
       name: 'API Calls',
       unit: 'scalar' as const,
@@ -150,6 +151,7 @@ describe('MeteredChargesDetails', () => {
       id: 'price_metered_1',
       unit_amount: '0.001',
       meter: {
+        external_id: null,
         id: 'meter_1',
         name: 'AI Tokens',
         unit: 'token' as const,
@@ -186,6 +188,7 @@ describe('MeteredChargesDetails', () => {
       id: 'price_metered_1',
       unit_amount: '0.5',
       meter: {
+        external_id: null,
         id: 'meter_1',
         name: 'API Calls',
         unit: 'custom' as const,

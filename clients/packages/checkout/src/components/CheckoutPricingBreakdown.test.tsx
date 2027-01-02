@@ -723,6 +723,7 @@ describe('CheckoutPricingBreakdown', () => {
       const meteredPrice = createMeteredPrice({
         id: 'price_metered_1',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'API Calls',
           unit: 'scalar' as const,
@@ -760,6 +761,7 @@ describe('CheckoutPricingBreakdown', () => {
         id: 'price_metered_1',
         unit_amount: '900',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'Workspaces',
           unit: 'scalar' as const,
@@ -805,6 +807,7 @@ describe('CheckoutPricingBreakdown', () => {
         id: 'price_metered_1',
         unit_amount: '900',
         meter: {
+          external_id: null,
           id: 'meter_1',
           name: 'Workspaces',
           unit: 'scalar' as const,

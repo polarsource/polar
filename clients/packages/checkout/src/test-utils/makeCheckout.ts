@@ -94,6 +94,7 @@ export function createMeteredPrice(
     meter_id: 'meter_1',
     meter: {
       id: 'meter_1',
+      external_id: null,
       name: 'API Calls',
       unit: 'scalar',
       custom_label: null,
@@ -121,6 +122,7 @@ export function createMeteredTiersPrice(
     meter_id: 'meter_1',
     meter: {
       id: 'meter_1',
+      external_id: null,
       name: 'API Calls',
       unit: 'scalar',
       custom_label: null,

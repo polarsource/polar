@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -9,6 +10,7 @@ from polar.catalog.repository import CatalogRepository
 from polar.enums import SubscriptionRecurringInterval
 from polar.kit.trial import TrialInterval
 from polar.kit.utils import utc_now
+from polar.kit.versioning import APIVersion
 from polar.models import (
     Benefit,
     Catalog,
@@ -34,6 +36,7 @@ from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import (
     create_benefit,
     create_custom_field,
+    create_meter,
     create_order,
     create_product,
     create_product_unit_based,
@@ -432,6 +435,41 @@ class TestGetProduct:
 
         assert response.status_code == 200
         assert "trial_payment_setup_required" not in response.json()
+
+    @pytest.mark.auth
+    @pytest.mark.parametrize(
+        "api_version",
+        [
+            pytest.param(V2027_01, marks=pytest.mark.api_version(V2027_01)),
+            pytest.param(V2026_10, marks=pytest.mark.api_version(V2026_10)),
+        ],
+    )
+    async def test_metered_price_meter_external_id(
+        self,
+        api_version: APIVersion,
+        client: AsyncClient,
+        save_fixture: SaveFixture,
+        organization: Organization,
+        user_organization: UserOrganization,
+    ) -> None:
+        meter = await create_meter(
+            save_fixture, organization=organization, external_id="api_calls"
+        )
+        product = await create_product(
+            save_fixture,
+            organization=organization,
+            recurring_interval=SubscriptionRecurringInterval.month,
+            prices=[(meter, Decimal(100), None, "usd")],
+        )
+
+        response = await client.get(f"/v1/products/{product.id}")
+
+        assert response.status_code == 200
+        [price] = response.json()["prices"]
+        if api_version == V2027_01:
+            assert price["meter"]["external_id"] == "api_calls"
+        else:
+            assert "external_id" not in price["meter"]
 
 
 @pytest.mark.anyio

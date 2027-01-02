@@ -1,0 +1,23 @@
+lambda/image-resizer/pyproject.toml
+  s_ff8341b5b7accc::t_62228ed08de0cb 8
+.github/workflows/deploy_image_resizer.yml
+  s_ff8341b5b7accc::t_62228ed08de0cb 52
+lambda/image-resizer/uv.lock
+  s_ff8341b5b7accc::t_d5c0580e11b915 331,622,624,626-685
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66f0e2d7e3cbdcd993f88dc728205835deefa040",
+  "prompts": {},
+  "sessions": {
+    "s_ff8341b5b7accc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a8c6-0f52-75f3-b836-95890d166277",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "François Voron <me@fvoron.com>"
+    }
+  }
+}

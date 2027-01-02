@@ -1,4 +1,5 @@
 import { getPublicServerURL, getServerURL } from '@/utils/api'
+import { getClosedCheckoutRedirectURL } from '@/utils/checkout'
 import { getSSRHeaders } from '@/utils/client'
 import { resolveLocale } from '@/utils/i18n'
 import {
@@ -76,12 +77,8 @@ export default async function Page(props: {
     }
   }
 
-  if (checkout.status === 'succeeded') {
-    redirect(checkout.success_url)
-  }
-
   if (checkout.status !== 'open') {
-    redirect(`/checkout/${checkout.client_secret}/confirmation`)
+    redirect(getClosedCheckoutRedirectURL(checkout, searchParams))
   }
 
   const locale = await resolveLocale(_locale, checkout.locale)
